@@ -1,0 +1,253 @@
+package auth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// LoginResult is a completed sign-in.
+type LoginResult struct {
+	Token    *TokenResponse
+	Identity Identity
+}
+
+// resources lists every API the sign-in may later obtain access tokens for. The Portal only
+// refreshes into resources named at authorization time.
+func resources(server ServerConfig) []string {
+	list := []string{server.PortalResource}
+	if server.WebsiteResource != "" {
+		list = append(list, server.WebsiteResource)
+	}
+	return list
+}
+
+func finish(token *TokenResponse, server ServerConfig) (*LoginResult, error) {
+	if token.RefreshToken == "" {
+		return nil, errors.New("the Portal did not issue a refresh token for the CLI")
+	}
+	identity := Identity{}
+	if token.IDToken != "" {
+		var err error
+		if identity, err = identityFromIDToken(token.IDToken, server); err != nil {
+			return nil, err
+		}
+	}
+	return &LoginResult{Token: token, Identity: identity}, nil
+}
+
+// Request describes a sign-in.
+type Request struct {
+	DeviceName string
+	// Reverify asks the Portal for a fresh identity check before approval (OIDC max_age=0).
+	// The resulting sign-in may perform actions that need recent verification for the same
+	// five minutes as a web session.
+	Reverify bool
+}
+
+func (r Request) params() url.Values {
+	params := url.Values{"device_name": {r.DeviceName}}
+	if r.Reverify {
+		params.Set("max_age", "0")
+	}
+	return params
+}
+
+// BrowserLogin runs Authorization Code + PKCE with a loopback redirect (RFC 8252). open is
+// called with the authorization URL; the caller also prints it in case no browser starts.
+func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig, request Request, open func(string)) (*LoginResult, error) {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, fmt.Errorf("start local callback listener: %w", err)
+	}
+	defer func() { _ = listener.Close() }()
+	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", listener.Addr().(*net.TCPAddr).Port)
+
+	verifier, err := randomString(48)
+	if err != nil {
+		return nil, err
+	}
+	state, err := randomString(24)
+	if err != nil {
+		return nil, err
+	}
+	query := url.Values{
+		"response_type":         {"code"},
+		"client_id":             {server.ClientID},
+		"redirect_uri":          {redirectURI},
+		"scope":                 {Scopes},
+		"state":                 {state},
+		"code_challenge":        {pkceChallenge(verifier)},
+		"code_challenge_method": {"S256"},
+		"resource":              resources(server),
+	}
+	for key, values := range request.params() {
+		query[key] = values
+	}
+	authorizeURL := server.AuthorizationEndpoint + "?" + query.Encode()
+
+	type callback struct {
+		code string
+		err  error
+	}
+	results := make(chan callback, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		result := callback{}
+		switch {
+		case q.Get("state") != state:
+			result.err = errors.New("sign-in response did not match this request (state mismatch)")
+		case q.Get("error") != "":
+			result.err = &OAuthError{Code: q.Get("error"), Description: q.Get("error_description")}
+		case q.Get("code") == "":
+			result.err = errors.New("sign-in response has no authorization code")
+		default:
+			result.code = q.Get("code")
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		message := "HsuLab CLI 已登入，可以關閉這個分頁。 / Signed in. You can close this tab."
+		if result.err != nil {
+			message = "登入未完成：" + html.EscapeString(result.err.Error())
+		}
+		_, _ = fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>HsuLab CLI</title><body style="font:16px system-ui;margin:3rem">%s</body>`, message)
+		select {
+		case results <- result:
+		default:
+		}
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(listener) }()
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+
+	open(authorizeURL)
+
+	var got callback
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case got = <-results:
+	}
+	if got.err != nil {
+		return nil, got.err
+	}
+	token, err := postForm(ctx, client, server.TokenEndpoint, url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {got.code},
+		"redirect_uri":  {redirectURI},
+		"client_id":     {server.ClientID},
+		"code_verifier": {verifier},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("exchange authorization code: %w", err)
+	}
+	return finish(token, server)
+}
+
+// DeviceCode is the user-facing part of a device authorization (RFC 8628).
+type DeviceCode struct {
+	DeviceCode              string `json:"device_code"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	ExpiresIn               int    `json:"expires_in"`
+	Interval                int    `json:"interval"`
+}
+
+// StartDevice requests a device code.
+func StartDevice(ctx context.Context, client *http.Client, server ServerConfig, request Request) (*DeviceCode, error) {
+	if server.DeviceAuthorizationEndpoint == "" {
+		return nil, errors.New("this Portal does not offer device sign-in")
+	}
+	form := url.Values{
+		"client_id": {server.ClientID},
+		"scope":     {Scopes},
+		"resource":  resources(server),
+	}
+	for key, values := range request.params() {
+		form[key] = values
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.DeviceAuthorizationEndpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK {
+		oe := &OAuthError{Status: res.StatusCode}
+		if json.Unmarshal(body, oe) != nil || oe.Code == "" {
+			oe.Code = fmt.Sprintf("http_%d", res.StatusCode)
+		}
+		return nil, oe
+	}
+	code := &DeviceCode{}
+	if err := json.Unmarshal(body, code); err != nil {
+		return nil, fmt.Errorf("decode device authorization: %w", err)
+	}
+	if code.DeviceCode == "" || code.UserCode == "" || code.VerificationURI == "" {
+		return nil, errors.New("incomplete device authorization response")
+	}
+	if code.Interval <= 0 {
+		code.Interval = 5
+	}
+	return code, nil
+}
+
+// pollUnit scales the server-given polling interval; tests shorten it.
+var pollUnit = time.Second
+
+// PollDevice waits until the code is approved, denied or expires.
+func PollDevice(ctx context.Context, client *http.Client, server ServerConfig, code *DeviceCode) (*LoginResult, error) {
+	interval := time.Duration(code.Interval) * pollUnit
+	deadline := time.Now().Add(time.Duration(code.ExpiresIn) * time.Second)
+	for {
+		if code.ExpiresIn > 0 && time.Now().After(deadline) {
+			return nil, &OAuthError{Code: "expired_token", Description: "the code expired before it was approved"}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+		token, err := postForm(ctx, client, server.TokenEndpoint, url.Values{
+			"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
+			"device_code": {code.DeviceCode},
+			"client_id":   {server.ClientID},
+		})
+		var oe *OAuthError
+		switch {
+		case err == nil:
+			return finish(token, server)
+		case errors.As(err, &oe) && oe.Code == "authorization_pending":
+			continue
+		case errors.As(err, &oe) && oe.Code == "slow_down":
+			interval += 5 * pollUnit
+			continue
+		default:
+			return nil, err
+		}
+	}
+}

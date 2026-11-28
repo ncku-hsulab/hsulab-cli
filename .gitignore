@@ -1,0 +1,5 @@
+/dist/
+/hsulab
+/hsulab.exe
+*.test
+coverage.out

@@ -1,0 +1,120 @@
+# hsulab
+
+`hsulab` is the command-line interface for the HsuLab Portal and website. It publishes local
+services through the lab gateway, manages applications, single sign-on settings and accounts,
+and writes website content. It talks to the same APIs as the web interface and is subject to the
+same server-side permissions; it has no administrative shortcuts of its own.
+
+The CLI is designed for people and for coding agents alike: every command can produce JSON,
+failures carry stable error codes and exit statuses, and nothing prompts when there is no
+terminal.
+
+## Install
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.ps1 | iex
+```
+
+The scripts install the latest release to `~/.local/bin` (or `%LOCALAPPDATA%\Programs\hsulab`)
+after checking the archive against the release checksums, and also verify the Sigstore signature
+when `cosign` is available. Set `HSULAB_VERSION` to pin a release and `HSULAB_INSTALL_DIR` to
+choose the directory. With Go installed, `go install github.com/ncku-hsulab/hsulab-cli/cmd/hsulab@latest`
+works as well.
+
+Update in place with `hsulab update`. Updates are verified (see [Releases](docs/RELEASING.md))
+and never installed automatically; interactive terminals show a notice at most once a day.
+
+## Sign in
+
+```sh
+hsulab auth login            # opens the Portal in your browser
+hsulab auth login --device   # prints a link and a code to approve from another device
+hsulab auth status
+```
+
+Over SSH, or on a Linux machine without a display, `login` uses the device flow automatically.
+Either way you approve the sign-in on the Portal, which lists it under your signed-in devices as
+"HsuLab CLI (*host name*)" where it can be revoked. See [Authentication](docs/AUTHENTICATION.md).
+
+## Examples
+
+Publish a service running on this machine:
+
+```sh
+hsulab expose 8080                                   # https://heron-0c41f7aa.int.hsulab.net
+hsulab expose 3000 --subdomain notebook --access roles --role member
+hsulab expose 9000 --protocol ws --ingress wan --rule /api=token
+```
+
+Before creating the route, `expose` checks that this machine has an address in a network the
+Portal approves for upstreams, that the port accepts connections on that address, and asks the
+gateway to connect to it.
+
+Manage routes, applications and accounts:
+
+```sh
+hsulab route list
+hsulab route update notebook --access sso --publish
+hsulab app create --type oidc --slug grafana --name Grafana --category Monitoring \
+  --url https://grafana.apps.hsulab.net --role member
+hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+hsulab user create --username alice --email alice@example.edu --name "Alice Chen" --role member
+```
+
+Write website content from Markdown:
+
+```sh
+hsulab site validate post.md
+hsulab site content create --file post.md --publish
+hsulab site content get blog <id> --export post.html   # edit, then:
+hsulab site content update --file post.html
+```
+
+Reach any endpoint that has no dedicated command yet:
+
+```sh
+hsulab api /api/v1/me
+hsulab api --site /api/v1/publications -q type=CONFERENCE_PAPER --jq '.items[].title'
+```
+
+## Output and scripting
+
+| | |
+| --- | --- |
+| `-o json`, `-o yaml`, `-o table` | Output format. JSON is the default when stdout is not a terminal. |
+| `--jq <expr>` | Filter JSON output with a jq expression. |
+| `--yes` | Confirm destructive actions; required when there is no terminal. |
+| Errors | Printed to stderr; as `{"error": {"code", "message", "hint", "details", "exitCode"}}` for programs. |
+
+Exit statuses: `0` success, `1` error, `2` usage, `3` not signed in, `4` forbidden, `5` conflict
+(re-read and retry), `6` invalid input, `7` not found, `8` rate limited, `130` canceled.
+
+Environment: `HSULAB_PORTAL` selects a Portal, `HSULAB_CONFIG_DIR` the settings directory,
+`HSULAB_CREDENTIAL_STORE=file` forces the file credential store, `HSULAB_NO_UPDATE_NOTIFIER=1`
+silences update notices.
+
+## Documentation
+
+- [Command reference](docs/commands/hsulab.md), generated from the CLI itself
+- [Architecture](docs/ARCHITECTURE.md): how the code is organized and how to add a command
+- [Authentication](docs/AUTHENTICATION.md): sign-in flows, tokens and credential storage
+- [Website content](docs/CONTENT.md): the content file format and the rich-text rules
+- [Releasing](docs/RELEASING.md): CI, signed releases and self-update
+
+## Development
+
+Tool versions are pinned in `mise.toml` (Go, golangci-lint, GoReleaser).
+
+```sh
+mise install
+mise run check            # lint, tests, generated files up to date
+mise run sync-contracts   # refresh API contracts from sibling portal/ and website/ checkouts
+```

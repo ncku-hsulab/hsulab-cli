@@ -1,0 +1,19 @@
+# Working on hsulab-cli
+
+Read `README.md` and `docs/ARCHITECTURE.md` first. When this checkout sits beside `portal/` and
+`website/`, the workspace rules in `../portal/devtools/AGENTS.shared.md` and
+`../portal/devtools/CODING_STYLE.md` apply as well.
+
+- The servers own business rules and authorization. Do not add client-side permission checks or
+  re-implement server validation; extend the Portal or website API (and its OpenAPI contract)
+  instead, then run `mise run sync-contracts`.
+- Generated files (`internal/api/*/…gen.go`, `internal/api/*/openapi.json`, `docs/commands/`) are
+  never edited by hand.
+- Keep each feature in its own `internal/cmd/<feature>` package; share code through `internal/`
+  infrastructure packages only once a second feature needs it.
+- Every command prints one value through `output.Printer` and reports failures as
+  `clierr.Error`. Exit codes in `internal/clierr` are a public contract.
+- Destructive commands confirm with `cmdutil.Confirm` and accept `--yes`.
+- Never print, log or commit tokens or credentials; tests use fake servers (`internal/cmdtest`).
+- Before committing run `mise run check`. Product, security, API-contract and release decisions
+  that are not documented need the maintainers' approval first.

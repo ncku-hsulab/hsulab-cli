@@ -1,0 +1,233 @@
+{
+  "version": "405876a01a927ae6",
+  "formats": [
+    "PLAIN",
+    "RICH_HTML"
+  ],
+  "tags": {
+    "p": {
+      "attributes": [],
+      "notes": "Paragraph."
+    },
+    "br": {
+      "attributes": [],
+      "notes": "Line break."
+    },
+    "h1": {
+      "attributes": [],
+      "notes": "Top-level section inside a body (the page title is separate)."
+    },
+    "h2": {
+      "attributes": [],
+      "notes": "Section heading; receives a generated anchor when published."
+    },
+    "h3": {
+      "attributes": [],
+      "notes": "Subsection heading; receives a generated anchor when published."
+    },
+    "h4": {
+      "attributes": [],
+      "notes": "Minor heading; not part of the outline."
+    },
+    "strong": {
+      "attributes": [],
+      "notes": "Bold. Use instead of <b>, which is removed."
+    },
+    "em": {
+      "attributes": [],
+      "notes": "Italic. Use instead of <i>, which is removed."
+    },
+    "u": {
+      "attributes": [],
+      "notes": "Underline."
+    },
+    "s": {
+      "attributes": [],
+      "notes": "Strikethrough."
+    },
+    "del": {
+      "attributes": [],
+      "notes": "Strikethrough (deleted text)."
+    },
+    "blockquote": {
+      "attributes": [],
+      "notes": "Quotation block."
+    },
+    "ul": {
+      "attributes": [
+        "data-type"
+      ],
+      "notes": "Bullet list; data-type=\"taskList\" for a checklist."
+    },
+    "ol": {
+      "attributes": [
+        "data-start"
+      ],
+      "notes": "Numbered list; data-start sets the first number."
+    },
+    "li": {
+      "attributes": [
+        "data-type",
+        "data-checked"
+      ],
+      "notes": "List item; data-type=\"taskItem\" with data-checked=\"true|false\" inside a taskList."
+    },
+    "pre": {
+      "attributes": [],
+      "notes": "Code block; wrap the text in a single <code>."
+    },
+    "code": {
+      "attributes": [
+        "data-language"
+      ],
+      "notes": "Inline code, or the code of a <pre> block."
+    },
+    "hr": {
+      "attributes": [],
+      "notes": "Horizontal rule."
+    },
+    "a": {
+      "attributes": [
+        "href"
+      ],
+      "notes": "Link; href must follow the link rules."
+    },
+    "div": {
+      "attributes": [
+        "data-html-block"
+      ],
+      "notes": "Generic block; data-html-block=\"true\" marks a safe HTML block."
+    },
+    "span": {
+      "attributes": [],
+      "notes": "Inline text styling (color, background-color)."
+    },
+    "table": {
+      "attributes": [],
+      "notes": "Table."
+    },
+    "thead": {
+      "attributes": [],
+      "notes": "Table head."
+    },
+    "tbody": {
+      "attributes": [],
+      "notes": "Table body."
+    },
+    "tr": {
+      "attributes": [],
+      "notes": "Table row."
+    },
+    "th": {
+      "attributes": [
+        "colspan",
+        "rowspan"
+      ],
+      "notes": "Header cell."
+    },
+    "td": {
+      "attributes": [
+        "colspan",
+        "rowspan"
+      ],
+      "notes": "Data cell."
+    },
+    "input": {
+      "attributes": [
+        "type",
+        "checked",
+        "disabled"
+      ],
+      "notes": "Checklist box only: type must be in inputTypes; it is always made disabled."
+    },
+    "details": {
+      "attributes": [],
+      "notes": "Disclosure block (inside a safe HTML block)."
+    },
+    "summary": {
+      "attributes": [],
+      "notes": "Disclosure label."
+    }
+  },
+  "globalAttributes": [
+    "style",
+    "data-text-alignment",
+    "data-text-color",
+    "data-background-color",
+    "data-type",
+    "data-id",
+    "data-level",
+    "data-index",
+    "data-editable"
+  ],
+  "styleProperties": {
+    "color": {
+      "pattern": "^(?:#[\\da-f]{3,8}|[a-z]+|rgba?\\([\\d.,%\\s]+\\))$",
+      "flags": "i",
+      "notes": "A hex color (#rgb to #rrggbbaa), a color keyword, or rgb()/rgba() with numbers."
+    },
+    "background-color": {
+      "pattern": "^(?:#[\\da-f]{3,8}|[a-z]+|rgba?\\([\\d.,%\\s]+\\))$",
+      "flags": "i",
+      "notes": "Same values as color."
+    },
+    "text-align": {
+      "values": [
+        "left",
+        "center",
+        "right",
+        "justify"
+      ],
+      "notes": "left, center, right or justify."
+    }
+  },
+  "link": {
+    "protocols": [
+      "https:",
+      "http:",
+      "mailto:",
+      "tel:"
+    ],
+    "relative": true,
+    "fragment": true,
+    "notes": "Relative links are root-relative (one leading '/', never '//'). Fragments start with '#'. Backslashes, whitespace and control characters are refused anywhere in href."
+  },
+  "inputTypes": [
+    "checkbox"
+  ],
+  "limits": {
+    "bodyChars": 80000,
+    "plainChars": 20000
+  },
+  "tiptap": {
+    "nodes": [
+      "blockquote",
+      "bulletList",
+      "codeBlock",
+      "doc",
+      "hardBreak",
+      "heading",
+      "horizontalRule",
+      "htmlBlock",
+      "listItem",
+      "orderedList",
+      "paragraph",
+      "table",
+      "tableCell",
+      "tableHeader",
+      "tableRow",
+      "taskItem",
+      "taskList",
+      "text"
+    ],
+    "marks": [
+      "bold",
+      "code",
+      "italic",
+      "link",
+      "strike",
+      "textStyle",
+      "underline"
+    ]
+  }
+}

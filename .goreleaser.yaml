@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: hsulab
+
+before:
+  hooks:
+    - go mod verify
+
+builds:
+  - id: hsulab
+    main: ./cmd/hsulab
+    binary: hsulab
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/ncku-hsulab/hsulab-cli/internal/build.Version=v{{ .Version }}
+      - -X github.com/ncku-hsulab/hsulab-cli/internal/build.Commit={{ .FullCommit }}
+      - -X github.com/ncku-hsulab/hsulab-cli/internal/build.Date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: hsulab
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE*
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# Keyless Sigstore signature over checksums.txt, bound to this repository's release workflow.
+# `hsulab update` and the install scripts verify it before installing anything.
+signs:
+  - id: checksums
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --bundle=${signature}
+      - --yes
+      - ${artifact}
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  github:
+    owner: ncku-hsulab
+    name: hsulab-cli
+  draft: false
+  prerelease: auto

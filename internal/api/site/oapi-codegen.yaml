@@ -1,0 +1,6 @@
+package: site
+generate:
+  models: true
+output: site.gen.go
+output-options:
+  skip-prune: true

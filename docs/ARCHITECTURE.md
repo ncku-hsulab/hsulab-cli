@@ -1,0 +1,77 @@
+# Architecture
+
+## Principles
+
+- **The server decides.** The Portal and the website own business rules, validation and
+  authorization. The CLI turns flags and files into the same requests the web interface sends
+  and presents the answers. When a capability is missing, the server API is extended; the CLI
+  never re-implements a rule to work around it.
+- **Contracts are generated.** Request and response types come from the servers' OpenAPI
+  documents (`internal/api/portal`, `internal/api/site`). Where a command builds a request from
+  user files, field names are checked against the generated request types rather than a copy.
+- **Machine-first output.** Every command prints one value. Tables are a view of that value for
+  terminals; JSON and YAML always contain all of it. Errors have stable codes and exit statuses.
+- **Features are independent.** A command package depends on shared infrastructure, never on
+  another feature.
+
+## Layout
+
+```
+cmd/hsulab/            process entry point
+internal/app/          wires production dependencies, runs the tree, renders errors
+internal/cmd/root/     assembles the command tree and global flags
+internal/cmd/<feature> one package per feature: commands plus the feature's API calls
+    authcmd/           auth login | logout | status | token
+    apicmd/            api: authenticated raw requests
+    route/             expose, route …: app routes and gateway probes
+    application/       app …: catalog entries and OIDC/SAML settings
+    user/              user …: account administration
+    site/              site …: content, publications, taxonomy, schema, validate
+    updatecmd/ versioncmd/ configcmd/
+internal/cmdutil/      Factory (dependency injection), confirmations, input helpers
+internal/clierr/       error model: codes and exit statuses
+internal/api/          HTTP transport: bearer auth, one retry after refresh, error mapping
+internal/api/portal/   generated Portal types (trimmed contract + oapi-codegen)
+internal/api/site/     generated website types
+internal/auth/         OAuth flows, token refresh, credential storage
+internal/richtext/     website rich-text schema, validator, Markdown conversion
+internal/netcheck/     local network position for expose
+internal/update/       release lookup, Sigstore verification, binary replacement
+internal/output/       JSON/YAML/table printing and jq
+internal/config/       settings file
+internal/cmdtest/      test harness: commands against fake servers
+tools/                 trimspec (contract vendoring), gendocs (command reference)
+```
+
+## Request flow
+
+```mermaid
+flowchart LR
+  Flags[flags / content file] --> Cmd[feature command]
+  Cmd -->|Factory.Portal / Factory.Site| Client[api.Client]
+  Client -->|Manager.Token| Auth[auth.Manager]
+  Auth -->|refresh, under file lock| Token[Portal token endpoint]
+  Client -->|Bearer| API[Portal /api/v1 or website /api/v1]
+  API --> Client --> Cmd --> Printer[output.Printer]
+```
+
+1. A command parses flags into an options struct and validates what can be checked locally
+   (formats, mutually exclusive flags, rich-text rules).
+2. It asks the Factory for an API client. The client obtains an access token for that API from
+   the auth manager, which refreshes it under a cross-process lock when needed.
+3. Server errors become `clierr.Error` values: the server's error code is kept, the HTTP status
+   selects the exit status, and the server's details are passed through.
+4. The command prints the result through the printer selected by `--output` and `--jq`.
+
+## Adding a command
+
+1. Find the endpoint in the server's OpenAPI document. If it does not exist, add it to the
+   server first, with the same authorization as the web interface.
+2. Refresh contracts with `mise run sync-contracts`; add the path prefix to the `trimspec` list
+   in `mise.toml` if the Portal endpoint is new to the CLI.
+3. Add the command to the feature's package (or a new `internal/cmd/<feature>` package wired in
+   `internal/cmd/root`). Keep the feature's API calls in the same package.
+4. Destructive commands confirm with `cmdutil.Confirm` and accept `--yes`; use the server's
+   impact preview and version or impact keys where it offers them.
+5. Test the behavior with `internal/cmdtest` against a fake server: the requests sent, the output
+   and the exit status. Run `mise run check`, which also regenerates `docs/commands`.

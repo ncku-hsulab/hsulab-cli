@@ -1,0 +1,6 @@
+package: portal
+generate:
+  models: true
+output: portal.gen.go
+output-options:
+  skip-prune: true

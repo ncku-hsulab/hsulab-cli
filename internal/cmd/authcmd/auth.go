@@ -1,0 +1,401 @@
+// Package authcmd implements `hsulab auth`: signing in, out, and inspecting the sign-in.
+package authcmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/api"
+	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
+	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/output"
+)
+
+// NewCmd returns `hsulab auth`.
+func NewCmd(f *cmdutil.Factory) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "auth",
+		Short: "Sign in to the Portal and manage the CLI's credentials",
+	}
+	cmd.AddCommand(newLoginCmd(f), newVerifyCmd(f), newLogoutCmd(f), newStatusCmd(f), newTokenCmd(f))
+	return cmd
+}
+
+type loginOptions struct {
+	device     bool
+	web        bool
+	portal     string
+	deviceName string
+	noBrowser  bool
+}
+
+func newLoginCmd(f *cmdutil.Factory) *cobra.Command {
+	opts := &loginOptions{}
+	cmd := &cobra.Command{
+		Use:   "login",
+		Short: "Sign in through the Portal",
+		Long: `Sign in through the Portal's single sign-on.
+
+On a desktop the CLI opens the Portal in your browser and receives the result on a
+local loopback address. On a server without a browser (SSH sessions are detected
+automatically, or pass --device) it prints a link and a code: open the link on any
+device, sign in, check the device details and approve.
+
+The sign-in appears in the Portal under your signed-in devices as "HsuLab CLI" and can
+be revoked there. It has the same permissions as your account in the web interface.`,
+		Example: `  hsulab auth login
+  hsulab auth login --device
+  hsulab auth login --portal http://localhost:5173`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if opts.device && opts.web {
+				return clierr.UsageError("--device and --web cannot be combined")
+			}
+			return runLogin(cmd.Context(), f, opts, false)
+		},
+	}
+	cmd.Flags().BoolVar(&opts.device, "device", false, "use a code entered on another device (no local browser)")
+	cmd.Flags().BoolVar(&opts.web, "web", false, "use the local browser even over SSH")
+	cmd.Flags().BoolVar(&opts.noBrowser, "no-browser", false, "print the sign-in link instead of opening a browser")
+	cmd.Flags().StringVar(&opts.portal, "portal", "", "Portal origin to sign in to, saved as the default (default "+config.DefaultPortal+")")
+	cmd.Flags().StringVar(&opts.deviceName, "device-name", "", "name shown in the Portal's device list (default: this host name)")
+	return cmd
+}
+
+func newVerifyCmd(f *cmdutil.Factory) *cobra.Command {
+	opts := &loginOptions{}
+	cmd := &cobra.Command{
+		Use:   "verify",
+		Short: "Confirm your identity again for actions that need a recent check",
+		Long: `Some Portal actions, such as changing an application's OIDC or SAML settings, creating
+client secrets or changing NAS access, need an identity check from the last five minutes,
+exactly as in the web interface. verify runs the sign-in again and asks the Portal to check
+your identity (passkey or email code) before you approve; the CLI may then perform those
+actions for five minutes. The previous sign-in is replaced and revoked.
+
+A person has to approve in the browser; coding agents should ask their user to run this.`,
+		Example: `  hsulab auth verify
+  hsulab auth verify --device`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if opts.device && opts.web {
+				return clierr.UsageError("--device and --web cannot be combined")
+			}
+			return runLogin(cmd.Context(), f, opts, true)
+		},
+	}
+	cmd.Flags().BoolVar(&opts.device, "device", false, "use a code entered on another device (no local browser)")
+	cmd.Flags().BoolVar(&opts.web, "web", false, "use the local browser even over SSH")
+	cmd.Flags().BoolVar(&opts.noBrowser, "no-browser", false, "print the sign-in link instead of opening a browser")
+	return cmd
+}
+
+func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, reverify bool) error {
+	cfg, err := f.Config()
+	if err != nil {
+		return err
+	}
+	if opts.portal != "" {
+		if err := cfg.Set("portal", opts.portal); err != nil {
+			return clierr.UsageError("%v", err)
+		}
+		if err := cfg.Save(); err != nil {
+			return err
+		}
+	}
+	manager, err := f.Auth()
+	if err != nil {
+		return err
+	}
+	if opts.portal != "" {
+		// The manager was bound to the previous default before --portal was applied.
+		manager.Portal = cfg.Portal
+	}
+	server, err := auth.Discover(ctx, f.HTTP(), manager.Portal)
+	if err != nil {
+		return err
+	}
+	deviceName := opts.deviceName
+	if deviceName == "" && reverify {
+		if creds, err := manager.Credentials(); err == nil {
+			deviceName = creds.DeviceName
+		}
+	}
+	if deviceName == "" {
+		deviceName, _ = os.Hostname()
+	}
+	deviceName = sanitizeDeviceName(deviceName)
+	request := auth.Request{DeviceName: deviceName, Reverify: reverify}
+
+	streams := f.IOStreams
+	var result *auth.LoginResult
+	if opts.device || (!opts.web && headless()) {
+		code, err := auth.StartDevice(ctx, f.HTTP(), server, request)
+		if err != nil {
+			return fmt.Errorf("start device sign-in: %w", err)
+		}
+		link := code.VerificationURIComplete
+		if link == "" {
+			link = code.VerificationURI
+		}
+		cmdutil.Status(streams, "To sign in, open this link on any device and approve %q:\n\n  %s\n\nCode: %s (expires in %d minutes)\nWaiting for approval…",
+			deviceName, link, code.UserCode, max(code.ExpiresIn/60, 1))
+		result, err = auth.PollDevice(ctx, f.HTTP(), server, code)
+		if err != nil {
+			return loginError(err)
+		}
+	} else {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		result, err = auth.BrowserLogin(ctx, f.HTTP(), server, request, func(url string) {
+			if opts.noBrowser || f.Browser(url) != nil {
+				cmdutil.Status(streams, "Open this link to sign in:\n\n  %s\n", url)
+			} else {
+				cmdutil.Status(streams, "Opened the Portal in your browser. If nothing happened, open:\n\n  %s\n", url)
+			}
+			cmdutil.Status(streams, "Waiting for sign-in…")
+		})
+		if err != nil {
+			return loginError(err)
+		}
+	}
+	if err := manager.Save(ctx, server, result, deviceName); err != nil {
+		return fmt.Errorf("store credentials: %w", err)
+	}
+	// The ID token carries only the subject; the Portal reports the account itself. This is
+	// also the first authenticated call, so it proves the new sign-in works.
+	identity, err := currentAccount(ctx, f)
+	if err != nil {
+		return fmt.Errorf("signed in, but the Portal API did not accept the new credentials: %w", err)
+	}
+	if err := manager.SetIdentity(identity); err != nil {
+		return err
+	}
+	result.Identity = identity
+	printer, err := f.Printer()
+	if err != nil {
+		return err
+	}
+	view := statusView{Portal: manager.Portal, Identity: result.Identity, DeviceName: deviceName, Store: manager.Store.Location(), WebsiteAPI: server.WebsiteAPIBase}
+	return printer.Print(view, func(t *output.Table) {
+		t.Field("Signed in to", manager.Portal)
+		t.Field("Account", accountLabel(result.Identity))
+		t.Field("Device", deviceName)
+		t.Field("Credentials", manager.Store.Location())
+	})
+}
+
+// currentAccount reads the signed-in account from the Portal.
+func currentAccount(ctx context.Context, f *cmdutil.Factory) (auth.Identity, error) {
+	client, err := f.Portal()
+	if err != nil {
+		return auth.Identity{}, err
+	}
+	me := &portal.User{}
+	if err := client.Do(ctx, api.Request{Method: http.MethodGet, Path: "/api/v1/me"}, me); err != nil {
+		return auth.Identity{}, err
+	}
+	return auth.Identity{Subject: me.Id.String(), Username: me.Username, Name: me.DisplayName, Email: string(me.Email)}, nil
+}
+
+func loginError(err error) error {
+	var oe *auth.OAuthError
+	if errors.As(err, &oe) {
+		switch oe.Code {
+		case "access_denied":
+			return &clierr.Error{Exit: clierr.ExitAuth, Code: "access_denied", Message: "sign-in was denied"}
+		case "expired_token":
+			return &clierr.Error{Exit: clierr.ExitAuth, Code: "expired_token", Message: "the sign-in code expired", Hint: "run `hsulab auth login --device` again"}
+		}
+		return &clierr.Error{Exit: clierr.ExitAuth, Code: oe.Code, Message: "sign-in failed: " + oe.Error(), Err: err}
+	}
+	return err
+}
+
+// headless reports whether no local browser can be expected.
+func headless() bool {
+	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" {
+		return true
+	}
+	if runtime.GOOS == "linux" || runtime.GOOS == "freebsd" {
+		return os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == ""
+	}
+	return false
+}
+
+func sanitizeDeviceName(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r >= 0x20 && r != 0x7f {
+			b.WriteRune(r)
+		}
+	}
+	cleaned := strings.TrimSpace(b.String())
+	if runes := []rune(cleaned); len(runes) > 64 {
+		cleaned = string(runes[:64])
+	}
+	return cleaned
+}
+
+type statusView struct {
+	Portal     string        `json:"portal"`
+	Identity   auth.Identity `json:"account"`
+	DeviceName string        `json:"deviceName,omitempty"`
+	SignedInAt *time.Time    `json:"signedInAt,omitempty"`
+	Store      string        `json:"credentialStore"`
+	WebsiteAPI string        `json:"websiteApi,omitempty"`
+	Active     *bool         `json:"active,omitempty"`
+}
+
+func accountLabel(id auth.Identity) string {
+	switch {
+	case id.Username != "" && id.Name != "":
+		return fmt.Sprintf("%s (%s)", id.Username, id.Name)
+	case id.Username != "":
+		return id.Username
+	case id.Email != "":
+		return id.Email
+	}
+	return id.Subject
+}
+
+func newLogoutCmd(f *cmdutil.Factory) *cobra.Command {
+	return &cobra.Command{
+		Use:   "logout",
+		Short: "Revoke the CLI's sign-in and delete local credentials",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			manager, err := f.Auth()
+			if err != nil {
+				return err
+			}
+			revoked, err := manager.Logout(cmd.Context())
+			if errors.Is(err, auth.ErrNoCredentials) {
+				return clierr.ErrNotLoggedIn
+			}
+			if err != nil {
+				return err
+			}
+			printer, err := f.Printer()
+			if err != nil {
+				return err
+			}
+			return printer.Print(map[string]any{"portal": manager.Portal, "revoked": revoked}, func(t *output.Table) {
+				t.Field("Signed out of", manager.Portal)
+				if !revoked {
+					t.Field("Note", "the Portal could not be reached; revoke \"HsuLab CLI\" under signed-in devices")
+				}
+			})
+		},
+	}
+}
+
+func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Show which account the CLI is signed in as",
+		Long:  "Show the stored sign-in and check with the Portal that it is still accepted.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			manager, err := f.Auth()
+			if err != nil {
+				return err
+			}
+			creds, err := manager.Credentials()
+			if errors.Is(err, auth.ErrNoCredentials) {
+				return clierr.ErrNotLoggedIn
+			}
+			if err != nil {
+				return err
+			}
+			identity, tokenErr := currentAccount(cmd.Context(), f)
+			var cliErr *clierr.Error
+			if errors.As(tokenErr, &cliErr) && cliErr.Exit == clierr.ExitAuth {
+				return cliErr
+			}
+			active := tokenErr == nil
+			if active {
+				creds.Identity = identity
+				_ = manager.SetIdentity(identity)
+			}
+			printer, err := f.Printer()
+			if err != nil {
+				return err
+			}
+			signedIn := creds.SignedInAt
+			view := statusView{
+				Portal: creds.Portal, Identity: creds.Identity, DeviceName: creds.DeviceName, SignedInAt: &signedIn,
+				Store: manager.Store.Location(), WebsiteAPI: creds.Server.WebsiteAPIBase, Active: &active,
+			}
+			return printer.Print(view, func(t *output.Table) {
+				t.Field("Portal", creds.Portal)
+				t.Field("Account", accountLabel(creds.Identity))
+				t.Field("Device", creds.DeviceName)
+				t.Field("Signed in", creds.SignedInAt.Local().Format(time.DateTime))
+				t.Field("Credentials", manager.Store.Location())
+				if creds.Server.WebsiteAPIBase != "" {
+					t.Field("Website API", creds.Server.WebsiteAPIBase)
+				}
+				if active {
+					t.Field("Status", "active")
+				} else {
+					t.Field("Status", "could not verify: "+tokenErr.Error())
+				}
+			})
+		},
+	}
+}
+
+func newTokenCmd(f *cmdutil.Factory) *cobra.Command {
+	var resource string
+	cmd := &cobra.Command{
+		Use:   "token",
+		Short: "Print a short-lived access token for scripts",
+		Long: `Print a short-lived (about five minutes) bearer token for the Portal or website API.
+Prefer ` + "`hsulab api`" + `, which refreshes tokens automatically. Treat the output as a secret.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			manager, err := f.Auth()
+			if err != nil {
+				return err
+			}
+			creds, err := manager.Credentials()
+			if errors.Is(err, auth.ErrNoCredentials) {
+				return clierr.ErrNotLoggedIn
+			}
+			if err != nil {
+				return err
+			}
+			target := creds.Server.PortalResource
+			switch resource {
+			case "portal":
+			case "website":
+				if creds.Server.WebsiteResource == "" {
+					return clierr.UsageError("this Portal does not advertise a website API")
+				}
+				target = creds.Server.WebsiteResource
+			default:
+				return clierr.UsageError("--resource must be portal or website")
+			}
+			token, err := manager.Token(cmd.Context(), target, "")
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(f.IOStreams.Out, token)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&resource, "resource", "portal", "API the token is for: portal or website")
+	return cmd
+}

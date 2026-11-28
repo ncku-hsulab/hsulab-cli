@@ -1,0 +1,45 @@
+[tools]
+go = "1.27.4"
+golangci-lint = "2.15.0"
+goreleaser = "2.20.3"
+
+[tasks.fmt]
+description = "Format Go code (gofumpt, goimports)"
+run = "golangci-lint fmt ./..."
+
+[tasks.lint]
+description = "Lint Go code"
+run = "golangci-lint run ./..."
+
+[tasks.test]
+description = "Run the tests"
+run = "go test -race ./..."
+
+[tasks.generate]
+description = "Regenerate API types from the vendored contracts and the command reference"
+run = ["go generate ./...", "go run ./tools/gendocs docs/commands"]
+
+[tasks.sync-contracts]
+description = "Copy the API contracts and rich-text schema from sibling portal/website checkouts, then regenerate"
+run = """
+set -eu
+portal="${PORTAL_OPENAPI:-../portal/apps/api/openapi.json}"
+site="${SITE_OPENAPI:-../website/openapi/website-api.json}"
+go run ./tools/trimspec -in "$portal" -out internal/api/portal/openapi.json \
+  -title "HsuLab Portal API (CLI subset)" \
+  -path /api/v1/me -path /api/v1/cli -path /api/v1/admin/app-routes \
+  -path /api/v1/admin/apps -path /api/v1/admin/app-categories -path /api/v1/admin/users
+cp "$site" internal/api/site/openapi.json
+website="${WEBSITE_DIR:-../website}"
+(cd "$website" && bun -e 'import { richTextSchema } from "./src/features/rich-text/server/rich-text-schema.server.ts"; console.log(JSON.stringify(richTextSchema(), null, 2))') > internal/richtext/schema.json
+go generate ./...
+"""
+
+[tasks.build]
+description = "Build a local snapshot for every platform into dist/"
+run = "goreleaser build --snapshot --clean"
+
+[tasks.check]
+description = "Everything CI checks"
+depends = ["lint", "test"]
+run = ["go run ./tools/gendocs docs/commands", "git diff --exit-code -- docs/commands internal/api"]
