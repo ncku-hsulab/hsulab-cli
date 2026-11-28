@@ -12,7 +12,7 @@ import (
 
 // Problem is one thing the server would remove or refuse.
 type Problem struct {
-	Kind    string `json:"kind"` // element, attribute, style, link, limit
+	Kind    string `json:"kind"` // element, attribute, style, link, image, limit
 	Name    string `json:"name"`
 	Path    string `json:"path,omitempty"`
 	Message string `json:"message"`
@@ -26,6 +26,9 @@ type Report struct {
 	Characters    int       `json:"characters"`
 	TextChars     int       `json:"textCharacters"`
 	Problems      []Problem `json:"problems"`
+	// Warnings are accepted for drafts but refused later, such as images without alt text,
+	// which block publishing.
+	Warnings []Problem `json:"warnings,omitempty"`
 }
 
 // Validate checks body in the given stored format (RICH_HTML or PLAIN).
@@ -51,11 +54,13 @@ func (s *Schema) Validate(body, format string) Report {
 			break
 		}
 		var text strings.Builder
-		for i, n := range nodes {
-			s.walk(n, nodePath("", n, i), &r, &text)
+		top := map[string]int{}
+		for _, n := range nodes {
+			s.walk(n, nodePath("", n, siblingIndex(top, n)), &r, &text)
 		}
 		r.TextChars = utf8.RuneCountInString(strings.TrimSpace(text.String()))
-		if r.TextChars == 0 && !containsElement(nodes, "hr") {
+		// An image counts as content: a body may be a single figure.
+		if r.TextChars == 0 && !containsElement(nodes, "hr") && !containsElement(nodes, "img") {
 			r.add("limit", "empty", "", "the body has no readable text")
 		}
 		if s.Limits.PlainChars > 0 && r.TextChars > s.Limits.PlainChars {
@@ -89,15 +94,13 @@ func (s *Schema) walk(n *html.Node, path string, r *Report, text *strings.Builde
 		r.add("element", n.Data, path, fmt.Sprintf("<%s> is not allowed; allowed elements: %s", n.Data, strings.Join(s.TagNames(), ", ")))
 	} else {
 		s.checkAttributes(n, rule, path, r)
+		if n.Data == "img" {
+			s.checkImage(n, path, r)
+		}
 	}
 	index := map[string]int{}
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		position := 0
-		if child.Type == html.ElementNode {
-			position = index[child.Data]
-			index[child.Data]++
-		}
-		s.walk(child, nodePath(path, child, position), r, text)
+		s.walk(child, nodePath(path, child, siblingIndex(index, child)), r, text)
 	}
 }
 
@@ -127,6 +130,43 @@ func (s *Schema) checkAttributes(n *html.Node, rule TagRule, path string, r *Rep
 			}
 		}
 	}
+}
+
+// checkImage mirrors the website's image rule: the src must be an upload's URL, alt text has a
+// length limit, and an image without alt text can be saved but not published.
+func (s *Schema) checkImage(n *html.Node, path string, r *Report) {
+	src := attr(n, "src")
+	switch s.ClassifySrc(src) {
+	case SrcExternal:
+		kind := "external URLs"
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(src)), "data:") {
+			kind = "data: URLs"
+		}
+		r.add("image", truncate(src, 200), path, kind+" are not allowed as images; download the image, save it next to the content file and reference the file (the CLI uploads it)")
+	case SrcLocal:
+		if strings.TrimSpace(src) == "" {
+			r.add("image", "", path, "an image needs a src")
+		} else {
+			r.add("image", truncate(src, 200), path, "a local file must be uploaded first; `hsulab site content|publication create|update` uploads it and rewrites the src")
+		}
+	}
+	alt := strings.Join(strings.Fields(attr(n, "alt")), " ")
+	if count := utf8.RuneCountInString(alt); count > s.Images.AltChars {
+		r.add("attribute", "alt", path, fmt.Sprintf("alt text is %d characters; the limit is %d", count, s.Images.AltChars))
+	}
+	if alt == "" && s.Images.AltRequiredToPublish {
+		r.Warnings = append(r.Warnings, Problem{
+			Kind: "image", Name: truncate(src, 200), Path: path,
+			Message: "no alt text: allowed in a draft, but publishing is refused until every image has one",
+		})
+	}
+}
+
+func truncate(value string, limit int) string {
+	if utf8.RuneCountInString(value) <= limit {
+		return value
+	}
+	return string([]rune(value)[:limit])
 }
 
 func (s *Schema) checkStyle(style, path string, r *Report) {
@@ -181,6 +221,17 @@ func (s *Schema) checkLink(href string) string {
 		}
 	}
 	return fmt.Sprintf("href %q must start with #, a single /, or one of %s", href, strings.Join(s.Link.Protocols, " "))
+}
+
+// siblingIndex counts elements by name among siblings, so paths read like the website's
+// (p[2] is the second <p>).
+func siblingIndex(seen map[string]int, n *html.Node) int {
+	if n.Type != html.ElementNode {
+		return 0
+	}
+	at := seen[n.Data]
+	seen[n.Data]++
+	return at
 }
 
 func nodePath(parent string, n *html.Node, position int) string {

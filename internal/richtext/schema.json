@@ -1,5 +1,5 @@
 {
-  "version": "405876a01a927ae6",
+  "version": "33df802cf803cdc4",
   "formats": [
     "PLAIN",
     "RICH_HTML"
@@ -91,6 +91,15 @@
         "href"
       ],
       "notes": "Link; href must follow the link rules."
+    },
+    "img": {
+      "attributes": [
+        "src",
+        "alt",
+        "width",
+        "height"
+      ],
+      "notes": "Uploaded image only; src, alt, width and height must follow the image rules (no other attributes)."
     },
     "div": {
       "attributes": [
@@ -195,6 +204,33 @@
   "inputTypes": [
     "checkbox"
   ],
+  "images": {
+    "srcPattern": "^\\/media\\/content\\/(c[a-z0-9]{24})$",
+    "upload": {
+      "path": "/api/v1/media",
+      "field": "file",
+      "maxBytes": 8388608,
+      "maxEdge": 2400,
+      "formats": [
+        "jpeg",
+        "png",
+        "webp",
+        "gif",
+        "heic",
+        "avif"
+      ]
+    },
+    "altChars": 300,
+    "altRequiredToPublish": true,
+    "notes": {
+      "upload": "POST /api/v1/media (multipart/form-data, field file) returns { id, url, width, height }.",
+      "src": "Exactly the url an upload returned (/media/content/<id>). External, data: and other URLs are refused.",
+      "permission": "An image may be placed by its uploader, by anyone who may edit an item already using it, or anywhere once a published item uses it; editors and administrators may place any image.",
+      "alt": "Alternative text. Optional while saving a draft; publishing is refused (alt_required) while any image has empty alt.",
+      "dimensions": "width and height are set from the stored image on save; omit them or send the values the upload returned.",
+      "rendering": "Published pages add loading=lazy and decoding=async; an image is visible to visitors only while a public item uses it."
+    }
+  },
   "limits": {
     "bodyChars": 80000,
     "plainChars": 20000
@@ -209,6 +245,7 @@
       "heading",
       "horizontalRule",
       "htmlBlock",
+      "image",
       "listItem",
       "orderedList",
       "paragraph",

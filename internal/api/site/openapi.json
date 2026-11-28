@@ -647,7 +647,7 @@
     "/api/v1/content/{kind}/{id}/publish": {
       "post": {
         "operationId": "publishContent",
-        "summary": "Publish a draft.",
+        "summary": "Publish a draft. Refused with alt_required (details.images) while any image lacks alt text.",
         "security": [
           {
             "bearer": []
@@ -763,6 +763,16 @@
           },
           "415": {
             "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "alt_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -2381,7 +2391,7 @@
     "/api/v1/publications/{id}/publish": {
       "post": {
         "operationId": "publishPublication",
-        "summary": "Publish a draft output.",
+        "summary": "Publish a draft output. Refused with alt_required (details.images) while any image in body or bodyEn lacks alt text.",
         "security": [
           {
             "bearer": []
@@ -2484,6 +2494,16 @@
           },
           "415": {
             "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "alt_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -3245,6 +3265,111 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/media": {
+      "post": {
+        "operationId": "uploadMedia",
+        "summary": "Upload an image for a rich-text body. It is re-encoded as WebP without metadata and stays private to the uploader until a saved body uses it; unused uploads are deleted after 24 hours.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaUploadForm"
+              }
+            }
+          }
+        },
+        "description": "Counts toward the per-account quota of 60 writes per minute. Uploads are also limited to 60 per hour and 100 not yet used by any item, per account.",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized, invalid_token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -4529,6 +4654,7 @@
               "payload_too_large",
               "unsupported_media_type",
               "author_required",
+              "alt_required",
               "content_rejected",
               "unsupported",
               "rate_limited",
@@ -4555,6 +4681,47 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "MediaUpload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "height": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      },
+      "MediaUploadForm": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "One JPEG, PNG, WebP, GIF, HEIC or AVIF image of at most 8388608 bytes."
+          }
+        },
+        "required": [
+          "file"
+        ]
       },
       "OpenApiDocument": {
         "type": "object",
@@ -4794,6 +4961,18 @@
               "null"
             ]
           },
+          "volume": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "pages": {
             "type": [
               "string",
@@ -4916,6 +5095,8 @@
           "projectUrl",
           "fullTextUrl",
           "codeUrl",
+          "volume",
+          "issue",
           "pages",
           "showcased",
           "titleEn",
@@ -5157,6 +5338,32 @@
                 "type": "string",
                 "maxLength": 2048,
                 "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "volume": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[0-9A-Za-z\\s.,:\\u2013\\u2014-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issue": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[0-9A-Za-z\\s.,:\\u2013\\u2014-]*$"
               },
               {
                 "type": "null"
@@ -5670,6 +5877,32 @@
               }
             ]
           },
+          "volume": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[0-9A-Za-z\\s.,:\\u2013\\u2014-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issue": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[0-9A-Za-z\\s.,:\\u2013\\u2014-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pages": {
             "default": null,
             "anyOf": [
@@ -5872,6 +6105,74 @@
               "type": "string"
             }
           },
+          "images": {
+            "type": "object",
+            "properties": {
+              "srcPattern": {
+                "type": "string"
+              },
+              "upload": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "maxBytes": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "maxEdge": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "formats": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "path",
+                  "field",
+                  "maxBytes",
+                  "maxEdge",
+                  "formats"
+                ],
+                "additionalProperties": false
+              },
+              "altChars": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "altRequiredToPublish": {
+                "type": "boolean"
+              },
+              "notes": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "srcPattern",
+              "upload",
+              "altChars",
+              "altRequiredToPublish",
+              "notes"
+            ],
+            "additionalProperties": false
+          },
           "limits": {
             "type": "object",
             "properties": {
@@ -5923,6 +6224,7 @@
           "styleProperties",
           "link",
           "inputTypes",
+          "images",
           "limits",
           "tiptap"
         ],
@@ -5970,7 +6272,8 @@
                     "element",
                     "attribute",
                     "style",
-                    "link"
+                    "link",
+                    "image"
                   ]
                 },
                 "name": {
@@ -5978,6 +6281,13 @@
                 },
                 "path": {
                   "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "external",
+                    "unavailable"
+                  ]
                 }
               },
               "required": [

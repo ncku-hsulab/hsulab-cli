@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for ContentChangeKind.
@@ -522,61 +523,64 @@ func (e DoiLookup1PapersType) Valid() bool {
 
 // Defines values for ErrorError.
 const (
-	AuthorRequired       ErrorError = "author_required"
-	Conflict             ErrorError = "conflict"
-	ContentRejected      ErrorError = "content_rejected"
-	DuplicateDoi         ErrorError = "duplicate_doi"
-	DuplicateSlug        ErrorError = "duplicate_slug"
-	Forbidden            ErrorError = "forbidden"
-	InvalidRequest       ErrorError = "invalid_request"
-	InvalidToken         ErrorError = "invalid_token"
-	MethodNotAllowed     ErrorError = "method_not_allowed"
-	NotFound             ErrorError = "not_found"
-	PayloadTooLarge      ErrorError = "payload_too_large"
-	RateLimited          ErrorError = "rate_limited"
-	TranslationExists    ErrorError = "translation_exists"
-	Unauthorized         ErrorError = "unauthorized"
-	Unavailable          ErrorError = "unavailable"
-	Unsupported          ErrorError = "unsupported"
-	UnsupportedMediaType ErrorError = "unsupported_media_type"
+	ErrorErrorAltRequired          ErrorError = "alt_required"
+	ErrorErrorAuthorRequired       ErrorError = "author_required"
+	ErrorErrorConflict             ErrorError = "conflict"
+	ErrorErrorContentRejected      ErrorError = "content_rejected"
+	ErrorErrorDuplicateDoi         ErrorError = "duplicate_doi"
+	ErrorErrorDuplicateSlug        ErrorError = "duplicate_slug"
+	ErrorErrorForbidden            ErrorError = "forbidden"
+	ErrorErrorInvalidRequest       ErrorError = "invalid_request"
+	ErrorErrorInvalidToken         ErrorError = "invalid_token"
+	ErrorErrorMethodNotAllowed     ErrorError = "method_not_allowed"
+	ErrorErrorNotFound             ErrorError = "not_found"
+	ErrorErrorPayloadTooLarge      ErrorError = "payload_too_large"
+	ErrorErrorRateLimited          ErrorError = "rate_limited"
+	ErrorErrorTranslationExists    ErrorError = "translation_exists"
+	ErrorErrorUnauthorized         ErrorError = "unauthorized"
+	ErrorErrorUnavailable          ErrorError = "unavailable"
+	ErrorErrorUnsupported          ErrorError = "unsupported"
+	ErrorErrorUnsupportedMediaType ErrorError = "unsupported_media_type"
 )
 
 // Valid indicates whether the value is a known member of the ErrorError enum.
 func (e ErrorError) Valid() bool {
 	switch e {
-	case AuthorRequired:
+	case ErrorErrorAltRequired:
 		return true
-	case Conflict:
+	case ErrorErrorAuthorRequired:
 		return true
-	case ContentRejected:
+	case ErrorErrorConflict:
 		return true
-	case DuplicateDoi:
+	case ErrorErrorContentRejected:
 		return true
-	case DuplicateSlug:
+	case ErrorErrorDuplicateDoi:
 		return true
-	case Forbidden:
+	case ErrorErrorDuplicateSlug:
 		return true
-	case InvalidRequest:
+	case ErrorErrorForbidden:
 		return true
-	case InvalidToken:
+	case ErrorErrorInvalidRequest:
 		return true
-	case MethodNotAllowed:
+	case ErrorErrorInvalidToken:
 		return true
-	case NotFound:
+	case ErrorErrorMethodNotAllowed:
 		return true
-	case PayloadTooLarge:
+	case ErrorErrorNotFound:
 		return true
-	case RateLimited:
+	case ErrorErrorPayloadTooLarge:
 		return true
-	case TranslationExists:
+	case ErrorErrorRateLimited:
 		return true
-	case Unauthorized:
+	case ErrorErrorTranslationExists:
 		return true
-	case Unavailable:
+	case ErrorErrorUnauthorized:
 		return true
-	case Unsupported:
+	case ErrorErrorUnavailable:
 		return true
-	case UnsupportedMediaType:
+	case ErrorErrorUnsupported:
+		return true
+	case ErrorErrorUnsupportedMediaType:
 		return true
 	default:
 		return false
@@ -845,6 +849,7 @@ func (e RichTextValidationBodyFormat) Valid() bool {
 const (
 	RichTextValidationResultRemovedKindAttribute RichTextValidationResultRemovedKind = "attribute"
 	RichTextValidationResultRemovedKindElement   RichTextValidationResultRemovedKind = "element"
+	RichTextValidationResultRemovedKindImage     RichTextValidationResultRemovedKind = "image"
 	RichTextValidationResultRemovedKindLink      RichTextValidationResultRemovedKind = "link"
 	RichTextValidationResultRemovedKindStyle     RichTextValidationResultRemovedKind = "style"
 )
@@ -856,9 +861,29 @@ func (e RichTextValidationResultRemovedKind) Valid() bool {
 		return true
 	case RichTextValidationResultRemovedKindElement:
 		return true
+	case RichTextValidationResultRemovedKindImage:
+		return true
 	case RichTextValidationResultRemovedKindLink:
 		return true
 	case RichTextValidationResultRemovedKindStyle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RichTextValidationResultRemovedReason.
+const (
+	RichTextValidationResultRemovedReasonExternal    RichTextValidationResultRemovedReason = "external"
+	RichTextValidationResultRemovedReasonUnavailable RichTextValidationResultRemovedReason = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the RichTextValidationResultRemovedReason enum.
+func (e RichTextValidationResultRemovedReason) Valid() bool {
+	switch e {
+	case RichTextValidationResultRemovedReasonExternal:
+		return true
+	case RichTextValidationResultRemovedReasonUnavailable:
 		return true
 	default:
 		return false
@@ -1563,6 +1588,20 @@ type Error struct {
 // ErrorError defines model for Error.Error.
 type ErrorError string
 
+// MediaUpload defines model for MediaUpload.
+type MediaUpload struct {
+	Height int    `json:"height"`
+	Id     string `json:"id"`
+	Url    string `json:"url"`
+	Width  int    `json:"width"`
+}
+
+// MediaUploadForm defines model for MediaUploadForm.
+type MediaUploadForm struct {
+	// File One JPEG, PNG, WebP, GIF, HEIC or AVIF image of at most 8388608 bytes.
+	File openapi_types.File `json:"file"`
+}
+
 // OpenApiDocument defines model for OpenApiDocument.
 type OpenApiDocument map[string]any
 
@@ -1620,6 +1659,7 @@ type Publication struct {
 		Version       int       `json:"version"`
 	} `json:"history"`
 	Id         string            `json:"id"`
+	Issue      *string           `json:"issue"`
 	Pages      *string           `json:"pages"`
 	Progress   *string           `json:"progress"`
 	ProgressEn *string           `json:"progressEn"`
@@ -1634,6 +1674,7 @@ type Publication struct {
 	Type       PublicationType   `json:"type"`
 	Venue      string            `json:"venue"`
 	Version    int               `json:"version"`
+	Volume     *string           `json:"volume"`
 	Year       int               `json:"year"`
 }
 
@@ -1686,6 +1727,7 @@ type PublicationCreate struct {
 	CodeUrl     *string               `json:"codeUrl"`
 	Doi         *string               `json:"doi"`
 	FullTextUrl *string               `json:"fullTextUrl"`
+	Issue       *string               `json:"issue"`
 	Pages       *string               `json:"pages"`
 	Progress    *string               `json:"progress"`
 	ProgressEn  *string               `json:"progressEn"`
@@ -1696,6 +1738,7 @@ type PublicationCreate struct {
 	TitleEn     *string               `json:"titleEn"`
 	Type        PublicationCreateType `json:"type"`
 	Venue       string                `json:"venue"`
+	Volume      *string               `json:"volume"`
 	Year        int                   `json:"year"`
 }
 
@@ -1788,6 +1831,7 @@ type PublicationUpdate struct {
 	CodeUrl     *string               `json:"codeUrl"`
 	Doi         *string               `json:"doi"`
 	FullTextUrl *string               `json:"fullTextUrl"`
+	Issue       *string               `json:"issue"`
 	Pages       *string               `json:"pages"`
 	Progress    *string               `json:"progress"`
 	ProgressEn  *string               `json:"progressEn"`
@@ -1800,6 +1844,7 @@ type PublicationUpdate struct {
 	Type        PublicationUpdateType `json:"type"`
 	Venue       string                `json:"venue"`
 	Version     int                   `json:"version"`
+	Volume      *string               `json:"volume"`
 	Year        int                   `json:"year"`
 }
 
@@ -1815,8 +1860,21 @@ type PublicationVersion struct {
 type RichTextSchema struct {
 	Formats          []RichTextSchemaFormats `json:"formats"`
 	GlobalAttributes []string                `json:"globalAttributes"`
-	InputTypes       []string                `json:"inputTypes"`
-	Limits           struct {
+	Images           struct {
+		AltChars             int               `json:"altChars"`
+		AltRequiredToPublish bool              `json:"altRequiredToPublish"`
+		Notes                map[string]string `json:"notes"`
+		SrcPattern           string            `json:"srcPattern"`
+		Upload               struct {
+			Field    string   `json:"field"`
+			Formats  []string `json:"formats"`
+			MaxBytes int      `json:"maxBytes"`
+			MaxEdge  int      `json:"maxEdge"`
+			Path     string   `json:"path"`
+		} `json:"upload"`
+	} `json:"images"`
+	InputTypes []string `json:"inputTypes"`
+	Limits     struct {
 		BodyChars  int `json:"bodyChars"`
 		PlainChars int `json:"plainChars"`
 	} `json:"limits"`
@@ -1859,15 +1917,19 @@ type RichTextValidationBodyFormat string
 type RichTextValidationResult struct {
 	Ok      bool `json:"ok"`
 	Removed []struct {
-		Kind RichTextValidationResultRemovedKind `json:"kind"`
-		Name string                              `json:"name"`
-		Path *string                             `json:"path,omitempty"`
+		Kind   RichTextValidationResultRemovedKind    `json:"kind"`
+		Name   string                                 `json:"name"`
+		Path   *string                                `json:"path,omitempty"`
+		Reason *RichTextValidationResultRemovedReason `json:"reason,omitempty"`
 	} `json:"removed"`
 	Sanitized string `json:"sanitized"`
 }
 
 // RichTextValidationResultRemovedKind defines model for RichTextValidationResult.Removed.Kind.
 type RichTextValidationResultRemovedKind string
+
+// RichTextValidationResultRemovedReason defines model for RichTextValidationResult.Removed.Reason.
+type RichTextValidationResultRemovedReason string
 
 // TaxonomyChange defines model for TaxonomyChange.
 type TaxonomyChange struct {
@@ -2050,6 +2112,9 @@ type TranslateContentJSONRequestBody = ContentVersion
 
 // UnpublishContentJSONRequestBody defines body for UnpublishContent for application/json ContentType.
 type UnpublishContentJSONRequestBody = ContentVersion
+
+// UploadMediaMultipartRequestBody defines body for UploadMedia for multipart/form-data ContentType.
+type UploadMediaMultipartRequestBody = MediaUploadForm
 
 // CreatePublicationJSONRequestBody defines body for CreatePublication for application/json ContentType.
 type CreatePublicationJSONRequestBody = PublicationCreate

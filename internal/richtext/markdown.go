@@ -25,7 +25,9 @@ var markdown = goldmark.New(
 
 // MarkdownToHTML renders Markdown and rewrites the result into the editor's stored shapes:
 // task lists become Tiptap taskList/taskItem markup and code-block languages move from
-// class="language-x" to data-language.
+// class="language-x" to data-language. Images lose their title (the website keeps only src,
+// alt, width and height) and a paragraph holding only images is unwrapped, since images are
+// blocks in the editor.
 func MarkdownToHTML(source []byte) (string, error) {
 	var rendered bytes.Buffer
 	if err := markdown.Convert(source, &rendered); err != nil {
@@ -37,7 +39,7 @@ func MarkdownToHTML(source []byte) (string, error) {
 		return "", err
 	}
 	var out bytes.Buffer
-	for _, n := range nodes {
+	for _, n := range unwrapImageParagraphs(nodes) {
 		normalize(n)
 		if err := xhtml.Render(&out, n); err != nil {
 			return "", err
@@ -60,6 +62,8 @@ func normalize(n *xhtml.Node) {
 				removeAttr(n, "class")
 				setAttr(n, "data-language", lang)
 			}
+		case "img":
+			removeAttr(n, "title")
 		case "ol":
 			if start := attr(n, "start"); start != "" {
 				removeAttr(n, "start")
@@ -70,6 +74,45 @@ func normalize(n *xhtml.Node) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		normalize(c)
 	}
+}
+
+// unwrapImageParagraphs replaces each top-level <p> that holds only images (and whitespace)
+// with those images.
+func unwrapImageParagraphs(nodes []*xhtml.Node) []*xhtml.Node {
+	out := make([]*xhtml.Node, 0, len(nodes))
+	for _, n := range nodes {
+		if !onlyImages(n) {
+			out = append(out, n)
+			continue
+		}
+		for c := n.FirstChild; c != nil; {
+			next := c.NextSibling
+			n.RemoveChild(c)
+			if c.Type == xhtml.ElementNode && c.Data == "img" {
+				out = append(out, c)
+			}
+			c = next
+		}
+	}
+	return out
+}
+
+func onlyImages(n *xhtml.Node) bool {
+	if n.Type != xhtml.ElementNode || n.Data != "p" || n.FirstChild == nil {
+		return false
+	}
+	images := 0
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch {
+		case c.Type == xhtml.ElementNode && c.Data == "img":
+			images++
+		case c.Type == xhtml.TextNode && strings.TrimSpace(c.Data) == "":
+		case c.Type == xhtml.ElementNode && c.Data == "br":
+		default:
+			return false
+		}
+	}
+	return images > 0
 }
 
 func isTaskList(ul *xhtml.Node) bool {

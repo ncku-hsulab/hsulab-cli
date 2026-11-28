@@ -29,6 +29,7 @@ type Schema struct {
 	StyleProperties  map[string]StyleProperty `json:"styleProperties"`
 	Link             LinkRule                 `json:"link"`
 	InputTypes       []string                 `json:"inputTypes"`
+	Images           ImageRule                `json:"images"`
 	Limits           Limits                   `json:"limits"`
 	Tiptap           struct {
 		Nodes []string `json:"nodes"`
@@ -36,7 +37,38 @@ type Schema struct {
 	} `json:"tiptap"`
 
 	styleMatchers map[string]*regexp.Regexp
+	imageSrc      *regexp.Regexp
 }
+
+// ImageRule describes images in bodies: uploads only, referenced by the URL the upload
+// returned.
+type ImageRule struct {
+	SrcPattern           string            `json:"srcPattern"`
+	Upload               ImageUpload       `json:"upload"`
+	AltChars             int               `json:"altChars"`
+	AltRequiredToPublish bool              `json:"altRequiredToPublish"`
+	Notes                map[string]string `json:"notes"`
+}
+
+// ImageUpload is the upload endpoint and its limits.
+type ImageUpload struct {
+	Path     string   `json:"path"`
+	Field    string   `json:"field"`
+	MaxBytes int64    `json:"maxBytes"`
+	MaxEdge  int      `json:"maxEdge"`
+	Formats  []string `json:"formats"`
+}
+
+// Fallbacks for a schema that predates images.
+const (
+	defaultImageSrcPattern = `^/media/content/(c[a-z0-9]{24})$`
+	defaultUploadPath      = "/api/v1/media"
+	defaultUploadField     = "file"
+	defaultUploadMaxBytes  = 8 << 20
+	defaultAltChars        = 300
+)
+
+var defaultImageFormats = []string{"jpeg", "png", "webp", "gif", "heic", "avif"}
 
 // TagRule lists the attributes an element uses.
 type TagRule struct {
@@ -96,6 +128,30 @@ func Parse(data []byte) (*Schema, error) {
 		}
 		s.styleMatchers[name] = re
 	}
+	img := &s.Images
+	if img.SrcPattern == "" {
+		img.SrcPattern = defaultImageSrcPattern
+	}
+	if img.Upload.Path == "" {
+		img.Upload.Path = defaultUploadPath
+	}
+	if img.Upload.Field == "" {
+		img.Upload.Field = defaultUploadField
+	}
+	if img.Upload.MaxBytes <= 0 {
+		img.Upload.MaxBytes = defaultUploadMaxBytes
+	}
+	if len(img.Upload.Formats) == 0 {
+		img.Upload.Formats = defaultImageFormats
+	}
+	if img.AltChars <= 0 {
+		img.AltChars = defaultAltChars
+	}
+	re, err := regexp.Compile(img.SrcPattern)
+	if err != nil {
+		return nil, fmt.Errorf("image src pattern: %w", err)
+	}
+	s.imageSrc = re
 	return s, nil
 }
 
