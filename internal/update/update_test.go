@@ -57,7 +57,7 @@ func TestExtractBinary(t *testing.T) {
 	var tgz bytes.Buffer
 	gz := gzip.NewWriter(&tgz)
 	tw := tar.NewWriter(gz)
-	for name, body := range map[string]string{"README.md": "x", "hsulab": "binary"} {
+	for name, body := range map[string]string{"README.md": "x", binaryName(): "binary"} {
 		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg})
 		_, _ = tw.Write([]byte(body))
 	}
@@ -68,10 +68,10 @@ func TestExtractBinary(t *testing.T) {
 	}
 	var zipped bytes.Buffer
 	zw := zip.NewWriter(&zipped)
-	w, _ := zw.Create("hsulab.exe")
+	w, _ := zw.Create("hsulab_1.0.0_windows_amd64/" + binaryName())
 	_, _ = w.Write([]byte("exe"))
 	_ = zw.Close()
-	if _, err := extractBinary("a.zip", zipped.Bytes()); err != nil && binaryName() == "hsulab.exe" {
-		t.Fatal(err)
+	if got, err := extractBinary("a.zip", zipped.Bytes()); err != nil || string(got) != "exe" {
+		t.Fatalf("zip: %q %v", got, err)
 	}
 }
