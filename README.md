@@ -85,6 +85,35 @@ hsulab api /api/v1/me
 hsulab api --site /api/v1/publications -q type=CONFERENCE_PAPER --jq '.items[].title'
 ```
 
+## AI agents
+
+Coding agents such as Claude Code and Codex can use `hsulab` with your own permissions. Paste
+this into an agent session and add your task (`hsulab agent prompt` prints the same text):
+
+```
+You can work on the HsuLab lab website and Portal through the `hsulab` CLI.
+
+1. Run `hsulab version`. If it is missing, install it:
+   macOS/Linux: curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.sh | sh
+   Windows (PowerShell): irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.ps1 | iex
+2. Run `hsulab agent guide` and follow it. The same guide is at https://github.com/ncku-hsulab/hsulab-cli/blob/main/skills/hsulab/SKILL.md
+3. Run `hsulab auth status`. If I am not signed in, ask me to run `hsulab auth login` myself. Never ask for or handle my passwords, codes or tokens.
+4. Before you publish, delete, or change access or SSO settings, show me exactly what will change and wait for my OK.
+
+My task:
+```
+
+- `hsulab agent guide` prints the agent guide built into the binary, so it always matches the
+  installed version. The source is [skills/hsulab/SKILL.md](skills/hsulab/SKILL.md), an
+  [Agent Skill](https://agentskills.io).
+- `hsulab agent skill install` writes the skill to `~/.claude/skills/hsulab/` so Claude Code loads
+  it automatically; `--target codex` writes to `~/.agents/skills/hsulab/` (Codex), and `--dir`
+  to any skills directory, such as a repository's `.claude/skills`. An existing different copy is
+  kept unless `--force` is given; run it again after `hsulab update`.
+
+Agents never sign in for you: `hsulab auth login` and `hsulab auth verify` need a person to
+approve in the Portal.
+
 ## Output and scripting
 
 | | |
@@ -108,6 +137,7 @@ silences update notices.
 - [Authentication](docs/AUTHENTICATION.md): sign-in flows, tokens and credential storage
 - [Website content](docs/CONTENT.md): the content file format and the rich-text rules
 - [Releasing](docs/RELEASING.md): CI, signed releases and self-update
+- [Agent guide](skills/hsulab/SKILL.md): how coding agents use the CLI (`hsulab agent guide`)
 
 ## Development
 

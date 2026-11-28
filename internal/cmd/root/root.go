@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/agentcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/apicmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/application"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/authcmd"
@@ -53,7 +54,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 	}
 	add("core", route.NewExposeCmd(f), route.NewCmd(f), application.NewCmd(f), user.NewCmd(f))
 	add("site", site.NewCmd(f))
-	add("tool", authcmd.NewCmd(f), apicmd.NewCmd(f), configcmd.NewCmd(f), updatecmd.NewCmd(f), versioncmd.NewCmd(f))
+	add("tool", authcmd.NewCmd(f), agentcmd.NewCmd(f), apicmd.NewCmd(f), configcmd.NewCmd(f), updatecmd.NewCmd(f), versioncmd.NewCmd(f))
 	cmd.SetHelpCommandGroupID("tool")
 	cmd.SetCompletionCommandGroupID("tool")
 	return cmd

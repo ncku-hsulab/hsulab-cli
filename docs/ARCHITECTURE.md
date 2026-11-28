@@ -22,6 +22,7 @@ internal/app/          wires production dependencies, runs the tree, renders err
 internal/cmd/root/     assembles the command tree and global flags
 internal/cmd/<feature> one package per feature: commands plus the feature's API calls
     authcmd/           auth login | logout | status | token
+    agentcmd/          agent guide | prompt | skill install: help for coding agents
     apicmd/            api: authenticated raw requests
     route/             expose, route …: app routes and gateway probes
     application/       app …: catalog entries and OIDC/SAML settings
@@ -40,6 +41,7 @@ internal/update/       release lookup, Sigstore verification, binary replacement
 internal/output/       JSON/YAML/table printing and jq
 internal/config/       settings file
 internal/cmdtest/      test harness: commands against fake servers
+skills/                Agent Skills shipped with the CLI (embedded by agentcmd)
 tools/                 trimspec (contract vendoring), gendocs (command reference)
 ```
 
