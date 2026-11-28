@@ -117,7 +117,7 @@ func TestClassifySrc(t *testing.T) {
 		media: SrcMedia, " " + media + " ": SrcMedia, media + "x": SrcLocal,
 		"https://example.org/a.png": SrcExternal, "HTTP://x/a.png": SrcExternal, "data:image/png;base64,AA": SrcExternal,
 		"//cdn.example/a.png": SrcExternal, "file:///tmp/a.png": SrcExternal,
-		"./fig.png": SrcLocal, "fig.png": SrcLocal, "/Users/me/fig.png": SrcLocal, `C:\figs\a.png`: SrcLocal, "../a b.png": SrcLocal,
+		"./fig.png": SrcLocal, "fig.png": SrcLocal, "/Users/me/fig.png": SrcLocal, `C:\figs\a.png`: SrcLocal, "C:/figs/a.png": SrcLocal, "C:%5Cfigs%5Ca.png": SrcLocal, "../a b.png": SrcLocal,
 	}
 	for src, want := range cases {
 		if got := s.ClassifySrc(src); got != want {

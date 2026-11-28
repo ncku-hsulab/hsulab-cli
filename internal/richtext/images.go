@@ -34,7 +34,7 @@ func (s *Schema) ClassifySrc(src string) SrcKind {
 		return SrcMedia
 	case strings.HasPrefix(src, "//"):
 		return SrcExternal
-	case len(src) >= 3 && src[1] == ':' && (src[2] == '\\' || src[2] == '/') && isLetter(src[0]):
+	case isDrivePath(src):
 		return SrcLocal
 	case schemePrefix.MatchString(src):
 		return SrcExternal
@@ -45,6 +45,15 @@ func (s *Schema) ClassifySrc(src string) SrcKind {
 // IsMediaSrc reports whether src is exactly an uploaded image URL.
 func (s *Schema) IsMediaSrc(src string) bool {
 	return s.imageSrc != nil && s.imageSrc.MatchString(strings.TrimSpace(src))
+}
+
+// isDrivePath matches a Windows drive path, C:\ or C:/, also as Markdown percent-encodes the
+// backslash (C:%5C).
+func isDrivePath(src string) bool {
+	if len(src) < 3 || src[1] != ':' || !isLetter(src[0]) {
+		return false
+	}
+	return src[2] == '\\' || src[2] == '/' || strings.HasPrefix(strings.ToUpper(src[2:]), "%5C")
 }
 
 func isLetter(b byte) bool { return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }

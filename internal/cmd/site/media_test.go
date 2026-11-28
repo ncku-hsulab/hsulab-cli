@@ -197,7 +197,7 @@ func TestCreateUploadsLocalImagesOnceAndRewrites(t *testing.T) {
 	kept := "/media/content/" + mediaID(99)
 	post := filepath.Join(dir, "post.md")
 	writeText(t, post, "---\nkind: blog\nslug: t\ntitle: T\n---\nText.\n\n![first](./fig.png)\n\n"+
-		"![again]("+filepath.Join(dir, "fig.png")+")\n\n![](<img/圖 二.png>)\n\n"+
+		"![again]("+filepath.ToSlash(filepath.Join(dir, "fig.png"))+")\n\n![](<img/圖 二.png>)\n\n"+
 		`<img src="`+kept+`" alt="kept" width="1" height="1">`+"\n")
 	if err := env.Run(NewCmd, "content", "create", "--file", post); err != nil {
 		t.Fatal(err)
