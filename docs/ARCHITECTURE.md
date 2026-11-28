@@ -27,7 +27,7 @@ internal/cmd/<feature> one package per feature: commands plus the feature's API 
     route/             expose, route …: app routes and gateway probes
     application/       app …: catalog entries and OIDC/SAML settings
     user/              user …: account administration
-    site/              site …: content, publications, taxonomy, schema, validate
+    site/              site …: content, publications, media, taxonomy, schema, validate
     updatecmd/ versioncmd/ configcmd/
 internal/cmdutil/      Factory (dependency injection), confirmations, input helpers
 internal/clierr/       error model: codes and exit statuses

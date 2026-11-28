@@ -57,9 +57,12 @@ Bodies are stored as a strict HTML subset that the website editor (Tiptap) produ
 machine-readable rule set is printed by `hsulab site schema` (or fetched with `--remote`); it lists
 every allowed element and attribute, the allowed inline styles and the link rules. In short:
 
-- Elements: `p br h1–h4 strong em u s del blockquote ul ol li pre code hr a div span table thead
-  tbody tr th td details summary`, and `input type="checkbox"` inside checklists. There are no
-  images, iframes, scripts, forms or embedded styles.
+- Elements: `p br h1–h4 strong em u s del blockquote ul ol li pre code hr a img div span table
+  thead tbody tr th td details summary`, and `input type="checkbox"` inside checklists. There are
+  no iframes, scripts, forms or embedded styles.
+- Images: `<img src="/media/content/<id>" alt="…" width height>` only, where the src is a URL an
+  upload returned (see [Images](#images)). External and `data:` URLs are refused; alt text is at
+  most 300 characters.
 - No `class` and no event-handler attributes. Inline `style` may set only `color`,
   `background-color` and `text-align`.
 - Links: `https:`, `http:`, `mailto:`, `tel:`, root-relative paths (`/research`, never `//host`)
@@ -76,7 +79,45 @@ the removed parts in `details.removed`) instead of silently dropping it.
 
 Markdown bodies are converted to that subset: CommonMark plus GitHub tables, strikethrough and
 task lists. Task lists, code-block languages and list start numbers are rewritten to the editor's
-markup. Raw HTML passes through and is validated like any other HTML. Images and fifth- or
+markup; image titles are dropped and a paragraph holding only images becomes the images (they are
+blocks in the editor). Raw HTML passes through and is validated like any other HTML. Fifth- or
 sixth-level headings are not supported by the website and are reported by `validate`.
 
-`hsulab site render post.md` prints the converted HTML.
+`hsulab site render post.md` prints the converted HTML (with local image paths as written).
+
+## Images
+
+Bodies show only images uploaded to the website. Keep the image files next to the content file
+and reference them by path; the CLI uploads them:
+
+```markdown
+The new rack layout:
+
+![GPU 叢集的機櫃配置](./rack.png)
+
+<img src="figures/throughput.png" alt="Throughput before and after the upgrade">
+```
+
+- A src is a local file path relative to the content file's directory (the working directory
+  for stdin) or absolute. In Markdown, write names with spaces as `![…](<./my figure.png>)`.
+- `site content create|update` and `site publication create|update` check the whole body first,
+  then upload each local file once (the same file referenced twice is uploaded once) and rewrite
+  its src, width and height to the upload. A publication's front-matter `bodyEn` (HTML) is
+  handled the same way. `site content preview` uploads too, so the preview shows the images.
+- `/media/content/<id>` srcs are kept as they are, so a file written by `get --export` can be
+  edited and updated without uploading again.
+- `https://`, `http://`, `//host` and `data:` srcs are refused locally, before anything is
+  uploaded: download the image, save it next to the file and reference it instead.
+- Accepted: JPEG, PNG, WebP, GIF, HEIC and AVIF up to 8 MB (from `images.upload` in
+  `hsulab site schema`). SVG is not accepted. The website re-encodes images as WebP no larger
+  than 2400 px and strips their metadata.
+- Alt text may be missing in a draft (the CLI warns), but publishing is refused with
+  `alt_required` (exit 6) until every image has one; the error names the images.
+- An image stays private to its uploader until a saved body uses it and is visible to visitors
+  only while a published item shows it. Uploads no saved body uses are deleted after 24 hours;
+  uploads are limited to 60 per hour and 100 unused per person (exit 8 when exceeded).
+
+`hsulab site validate post.md` lists every image with what would happen to it (`upload`, kept
+as already uploaded, or refused) without uploading, and checks local files for size and format.
+`hsulab site media upload fig.png --alt "…"` uploads one image and prints its URL with ready
+`<img>` and Markdown snippets, for HTML written by hand.

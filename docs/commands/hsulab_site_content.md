@@ -23,6 +23,11 @@ A content file looks like this (front matter keys are the API's field names):
 Pages use visibility, navigationLabel, menuPlacement and menuPosition instead of the
 post fields. `hsulab site content get --export` writes an existing item in this format.
 
+Images are local files referenced from the body, as ![描述](./figure.png) or
+<img src="./figure.png" alt="…">: create and update upload them (each file once) and rewrite
+the src to the uploaded /media/content/<id>. External and data: URLs are refused before
+anything is uploaded. Publishing needs alt text on every image.
+
 ### Options
 
 ```
@@ -43,7 +48,7 @@ post fields. `hsulab site content get --export` writes an existing item in this 
 * [hsulab site content delete](hsulab_site_content_delete.md)	 - Delete an item after reviewing what goes with it
 * [hsulab site content get](hsulab_site_content_get.md)	 - Show one item, or export it as an editable content file
 * [hsulab site content list](hsulab_site_content_list.md)	 - List content you can manage
-* [hsulab site content preview](hsulab_site_content_preview.md)	 - Render a content file the way the website will publish it (read-only)
+* [hsulab site content preview](hsulab_site_content_preview.md)	 - Render a content file the way the website will publish it (saves nothing)
 * [hsulab site content publish](hsulab_site_content_publish.md)	 - Publish the current draft
 * [hsulab site content translate](hsulab_site_content_translate.md)	 - Create the other-language draft of a post
 * [hsulab site content unpublish](hsulab_site_content_unpublish.md)	 - Return a published item to draft

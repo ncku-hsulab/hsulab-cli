@@ -146,8 +146,9 @@ user's OK. `unpublish` returns an item to draft; `delete` shows what is removed 
 Bodies are stored as a strict HTML subset. `hsulab site schema` prints the complete machine-readable
 rules (`--remote` for the website's copy). In short:
 
-- No images, iframes, scripts, forms, `class`, event handlers or embedded styles; inline `style`
-  only `color`, `background-color`, `text-align`. Headings `h1`–`h4` only.
+- No iframes, scripts, forms, `class`, event handlers or embedded styles; inline `style`
+  only `color`, `background-color`, `text-align`. Headings `h1`–`h4` only. Images only as
+  uploads (see below).
 - Links: `https:`, `http:`, `mailto:`, `tel:`, root-relative paths (`/research`) and `#fragments`.
 - Markdown: CommonMark plus GitHub tables, strikethrough and task lists; `hsulab site render
   post.md` prints the converted HTML.
@@ -155,6 +156,26 @@ rules (`--remote` for the website's copy). In short:
 
 A `content_rejected` error (exit 6) lists the removed parts in `details.removed`: fix the source,
 do not strip content silently.
+
+### Images
+
+1. Save each image next to the content file (JPEG, PNG, WebP, GIF, HEIC or AVIF, at most 8 MB;
+   no SVG) and reference it with alt text describing what it shows:
+   `![GPU 叢集的機櫃配置](./rack.png)` (or `<img src="./rack.png" alt="…">`). Use
+   `![…](<./my figure.png>)` for names with spaces.
+2. `hsulab site validate post.md` lists every image and what will happen: `upload` (local file,
+   checked but not uploaded), `already uploaded` (`/media/content/<id>`) or refused.
+3. `site content create|update` and `site publication create|update` upload local images first
+   (each file once) and rewrite the src to `/media/content/<id>`; exported files keep those URLs,
+   so `get --export` and `update` round-trip without uploading again.
+4. External images (`https://…`, `data:`) are refused before anything is uploaded. Never hotlink
+   or embed them; ask the user for the file, or download it only if they confirm it may be used.
+5. Alt text is optional in a draft (you get a warning) but publishing is refused with
+   `alt_required` (exit 6), naming the images without it. Write real descriptions; never invent
+   what an image shows: ask the user.
+6. `hsulab site media upload fig.png --alt "…"` uploads a single image and prints its URL with
+   ready `<img>`/Markdown snippets. An image is visible to visitors only while a published item
+   shows it; uploads no saved body uses are deleted after 24 hours.
 
 ### Publications
 

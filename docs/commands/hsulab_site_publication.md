@@ -23,6 +23,9 @@ front matter; the Markdown/HTML body becomes the publication's description:
 Paper types need a venue and at least one author. `hsulab site publication doi` looks up
 metadata by DOI or title before you write the file.
 
+Local images in the body (and in an HTML bodyEn field) are uploaded on create and update,
+as for content; publishing needs alt text on every image.
+
 ### Options
 
 ```

@@ -5,7 +5,10 @@ Check a content file against the rich-text rules
 ### Synopsis
 
 Check a content file (Markdown or HTML, with optional front matter) and report every
-element, attribute, style or link the website would refuse. Exits 6 when there are problems.
+element, attribute, style, link or image the website would refuse. Exits 6 when there are
+problems. Images are listed with what create/update would do with them: keep an uploaded
+image, upload a local file (checked for size and format, but not uploaded here), or refuse
+an external URL. Images without alt text are warnings: drafts may omit it, publishing may not.
 --remote also asks the website's own sanitiser, which is the final authority.
 
 ```

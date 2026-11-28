@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -32,7 +33,7 @@ check a file before uploading. Permissions are the website's: members write thei
 posts, editors and administrators manage everything.`,
 	}
 	cmd.AddCommand(newContentCmd(f), newPublicationCmd(f), newTaxonomyCmd(f),
-		newSchemaCmd(f), newValidateCmd(f), newRenderCmd(f))
+		newMediaCmd(f), newSchemaCmd(f), newValidateCmd(f), newRenderCmd(f))
 	return cmd
 }
 
@@ -94,7 +95,10 @@ func newValidateCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "validate <file|->",
 		Short: "Check a content file against the rich-text rules",
 		Long: `Check a content file (Markdown or HTML, with optional front matter) and report every
-element, attribute, style or link the website would refuse. Exits 6 when there are problems.
+element, attribute, style, link or image the website would refuse. Exits 6 when there are
+problems. Images are listed with what create/update would do with them: keep an uploaded
+image, upload a local file (checked for size and format, but not uploaded here), or refuse
+an external URL. Images without alt text are warnings: drafts may omit it, publishing may not.
 --remote also asks the website's own sanitiser, which is the final authority.`,
 		Example: `  hsulab site validate post.md
   hsulab site validate --format html --remote body.html`,
@@ -115,8 +119,28 @@ element, attribute, style or link the website would refuse. Exits 6 when there a
 			if err != nil {
 				return err
 			}
+			refs := []imageRef{}
+			var fileProblems []richtext.Problem
+			if bodyFormat == "RICH_HTML" {
+				if refs, fileProblems, err = planImages(schema, body, doc.Dir); err != nil {
+					return err
+				}
+				// Local files are checked above; validate the rest as if they were uploaded.
+				if body, err = withPlaceholders(body, refs); err != nil {
+					return err
+				}
+			}
 			report := schema.Validate(body, bodyFormat)
-			result := map[string]any{"local": report}
+			report.Problems = append(fileProblems, report.Problems...)
+			for i, w := range report.Warnings {
+				for _, ref := range refs {
+					if w.Name == placeholderSrc && w.Path == ref.Path {
+						report.Warnings[i].Name = ref.Src
+					}
+				}
+			}
+			report.OK = len(report.Problems) == 0
+			result := map[string]any{"local": report, "images": refs}
 			ok := report.OK
 			if remote {
 				server, err := call(cmd.Context(), f, http.MethodPost, "/api/v1/rich-text/validate", nil,
@@ -124,6 +148,7 @@ element, attribute, style or link the website would refuse. Exits 6 when there a
 				if err != nil {
 					return err
 				}
+				ignorePlaceholders(server)
 				result["remote"] = server
 				if serverOK, _ := server["ok"].(bool); !serverOK {
 					ok = false
@@ -138,11 +163,13 @@ element, attribute, style or link the website would refuse. Exits 6 when there a
 					t.Field("Local check", fmt.Sprintf("ok (%d characters, schema %s)", report.TextChars, report.SchemaVersion))
 				}
 				for _, p := range report.Problems {
-					location := p.Path
-					if location == "" {
-						location = "-"
-					}
-					t.Field(p.Kind, fmt.Sprintf("%s at %s: %s", p.Name, location, p.Message))
+					t.Field(p.Kind, problemLine(p))
+				}
+				for _, p := range report.Warnings {
+					t.Field("warning", problemLine(p))
+				}
+				for _, ref := range refs {
+					t.Field(fmt.Sprintf("image %d", ref.Position), imageLine(ref))
 				}
 				if remote {
 					t.Field("Website check", fmt.Sprint(result["remote"]))
@@ -159,6 +186,46 @@ element, attribute, style or link the website would refuse. Exits 6 when there a
 	cmd.Flags().BoolVar(&remote, "remote", false, "also validate with the website (requires sign-in)")
 	cmd.Flags().StringVar(&format, "format", "", "body format: markdown, html or plain (default: from front matter or extension)")
 	return cmd
+}
+
+func problemLine(p richtext.Problem) string {
+	location := p.Path
+	if location == "" {
+		location = "-"
+	}
+	return fmt.Sprintf("%s at %s: %s", p.Name, location, p.Message)
+}
+
+func imageLine(ref imageRef) string {
+	switch ref.Action {
+	case "upload":
+		return fmt.Sprintf("%s: upload (%s, %s)", ref.Src, ref.Format, size(ref.Bytes))
+	case "keep":
+		return ref.Src + ": already uploaded"
+	}
+	return ref.Src + ": refused"
+}
+
+// ignorePlaceholders drops the website's "unavailable" reports for local images validate
+// stood in for, and recomputes ok.
+func ignorePlaceholders(server map[string]any) {
+	removed, ok := server["removed"].([]any)
+	if !ok {
+		return
+	}
+	kept := []any{}
+	for _, entry := range removed {
+		if item, ok := entry.(map[string]any); ok && item["kind"] == "image" && item["name"] == placeholderSrc {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	if len(kept) == len(removed) {
+		return
+	}
+	server["removed"] = kept
+	server["ok"] = len(kept) == 0
+	delete(server, "sanitized") // it lacks the stand-in images
 }
 
 func newRenderCmd(f *cmdutil.Factory) *cobra.Command {
@@ -190,7 +257,15 @@ func readDocument(f *cmdutil.Factory, path string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ParseDocument(data, path)
+	doc, err := ParseDocument(data, path)
+	if err != nil {
+		return nil, err
+	}
+	doc.Dir = "."
+	if path != "-" {
+		doc.Dir = filepath.Dir(path)
+	}
+	return doc, nil
 }
 
 func writeFile(path string, data []byte) error {

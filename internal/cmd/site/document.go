@@ -27,6 +27,9 @@ type Document struct {
 	Fields map[string]any
 	Body   string
 	Format string // markdown, html or plain
+	// Dir is the directory local image paths are relative to: the file's own directory, or
+	// the working directory for stdin.
+	Dir string
 }
 
 // localKeys are front-matter keys the CLI consumes instead of sending.

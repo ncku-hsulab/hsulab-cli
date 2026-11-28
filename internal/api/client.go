@@ -175,7 +175,7 @@ func (c *Client) decodeError(req Request, res *Response) error {
 		e.Exit = clierr.ExitNotFound
 	case http.StatusConflict, http.StatusPreconditionFailed:
 		e.Exit, e.Hint = clierr.ExitConflict, "re-read the object and retry with its current version"
-	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusRequestEntityTooLarge:
+	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType:
 		e.Exit = clierr.ExitInvalid
 	case http.StatusTooManyRequests:
 		e.Exit = clierr.ExitRateLimited

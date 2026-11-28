@@ -40,7 +40,10 @@ front matter; the Markdown/HTML body becomes the publication's description:
   We present …
 
 Paper types need a venue and at least one author. ` + "`hsulab site publication doi`" + ` looks up
-metadata by DOI or title before you write the file.`,
+metadata by DOI or title before you write the file.
+
+Local images in the body (and in an HTML bodyEn field) are uploaded on create and update,
+as for content; publishing needs alt text on every image.`,
 	}
 	cmd.AddCommand(newPublicationListCmd(f), newPublicationGetCmd(f), newPublicationCreateCmd(f), newPublicationUpdateCmd(f),
 		newPublicationActionCmd(f, "publish"), newPublicationActionCmd(f, "unpublish"), newShowcaseCmd(f),
@@ -151,10 +154,15 @@ func newPublicationGetCmd(f *cmdutil.Factory) *cobra.Command {
 }
 
 // publicationPayload builds the request from a file: front matter plus the converted body.
-func publicationPayload(doc *Document) (map[string]any, error) {
+// Local images in the body (and in an HTML bodyEn front-matter field) are uploaded, after the
+// unknown-key check, so a typo never costs an upload.
+func publicationPayload(ctx context.Context, f *cmdutil.Factory, doc *Document, up *uploader, allowed map[string]bool) (map[string]any, error) {
 	payload := doc.APIFields()
+	if unknown := unknownKeys(payload, allowed); len(unknown) > 0 {
+		return nil, clierr.UsageError("unknown front-matter keys: %s", strings.Join(unknown, ", "))
+	}
 	if strings.TrimSpace(doc.Body) != "" {
-		body, format, err := prepareBody(doc)
+		body, format, err := prepareBody(ctx, f, doc, up)
 		if err != nil {
 			return nil, err
 		}
@@ -162,6 +170,13 @@ func publicationPayload(doc *Document) (map[string]any, error) {
 			return nil, clierr.UsageError("a publication body must be Markdown or HTML")
 		}
 		payload["body"] = body
+	}
+	if bodyEn, ok := payload["bodyEn"].(string); ok && strings.TrimSpace(bodyEn) != "" {
+		rewritten, err := prepareRichHTML(ctx, f, up, bodyEn, doc.Dir, "bodyEn")
+		if err != nil {
+			return nil, err
+		}
+		payload["bodyEn"] = rewritten
 	}
 	return payload, nil
 }
@@ -178,12 +193,13 @@ func newPublicationCreateCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			payload, err := publicationPayload(doc)
+			up, err := newBodyUploader(f)
 			if err != nil {
 				return err
 			}
-			if unknown := unknownKeys(payload, publicationCreateFields); len(unknown) > 0 {
-				return clierr.UsageError("unknown front-matter keys: %s", strings.Join(unknown, ", "))
+			payload, err := publicationPayload(cmd.Context(), f, doc, up, publicationCreateFields)
+			if err != nil {
+				return err
 			}
 			if _, ok := payload["doi"]; !ok {
 				payload["doi"] = nil
@@ -193,8 +209,9 @@ func newPublicationCreateCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			if publish {
-				if change, err = publicationAction(cmd.Context(), f, str(change, "id"), "publish", change["version"]); err != nil {
-					return err
+				id := str(change, "id")
+				if change, err = publicationAction(cmd.Context(), f, id, "publish", change["version"]); err != nil {
+					return explainAltRequired(err, up, "the draft was created (id "+id+")")
 				}
 			}
 			return printPublication(cmd.Context(), f, "Created", str(change, "id"))
@@ -229,12 +246,13 @@ func newPublicationUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			changes, err := publicationPayload(doc)
+			up, err := newBodyUploader(f)
 			if err != nil {
 				return err
 			}
-			if unknown := unknownKeys(changes, publicationUpdateFields); len(unknown) > 0 {
-				return clierr.UsageError("unknown front-matter keys: %s", strings.Join(unknown, ", "))
+			changes, err := publicationPayload(cmd.Context(), f, doc, up, publicationUpdateFields)
+			if err != nil {
+				return err
 			}
 			// The update replaces the record: start from the current values, then apply the file.
 			payload := keepWritable(current, publicationUpdateFields)
@@ -251,7 +269,7 @@ func newPublicationUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			if publish {
 				if _, err = publicationAction(cmd.Context(), f, id, "publish", change["version"]); err != nil {
-					return err
+					return explainAltRequired(err, up, "the publication was updated")
 				}
 			}
 			return printPublication(cmd.Context(), f, "Updated", id)
@@ -278,7 +296,7 @@ func newPublicationActionCmd(f *cmdutil.Factory, action string) *cobra.Command {
 				return err
 			}
 			if _, err := publicationAction(cmd.Context(), f, args[0], action, current["version"]); err != nil {
-				return err
+				return explainAltRequired(err, nil, "")
 			}
 			return printPublication(cmd.Context(), f, strings.ToUpper(action[:1])+action[1:]+"ed", args[0])
 		},

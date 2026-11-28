@@ -50,7 +50,12 @@ A content file looks like this (front matter keys are the API's field names):
   The cluster now has **eight** nodes…
 
 Pages use visibility, navigationLabel, menuPlacement and menuPosition instead of the
-post fields. ` + "`hsulab site content get --export`" + ` writes an existing item in this format.`,
+post fields. ` + "`hsulab site content get --export`" + ` writes an existing item in this format.
+
+Images are local files referenced from the body, as ![描述](./figure.png) or
+<img src="./figure.png" alt="…">: create and update upload them (each file once) and rewrite
+the src to the uploaded /media/content/<id>. External and data: URLs are refused before
+anything is uploaded. Publishing needs alt text on every image.`,
 	}
 	cmd.AddCommand(newContentListCmd(f), newContentGetCmd(f), newContentCreateCmd(f), newContentUpdateCmd(f),
 		newContentActionCmd(f, "publish", "Publish the current draft"),
@@ -203,24 +208,78 @@ func exportItem(f *cmdutil.Factory, item map[string]any, path string) error {
 	return nil
 }
 
-// prepareBody converts and locally validates a document's body before upload.
-func prepareBody(doc *Document) (string, string, error) {
+// prepareBody converts and locally validates a document's body, then uploads the local
+// images it references and points them at the uploads. Nothing is uploaded unless the whole
+// body passes the local check.
+func prepareBody(ctx context.Context, f *cmdutil.Factory, doc *Document, up *uploader) (string, string, error) {
 	body, format, err := doc.StoredBody()
 	if err != nil {
 		return "", "", err
 	}
+	if format != "RICH_HTML" {
+		if report := up.schema.Validate(body, format); !report.OK {
+			return "", "", rejectedError(report.Problems, "")
+		}
+		return body, format, nil
+	}
+	body, err = prepareRichHTML(ctx, f, up, body, doc.Dir, "")
+	return body, format, err
+}
+
+// prepareRichHTML checks an HTML body (field names a front-matter body such as bodyEn) and
+// uploads its local images.
+func prepareRichHTML(ctx context.Context, f *cmdutil.Factory, up *uploader, body, dir, field string) (string, error) {
+	refs, problems, err := planImages(up.schema, body, dir)
+	if err != nil {
+		return "", err
+	}
+	checked, err := withPlaceholders(body, refs)
+	if err != nil {
+		return "", err
+	}
+	problems = append(problems, up.schema.Validate(checked, "RICH_HTML").Problems...)
+	if len(problems) > 0 {
+		return "", rejectedError(problems, field)
+	}
+	for i := range refs {
+		refs[i].Field = field
+	}
+	warnMissingAlt(f, refs)
+	return uploadImages(ctx, up, body, refs)
+}
+
+// rejectedError reports local validation problems, listing the first few in the message.
+func rejectedError(problems []richtext.Problem, field string) error {
+	where := "the body"
+	if field != "" {
+		where = field
+	}
+	lines := make([]string, 0, 6)
+	for i, p := range problems {
+		if i == 5 {
+			lines = append(lines, fmt.Sprintf("  … and %d more", len(problems)-5))
+			break
+		}
+		location := ""
+		if p.Path != "" {
+			location = " at " + p.Path
+		}
+		lines = append(lines, fmt.Sprintf("  %s %s%s: %s", p.Kind, p.Name, location, p.Message))
+	}
+	return &clierr.Error{
+		Exit: clierr.ExitInvalid, Code: "content_rejected",
+		Message: fmt.Sprintf("%s has %d problem(s) the website would refuse:\n%s", where, len(problems), strings.Join(lines, "\n")),
+		Hint:    "run `hsulab site validate` for details", Details: problems,
+	}
+}
+
+// newBodyUploader is the uploader a write command uses for its document's images.
+func newBodyUploader(f *cmdutil.Factory) (*uploader, error) {
 	schema, err := richtext.Embedded()
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	if report := schema.Validate(body, format); !report.OK {
-		return "", "", &clierr.Error{
-			Exit: clierr.ExitInvalid, Code: "content_rejected",
-			Message: fmt.Sprintf("the body has %d problem(s) the website would refuse", len(report.Problems)),
-			Hint:    "run `hsulab site validate` for details", Details: report.Problems,
-		}
-	}
-	return body, format, nil
+	return newUploader(f, schema), nil
 }
 
 func newContentCreateCmd(f *cmdutil.Factory) *cobra.Command {
@@ -242,7 +301,7 @@ func newContentCreateCmd(f *cmdutil.Factory) *cobra.Command {
 			if err := checkKind(kind); err != nil {
 				return err
 			}
-			body, format, err := prepareBody(doc)
+			up, err := newBodyUploader(f)
 			if err != nil {
 				return err
 			}
@@ -250,14 +309,19 @@ func newContentCreateCmd(f *cmdutil.Factory) *cobra.Command {
 			if unknown := unknownKeys(payload, contentCreateFields); len(unknown) > 0 {
 				return clierr.UsageError("unknown front-matter keys for %s: %s", kind, strings.Join(unknown, ", "))
 			}
+			body, format, err := prepareBody(cmd.Context(), f, doc, up)
+			if err != nil {
+				return err
+			}
 			payload["kind"], payload["body"], payload["bodyFormat"] = kind, body, format
 			change, err := call(cmd.Context(), f, http.MethodPost, "/api/v1/content", nil, payload)
 			if err != nil {
 				return err
 			}
 			if publish {
-				if change, err = contentAction(cmd.Context(), f, kind, str(change, "id"), "publish", change["version"]); err != nil {
-					return err
+				id := str(change, "id")
+				if change, err = contentAction(cmd.Context(), f, kind, id, "publish", change["version"]); err != nil {
+					return explainAltRequired(err, up, "the draft was created (id "+id+")")
 				}
 			}
 			return printContent(cmd.Context(), f, "Created", kind, str(change, "id"))
@@ -316,8 +380,12 @@ from the arguments or from the file's front matter (as written by get --export).
 				payload[key] = value
 			}
 			payload["version"] = version
+			up, err := newBodyUploader(f)
+			if err != nil {
+				return err
+			}
 			if strings.TrimSpace(doc.Body) != "" {
-				body, format, err := prepareBody(doc)
+				body, format, err := prepareBody(cmd.Context(), f, doc, up)
 				if err != nil {
 					return err
 				}
@@ -329,7 +397,7 @@ from the arguments or from the file's front matter (as written by get --export).
 			}
 			if publish {
 				if _, err = contentAction(cmd.Context(), f, kind, id, "publish", change["version"]); err != nil {
-					return err
+					return explainAltRequired(err, up, "the draft was updated")
 				}
 			}
 			return printContent(cmd.Context(), f, "Updated", kind, id)
@@ -357,7 +425,7 @@ func newContentActionCmd(f *cmdutil.Factory, action, short string) *cobra.Comman
 			}
 			change, err := contentAction(cmd.Context(), f, args[0], args[1], action, current["version"])
 			if err != nil {
-				return err
+				return explainAltRequired(err, nil, "")
 			}
 			// translate creates a new item (the other language); show that one.
 			return printContent(cmd.Context(), f, strings.ToUpper(action[:1])+action[1:]+"d", args[0], str(change, "id"))
@@ -425,14 +493,21 @@ func newContentPreviewCmd(f *cmdutil.Factory) *cobra.Command {
 	var file string
 	cmd := &cobra.Command{
 		Use:   "preview --file <post.md>",
-		Short: "Render a content file the way the website will publish it (read-only)",
-		Args:  cobra.NoArgs,
+		Short: "Render a content file the way the website will publish it (saves nothing)",
+		Long: `Render a content file the way the website will publish it. Nothing is saved; local images
+are uploaded so the preview shows them, and uploads no saved body uses are deleted after
+24 hours.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			doc, err := readDocument(f, file)
 			if err != nil {
 				return err
 			}
-			body, format, err := prepareBody(doc)
+			up, err := newBodyUploader(f)
+			if err != nil {
+				return err
+			}
+			body, format, err := prepareBody(cmd.Context(), f, doc, up)
 			if err != nil {
 				return err
 			}

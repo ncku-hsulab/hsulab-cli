@@ -78,6 +78,11 @@ hsulab site content get blog <id> --export post.html   # edit, then:
 hsulab site content update --file post.html
 ```
 
+Images referenced as local files (`![描述](./figure.png)`) are uploaded when the content is
+created or updated, and the reference is rewritten to the uploaded image; external image URLs are
+refused, and publishing needs alt text for every image. `hsulab site media upload` uploads a
+single image. See [Website content](docs/CONTENT.md#images).
+
 Reach any endpoint that has no dedicated command yet:
 
 ```sh

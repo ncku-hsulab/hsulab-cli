@@ -1,6 +1,12 @@
 ## hsulab site content preview
 
-Render a content file the way the website will publish it (read-only)
+Render a content file the way the website will publish it (saves nothing)
+
+### Synopsis
+
+Render a content file the way the website will publish it. Nothing is saved; local images
+are uploaded so the preview shows them, and uploads no saved body uses are deleted after
+24 hours.
 
 ```
 hsulab site content preview --file <post.md> [flags]
