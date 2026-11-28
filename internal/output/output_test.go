@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mattn/go-runewidth"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -39,5 +41,29 @@ func TestFormats(t *testing.T) {
 	}
 	if _, err := New(streams, Options{Format: "table", JQ: "."}); err == nil {
 		t.Error("--jq with --output table accepted")
+	}
+}
+
+func TestTableAlignsWideCharacters(t *testing.T) {
+	var out strings.Builder
+	tb := &Table{}
+	tb.Header("SLUG", "NAME", "TYPE")
+	tb.Row("proxmox-sso", "Proxmox 登入", "OIDC")
+	tb.Row("route-example", "範例應用", "FORWARD_AUTH")
+	tb.Row("nas", "NAS", "OIDC")
+	if err := tb.render(&out); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	// Every TYPE cell starts at the same display column.
+	want := -1
+	for _, line := range lines {
+		col := strings.LastIndex(line, "  ")
+		got := runewidth.StringWidth(line[:col+2])
+		if want == -1 {
+			want = got
+		} else if got != want {
+			t.Fatalf("misaligned: %q starts its last column at %d, want %d\n%s", line, got, want, out.String())
+		}
 	}
 }

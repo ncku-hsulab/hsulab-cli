@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/itchyny/gojq"
+	"github.com/mattn/go-runewidth"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
@@ -178,21 +178,45 @@ func (t *Table) Row(cells ...string) { t.rows = append(t.rows, cells) }
 func (t *Table) Field(name, value string) { t.fields = append(t.fields, [2]string{name, value}) }
 
 func (t *Table) render(out io.Writer) error {
-	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fields := make([][]string, 0, len(t.fields))
 	for _, field := range t.fields {
-		if _, err := fmt.Fprintf(w, "%s:\t%s\n", field[0], field[1]); err != nil {
-			return err
-		}
+		fields = append(fields, []string{field[0] + ":", field[1]})
 	}
+	if err := writeAligned(out, fields); err != nil {
+		return err
+	}
+	lines := t.rows
 	if len(t.headers) > 0 {
-		if _, err := fmt.Fprintln(w, strings.Join(t.headers, "\t")); err != nil {
+		lines = append([][]string{t.headers}, t.rows...)
+	}
+	return writeAligned(out, lines)
+}
+
+// writeAligned pads cells to the widest cell of their column by display width, so CJK and
+// other wide characters (two terminal columns each) line up; columns are two spaces apart.
+func writeAligned(out io.Writer, lines [][]string) error {
+	widths := []int{}
+	for _, cells := range lines {
+		for i, cell := range cells {
+			if i >= len(widths) {
+				widths = append(widths, 0)
+			}
+			widths[i] = max(widths[i], runewidth.StringWidth(cell))
+		}
+	}
+	var b strings.Builder
+	for _, cells := range lines {
+		b.Reset()
+		for i, cell := range cells {
+			b.WriteString(cell)
+			if i < len(cells)-1 {
+				b.WriteString(strings.Repeat(" ", widths[i]-runewidth.StringWidth(cell)+2))
+			}
+		}
+		b.WriteByte('\n')
+		if _, err := io.WriteString(out, b.String()); err != nil {
 			return err
 		}
 	}
-	for _, row := range t.rows {
-		if _, err := fmt.Fprintln(w, strings.Join(row, "\t")); err != nil {
-			return err
-		}
-	}
-	return w.Flush()
+	return nil
 }
