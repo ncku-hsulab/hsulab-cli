@@ -201,7 +201,8 @@ func TestCompletionCommands(t *testing.T) {
 	if err := env.Run(build, "completion", "install", "--auto"); err != nil {
 		t.Fatalf("--auto with no known shell: %v", err)
 	}
-	if err := env.Run(build, "completion", "install"); err == nil || err.Code != "usage" {
+	// (Windows always has PowerShell.)
+	if err := env.Run(build, "completion", "install"); runtime.GOOS != "windows" && (err == nil || err.Code != "usage") {
 		t.Fatalf("without --auto an unknown shell is a usage error, got %v", err)
 	}
 }

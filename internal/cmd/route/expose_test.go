@@ -177,7 +177,7 @@ func (s *started) wait(t *testing.T) *clierr.Error {
 	select {
 	case err := <-s.done:
 		return err
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatalf("command did not finish; stderr:\n%s", s.stderr)
 		return nil
 	}
@@ -185,7 +185,8 @@ func (s *started) wait(t *testing.T) *clierr.Error {
 
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// Generous: on Windows a connection to a closed port takes about a second to be refused.
+	deadline := time.Now().Add(20 * time.Second)
 	for !ok() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
@@ -295,7 +296,8 @@ func TestExposeExplicitLabelConflict(t *testing.T) {
 	portal := &fakePortal{network: "10.1.2.0/24", probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
 	run := start(env, "8080", "--host", "10.1.2.3", "--subdomain", "notebook", "--no-publish")
-	eventually(t, "the route", func() bool { _, creates, _, _ := portal.state(); return creates == 1 })
+	// Not just created: canceled while the create request is in flight, the reply would be lost.
+	eventually(t, "the route", func() bool { return strings.Contains(run.stderr.String(), "Press Ctrl-C") })
 	run.cancel()
 	if err := run.wait(t); err != nil {
 		t.Fatal(err)
