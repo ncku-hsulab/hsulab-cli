@@ -67,6 +67,7 @@ func TestAppDeleteShowsTheImpactThenDeletes(t *testing.T) {
 // First-party apps are deletable, after the warnings and typing the slug.
 func TestAppDeleteOfAFirstPartyAppNeedsTheSlug(t *testing.T) {
 	portal := &fakeApps{warnings: `["此應用由部署設定建立，重新部署後會再出現；要永久移除，請一併從部署設定刪除 OIDC_CLIENTS_JSON 的 x。"]`}
+	t.Setenv("CI", "") // prompting is off under CI
 	env := cmdtest.New(t, portal, nil)
 	env.Factory.IOStreams.SetTTY(true)
 	env.In.WriteString("wrong\n")
