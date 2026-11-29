@@ -27,7 +27,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 * [hsulab auth](hsulab_auth.md)	 - Sign in to the Portal and manage the CLI's credentials
 * [hsulab completion](hsulab_completion.md)	 - Set up shell completion (zsh, bash, fish, PowerShell)
 * [hsulab config](hsulab_config.md)	 - Show or change CLI settings
-* [hsulab expose](hsulab_expose.md)	 - Publish a local service through the lab gateway
+* [hsulab expose](hsulab_expose.md)	 - Publish a service on this computer through the lab gateway
 * [hsulab route](hsulab_route.md)	 - Manage Portal app routes (gateway hostnames)
 * [hsulab site](hsulab_site.md)	 - Write and manage website content
 * [hsulab update](hsulab_update.md)	 - Install the latest release of the CLI

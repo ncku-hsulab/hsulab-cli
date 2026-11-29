@@ -76,6 +76,63 @@ func (e AdminApplicationType) Valid() bool {
 	}
 }
 
+// Defines values for AppDeletedOk.
+const (
+	AppDeletedOkTrue AppDeletedOk = true
+)
+
+// Valid indicates whether the value is a known member of the AppDeletedOk enum.
+func (e AppDeletedOk) Valid() bool {
+	switch e {
+	case AppDeletedOkTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppDeletionAppType.
+const (
+	AppDeletionAppTypeBOOKMARK    AppDeletionAppType = "BOOKMARK"
+	AppDeletionAppTypeFORWARDAUTH AppDeletionAppType = "FORWARD_AUTH"
+	AppDeletionAppTypeOIDC        AppDeletionAppType = "OIDC"
+	AppDeletionAppTypeSAML        AppDeletionAppType = "SAML"
+)
+
+// Valid indicates whether the value is a known member of the AppDeletionAppType enum.
+func (e AppDeletionAppType) Valid() bool {
+	switch e {
+	case AppDeletionAppTypeBOOKMARK:
+		return true
+	case AppDeletionAppTypeFORWARDAUTH:
+		return true
+	case AppDeletionAppTypeOIDC:
+		return true
+	case AppDeletionAppTypeSAML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppDeletionSsoProtocol.
+const (
+	AppDeletionSsoProtocolOIDC AppDeletionSsoProtocol = "OIDC"
+	AppDeletionSsoProtocolSAML AppDeletionSsoProtocol = "SAML"
+)
+
+// Valid indicates whether the value is a known member of the AppDeletionSsoProtocol enum.
+func (e AppDeletionSsoProtocol) Valid() bool {
+	switch e {
+	case AppDeletionSsoProtocolOIDC:
+		return true
+	case AppDeletionSsoProtocolSAML:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppRouteAccess.
 const (
 	AppRouteAccessPUBLIC   AppRouteAccess = "PUBLIC"
@@ -174,13 +231,13 @@ func (e AppRouteRulesMode) Valid() bool {
 
 // Defines values for AppRouteGoneError.
 const (
-	RouteDeleted AppRouteGoneError = "route_deleted"
+	AppRouteGoneErrorRouteDeleted AppRouteGoneError = "route_deleted"
 )
 
 // Valid indicates whether the value is a known member of the AppRouteGoneError enum.
 func (e AppRouteGoneError) Valid() bool {
 	switch e {
-	case RouteDeleted:
+	case AppRouteGoneErrorRouteDeleted:
 		return true
 	default:
 		return false
@@ -1051,6 +1108,21 @@ func (e PasskeyProviderKind) Valid() bool {
 	}
 }
 
+// Defines values for RouteDeletedOk.
+const (
+	RouteDeletedOkTrue RouteDeletedOk = true
+)
+
+// Valid indicates whether the value is a known member of the RouteDeletedOk enum.
+func (e RouteDeletedOk) Valid() bool {
+	switch e {
+	case RouteDeletedOkTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SamlApplicationSettingsNameId.
 const (
 	SamlApplicationSettingsNameIdEmail    SamlApplicationSettingsNameId = "email"
@@ -1813,6 +1885,54 @@ type ApiError struct {
 	Error string `json:"error"`
 }
 
+// AppDeleted defines model for AppDeleted.
+type AppDeleted struct {
+	GatewayVersion *int         `json:"gatewayVersion"`
+	Ok             AppDeletedOk `json:"ok"`
+	RemovalPending bool         `json:"removalPending"`
+}
+
+// AppDeletedOk defines model for AppDeleted.Ok.
+type AppDeletedOk bool
+
+// AppDeletion defines model for AppDeletion.
+type AppDeletion struct {
+	AccessRoles int `json:"accessRoles"`
+	App         struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+		Slug string             `json:"slug"`
+		Type AppDeletionAppType `json:"type"`
+	} `json:"app"`
+	DirectoryRoles int  `json:"directoryRoles"`
+	Icon           bool `json:"icon"`
+	LinkedSignIn   *struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+		Slug string             `json:"slug"`
+	} `json:"linkedSignIn"`
+	Links       int `json:"links"`
+	Preferences int `json:"preferences"`
+	Route       *struct {
+		Hostname string             `json:"hostname"`
+		Id       openapi_types.UUID `json:"id"`
+		Served   bool               `json:"served"`
+	} `json:"route"`
+	SignInFor *struct {
+		Hostname string             `json:"hostname"`
+		Id       openapi_types.UUID `json:"id"`
+	} `json:"signInFor"`
+	Sso *struct {
+		Protocol AppDeletionSsoProtocol `json:"protocol"`
+	} `json:"sso"`
+}
+
+// AppDeletionAppType defines model for AppDeletion.App.Type.
+type AppDeletionAppType string
+
+// AppDeletionSsoProtocol defines model for AppDeletion.Sso.Protocol.
+type AppDeletionSsoProtocol string
+
 // AppRoute defines model for AppRoute.
 type AppRoute struct {
 	Access         AppRouteAccess     `json:"access"`
@@ -2530,6 +2650,16 @@ type RenamePasskey struct {
 type ResetMfa struct {
 	Reason string `json:"reason"`
 }
+
+// RouteDeleted defines model for RouteDeleted.
+type RouteDeleted struct {
+	GatewayVersion *int           `json:"gatewayVersion"`
+	Ok             RouteDeletedOk `json:"ok"`
+	RemovalPending bool           `json:"removalPending"`
+}
+
+// RouteDeletedOk defines model for RouteDeleted.Ok.
+type RouteDeletedOk bool
 
 // RouteSsoLink defines model for RouteSsoLink.
 type RouteSsoLink struct {

@@ -24,7 +24,7 @@ hsulab route update <id|hostname|label> [flags]
       --disable[=true|false]     disable the route
       --enable[=true|false]      enable the route
   -h, --help[=true|false]        help for update
-      --ingress string           entrypoint: internal (LAN/VPN) or wan (public internet)
+      --ingress string           where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)
       --insecure[=true|false]    accept an invalid upstream TLS certificate
       --listed[=true|false]      show it in the Portal's app directory
       --name string              display name

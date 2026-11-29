@@ -5,6 +5,7 @@ package route
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -34,11 +35,30 @@ func (s service) update(ctx context.Context, id string, patch map[string]any) (*
 	return out, s.client.Do(ctx, api.Request{Method: http.MethodPatch, Path: basePath + "/" + id, Body: patch}, out)
 }
 
+// remove deletes a route. The Portal removes it from the gateway at once (only that removal is
+// published); the answer says which configuration did, or that it is being retried.
 func (s service) remove(ctx context.Context, id string, deleteSSO bool) error {
-	return s.client.Do(ctx, api.Request{
+	_, err := s.removeRoute(ctx, id, deleteSSO)
+	return err
+}
+
+func (s service) removeRoute(ctx context.Context, id string, deleteSSO bool) (*portal.RouteDeleted, error) {
+	out := &portal.RouteDeleted{}
+	return out, s.client.Do(ctx, api.Request{
 		Method: http.MethodPost, Path: basePath + "/" + id + "/delete",
 		Body: portal.DeleteAppRoute{DeleteSso: &deleteSSO},
-	}, nil)
+	}, out)
+}
+
+// gatewayRemoval describes where a deleted route stands at the gateway.
+func gatewayRemoval(d *portal.RouteDeleted) string {
+	switch {
+	case d.RemovalPending:
+		return "being removed (the Portal retries within 30 seconds)"
+	case d.GatewayVersion != nil:
+		return fmt.Sprintf("已從閘道移除 — removed in gateway configuration v%d", *d.GatewayVersion)
+	}
+	return "was never published, nothing to remove"
 }
 
 func (s service) publish(ctx context.Context, expected *int) (*portal.PublishedGatewayConfig, error) {

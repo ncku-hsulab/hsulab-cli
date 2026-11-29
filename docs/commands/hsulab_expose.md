@@ -1,32 +1,48 @@
 ## hsulab expose
 
-Publish a local service through the lab gateway
+Publish a service on this computer through the lab gateway
 
 ### Synopsis
 
-Create a Portal app route to a service on this machine and publish it.
+Give a service running on this computer an HTTPS address through the lab gateway.
 
-Before creating anything the CLI checks the network position: it picks this machine's
-address inside a network the Portal approved for upstreams, checks whether the port accepts
-connections on that address (not only on 127.0.0.1), and asks the gateway to connect to it.
-WebSocket upgrades are proxied for http and https routes; --protocol ws also verifies the
-upgrade handshake through the gateway.
+  hsulab expose 8080             temporary: until Ctrl-C (like a tunnel)
+  hsulab expose 8080 --service   permanent: a background agent keeps it
+  hsulab expose --test           try it with a built-in "who am I" page
+  hsulab expose list             what this computer exposes
+  hsulab expose stop <name>      delete one (and stop its agent)
 
-By default the route is temporary: the command stays in the foreground, prints the URL and
-reports when the service comes up or stops answering (it waits when nothing listens yet).
-Ctrl-C deletes the route. If this computer stops reporting, the Portal deletes the route
-about two minutes after the last heartbeat. If the route is deleted on the web, the command
-says so and exits with status 7; it never creates the route again.
+Temporary (default). The command stays in the foreground, prints the URL and reports when
+the service comes up or stops answering; if nothing listens yet it waits instead of failing.
+Ctrl-C deletes the route. If the computer sleeps or the process dies, the Portal deletes the
+route about two minutes after the last heartbeat. If someone deletes the route on the web,
+the command says so and exits with status 7; it never creates the route again.
 
---service keeps the route and installs a background agent for this user (a launchd agent on
-macOS, a systemd user unit on Linux, a scheduled task on Windows; no administrator rights).
-The agent reports "last seen" to the Portal and removes itself when the route is deleted on
-the web; the route stays while the computer is off. See `hsulab expose list` and
-`hsulab expose stop`.
+Permanent (--service). The route stays, and a background agent for your user (launchd on
+macOS, a systemd user unit on Linux, a Task Scheduler task on Windows; no administrator
+rights) reports "last seen" to the Portal. The route survives the computer being off; the
+agent removes itself when the route is deleted on the web. Stop it with `hsulab expose stop`.
 
-The subdomain defaults to a generated "<word>-<8 hex>" label. Access defaults to any
-signed-in Portal account (--access sso); use --access public or --access roles --role X.
-Routes are internal (LAN/VPN) unless --ingress wan is given.
+Where the URL works (--ingress):
+  wan (default)       https://<name>.apps.hsulab.net, on the public internet
+  internal            https://<name>.int.hsulab.net, only on the lab network or VPN
+(When the Portal has no public entrypoint, the default falls back to internal and says so.)
+
+Who may open it (--access):
+  sso (default)       anyone signed in to HsuLab
+  roles --role X      only people with role X (repeat --role for more)
+  public              anyone, without signing in
+
+The name (--subdomain) defaults to a generated "<word>-<8 hex>" label such as heron-0c41f7aa.
+
+Before creating anything, the CLI picks this computer's address inside a network the Portal
+approved for upstreams, checks that the port accepts connections on that address (a service
+bound only to 127.0.0.1 cannot be reached: bind it to 0.0.0.0), and asks the gateway to
+connect. WebSocket upgrades are proxied; --protocol ws also checks the upgrade handshake.
+
+--test starts a small web server on a free port and exposes it temporarily. Its page shows
+who the gateway says you are, the identity headers your service would receive, and whether
+the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JSON.
 
 ```
 hsulab expose <port> [flags]
@@ -35,11 +51,23 @@ hsulab expose <port> [flags]
 ### Examples
 
 ```
-  hsulab expose 8080
-  hsulab expose 3000 --subdomain notebook --access roles --role member
-  hsulab expose 8888 --service --subdomain jupyter
-  hsulab expose 8443 --protocol https --insecure --name "Lab GPU dashboard"
-  hsulab expose 9000 --protocol ws --rule /api=token --ingress wan
+  # Jupyter on port 8888, until Ctrl-C, for anyone signed in to HsuLab
+  hsulab expose 8888
+
+  # The same, but only reachable on the lab network or VPN
+  hsulab expose 8888 --ingress internal
+
+  # A fixed name, only for lab members, kept running in the background
+  hsulab expose 3000 --subdomain notebook --access roles --role member --service
+
+  # See what your service would receive from the gateway
+  hsulab expose --test
+
+  # HTTPS upstream with a self-signed certificate
+  hsulab expose 8443 --protocol https --insecure
+
+  hsulab expose list
+  hsulab expose stop notebook
 ```
 
 ### Options
@@ -52,7 +80,7 @@ hsulab expose <port> [flags]
       --disabled[=true|false]     create the route disabled
   -h, --help[=true|false]         help for expose
       --host string               upstream IP address (default: this machine's address in an approved network)
-      --ingress string            entrypoint: internal (LAN/VPN) or wan (public internet) (default "internal")
+      --ingress string            where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net) (default "wan")
       --insecure[=true|false]     accept an invalid TLS certificate from an https upstream
       --listed[=true|false]       show it in the Portal's app directory
       --name string               display name (default: the hostname label)
@@ -61,9 +89,10 @@ hsulab expose <port> [flags]
       --protocol string           upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades) (default "http")
       --role strings              role allowed when --access roles (repeatable)
       --rule stringArray          path rule PREFIX[:METHODS]=MODE, MODE is public, sso, sso-or-token or token (repeatable)
-      --service[=true|false]      keep the route and run a background agent on this computer instead of staying in the foreground
+      --service[=true|false]      permanent: keep the route and run a background agent on this computer instead of staying in the foreground
       --skip-probe[=true|false]   skip the local and gateway reachability checks
-      --subdomain string          hostname label (default: generated, e.g. heron-0c41f7aa)
+      --subdomain string          name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)
+      --test[=true|false]         expose a built-in "who am I" test page (no port needed; temporary)
       --token-header string       header that carries access tokens for token rules (default Authorization)
 ```
 

@@ -32,7 +32,10 @@ type exposeOptions struct {
 	skipProbe bool
 	disabled  bool
 	service   bool
-	access    accessFlags
+	test      bool
+	// ingressSet is true when --ingress was given (the default may fall back, a choice may not).
+	ingressSet bool
+	access     accessFlags
 }
 
 // NewExposeCmd returns `hsulab expose`.
@@ -40,49 +43,96 @@ func NewExposeCmd(f *cmdutil.Factory) *cobra.Command {
 	opts := &exposeOptions{}
 	cmd := &cobra.Command{
 		Use:   "expose <port>",
-		Short: "Publish a local service through the lab gateway",
-		Long: `Create a Portal app route to a service on this machine and publish it.
+		Short: "Publish a service on this computer through the lab gateway",
+		Long: `Give a service running on this computer an HTTPS address through the lab gateway.
 
-Before creating anything the CLI checks the network position: it picks this machine's
-address inside a network the Portal approved for upstreams, checks whether the port accepts
-connections on that address (not only on 127.0.0.1), and asks the gateway to connect to it.
-WebSocket upgrades are proxied for http and https routes; --protocol ws also verifies the
-upgrade handshake through the gateway.
+  hsulab expose 8080             temporary: until Ctrl-C (like a tunnel)
+  hsulab expose 8080 --service   permanent: a background agent keeps it
+  hsulab expose --test           try it with a built-in "who am I" page
+  hsulab expose list             what this computer exposes
+  hsulab expose stop <name>      delete one (and stop its agent)
 
-By default the route is temporary: the command stays in the foreground, prints the URL and
-reports when the service comes up or stops answering (it waits when nothing listens yet).
-Ctrl-C deletes the route. If this computer stops reporting, the Portal deletes the route
-about two minutes after the last heartbeat. If the route is deleted on the web, the command
-says so and exits with status 7; it never creates the route again.
+Temporary (default). The command stays in the foreground, prints the URL and reports when
+the service comes up or stops answering; if nothing listens yet it waits instead of failing.
+Ctrl-C deletes the route. If the computer sleeps or the process dies, the Portal deletes the
+route about two minutes after the last heartbeat. If someone deletes the route on the web,
+the command says so and exits with status 7; it never creates the route again.
 
---service keeps the route and installs a background agent for this user (a launchd agent on
-macOS, a systemd user unit on Linux, a scheduled task on Windows; no administrator rights).
-The agent reports "last seen" to the Portal and removes itself when the route is deleted on
-the web; the route stays while the computer is off. See ` + "`hsulab expose list`" + ` and
-` + "`hsulab expose stop`" + `.
+Permanent (--service). The route stays, and a background agent for your user (launchd on
+macOS, a systemd user unit on Linux, a Task Scheduler task on Windows; no administrator
+rights) reports "last seen" to the Portal. The route survives the computer being off; the
+agent removes itself when the route is deleted on the web. Stop it with ` + "`hsulab expose stop`" + `.
 
-The subdomain defaults to a generated "<word>-<8 hex>" label. Access defaults to any
-signed-in Portal account (--access sso); use --access public or --access roles --role X.
-Routes are internal (LAN/VPN) unless --ingress wan is given.`,
-		Example: `  hsulab expose 8080
-  hsulab expose 3000 --subdomain notebook --access roles --role member
-  hsulab expose 8888 --service --subdomain jupyter
-  hsulab expose 8443 --protocol https --insecure --name "Lab GPU dashboard"
-  hsulab expose 9000 --protocol ws --rule /api=token --ingress wan`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			port, err := strconv.Atoi(args[0])
-			if err != nil || port < 1 || port > 65535 {
-				return clierr.UsageError("port must be a number between 1 and 65535")
+Where the URL works (--ingress):
+  wan (default)       https://<name>.apps.hsulab.net, on the public internet
+  internal            https://<name>.int.hsulab.net, only on the lab network or VPN
+(When the Portal has no public entrypoint, the default falls back to internal and says so.)
+
+Who may open it (--access):
+  sso (default)       anyone signed in to HsuLab
+  roles --role X      only people with role X (repeat --role for more)
+  public              anyone, without signing in
+
+The name (--subdomain) defaults to a generated "<word>-<8 hex>" label such as heron-0c41f7aa.
+
+Before creating anything, the CLI picks this computer's address inside a network the Portal
+approved for upstreams, checks that the port accepts connections on that address (a service
+bound only to 127.0.0.1 cannot be reached: bind it to 0.0.0.0), and asks the gateway to
+connect. WebSocket upgrades are proxied; --protocol ws also checks the upgrade handshake.
+
+--test starts a small web server on a free port and exposes it temporarily. Its page shows
+who the gateway says you are, the identity headers your service would receive, and whether
+the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JSON.`,
+		Example: `  # Jupyter on port 8888, until Ctrl-C, for anyone signed in to HsuLab
+  hsulab expose 8888
+
+  # The same, but only reachable on the lab network or VPN
+  hsulab expose 8888 --ingress internal
+
+  # A fixed name, only for lab members, kept running in the background
+  hsulab expose 3000 --subdomain notebook --access roles --role member --service
+
+  # See what your service would receive from the gateway
+  hsulab expose --test
+
+  # HTTPS upstream with a self-signed certificate
+  hsulab expose 8443 --protocol https --insecure
+
+  hsulab expose list
+  hsulab expose stop notebook`,
+		Args: func(_ *cobra.Command, args []string) error {
+			switch {
+			case opts.test && len(args) > 0:
+				return clierr.UsageError("--test starts its own server; do not pass a port")
+			case opts.test:
+				return nil
+			case len(args) == 0:
+				return exposeUsage()
+			case len(args) > 1:
+				return clierr.UsageError("expose takes one port, got %d arguments (see `hsulab expose --help`)", len(args))
 			}
-			opts.port = port
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.ingressSet = cmd.Flags().Changed("ingress")
+			if !opts.test {
+				port, err := strconv.Atoi(args[0])
+				if err != nil || port < 1 || port > 65535 {
+					return &clierr.Error{
+						Exit: clierr.ExitUsage, Code: "usage",
+						Message: fmt.Sprintf("%q is not a port (a number between 1 and 65535) or a subcommand", args[0]),
+						Hint:    "subcommands are `list` and `stop <name>`; see `hsulab expose --help`",
+					}
+				}
+				opts.port = port
+			}
 			return runExpose(cmd.Context(), f, opts)
 		},
 	}
 	cmd.AddCommand(newExposeListCmd(f), newExposeStopCmd(f), newExposeAgentCmd(f))
 	flags := cmd.Flags()
 	flags.StringVar(&opts.protocol, "protocol", "http", "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)")
-	flags.StringVar(&opts.subdomain, "subdomain", "", "hostname label (default: generated, e.g. heron-0c41f7aa)")
+	flags.StringVar(&opts.subdomain, "subdomain", "", "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)")
 	flags.StringVar(&opts.host, "host", "", "upstream IP address (default: this machine's address in an approved network)")
 	flags.StringVar(&opts.name, "name", "", "display name (default: the hostname label)")
 	flags.StringVar(&opts.path, "probe-path", "/", "path requested when probing the service")
@@ -90,7 +140,8 @@ Routes are internal (LAN/VPN) unless --ingress wan is given.`,
 	flags.BoolVar(&opts.noPublish, "no-publish", false, "save the route without publishing the gateway configuration")
 	flags.BoolVar(&opts.skipProbe, "skip-probe", false, "skip the local and gateway reachability checks")
 	flags.BoolVar(&opts.disabled, "disabled", false, "create the route disabled")
-	flags.BoolVar(&opts.service, "service", false, "keep the route and run a background agent on this computer instead of staying in the foreground")
+	flags.BoolVar(&opts.service, "service", false, "permanent: keep the route and run a background agent on this computer instead of staying in the foreground")
+	flags.BoolVar(&opts.test, "test", false, "expose a built-in \"who am I\" test page (no port needed; temporary)")
 	opts.access.register(cmd, true)
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"http", "https", "ws", "wss"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
@@ -122,6 +173,16 @@ type reachability struct {
 }
 
 func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) error {
+	if opts.test {
+		switch {
+		case opts.service:
+			return clierr.UsageError("--test is temporary only; it cannot be combined with --service")
+		case opts.host != "":
+			return clierr.UsageError("--test runs on this computer; it cannot be combined with --host")
+		case opts.protocol != "http":
+			return clierr.UsageError("--test serves plain http to the gateway; drop --protocol")
+		}
+	}
 	scheme, websocket, err := parseProtocol(opts.protocol)
 	if err != nil {
 		return err
@@ -142,6 +203,11 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	if err := opts.access.apply(&input); err != nil {
 		return err
 	}
+	if *input.Ingress == portal.AppRouteInputIngressWAN && !overview.WanConfigured && !opts.ingressSet {
+		internal := portal.AppRouteInputIngressINTERNAL
+		input.Ingress = &internal
+		cmdutil.Status(f.IOStreams, "note: this Portal has no public (WAN) entrypoint, so the route is internal: lab network or VPN only")
+	}
 	if *input.Ingress == portal.AppRouteInputIngressWAN && !overview.WanConfigured {
 		return &clierr.Error{
 			Exit: clierr.ExitInvalid, Code: "wan_ingress_not_configured",
@@ -152,6 +218,17 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	candidate, err := chooseUpstream(overview, opts.host)
 	if err != nil {
 		return err
+	}
+	var test *testServer
+	if opts.test {
+		if test, err = startTestServer(f, candidate.Address); err != nil {
+			return err
+		}
+		defer test.close()
+		opts.port = test.port
+		if opts.name == "" {
+			opts.name = "hsulab expose --test"
+		}
 	}
 	checks := &reachability{}
 	if !opts.skipProbe {
@@ -187,6 +264,9 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		result.Published = publishAfterChange(ctx, svc)
 	}
 	target := exposeTarget{routeID: created.Id.String(), host: candidate.Address, port: opts.port, hostname: created.Hostname}
+	if test != nil {
+		test.server.SetAudience(created.Hostname)
+	}
 
 	if opts.service {
 		unit, err := host.install(ctx, target)
@@ -211,8 +291,8 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	if err := printer.Print(result, func(t *output.Table) {
 		t.Field("URL", result.URL)
 		t.Field("Upstream", fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
+		t.Field("Works on", reachableFrom(created.Ingress))
 		t.Field("Access", describeAccess(*created))
-		t.Field("Ingress", strings.ToLower(string(created.Ingress)))
 		switch {
 		case result.Published.Done:
 			t.Field("Published", fmt.Sprintf("gateway configuration v%d", result.Published.Version))
@@ -220,10 +300,15 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 			t.Field("Published", "no — "+result.Published.Reason)
 		}
 		if result.Agent != nil {
-			t.Field("Agent", result.Agent.Manager+" "+result.Agent.Name)
+			t.Field("Kind", "permanent (background agent "+result.Agent.Manager+" "+result.Agent.Name+")")
 			t.Field("Agent file", result.Agent.Path)
+			t.Field("Stop", "hsulab expose stop "+created.HostnameLabel)
 		} else {
-			t.Field("Lease", "temporary (deleted on Ctrl-C, or ~2 minutes after this computer stops reporting)")
+			t.Field("Kind", "temporary (deleted ~2 minutes after this computer stops reporting)")
+			t.Field("Stop", "Ctrl-C, or `hsulab expose stop "+created.HostnameLabel+"` from another terminal")
+		}
+		if test != nil {
+			t.Field("Test page", result.URL+"/  (JSON: "+result.URL+"/api/whoami)")
 		}
 		t.Field("Route ID", created.Id.String())
 	}); err != nil {
@@ -399,4 +484,27 @@ func publishAfterChange(ctx context.Context, svc service) *publishOutcome {
 	default:
 		return &publishOutcome{Reason: err.Error()}
 	}
+}
+
+// exposeUsage answers a bare `hsulab expose`.
+func exposeUsage() error {
+	return &clierr.Error{
+		Exit: clierr.ExitUsage, Code: "usage",
+		Message: "which local port should be exposed?",
+		Hint: `for example:
+  hsulab expose 8080             temporary, until Ctrl-C
+  hsulab expose 8080 --service   permanent, kept by a background agent
+  hsulab expose --test           a built-in "who am I" page
+  hsulab expose list             what this computer exposes
+  hsulab expose stop <name>      delete one
+see ` + "`hsulab expose --help`" + ` for access, network and naming options`,
+	}
+}
+
+// reachableFrom says where an ingress's URL works.
+func reachableFrom(ingress portal.AppRouteIngress) string {
+	if ingress == portal.AppRouteIngressWAN {
+		return "公開網路 (public internet)"
+	}
+	return "僅實驗室網路／VPN (lab network or VPN only)"
 }

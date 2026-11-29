@@ -282,6 +282,176 @@
           "error"
         ]
       },
+      "AppDeleted": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "gatewayVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "removalPending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "gatewayVersion",
+          "removalPending"
+        ]
+      },
+      "AppDeletion": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "BOOKMARK",
+                  "OIDC",
+                  "SAML",
+                  "FORWARD_AUTH"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "slug",
+              "name",
+              "type"
+            ]
+          },
+          "route": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "hostname": {
+                "type": "string"
+              },
+              "served": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "hostname",
+              "served"
+            ]
+          },
+          "linkedSignIn": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "slug",
+              "name"
+            ]
+          },
+          "signInFor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "hostname": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "hostname"
+            ]
+          },
+          "sso": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "OIDC",
+                  "SAML"
+                ]
+              }
+            },
+            "required": [
+              "protocol"
+            ]
+          },
+          "links": {
+            "type": "integer"
+          },
+          "accessRoles": {
+            "type": "integer"
+          },
+          "directoryRoles": {
+            "type": "integer"
+          },
+          "preferences": {
+            "type": "integer"
+          },
+          "icon": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "app",
+          "route",
+          "linkedSignIn",
+          "signInFor",
+          "sso",
+          "links",
+          "accessRoles",
+          "directoryRoles",
+          "preferences",
+          "icon"
+        ]
+      },
       "AppRoute": {
         "type": "object",
         "properties": {
@@ -2600,6 +2770,31 @@
           "reason"
         ]
       },
+      "RouteDeleted": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "gatewayVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "removalPending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "gatewayVersion",
+          "removalPending"
+        ]
+      },
       "RouteSsoLink": {
         "type": "object",
         "properties": {
@@ -3773,7 +3968,7 @@
     },
     "/api/v1/admin/app-routes/{id}/delete": {
       "post": {
-        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Deleting a leased route (from `hsulab expose`) also publishes its removal at once, without other pending changes.",
+        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. The removal takes effect at once: it alone is published on top of the last published configuration, leaving other pending changes unpublished.",
         "parameters": [
           {
             "schema": {
@@ -3801,7 +3996,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ok"
+                  "$ref": "#/components/schemas/RouteDeleted"
                 }
               }
             }
@@ -4221,6 +4416,142 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/apps/{id}/delete": {
+      "post": {
+        "description": "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too and its removal is published at once (only that removal).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/apps/{id}/deletion": {
+      "get": {
+        "description": "What deleting this app removes and what stays. Nothing changes.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppDeletion"
                 }
               }
             }

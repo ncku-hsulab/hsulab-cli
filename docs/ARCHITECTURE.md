@@ -38,6 +38,7 @@ internal/api/site/     generated website types
 internal/auth/         OAuth flows, token refresh, credential storage
 internal/richtext/     website rich-text schema, validator, Markdown conversion
 internal/netcheck/     local network position for expose
+internal/whoami/       the `expose --test` page: identity headers, X-HsuLab-Identity JWS check
 internal/update/       release lookup, Sigstore verification, binary replacement
 internal/output/       JSON/YAML/table printing and jq
 internal/config/       settings file
@@ -94,6 +95,16 @@ sequenceDiagram
   sign-in failures, and uninstalls itself only after the Portal answers 410/404 for the route.
   Every path and the command runner live in `agentHost`, so tests install into a temporary home
   without loading anything into the real service manager.
+- **Test** (`--test`): `route/expose_testserver.go` serves `internal/whoami` on a free port of
+  the chosen upstream address and exposes it as a temporary route. The page verifies
+  `X-HsuLab-Identity` (ES256/EdDSA compact JWS; `iss` = Portal origin, `aud` = route host)
+  against `{portal}/.well-known/hsulab-gateway-keys.json`, cached and refetched for unknown
+  key IDs; an absent header is shown as 「尚未提供簽章」.
+- Deleting a route (`route delete`, `app delete` of a route-backed app, `expose stop`, Ctrl-C)
+  takes effect at once: the Portal publishes only that removal and answers with the gateway
+  version (or `removalPending` while it retries).
+- New routes from `expose` default to `--ingress wan`; when the Portal has no WAN entrypoint the
+  default (not an explicit flag) falls back to internal with a note.
 - This computer's exposures are recorded in `<config dir>/expose/<route id>.json` for
   `expose list` and `expose stop`. Records of temporary exposures whose process is gone are
   dropped; their routes expire on the Portal.

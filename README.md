@@ -65,12 +65,20 @@ Either way you approve the sign-in on the Portal, which lists it under your sign
 Publish a service running on this machine:
 
 ```sh
-hsulab expose 8080                                   # https://heron-0c41f7aa.int.hsulab.net, until Ctrl-C
+hsulab expose 8080                                   # https://heron-0c41f7aa.apps.hsulab.net, until Ctrl-C
+hsulab expose 8080 --ingress internal                # lab network / VPN only: *.int.hsulab.net
 hsulab expose 3000 --subdomain notebook --access roles --role member
+hsulab expose --test                                 # a built-in page showing who the gateway says you are
 hsulab expose 8888 --service --subdomain jupyter     # permanent, kept by a background agent
 hsulab expose list                                   # this computer's exposures
 hsulab expose stop jupyter                           # delete the route and remove the agent
 ```
+
+Routes from `expose` are public (`*.apps.hsulab.net`) by default and require a HsuLab sign-in
+(`--access sso`); `--ingress internal` keeps one on the lab network and VPN. Bare `hsulab expose`
+prints examples. `hsulab expose --test` serves a page (and `/api/whoami` JSON) with the identity
+the gateway passes on: the `x-auth-request-*` headers and whether the signed `X-HsuLab-Identity`
+header verifies against the Portal's published keys.
 
 Before creating the route, `expose` checks that this machine has an address in a network the
 Portal approves for upstreams, whether the port accepts connections on that address, and asks the
@@ -98,6 +106,8 @@ Manage routes, applications and accounts:
 ```sh
 hsulab route list
 hsulab route update notebook --access sso --publish
+hsulab route delete notebook                         # removed from the gateway immediately
+hsulab app delete grafana                            # shows what goes with it, then asks
 hsulab app create --type oidc --slug grafana --name Grafana --category Monitoring \
   --url https://grafana.apps.hsulab.net --role member
 hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth

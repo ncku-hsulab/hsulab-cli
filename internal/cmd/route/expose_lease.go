@@ -201,13 +201,17 @@ func runTemporary(ctx context.Context, f *cmdutil.Factory, svc service, target e
 	}
 }
 
-// stopTemporary deletes the route after Ctrl-C. The Portal publishes the removal itself.
+// stopTemporary deletes the route after Ctrl-C; the Portal removes it from the gateway at once.
 func stopTemporary(ctx context.Context, svc service, target exposeTarget, say func(string, ...any)) error {
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 	defer cancel()
 	say("Stopping: deleting https://%s…", target.hostname)
-	err := svc.remove(cleanup, target.routeID, false)
-	if err == nil || api.IsCode(err, "not_found") {
+	deleted, err := svc.removeRoute(cleanup, target.routeID, false)
+	switch {
+	case err == nil:
+		say("Deleted https://%s; gateway: %s.", target.hostname, gatewayRemoval(deleted))
+		return nil
+	case api.IsCode(err, "not_found"):
 		say("Deleted https://%s.", target.hostname)
 		return nil
 	}

@@ -56,11 +56,20 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:     "app",
 		Aliases: []string{"apps"},
 		Short:   "Manage Portal applications and their single sign-on settings",
-		Long: `Manage the Portal's application catalog: bookmarks, OIDC and SAML applications and
-forward-auth entries. Members manage applications they own; administrators manage all.`,
+		Long: `Manage the Portal's application catalog (應用目錄): bookmarks, OIDC and SAML applications
+and forward-auth entries. Members manage applications they own; administrators manage all.
+
+Apps created by ` + "`hsulab expose`" + ` or an app route belong to that route: change their address and
+access with ` + "`hsulab route update`" + `, and remove them with ` + "`hsulab expose stop`" + ` (from the computer
+that exposes them), ` + "`hsulab route delete`" + ` or ` + "`hsulab app delete`" + `.`,
+		Example: `  hsulab app list --mine
+  hsulab app get grafana
+  hsulab app create --type oidc --slug grafana --name Grafana --category Monitoring \
+    --url https://grafana.apps.hsulab.net --role member
+  hsulab app delete grafana`,
 	}
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newCreateCmd(f), newUpdateCmd(f),
-		newToggleCmd(f, "enable"), newToggleCmd(f, "disable"), newSSOCmd(f))
+		newToggleCmd(f, "enable"), newToggleCmd(f, "disable"), newDeleteCmd(f), newSSOCmd(f))
 	return cmd
 }
 

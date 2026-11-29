@@ -28,7 +28,7 @@ func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
 	flags := cmd.Flags()
 	accessDefault, ingressDefault := "", ""
 	if defaults {
-		accessDefault, ingressDefault = "sso", "internal"
+		accessDefault, ingressDefault = "sso", "wan"
 	}
 	flags.StringVar(&a.access, "access", accessDefault, "who may open it: public, sso (any signed-in account) or roles (--role required)")
 	flags.StringSliceVar(&a.roles, "role", nil, "role allowed when --access roles (repeatable)")
@@ -36,7 +36,7 @@ func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
 	flags.BoolVar(&a.listed, "listed", false, "show it in the Portal's app directory")
 	flags.StringSliceVar(&a.directoryRoles, "directory-role", nil, "roles that see it in the directory (with --listed)")
 	flags.StringVar(&a.category, "category", "", "directory category")
-	flags.StringVar(&a.ingress, "ingress", ingressDefault, "entrypoint: internal (LAN/VPN) or wan (public internet)")
+	flags.StringVar(&a.ingress, "ingress", ingressDefault, "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)")
 	flags.StringArrayVar(&a.rules, "rule", nil, "path rule PREFIX[:METHODS]=MODE, MODE is public, sso, sso-or-token or token (repeatable)")
 	flags.StringVar(&a.tokenHeader, "token-header", "", "header that carries access tokens for token rules (default Authorization)")
 	_ = cmd.RegisterFlagCompletionFunc("access", cobra.FixedCompletions([]string{"public", "sso", "roles"}, cobra.ShellCompDirectiveNoFileComp))

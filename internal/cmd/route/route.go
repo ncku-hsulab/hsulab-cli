@@ -25,7 +25,17 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Short:   "Manage Portal app routes (gateway hostnames)",
 		Long: `Manage app routes: hostnames under the lab's app suffix that the gateway forwards to an
 upstream service. Members see and manage the routes they own; administrators see all.
-Changes take effect after the gateway configuration is published.`,
+
+Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
+(*.apps.hsulab.net) are public. Creating and changing routes takes effect after
+` + "`hsulab route publish`" + ` (or --publish); deleting takes effect immediately.
+
+To publish a service on this computer, ` + "`hsulab expose`" + ` is quicker: it creates, checks and
+publishes the route, and ` + "`hsulab expose stop`" + ` removes it again.`,
+		Example: `  hsulab route list
+  hsulab route get notebook
+  hsulab route update notebook --access roles --role member --publish
+  hsulab route delete notebook`,
 	}
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newUpdateCmd(f), newDeleteCmd(f), newPublishCmd(f),
 		newProbeCmd(f), newNetworkCmd(f), newSSOCmd(f))
@@ -257,12 +267,19 @@ func printChange(f *cmdutil.Factory, ctx context.Context, svc service, r *portal
 }
 
 func newDeleteCmd(f *cmdutil.Factory) *cobra.Command {
-	var yes, deleteSSO, publish bool
+	var yes, deleteSSO bool
 	cmd := &cobra.Command{
 		Use:   "delete <id|hostname|label>",
-		Short: "Delete a route",
-		Long: `Delete a route. A linked single sign-on application is kept unless --delete-sso is given.
-The hostname stops working once the gateway configuration is published.`,
+		Short: "Delete a route; the gateway stops serving it at once",
+		Long: `Delete a route and its 應用目錄 entry. The removal takes effect immediately: the Portal
+publishes only this removal to the gateway, without anyone's other pending changes.
+
+A linked single sign-on application is kept (as its own entry) unless --delete-sso is given.
+For a route this computer exposes with ` + "`hsulab expose`" + `, prefer ` + "`hsulab expose stop`" + `, which
+also stops the local process or background agent.`,
+		Example: `  hsulab route delete notebook
+  hsulab route delete heron-0c41f7aa.apps.hsulab.net --yes
+  hsulab route delete grafana --delete-sso`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, err := portalService(f)
@@ -280,12 +297,13 @@ The hostname stops working once the gateway configuration is published.`,
 			if err := cmdutil.Confirm(f.IOStreams, yes, impact+"?"); err != nil {
 				return err
 			}
-			if err := svc.remove(cmd.Context(), r.Id.String(), deleteSSO); err != nil {
+			deleted, err := svc.removeRoute(cmd.Context(), r.Id.String(), deleteSSO)
+			if err != nil {
 				return err
 			}
-			result := map[string]any{"deleted": r.Id, "hostname": r.Hostname}
-			if publish {
-				result["published"] = publishAfterChange(cmd.Context(), svc)
+			result := map[string]any{
+				"deleted": r.Id, "hostname": r.Hostname,
+				"gatewayVersion": deleted.GatewayVersion, "removalPending": deleted.RemovalPending,
 			}
 			printer, err := f.Printer()
 			if err != nil {
@@ -293,15 +311,15 @@ The hostname stops working once the gateway configuration is published.`,
 			}
 			return printer.Print(result, func(t *output.Table) {
 				t.Field("Deleted", r.Hostname)
-				if !publish {
-					t.Field("Note", "run `hsulab route publish` to remove it from the gateway")
-				}
+				t.Field("Gateway", gatewayRemoval(deleted))
 			})
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.Flags().BoolVar(&deleteSSO, "delete-sso", false, "also delete the linked single sign-on application")
-	cmd.Flags().BoolVar(&publish, "publish", false, "publish the gateway configuration afterwards")
+	// Kept so existing scripts keep working: deletions are published by the Portal now.
+	cmd.Flags().Bool("publish", false, "no effect: deletions take effect immediately")
+	_ = cmd.Flags().MarkHidden("publish")
 	return cmd
 }
 

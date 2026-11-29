@@ -28,5 +28,5 @@ hsulab expose stop <name|id> [flags]
 
 ### SEE ALSO
 
-* [hsulab expose](hsulab_expose.md)	 - Publish a local service through the lab gateway
+* [hsulab expose](hsulab_expose.md)	 - Publish a service on this computer through the lab gateway
 

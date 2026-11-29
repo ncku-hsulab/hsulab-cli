@@ -34,6 +34,10 @@ type fakePortal struct {
 	gone bool
 	// failBeats makes this many heartbeats fail with 503 first.
 	failBeats int
+	// wan says the Portal has a public entrypoint.
+	wan bool
+	// jwks is served at the gateway keys path, without authentication.
+	jwks string
 }
 
 func (p *fakePortal) state() (created map[string]any, creates, heartbeats int, deleted bool) {
@@ -48,15 +52,23 @@ func (p *fakePortal) routeJSON() string {
 	if kind, _ := p.created["lease"].(string); kind != "" {
 		lease = `{"kind":"` + strings.ToUpper(kind) + `","expiresAt":null,"lastSeenAt":"2026-11-29T10:00:00Z","device":"test"}`
 	}
+	ingress, domain := "INTERNAL", ".int.hsulab.net"
+	if p.created["ingress"] == "WAN" {
+		ingress, domain = "WAN", ".apps.hsulab.net"
+	}
 	return `{"access":"SSO","accessRoles":[],"applicationId":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a12","category":"","directoryRoles":[],
-		"enabled":true,"hostname":"` + label + `.int.hsulab.net","hostnameLabel":"` + label + `","id":"` + fakeRouteID + `",
-		"ingress":"INTERNAL","listed":false,"name":"` + label + `","revision":1,"rules":[],"sourceAllowlist":[],"tokenHeader":null,"lease":` + lease + `,
+		"enabled":true,"hostname":"` + label + domain + `","hostnameLabel":"` + label + `","id":"` + fakeRouteID + `",
+		"ingress":"` + ingress + `","listed":false,"name":"` + label + `","revision":1,"rules":[],"sourceAllowlist":[],"tokenHeader":null,"lease":` + lease + `,
 		"updatedAt":"2026-11-28T00:00:00Z","upstream":{"host":"10.1.2.3","port":8080,"scheme":"http","insecure":false}}`
 }
 
 func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if r.URL.Path == "/.well-known/hsulab-gateway-keys.json" && p.jwks != "" {
+		_, _ = io.WriteString(w, p.jwks)
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer portal-token" {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -71,7 +83,7 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"allowAnyUpstream":false,"changes":[],"configured":true,"gateways":[{"agentId":"g","appliedVersion":4,"certificateNotAfter":null,"lastError":null,"lastSeenAt":"2026-11-28T00:00:00Z","online":true}],"internalSuffix":"int.hsulab.net",
 			"networks":[{"cidr":"`+p.network+`","id":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a11","label":"lab","routes":0}],
 			"othersPending":false,"published":{"publishedAt":"2026-11-28T00:00:00Z","version":4},"roles":[],"routes":`+routes+`,
-			"suffix":"apps.hsulab.net","upstreamPolicyChanged":false,"wanAddress":null,"wanConfigured":false}`)
+			"suffix":"apps.hsulab.net","upstreamPolicyChanged":false,"wanAddress":null,"wanConfigured":`+strconv.FormatBool(p.wan)+`}`)
 	case r.Method == http.MethodPost && r.URL.Path == basePath+"/probe":
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, `{"id":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a99"}`)
@@ -113,7 +125,7 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.deleted = true
-		_, _ = io.WriteString(w, `{"ok":true}`)
+		_, _ = io.WriteString(w, `{"ok":true,"gatewayVersion":6,"removalPending":false}`)
 	case r.Method == http.MethodPost && r.URL.Path == basePath+"/publish":
 		body := map[string]any{}
 		_ = json.NewDecoder(r.Body).Decode(&body)
