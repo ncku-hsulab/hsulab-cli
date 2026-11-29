@@ -173,3 +173,22 @@ func TestRouteDeleteReportsTheGatewayRemoval(t *testing.T) {
 		t.Fatalf("output:\n%s", out)
 	}
 }
+
+// An older Portal answers {"ok":true}: the CLI says a publish is still needed.
+func TestRouteDeleteOnAnOlderPortal(t *testing.T) {
+	legacy := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/delete") {
+			_, _ = io.WriteString(w, `{"ok":true}`)
+			return
+		}
+		(&fakePortal{network: "10.1.2.0/24", taken: map[string]bool{}, created: map[string]any{"hostnameLabel": "old"}}).ServeHTTP(w, r)
+	})
+	env := cmdtest.New(t, legacy, nil)
+	env.Factory.Output.Format = "table"
+	if err := env.Run(NewCmd, "delete", "old", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(env.Out.String(), "hsulab route publish") {
+		t.Fatalf("output:\n%s", env.Out)
+	}
+}

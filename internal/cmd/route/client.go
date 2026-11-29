@@ -4,6 +4,7 @@ package route
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -42,17 +43,36 @@ func (s service) remove(ctx context.Context, id string, deleteSSO bool) error {
 	return err
 }
 
-func (s service) removeRoute(ctx context.Context, id string, deleteSSO bool) (*portal.RouteDeleted, error) {
-	out := &portal.RouteDeleted{}
-	return out, s.client.Do(ctx, api.Request{
+// routeDeleted is the Portal's answer; Legacy is set when an older Portal answered only
+// {"ok":true} and the removal still needs `hsulab route publish`.
+type routeDeleted struct {
+	portal.RouteDeleted
+	Legacy bool `json:"legacy,omitempty"`
+}
+
+func (s service) removeRoute(ctx context.Context, id string, deleteSSO bool) (*routeDeleted, error) {
+	raw := map[string]json.RawMessage{}
+	if err := s.client.Do(ctx, api.Request{
 		Method: http.MethodPost, Path: basePath + "/" + id + "/delete",
 		Body: portal.DeleteAppRoute{DeleteSso: &deleteSSO},
-	}, out)
+	}, &raw); err != nil {
+		return nil, err
+	}
+	out := &routeDeleted{}
+	if _, ok := raw["removalPending"]; !ok {
+		out.Legacy = true
+		return out, nil
+	}
+	_ = json.Unmarshal(raw["gatewayVersion"], &out.GatewayVersion)
+	_ = json.Unmarshal(raw["removalPending"], &out.RemovalPending)
+	return out, nil
 }
 
 // gatewayRemoval describes where a deleted route stands at the gateway.
-func gatewayRemoval(d *portal.RouteDeleted) string {
+func gatewayRemoval(d *routeDeleted) string {
 	switch {
+	case d.Legacy:
+		return "this Portal publishes deletions separately: run `hsulab route publish`"
 	case d.RemovalPending:
 		return "being removed (the Portal retries within 30 seconds)"
 	case d.GatewayVersion != nil:
