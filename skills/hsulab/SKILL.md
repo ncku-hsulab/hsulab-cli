@@ -244,7 +244,7 @@ hsulab route get <id|hostname|label>
 hsulab route update notebook --access roles --role member   # saved; takes effect on publish
 hsulab route publish                          # shows the pending changes, then asks
 hsulab route delete notebook                  # removed from the gateway at once; --delete-sso also removes the linked app
-hsulab app delete grafana                     # shows what goes with it, then asks; a route-backed app takes its route along
+hsulab app delete grafana                     # shows what goes with it, then asks; a route-backed app takes its route along; first-party apps (NAS, Portal, deployment-configured) show warnings and need the slug typed
 ```
 
 Deleting a route (or a route-backed app) takes effect immediately; `route publish` is only for

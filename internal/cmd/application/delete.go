@@ -1,7 +1,10 @@
 package application
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -9,6 +12,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
@@ -26,7 +30,10 @@ it). Then it asks; --yes skips the question once you have reviewed the impact.
 An app that belongs to an app route takes the route with it, and the gateway stops serving
 it immediately. For a route this computer exposes, ` + "`hsulab expose stop`" + ` also stops the
 local process or agent; ` + "`hsulab route delete`" + ` deletes a route by its hostname.
-First-party apps (NAS, Portal, deployment-configured clients) cannot be deleted.`,
+First-party apps (NAS, the Portal's own entry, deployment-configured clients) can be deleted
+too: the preview lists what else stops working, and you confirm by typing the slug (or pass
+--yes after reviewing it). A deployment-configured app comes back on the next redeploy unless
+it is also removed from the deployment settings.`,
 		Example: `  hsulab app delete grafana            # shows the impact, then asks
   hsulab app delete grafana --yes      # after reviewing the impact`,
 		Args: cobra.ExactArgs(1),
@@ -55,7 +62,18 @@ First-party apps (NAS, Portal, deployment-configured clients) cannot be deleted.
 					cmdutil.Status(f.IOStreams, "  - %s", line)
 				}
 			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Delete %s?", impact.App.Slug)); err != nil {
+			if len(impact.Warnings) > 0 {
+				cmdutil.Status(f.IOStreams, "Warning, this is a first-party app:")
+				for _, line := range impact.Warnings {
+					cmdutil.Status(f.IOStreams, "  ! %s", line)
+				}
+			}
+			// First-party apps take the stronger step: typing the slug instead of answering y.
+			if len(impact.Warnings) > 0 && !yes {
+				if err := confirmSlug(f, impact.App.Slug); err != nil {
+					return err
+				}
+			} else if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Delete %s?", impact.App.Slug)); err != nil {
 				return err
 			}
 			deleted := &portal.AppDeleted{}
@@ -87,6 +105,21 @@ First-party apps (NAS, Portal, deployment-configured clients) cannot be deleted.
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+func confirmSlug(f *cmdutil.Factory, slug string) error {
+	if !f.IOStreams.CanPrompt() {
+		return clierr.UsageError("refusing to delete a first-party app without confirmation: review the warnings, then pass --yes")
+	}
+	_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "Type %s to confirm: ", slug)
+	answer, err := bufio.NewReader(f.IOStreams.In).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if strings.TrimSpace(answer) != slug {
+		return clierr.ErrCanceled
+	}
+	return nil
 }
 
 // describeDeletion turns the Portal's impact preview into lines for people.

@@ -1925,6 +1925,7 @@ type AppDeletion struct {
 	Sso *struct {
 		Protocol AppDeletionSsoProtocol `json:"protocol"`
 	} `json:"sso"`
+	Warnings []string `json:"warnings"`
 }
 
 // AppDeletionAppType defines model for AppDeletion.App.Type.

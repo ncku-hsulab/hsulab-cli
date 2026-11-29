@@ -12,7 +12,10 @@ it). Then it asks; --yes skips the question once you have reviewed the impact.
 An app that belongs to an app route takes the route with it, and the gateway stops serving
 it immediately. For a route this computer exposes, `hsulab expose stop` also stops the
 local process or agent; `hsulab route delete` deletes a route by its hostname.
-First-party apps (NAS, Portal, deployment-configured clients) cannot be deleted.
+First-party apps (NAS, the Portal's own entry, deployment-configured clients) can be deleted
+too: the preview lists what else stops working, and you confirm by typing the slug (or pass
+--yes after reviewing it). A deployment-configured app comes back on the next redeploy unless
+it is also removed from the deployment settings.
 
 ```
 hsulab app delete <id|slug> [flags]
