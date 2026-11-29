@@ -6,6 +6,7 @@
 # Environment:
 #   HSULAB_VERSION      release tag to install (default: latest)
 #   HSULAB_INSTALL_DIR  target directory (default: $HOME/.local/bin)
+#   HSULAB_NO_COMPLETION=1  do not set up shell completion (`hsulab completion install`)
 #
 # The archive is checked against checksums.txt. When cosign is installed, the Sigstore
 # signature on checksums.txt is verified as well (hsulab update always verifies it).
@@ -89,4 +90,9 @@ case ":$PATH:" in
 	printf 'Add %s to your PATH, e.g.:\n  export PATH="%s:$PATH"\n' "$install_dir" "$install_dir"
 	;;
 esac
+# The Go command does the work: it detects the shell from $SHELL, skips unknown shells and
+# prints one line saying what it changed and how to undo it.
+if [ "${HSULAB_NO_COMPLETION:-}" != 1 ]; then
+	"$install_dir/hsulab" completion install --auto || true
+fi
 printf 'Next: hsulab auth login\n'

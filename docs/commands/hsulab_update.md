@@ -10,6 +10,8 @@ The release's checksums are signed with Sigstore by this repository's release wo
 the update is installed only if that signature and the archive checksum both verify.
 Nothing is ever installed automatically: terminals show a notice at most once a day,
 which HSULAB_NO_UPDATE_NOTIFIER=1 or `hsulab config set update_notifier false` turns off.
+After an update, shell completion scripts installed with `hsulab completion install` are
+rewritten by the new version.
 
 ```
 hsulab update [flags]

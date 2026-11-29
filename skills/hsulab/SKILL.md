@@ -204,17 +204,30 @@ Editing works like content: `site publication get <id> --export paper.html`, the
 
 ```sh
 hsulab route network list                     # networks approved for upstreams
-hsulab expose 8080                            # internal route, any signed-in account (sso)
+hsulab expose 8080                            # temporary internal route, any signed-in account (sso)
 hsulab expose 3000 --subdomain notebook --access roles --role member
-hsulab expose 8080 --no-publish               # save the route without publishing
+hsulab expose 8888 --service --subdomain jupyter   # permanent route + background agent
+hsulab expose list                            # this computer's exposures
+hsulab expose stop jupyter                    # delete the route, stop/uninstall the agent (asks)
 ```
 
-`expose` first checks that this machine has an address in an approved network, that the port
+`expose` first checks that this machine has an address in an approved network, whether the port
 accepts connections on that address (not only `127.0.0.1`: bind the service to `0.0.0.0` or that
 address), and asks the gateway to connect. It creates the route and publishes the gateway
 configuration unless `--no-publish`. Defaults are safe (`--ingress internal`, `--access sso`); ask
 before `--access public`, `--ingress wan`, path `--rule`s or `--listed`. Do not use `--skip-probe`
 to hide a failing check; report it.
+
+- **Temporary (default)** stays in the foreground until Ctrl-C, which deletes the route. Run it in
+  the background of your session (and stop it with Ctrl-C or `hsulab expose stop <name>`), not
+  as a command you wait for: it never returns on its own while things work. It prints the URL
+  first (JSON on stdout), then progress on stderr; if nothing listens yet it waits ("Waiting
+  for …") instead of failing. If the process dies, the Portal deletes the route about two
+  minutes later. Exit 7 `route_deleted` means someone deleted the route on the web: tell the
+  user, do not re-run it unasked.
+- **`--service`** keeps the route permanently and installs a per-user background agent on this
+  computer (launchd, systemd user unit or Task Scheduler). Ask before using it: it changes the
+  computer's startup items and leaves a lasting route. It returns right away.
 
 Debug reachability with `hsulab route probe <ip:port>` (`--protocol https`, `--path`,
 `--websocket`, `--insecure`).
@@ -226,6 +239,12 @@ hsulab route update notebook --access roles --role member   # saved; takes effec
 hsulab route publish                          # shows the pending changes, then asks
 hsulab route delete notebook                  # --delete-sso also removes the linked app
 ```
+
+## Shell completion
+
+`hsulab completion install` (detected shell, or `--shell zsh|bash|fish|powershell`) edits the
+user's rc file (one marked block); only run it when the user asks. `hsulab completion status`
+shows what is installed; `hsulab completion uninstall` removes it.
 
 ## Portal: applications and SSO
 

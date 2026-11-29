@@ -15,16 +15,16 @@ import (
 
 // Defines values for AccessTokenKind.
 const (
-	PERSONAL AccessTokenKind = "PERSONAL"
-	SERVICE  AccessTokenKind = "SERVICE"
+	AccessTokenKindPERSONAL AccessTokenKind = "PERSONAL"
+	AccessTokenKindSERVICE  AccessTokenKind = "SERVICE"
 )
 
 // Valid indicates whether the value is a known member of the AccessTokenKind enum.
 func (e AccessTokenKind) Valid() bool {
 	switch e {
-	case PERSONAL:
+	case AccessTokenKindPERSONAL:
 		return true
-	case SERVICE:
+	case AccessTokenKindSERVICE:
 		return true
 	default:
 		return false
@@ -172,6 +172,39 @@ func (e AppRouteRulesMode) Valid() bool {
 	}
 }
 
+// Defines values for AppRouteGoneError.
+const (
+	RouteDeleted AppRouteGoneError = "route_deleted"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteGoneError enum.
+func (e AppRouteGoneError) Valid() bool {
+	switch e {
+	case RouteDeleted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteGoneReason.
+const (
+	Deleted      AppRouteGoneReason = "deleted"
+	LeaseExpired AppRouteGoneReason = "lease_expired"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteGoneReason enum.
+func (e AppRouteGoneReason) Valid() bool {
+	switch e {
+	case Deleted:
+		return true
+	case LeaseExpired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppRouteInputAccess.
 const (
 	AppRouteInputAccessPUBLIC   AppRouteInputAccess = "PUBLIC"
@@ -205,6 +238,42 @@ func (e AppRouteInputIngress) Valid() bool {
 	case AppRouteInputIngressINTERNAL:
 		return true
 	case AppRouteInputIngressWAN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteInputLease.
+const (
+	Service   AppRouteInputLease = "service"
+	Temporary AppRouteInputLease = "temporary"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteInputLease enum.
+func (e AppRouteInputLease) Valid() bool {
+	switch e {
+	case Service:
+		return true
+	case Temporary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteLeaseKind.
+const (
+	AppRouteLeaseKindSERVICE   AppRouteLeaseKind = "SERVICE"
+	AppRouteLeaseKindTEMPORARY AppRouteLeaseKind = "TEMPORARY"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteLeaseKind enum.
+func (e AppRouteLeaseKind) Valid() bool {
+	switch e {
+	case AppRouteLeaseKindSERVICE:
+		return true
+	case AppRouteLeaseKindTEMPORARY:
 		return true
 	default:
 		return false
@@ -1465,6 +1534,8 @@ const (
 	PostApiV1MeClientErrorsJSONBodyRouteAdmintokens           PostApiV1MeClientErrorsJSONBodyRoute = "/admin/tokens"
 	PostApiV1MeClientErrorsJSONBodyRouteAdminusers            PostApiV1MeClientErrorsJSONBodyRoute = "/admin/users"
 	PostApiV1MeClientErrorsJSONBodyRouteApps                  PostApiV1MeClientErrorsJSONBodyRoute = "/apps"
+	PostApiV1MeClientErrorsJSONBodyRouteCli                   PostApiV1MeClientErrorsJSONBodyRoute = "/cli"
+	PostApiV1MeClientErrorsJSONBodyRouteClidevices            PostApiV1MeClientErrorsJSONBodyRoute = "/cli/devices"
 	PostApiV1MeClientErrorsJSONBodyRouteMailbox               PostApiV1MeClientErrorsJSONBodyRoute = "/mailbox"
 	PostApiV1MeClientErrorsJSONBodyRouteNotifications         PostApiV1MeClientErrorsJSONBodyRoute = "/notifications"
 	PostApiV1MeClientErrorsJSONBodyRouteSecurity              PostApiV1MeClientErrorsJSONBodyRoute = "/security"
@@ -1504,6 +1575,10 @@ func (e PostApiV1MeClientErrorsJSONBodyRoute) Valid() bool {
 	case PostApiV1MeClientErrorsJSONBodyRouteAdminusers:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteApps:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteCli:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteClidevices:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteMailbox:
 		return true
@@ -1750,6 +1825,7 @@ type AppRoute struct {
 	HostnameLabel  string             `json:"hostnameLabel"`
 	Id             openapi_types.UUID `json:"id"`
 	Ingress        AppRouteIngress    `json:"ingress"`
+	Lease          *AppRouteLease     `json:"lease"`
 	Listed         bool               `json:"listed"`
 	Name           string             `json:"name"`
 	Revision       int                `json:"revision"`
@@ -1777,6 +1853,18 @@ type AppRouteRulesMethods string
 // AppRouteRulesMode defines model for AppRoute.Rules.Mode.
 type AppRouteRulesMode string
 
+// AppRouteGone defines model for AppRouteGone.
+type AppRouteGone struct {
+	Error  AppRouteGoneError  `json:"error"`
+	Reason AppRouteGoneReason `json:"reason"`
+}
+
+// AppRouteGoneError defines model for AppRouteGone.Error.
+type AppRouteGoneError string
+
+// AppRouteGoneReason defines model for AppRouteGone.Reason.
+type AppRouteGoneReason string
+
 // AppRouteInput defines model for AppRouteInput.
 type AppRouteInput struct {
 	Access          AppRouteInputAccess   `json:"access"`
@@ -1786,6 +1874,8 @@ type AppRouteInput struct {
 	Enabled         bool                  `json:"enabled"`
 	HostnameLabel   string                `json:"hostnameLabel"`
 	Ingress         *AppRouteInputIngress `json:"ingress,omitempty"`
+	Lease           *AppRouteInputLease   `json:"lease,omitempty"`
+	LeaseDevice     *string               `json:"leaseDevice,omitempty"`
 	Listed          bool                  `json:"listed"`
 	Name            string                `json:"name"`
 	Rules           *[]AppRouteRule       `json:"rules,omitempty"`
@@ -1799,6 +1889,20 @@ type AppRouteInputAccess string
 
 // AppRouteInputIngress defines model for AppRouteInput.Ingress.
 type AppRouteInputIngress string
+
+// AppRouteInputLease defines model for AppRouteInput.Lease.
+type AppRouteInputLease string
+
+// AppRouteLease defines model for AppRouteLease.
+type AppRouteLease struct {
+	Device     *string           `json:"device"`
+	ExpiresAt  *time.Time        `json:"expiresAt"`
+	Kind       AppRouteLeaseKind `json:"kind"`
+	LastSeenAt *time.Time        `json:"lastSeenAt"`
+}
+
+// AppRouteLeaseKind defines model for AppRouteLease.Kind.
+type AppRouteLeaseKind string
 
 // AppRouteRule defines model for AppRouteRule.
 type AppRouteRule struct {

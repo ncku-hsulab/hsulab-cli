@@ -5,6 +5,7 @@
 # Environment:
 #   HSULAB_VERSION      release tag to install (default: latest)
 #   HSULAB_INSTALL_DIR  target directory (default: %LOCALAPPDATA%\Programs\hsulab)
+#   HSULAB_NO_COMPLETION=1  do not set up PowerShell completion (`hsulab completion install`)
 #
 # The archive is checked against checksums.txt. When cosign is installed, the Sigstore
 # signature on checksums.txt is verified as well (hsulab update always verifies it).
@@ -60,6 +61,10 @@ try {
     if (($userPath -split ';') -notcontains $installDir) {
         [Environment]::SetEnvironmentVariable('Path', "$userPath;$installDir", 'User')
         Write-Host "Added $installDir to your user PATH; open a new terminal to use it."
+    }
+    # One marked block in the PowerShell profile; the command prints how to undo it.
+    if ($env:HSULAB_NO_COMPLETION -ne '1') {
+        & (Join-Path $installDir 'hsulab.exe') completion install --auto
     }
     Write-Host 'Next: hsulab auth login'
 }

@@ -24,7 +24,8 @@ internal/cmd/<feature> one package per feature: commands plus the feature's API 
     authcmd/           auth login | logout | status | token
     agentcmd/          agent guide | prompt | skill install: help for coding agents
     apicmd/            api: authenticated raw requests
-    route/             expose, route …: app routes and gateway probes
+    route/             expose (temporary, --service, list, stop), route …: app routes and probes
+    completioncmd/     completion install | status | uninstall, and the per-shell scripts
     application/       app …: catalog entries and OIDC/SAML settings
     user/              user …: account administration
     site/              site …: content, publications, media, taxonomy, schema, validate
@@ -64,6 +65,46 @@ flowchart LR
 3. Server errors become `clierr.Error` values: the server's error code is kept, the HTTP status
    selects the exit status, and the server's details are passed through.
 4. The command prints the result through the printer selected by `--output` and `--jq`.
+
+## Exposures and leases
+
+`hsulab expose` creates the route with a Portal lease. The Portal owns the lifecycle; the CLI
+only keeps the lease alive and reacts to what the server answers.
+
+```mermaid
+sequenceDiagram
+  participant CLI as hsulab expose
+  participant P as Portal
+  CLI->>P: POST /admin/app-routes {lease: temporary|service, leaseDevice}
+  CLI->>P: POST /admin/app-routes/publish
+  loop every 30 s (temporary) / 60 s (service agent)
+    CLI->>P: POST /admin/app-routes/{id}/heartbeat
+    P-->>CLI: 200 lease, or 410 route_deleted / 404
+  end
+  Note over CLI,P: Ctrl-C: POST …/{id}/delete (the Portal publishes the removal)
+  Note over P: temporary lease not renewed for 120 s: the Portal deletes the route
+```
+
+- **Temporary** (default): runs in the foreground (`route/expose_lease.go`). Port checks report
+  the service coming up or going away; failed heartbeats are retried. SIGINT/SIGTERM delete the
+  route. 410/404 end the command with `route_deleted` (exit 7) and nothing is re-created.
+- **Service** (`--service`): `route/expose_agent.go` writes a per-user agent definition (launchd
+  plist, systemd user unit, Task Scheduler XML with a logon trigger, least privilege) that runs
+  the hidden `hsulab expose agent --route <id> …`. The agent heartbeats, backs off on network and
+  sign-in failures, and uninstalls itself only after the Portal answers 410/404 for the route.
+  Every path and the command runner live in `agentHost`, so tests install into a temporary home
+  without loading anything into the real service manager.
+- This computer's exposures are recorded in `<config dir>/expose/<route id>.json` for
+  `expose list` and `expose stop`. Records of temporary exposures whose process is gone are
+  dropped; their routes expire on the Portal.
+
+## Shell completion
+
+`completioncmd` writes cobra's completion scripts to hsulab's data directory (fish: its own
+completions directory) and owns exactly one marked block per rc file, which it replaces or
+removes without touching anything else. `hsulab update` runs `completion refresh` (hidden) with
+the new binary, which rewrites only the scripts that are installed. The install scripts call
+`hsulab completion install --auto`, which skips unknown shells; all logic stays in Go.
 
 ## Adding a command
 

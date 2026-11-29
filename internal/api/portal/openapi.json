@@ -380,6 +380,9 @@
               "null"
             ]
           },
+          "lease": {
+            "$ref": "#/components/schemas/AppRouteLease"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -403,7 +406,30 @@
           "category",
           "rules",
           "tokenHeader",
+          "lease",
           "updatedAt"
+        ]
+      },
+      "AppRouteGone": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "route_deleted"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "deleted",
+              "lease_expired"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "reason"
         ]
       },
       "AppRouteInput": {
@@ -489,6 +515,18 @@
               "null"
             ],
             "maxLength": 64
+          },
+          "lease": {
+            "type": "string",
+            "enum": [
+              "temporary",
+              "service"
+            ]
+          },
+          "leaseDevice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
           }
         },
         "required": [
@@ -503,6 +541,47 @@
           "directoryRoles"
         ],
         "additionalProperties": false
+      },
+      "AppRouteLease": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TEMPORARY",
+              "SERVICE"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "expiresAt",
+          "lastSeenAt",
+          "device"
+        ]
       },
       "AppRouteRule": {
         "type": "object",
@@ -3694,7 +3773,7 @@
     },
     "/api/v1/admin/app-routes/{id}/delete": {
       "post": {
-        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too.",
+        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Deleting a leased route (from `hsulab expose`) also publishes its removal at once, without other pending changes.",
         "parameters": [
           {
             "schema": {
@@ -3753,6 +3832,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/heartbeat": {
+      "post": {
+        "description": "Keeps a leased route alive and records when its computer was last seen. A TEMPORARY lease is extended to 120 s from now. 410 means the route was deleted (on the web, by a CLI, or because its lease expired), so the caller must stop rather than create it again; 409 not_leased means it is no longer leased.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRouteLease"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRouteGone"
                 }
               }
             }
@@ -6404,6 +6561,8 @@
                       "/admin/tokens",
                       "/admin/sync",
                       "/status",
+                      "/cli",
+                      "/cli/devices",
                       "/admin/audit"
                     ]
                   },

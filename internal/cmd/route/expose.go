@@ -31,6 +31,7 @@ type exposeOptions struct {
 	noPublish bool
 	skipProbe bool
 	disabled  bool
+	service   bool
 	access    accessFlags
 }
 
@@ -43,16 +44,29 @@ func NewExposeCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `Create a Portal app route to a service on this machine and publish it.
 
 Before creating anything the CLI checks the network position: it picks this machine's
-address inside a network the Portal approved for upstreams, checks that the port accepts
+address inside a network the Portal approved for upstreams, checks whether the port accepts
 connections on that address (not only on 127.0.0.1), and asks the gateway to connect to it.
 WebSocket upgrades are proxied for http and https routes; --protocol ws also verifies the
 upgrade handshake through the gateway.
+
+By default the route is temporary: the command stays in the foreground, prints the URL and
+reports when the service comes up or stops answering (it waits when nothing listens yet).
+Ctrl-C deletes the route. If this computer stops reporting, the Portal deletes the route
+about two minutes after the last heartbeat. If the route is deleted on the web, the command
+says so and exits with status 7; it never creates the route again.
+
+--service keeps the route and installs a background agent for this user (a launchd agent on
+macOS, a systemd user unit on Linux, a scheduled task on Windows; no administrator rights).
+The agent reports "last seen" to the Portal and removes itself when the route is deleted on
+the web; the route stays while the computer is off. See ` + "`hsulab expose list`" + ` and
+` + "`hsulab expose stop`" + `.
 
 The subdomain defaults to a generated "<word>-<8 hex>" label. Access defaults to any
 signed-in Portal account (--access sso); use --access public or --access roles --role X.
 Routes are internal (LAN/VPN) unless --ingress wan is given.`,
 		Example: `  hsulab expose 8080
   hsulab expose 3000 --subdomain notebook --access roles --role member
+  hsulab expose 8888 --service --subdomain jupyter
   hsulab expose 8443 --protocol https --insecure --name "Lab GPU dashboard"
   hsulab expose 9000 --protocol ws --rule /api=token --ingress wan`,
 		Args: cobra.ExactArgs(1),
@@ -65,6 +79,7 @@ Routes are internal (LAN/VPN) unless --ingress wan is given.`,
 			return runExpose(cmd.Context(), f, opts)
 		},
 	}
+	cmd.AddCommand(newExposeListCmd(f), newExposeStopCmd(f), newExposeAgentCmd(f))
 	flags := cmd.Flags()
 	flags.StringVar(&opts.protocol, "protocol", "http", "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)")
 	flags.StringVar(&opts.subdomain, "subdomain", "", "hostname label (default: generated, e.g. heron-0c41f7aa)")
@@ -75,6 +90,7 @@ Routes are internal (LAN/VPN) unless --ingress wan is given.`,
 	flags.BoolVar(&opts.noPublish, "no-publish", false, "save the route without publishing the gateway configuration")
 	flags.BoolVar(&opts.skipProbe, "skip-probe", false, "skip the local and gateway reachability checks")
 	flags.BoolVar(&opts.disabled, "disabled", false, "create the route disabled")
+	flags.BoolVar(&opts.service, "service", false, "keep the route and run a background agent on this computer instead of staying in the foreground")
 	opts.access.register(cmd, true)
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"http", "https", "ws", "wss"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
@@ -84,10 +100,12 @@ Routes are internal (LAN/VPN) unless --ingress wan is given.`,
 type exposeResult struct {
 	Route     portal.AppRoute       `json:"route"`
 	URL       string                `json:"url"`
+	Lease     string                `json:"lease"`
 	Published *publishOutcome       `json:"published"`
 	Checks    *reachability         `json:"checks,omitempty"`
 	Network   *netcheck.Candidate   `json:"network,omitempty"`
 	Gateway   []portal.GatewayAgent `json:"gateways,omitempty"`
+	Agent     *agentUnit            `json:"agent,omitempty"`
 }
 
 type publishOutcome struct {
@@ -98,6 +116,7 @@ type publishOutcome struct {
 
 type reachability struct {
 	LocalListening bool                 `json:"localListening"`
+	LoopbackOnly   bool                 `json:"loopbackOnly,omitempty"`
 	GatewayProbe   *portal.GatewayProbe `json:"gatewayProbe,omitempty"`
 	ProbeSkipped   string               `json:"probeSkipped,omitempty"`
 }
@@ -143,23 +162,53 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		checks.ProbeSkipped = "--skip-probe"
 	}
 
+	// A service host is prepared before the route exists, so an unsupported platform fails early.
+	var host *agentHost
+	if opts.service {
+		if host, err = currentAgentHost(); err != nil {
+			return err
+		}
+	}
+	lease := portal.Temporary
+	if opts.service {
+		lease = portal.Service
+	}
+	device := deviceName()
+	input.Lease, input.LeaseDevice = &lease, &device
 	input.Upstream = portal.AppRouteUpstream{Host: candidate.Address.String(), Port: opts.port, Scheme: scheme, Insecure: opts.insecure}
 	created, err := createWithLabel(ctx, svc, &input, opts)
 	if err != nil {
 		return err
 	}
-	result := exposeResult{Route: *created, URL: routeURL(*created), Checks: checks, Network: &candidate, Gateway: overview.Gateways}
+	result := exposeResult{Route: *created, URL: routeURL(*created), Lease: string(lease), Checks: checks, Network: &candidate, Gateway: overview.Gateways}
 	if opts.noPublish {
 		result.Published = &publishOutcome{Reason: "--no-publish"}
 	} else {
 		result.Published = publishAfterChange(ctx, svc)
+	}
+	target := exposeTarget{routeID: created.Id.String(), host: candidate.Address, port: opts.port, hostname: created.Hostname}
+
+	if opts.service {
+		unit, err := host.install(ctx, target)
+		if err != nil {
+			// Nothing would keep the route alive or remove it later: take it back.
+			_ = svc.remove(context.WithoutCancel(ctx), target.routeID, false)
+			return &clierr.Error{Exit: clierr.ExitError, Code: "agent_install_failed", Message: "could not install the background agent: " + err.Error(), Err: err}
+		}
+		result.Agent = unit
+		if err := saveRecord(exposeRecord{
+			RouteID: target.routeID, Hostname: created.Hostname, URL: result.URL, Kind: kindService,
+			Upstream: target.address(), Device: device, CreatedAt: time.Now().UTC(), Agent: unit,
+		}); err != nil {
+			cmdutil.Status(f.IOStreams, "warning: could not record the exposure locally: %v", err)
+		}
 	}
 
 	printer, err := f.Printer()
 	if err != nil {
 		return err
 	}
-	return printer.Print(result, func(t *output.Table) {
+	if err := printer.Print(result, func(t *output.Table) {
 		t.Field("URL", result.URL)
 		t.Field("Upstream", fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
 		t.Field("Access", describeAccess(*created))
@@ -170,8 +219,21 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		default:
 			t.Field("Published", "no — "+result.Published.Reason)
 		}
+		if result.Agent != nil {
+			t.Field("Agent", result.Agent.Manager+" "+result.Agent.Name)
+			t.Field("Agent file", result.Agent.Path)
+		} else {
+			t.Field("Lease", "temporary (deleted on Ctrl-C, or ~2 minutes after this computer stops reporting)")
+		}
 		t.Field("Route ID", created.Id.String())
-	})
+	}); err != nil {
+		return err
+	}
+	if opts.service {
+		cmdutil.Status(f.IOStreams, "The agent keeps %s and removes itself if the route is deleted on the web. Stop it with `hsulab expose stop %s`.", result.URL, created.HostnameLabel)
+		return nil
+	}
+	return runTemporary(ctx, f, svc, target, checks.LocalListening, opts.host == "")
 }
 
 func parseProtocol(protocol string) (portal.AppRouteUpstreamScheme, bool, error) {
@@ -239,18 +301,14 @@ func checkReachable(ctx context.Context, f *cmdutil.Factory, svc service, c netc
 	if opts.host == "" {
 		checks.LocalListening = netcheck.Listening(ctx, c.Address, opts.port)
 		if !checks.LocalListening {
-			if netcheck.ListeningLoopbackOnly(ctx, c.Address, opts.port) {
-				return &clierr.Error{
-					Exit: clierr.ExitInvalid, Code: "loopback_only",
-					Message: fmt.Sprintf("port %d only listens on 127.0.0.1, so the gateway cannot reach it", opts.port),
-					Hint:    fmt.Sprintf("bind the service to 0.0.0.0 or %s", c.Address),
-				}
+			// Not an error: the route is created and the service may start later. The gateway
+			// check needs a listener, so it is skipped.
+			checks.LoopbackOnly = netcheck.ListeningLoopbackOnly(ctx, c.Address, opts.port)
+			checks.ProbeSkipped = "nothing listens yet"
+			if checks.LoopbackOnly {
+				cmdutil.Status(f.IOStreams, "warning: port %d only listens on 127.0.0.1, so the gateway cannot reach it; bind the service to 0.0.0.0 or %s", opts.port, c.Address)
 			}
-			return &clierr.Error{
-				Exit: clierr.ExitInvalid, Code: "not_listening",
-				Message: fmt.Sprintf("nothing accepts connections on %s:%d", c.Address, opts.port),
-				Hint:    "start the service first, or pass --skip-probe to create the route anyway",
-			}
+			return nil
 		}
 	}
 	if !anyOnline(ctx, svc) {

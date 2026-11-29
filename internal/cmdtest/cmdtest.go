@@ -70,6 +70,11 @@ func New(t *testing.T, portal, site http.Handler) *Env {
 
 // Run executes a command built by build with args and returns its error as a CLI error.
 func (e *Env) Run(build func(*cmdutil.Factory) *cobra.Command, args ...string) *clierr.Error {
+	return e.RunContext(context.Background(), build, args...)
+}
+
+// RunContext is Run with a context, for commands that run until canceled.
+func (e *Env) RunContext(ctx context.Context, build func(*cmdutil.Factory) *cobra.Command, args ...string) *clierr.Error {
 	e.Out.Reset()
 	e.ErrOut.Reset()
 	cmd := build(e.Factory)
@@ -77,7 +82,7 @@ func (e *Env) Run(build func(*cmdutil.Factory) *cobra.Command, args ...string) *
 	cmd.SetOut(e.Out)
 	cmd.SetErr(e.ErrOut)
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
-	if err := cmd.ExecuteContext(context.Background()); err != nil {
+	if err := cmd.ExecuteContext(ctx); err != nil {
 		return clierr.AsError(err)
 	}
 	return nil
