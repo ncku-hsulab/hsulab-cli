@@ -10,23 +10,31 @@ the two API resources) and the issuer's discovery document.
 
 **Browser** (default on desktops): Authorization Code with PKCE (S256) and a loopback redirect
 (`http://127.0.0.1:<random port>/callback`, RFC 8252). The CLI opens the authorization URL; the
-Portal asks you to sign in if needed and to approve "HsuLab CLI" for this device; the result is
-delivered to the local listener, checked against the request's `state` and exchanged for tokens.
+Portal asks you to sign in if needed and to approve "HsuLab CLI" for this device. After 核准 or
+拒絕 the Portal shows the result and hands it to the local listener, which checks the request's
+`state`, exchanges the code and then shows its own page: 已登入 HsuLab CLI, 已取消登入, or
+登入未完成 with the reason. In the installed Portal app the hand-over opens in a browser tab
+rather than the app window. Each sign-in link can be approved or denied once; opening it again
+shows that it was used, and `hsulab auth login` starts a new one.
 
 **Device** (`--device`, or automatically over SSH and on Linux without a display): Device
 Authorization Grant (RFC 8628). The CLI prints a link and a code such as `WDJB-MJHT`. Open the
-link on any device, sign in, check the device name and address shown, and approve. The code
-expires after ten minutes.
+link on any device, sign in, check that the Portal shows the same code, the device name and
+address, and approve. With `--device` on a desktop the CLI also opens the link in the local
+browser with the code filled in (not with `--no-browser`). The code expires after ten minutes and
+works once.
 
 Both flows send `device_name` (the host name, or `--device-name`) and request the Portal API and
 website API resources (RFC 8707).
 
 ## What a sign-in is
 
-Approving creates a separate Portal session for the CLI, listed under the account's signed-in
-devices as "HsuLab CLI (*device name*)". It lasts 30 days and has exactly the permissions the
-account has in the web interface; roles are read from the server on every request, never from the
-token. Signing out of the browser does not end it. Revoking it there, `hsulab auth logout`,
+Approving alone signs nothing in: the Portal creates the CLI's session only when the CLI
+redeems its code, within ten minutes and while the approving browser is still signed in. A
+cancelled or closed CLI therefore leaves nothing behind. The session is a separate Portal
+session, listed under the account's signed-in devices as "HsuLab CLI (*device name*)". It lasts
+30 days and has exactly the permissions the account has in the web interface; roles are read
+from the server on every request, never from the token. Signing out of the browser does not end it. Revoking it there, `hsulab auth logout`,
 disabling the account or signing out everywhere ends it immediately.
 
 Some actions need an identity check from the last five minutes, exactly as in the web

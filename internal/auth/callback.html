@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f5f0">
+<title>{{.Title}} · HsuLab CLI</title>
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:#f6f5f0}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:48px 20px;background:#f6f5f0;color:#191c18;font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Noto Sans TC",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wash{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.wash i{position:absolute;width:75vmax;height:75vmax;border-radius:50%;background:radial-gradient(closest-side,var(--c),transparent)}
+.wash i:first-child{--c:rgb(75 122 92/.16);top:-30vmax;left:-20vmax;animation:drift-a 34s ease-in-out infinite alternate}
+.wash i:last-child{--c:rgb(205 240 79/.2);right:-25vmax;bottom:-35vmax;animation:drift-b 40s ease-in-out infinite alternate}
+@keyframes drift-a{to{transform:translate3d(14vmax,10vmax,0) scale(1.08)}}
+@keyframes drift-b{to{transform:translate3d(-16vmax,-8vmax,0) scale(.94)}}
+main{width:100%;max-width:400px;text-align:center}
+.brand{display:inline-flex;align-items:center;gap:8px;margin-bottom:44px;font-size:13px;font-weight:600;letter-spacing:.08em}
+.brand svg{display:block;width:24px;height:24px}
+.brand span{color:#676c63;font-weight:400;letter-spacing:0}
+.glyph{display:block;width:60px;height:60px;margin:0 auto 22px;animation:pop .45s cubic-bezier(.2,.8,.2,1) both}
+.glyph circle{fill:#213c2e}
+.glyph path{fill:none;stroke:#f6f5f0;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:draw .5s .3s cubic-bezier(.65,0,.35,1) forwards}
+.glyph.quiet circle{fill:none;stroke:#213c2e;stroke-width:1.2}
+.glyph.quiet path{stroke:#213c2e}
+@keyframes pop{from{opacity:0;transform:scale(.86)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+h1{margin:0;font-size:24px;line-height:1.4;font-weight:650;letter-spacing:-.01em}
+h1 mark{padding:0 .14em;color:inherit;background:linear-gradient(#cdf04f,#cdf04f) 0 86%/100% .42em no-repeat;animation:marker .6s .5s cubic-bezier(.65,0,.35,1) both}
+@keyframes marker{from{background-size:0 .42em}}
+p{margin:10px 0 0;color:#676c63}
+code{color:#191c18;font:.92em ui-monospace,SFMono-Regular,Menlo,monospace}
+.detail{margin-top:22px;font-size:13px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important}.glyph path{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<div class="wash" aria-hidden="true"><i></i><i></i></div>
+<main>
+<div class="brand"><span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.2504 -1.6326 4.5007 4.5592"><polygon fill="#171915" stroke="#171915" points="0.000,-1.504 0.707,-1.037 0.000,-0.571 -0.707,-1.037" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#d1fa55" stroke="#d1fa55" points="-0.707,1.399 0.000,1.865 0.000,1.113 -0.707,0.647" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#929e8d" stroke="#929e8d" points="-2.121,1.399 -1.414,1.865 -1.414,1.113 -2.121,0.647" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#171915" stroke="#171915" points="1.414,0.181 2.121,0.647 1.414,1.113 0.707,0.647" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#d1fa55" stroke="#d1fa55" points="0.000,0.181 0.707,0.647 0.000,1.113 -0.707,0.647" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#171915" stroke="#171915" points="-0.707,-1.037 0.000,-0.571 -0.707,-0.105 -1.414,-0.571" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#171915" stroke="#171915" points="0.707,0.647 1.414,1.113 0.707,1.579 0.000,1.113" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#929e8d" stroke="#929e8d" points="-2.121,0.647 -1.414,1.113 -1.414,0.361 -2.121,-0.105" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#171915" stroke="#171915" points="-1.414,-0.571 -0.707,-0.105 -1.414,0.361 -2.121,-0.105" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#929e8d" stroke="#929e8d" points="-0.707,2.331 0.000,2.798 0.000,2.046 -0.707,1.579" stroke-width="0.0207" stroke-linejoin="round"/><polygon fill="#171915" stroke="#171915" points="0.000,1.113 0.707,1.579 0.000,2.046 -0.707,1.579" stroke-width="0.0207" stroke-linejoin="round"/></svg></span>HSULAB<span>hsulab CLI</span></div>
+<svg class="glyph{{if not .Done}} quiet{{end}}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11.4"/><path d="{{.Glyph}}"/></svg>
+<h1>{{if .Done}}<mark>{{.Title}}</mark>{{else}}{{.Title}}{{end}}</h1>
+<p>{{.Message}}{{with .Command}}<code>{{.}}</code>。{{end}}</p>
+{{with .Detail}}<p class="detail">{{.}}</p>{{end}}
+</main>
+</body>
+</html>

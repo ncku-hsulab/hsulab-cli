@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -95,36 +95,68 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 	authorizeURL := server.AuthorizationEndpoint + "?" + query.Encode()
 
 	type callback struct {
-		code string
-		err  error
+		token *TokenResponse
+		err   error
 	}
 	results := make(chan callback, 1)
-	mux := http.NewServeMux()
-	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		result := callback{}
+	command := "hsulab auth login"
+	if request.Reverify {
+		command = "hsulab auth verify"
+	}
+	handleCallback := func(ctx context.Context, q url.Values) (callback, callbackKind, string) {
 		switch {
 		case q.Get("state") != state:
-			result.err = errors.New("sign-in response did not match this request (state mismatch)")
+			return callback{err: errors.New("sign-in response did not match this request (state mismatch)")}, callbackFailed, "這個回應不屬於目前的登入。"
 		case q.Get("error") != "":
-			result.err = &OAuthError{Code: q.Get("error"), Description: q.Get("error_description")}
+			oe := &OAuthError{Code: q.Get("error"), Description: q.Get("error_description")}
+			if oe.Code == "access_denied" {
+				return callback{err: oe}, callbackDenied, ""
+			}
+			return callback{err: oe}, callbackFailed, oe.Error()
 		case q.Get("code") == "":
-			result.err = errors.New("sign-in response has no authorization code")
-		default:
-			result.code = q.Get("code")
+			return callback{err: errors.New("sign-in response has no authorization code")}, callbackFailed, "回應中沒有授權碼。"
+		}
+		token, err := postForm(ctx, client, server.TokenEndpoint, url.Values{
+			"grant_type":    {"authorization_code"},
+			"code":          {q.Get("code")},
+			"redirect_uri":  {redirectURI},
+			"client_id":     {server.ClientID},
+			"code_verifier": {verifier},
+		})
+		if err != nil {
+			return callback{err: fmt.Errorf("exchange authorization code: %w", err)}, callbackFailed, err.Error()
+		}
+		return callback{token: token}, callbackSignedIn, ""
+	}
+	// Only the first callback counts; the page reflects the finished exchange, so it never
+	// says 已登入 for a code the Portal then refused.
+	var (
+		mu       sync.Mutex
+		handled  bool
+		lastPage callbackKind
+		lastNote string
+	)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		page, detail := lastPage, lastNote
+		if !handled {
+			handled = true
+			var result callback
+			result, page, detail = handleCallback(ctx, r.URL.Query())
+			lastPage, lastNote = page, detail
+			results <- result
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-		message := "HsuLab CLI 已登入，可以關閉這個分頁。 / Signed in. You can close this tab."
-		if result.err != nil {
-			message = "登入未完成：" + html.EscapeString(result.err.Error())
+		w.Header().Set("Content-Security-Policy", callbackCSP)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if page == callbackFailed {
+			w.WriteHeader(http.StatusBadRequest)
 		}
-		_, _ = fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>HsuLab CLI</title><body style="font:16px system-ui;margin:3rem">%s</body>`, message)
-		select {
-		case results <- result:
-		default:
-		}
+		_ = renderCallback(w, page, command, detail)
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(listener) }()
@@ -145,17 +177,7 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 	if got.err != nil {
 		return nil, got.err
 	}
-	token, err := postForm(ctx, client, server.TokenEndpoint, url.Values{
-		"grant_type":    {"authorization_code"},
-		"code":          {got.code},
-		"redirect_uri":  {redirectURI},
-		"client_id":     {server.ClientID},
-		"code_verifier": {verifier},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("exchange authorization code: %w", err)
-	}
-	return finish(token, server)
+	return finish(got.token, server)
 }
 
 // DeviceCode is the user-facing part of a device authorization (RFC 8628).

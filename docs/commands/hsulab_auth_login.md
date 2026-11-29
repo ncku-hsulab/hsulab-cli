@@ -9,7 +9,8 @@ Sign in through the Portal's single sign-on.
 On a desktop the CLI opens the Portal in your browser and receives the result on a
 local loopback address. On a server without a browser (SSH sessions are detected
 automatically, or pass --device) it prints a link and a code: open the link on any
-device, sign in, check the device details and approve.
+device, sign in, check the device details and approve. With --device on a desktop the
+link also opens in the local browser, with the code filled in.
 
 The sign-in appears in the Portal under your signed-in devices as "HsuLab CLI" and can
 be revoked there. It has the same permissions as your account in the web interface.

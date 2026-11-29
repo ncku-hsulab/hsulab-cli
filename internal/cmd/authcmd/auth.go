@@ -50,7 +50,8 @@ func newLoginCmd(f *cmdutil.Factory) *cobra.Command {
 On a desktop the CLI opens the Portal in your browser and receives the result on a
 local loopback address. On a server without a browser (SSH sessions are detected
 automatically, or pass --device) it prints a link and a code: open the link on any
-device, sign in, check the device details and approve.
+device, sign in, check the device details and approve. With --device on a desktop the
+link also opens in the local browser, with the code filled in.
 
 The sign-in appears in the Portal under your signed-in devices as "HsuLab CLI" and can
 be revoked there. It has the same permissions as your account in the web interface.`,
@@ -140,7 +141,8 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 
 	streams := f.IOStreams
 	var result *auth.LoginResult
-	if opts.device || (!opts.web && headless()) {
+	noDisplay := isHeadless()
+	if opts.device || (!opts.web && noDisplay) {
 		code, err := auth.StartDevice(ctx, f.HTTP(), server, request)
 		if err != nil {
 			return fmt.Errorf("start device sign-in: %w", err)
@@ -149,8 +151,16 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		if link == "" {
 			link = code.VerificationURI
 		}
-		cmdutil.Status(streams, "To sign in, open this link on any device and approve %q:\n\n  %s\n\nCode: %s (expires in %d minutes)\nWaiting for approval…",
-			deviceName, link, code.UserCode, max(code.ExpiresIn/60, 1))
+		minutes := max(code.ExpiresIn/60, 1)
+		// With a local browser (--device on a desktop), open the link with the code filled in;
+		// the Portal shows the code large so it can be compared with the one printed here.
+		if !opts.noBrowser && !noDisplay && code.VerificationURIComplete != "" && f.Browser(code.VerificationURIComplete) == nil {
+			cmdutil.Status(streams, "Opened the Portal in your browser. Check that it shows this code, then approve %q:\n\n  %s\n\nIf nothing happened, open %s (expires in %d minutes)\nWaiting for approval…",
+				deviceName, code.UserCode, link, minutes)
+		} else {
+			cmdutil.Status(streams, "To sign in, open this link on any device and approve %q:\n\n  %s\n\nCode: %s (expires in %d minutes)\nWaiting for approval…",
+				deviceName, link, code.UserCode, minutes)
+		}
 		result, err = auth.PollDevice(ctx, f.HTTP(), server, code)
 		if err != nil {
 			return loginError(err)
@@ -222,6 +232,9 @@ func loginError(err error) error {
 	}
 	return err
 }
+
+// isHeadless reports whether no local browser can be expected; tests replace it.
+var isHeadless = headless
 
 // headless reports whether no local browser can be expected.
 func headless() bool {
