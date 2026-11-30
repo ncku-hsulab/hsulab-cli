@@ -34,12 +34,12 @@ holds the machine key; Connect stores only the public key and the signed policy.
 Enroll over SSH from your computer (preferred): ` + "`hsulab machine add --ssh user@host --name gpu1`" + `.
 On the machine itself, without SSH: ` + "`sudo hsulab machine add --name gpu1`" + ` (device code and QR).`,
 	}
-	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f))
+	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f))
 	return cmd
 }
 
 func newAddCmd(f *cmdutil.Factory) *cobra.Command {
-	var target, name, kind string
+	var target, name, kind, joinSecret string
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "add",
@@ -48,6 +48,9 @@ func newAddCmd(f *cmdutil.Factory) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if name == "" {
 				return clierr.UsageError("--name is required")
+			}
+			if joinSecret != "" && kind != "LAB" {
+				return clierr.UsageError("--join-secret enrolls a LAB machine: add --kind LAB")
 			}
 			if target == "" {
 				if !isRoot() {
@@ -66,11 +69,11 @@ func newAddCmd(f *cmdutil.Factory) *cobra.Command {
 				if api, err = newConnect(f); err != nil {
 					return err
 				}
-				res, err = enrollSSH(ctx, systemSSH{}, api, key, target, name, kind, time.Now)
+				res, err = enrollSSH(ctx, systemSSH{}, api, key, target, name, kind, joinSecret, time.Now)
 			} else {
 				// Method A runs on the machine, which has no Portal sign-in. Connect's enrollment endpoints
 				// take the poll secret instead of a token.
-				res, err = enrollLocal(ctx, f, name, kind, yes)
+				res, err = enrollLocal(ctx, f, name, kind, joinSecret, yes)
 			}
 			if err != nil {
 				return err
@@ -93,13 +96,14 @@ func newAddCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&target, "ssh", "", "enroll over SSH: user@host (run from your computer)")
 	cmd.Flags().StringVar(&name, "name", "", "machine name, a DNS label such as gpu1")
 	cmd.Flags().StringVar(&kind, "kind", "PERSONAL", "PERSONAL or LAB")
+	cmd.Flags().StringVar(&joinSecret, "join-secret", "", "LAB only: the secret of a signed join token (its administrator signers approve the machine)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions([]string{"PERSONAL", "LAB"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }
 
 // enrollLocal runs method A on this machine: it needs the local daemon's public key first.
-func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind string, yes bool) (enrollResult, error) {
+func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind, joinSecret string, yes bool) (enrollResult, error) {
 	api, err := connectapi.NewClientWithResponses(connectapi.ServerURL(), connectapi.WithHTTPClient(f.HTTP()))
 	if err != nil {
 		return enrollResult{}, err
@@ -134,7 +138,7 @@ func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind string, yes bool) 
 		}
 		return nil
 	}
-	return enrollDevice(ctx, api, id.Ed25519, id.X25519, name, kind, f.IOStreams.ErrOut, show, 3*time.Second, confirm, pin)
+	return enrollDevice(ctx, api, id.Ed25519, id.X25519, name, kind, joinSecret, f.IOStreams.ErrOut, show, 3*time.Second, confirm, pin)
 }
 
 func newListCmd(f *cmdutil.Factory) *cobra.Command {

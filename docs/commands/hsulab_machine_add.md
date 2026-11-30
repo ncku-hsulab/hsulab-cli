@@ -9,11 +9,12 @@ hsulab machine add [flags]
 ### Options
 
 ```
-  -h, --help[=true|false]   help for add
-      --kind string         PERSONAL or LAB (default "PERSONAL")
-      --name string         machine name, a DNS label such as gpu1
-      --ssh string          enroll over SSH: user@host (run from your computer)
-  -y, --yes[=true|false]    do not ask for confirmation
+  -h, --help[=true|false]    help for add
+      --join-secret string   LAB only: the secret of a signed join token (its administrator signers approve the machine)
+      --kind string          PERSONAL or LAB (default "PERSONAL")
+      --name string          machine name, a DNS label such as gpu1
+      --ssh string           enroll over SSH: user@host (run from your computer)
+  -y, --yes[=true|false]     do not ask for confirmation
 ```
 
 ### Options inherited from parent commands

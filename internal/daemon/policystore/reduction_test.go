@@ -15,7 +15,7 @@ func TestReductionOverlayIsMonotonicAndClearedBySignedVersion(t *testing.T) {
 	owner := newSigner(t)
 	path := filepath.Join(t.TempDir(), "p.json")
 	st := openStore(t, path, nil)
-	v1 := owner.envelope(t, baseDoc(owner, 1, "", now.Add(-time.Hour)))
+	v1 := owner.approval(t, baseDoc(owner, 1, "", now.Add(-time.Hour)))
 	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestReductionKindsScopeSSHDecisions(t *testing.T) {
 	now := time.Now().UTC()
 	owner := newSigner(t)
 	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
-	v1 := owner.envelope(t, baseDoc(owner, 1, "", now.Add(-time.Hour)))
+	v1 := owner.approval(t, baseDoc(owner, 1, "", now.Add(-time.Hour)))
 	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
 		t.Fatal(err)
 	}

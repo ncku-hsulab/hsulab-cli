@@ -74,6 +74,7 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 	}
 	snap, err := d.deps.PortalKeys.Verify(p)
 	if errors.Is(err, directory.ErrUntrustedKey) {
+		d.reportDirectoryStatus(false, p.KID)
 		d.pendingProof = &p
 		return
 	}
@@ -81,7 +82,31 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 		d.deps.Log.Warn("directory proof refused", "error", err.Error())
 		return
 	}
+	d.reportDirectoryStatus(true, p.KID)
 	d.deps.Directory.Put(snap)
+}
+
+// directoryStatus is the trust state of the directory signing kid last reported to the relay.
+type directoryStatus struct {
+	known   bool
+	trusted bool
+	kid     string
+}
+
+// reportDirectoryStatus sends DirectoryStatus{trusted, kid} to the relay when the state changes. An untrusted kid
+// makes the relay and Connect report that the machine needs a Portal key re-pin (portal_key_untrusted).
+func (d *Daemon) reportDirectoryStatus(trusted bool, kid string) {
+	d.mu.Lock()
+	changed := !d.dirStatus.known || d.dirStatus.trusted != trusted || d.dirStatus.kid != kid
+	if changed {
+		d.dirStatus = directoryStatus{known: true, trusted: trusted, kid: kid}
+	}
+	send := d.sessionSend
+	d.mu.Unlock()
+	if !changed || send == nil {
+		return
+	}
+	send(&controlv1.Envelope{Body: &controlv1.Envelope_DirectoryStatus{DirectoryStatus: &controlv1.DirectoryStatus{Trusted: trusted, Kid: kid}}})
 }
 
 // acceptPortalPin applies a PortalKeyPin (an emergency re-pin signed by a machine signer). The

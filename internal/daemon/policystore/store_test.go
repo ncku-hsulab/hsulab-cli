@@ -90,6 +90,46 @@ func (s signer) envelope(t *testing.T, doc policy.MachinePolicy) []byte {
 	return data
 }
 
+// approval builds the enrollment approval bundle for doc, version 1 of the test machine (PROTOCOL.md 12.1a). The
+// MACHINE link is the root's next chain entry for the zero Ed25519 key that machineKeyID names, and the root signs the
+// bundle. It is the form InstallGenesis accepts.
+func (s signer) approval(t *testing.T, doc policy.MachinePolicy) []byte {
+	t.Helper()
+	return s.approvalWith(t, doc, make([]byte, 32), make([]byte, 32))
+}
+
+// approvalWith is approval for an explicit machine Ed25519 public key and Noise key.
+func (s signer) approvalWith(t *testing.T, doc policy.MachinePolicy, machinePub, noise []byte) []byte {
+	t.Helper()
+	rootPayload, err := policy.DecodeBase64URL(s.link.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine, err := policy.NewEd25519Key(machinePub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: s.userID, ChainSeq: 1, PrevHash: policy.HashBase64URL(rootPayload),
+		NewKey: machine.Ref("machine"), NoiseKey: encodeRaw(noise), Label: "machine", Kind: policy.KindMachine,
+	}
+	payload, err := policy.NewApprovalPayload(doc, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := policy.SignEd25519(s.pin, s.priv, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := policy.NewEnvelope(payload, sig)
+	env.Chains = []policy.ChainProof{{Links: []policy.Envelope{s.link}}}
+	data, err := env.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 func baseDoc(s signer, version uint64, prev string, now time.Time) policy.MachinePolicy {
 	return policy.MachinePolicy{
 		Type: "hsulab.machine-policy/1", MachineID: machineID, MachineKeyID: machineKeyID, OwnerUserID: s.userID,
@@ -126,6 +166,16 @@ func headOf(t *testing.T, envelope []byte) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Version 1 is the approval bundle: its head is the hash of the embedded genesis (PROTOCOL.md 12.1a).
+	if policy.IsApprovalPayload(payload) {
+		var b struct {
+			Genesis json.RawMessage `json:"genesis"`
+		}
+		if err := json.Unmarshal(payload, &b); err != nil {
+			t.Fatal(err)
+		}
+		return policy.HashBase64URL(b.Genesis)
+	}
 	return policy.HashBase64URL(payload)
 }
 
@@ -135,7 +185,7 @@ func TestGenesisThenVersionChainAndRollbackRejected(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "policy.json")
 	st := openStore(t, path, nil)
 
-	v1 := owner.envelope(t, baseDoc(owner, 1, "", now))
+	v1 := owner.approval(t, baseDoc(owner, 1, "", now))
 	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
 		t.Fatalf("genesis: %v", err)
 	}
@@ -172,10 +222,10 @@ func TestForeignSignerRejected(t *testing.T) {
 	now := time.Now().UTC()
 	owner, mallory := newSigner(t), newSigner(t)
 	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
-	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.envelope(t, baseDoc(owner, 1, "", now)), now); err != nil {
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.approval(t, baseDoc(owner, 1, "", now)), now); err != nil {
 		t.Fatal(err)
 	}
-	bad := mallory.envelope(t, baseDoc(mallory, 2, headOf(t, owner.envelope(t, baseDoc(owner, 1, "", now))), now))
+	bad := mallory.envelope(t, baseDoc(mallory, 2, headOf(t, owner.approval(t, baseDoc(owner, 1, "", now))), now))
 	if _, err := st.Accept(bad, now); err == nil {
 		t.Fatal("policy signed by a key outside the signer set was accepted")
 	}
@@ -186,7 +236,7 @@ func TestRevocationPersistsAndBlocksResurrection(t *testing.T) {
 	owner := newSigner(t)
 	path := filepath.Join(t.TempDir(), "p.json")
 	st := openStore(t, path, nil)
-	v1 := owner.envelope(t, baseDoc(owner, 1, "", now))
+	v1 := owner.approval(t, baseDoc(owner, 1, "", now))
 	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +267,7 @@ func TestAuthorizeDecisions(t *testing.T) {
 	now := time.Now().UTC()
 	owner := newSigner(t)
 	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
-	v1 := owner.envelope(t, baseDoc(owner, 1, "", now))
+	v1 := owner.approval(t, baseDoc(owner, 1, "", now))
 	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +342,7 @@ func TestDisabledUserAndRemovedMachineDenied(t *testing.T) {
 	now := time.Now().UTC()
 	owner := newSigner(t)
 	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
-	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.envelope(t, baseDoc(owner, 1, "", now)), now); err != nil {
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.approval(t, baseDoc(owner, 1, "", now)), now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.ApplyRevocations([]Revocation{{Seq: 1, Kind: "user_disabled", SubjectID: "u1"}}); err != nil {
@@ -318,7 +368,7 @@ func TestStoredPolicyTamperingDetected(t *testing.T) {
 	owner := newSigner(t)
 	path := filepath.Join(t.TempDir(), "p.json")
 	st := openStore(t, path, nil)
-	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.envelope(t, baseDoc(owner, 1, "", now)), now); err != nil {
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.approval(t, baseDoc(owner, 1, "", now)), now); err != nil {
 		t.Fatal(err)
 	}
 	data := mustRead(t, path)

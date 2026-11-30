@@ -22,7 +22,7 @@ func TestRoleGrantAndAdminFromDirectory(t *testing.T) {
 	now := time.Now().UTC()
 	owner := newSigner(t)
 	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
-	v1 := owner.envelope(t, baseDoc(owner, 1, "", now))
+	v1 := owner.approval(t, baseDoc(owner, 1, "", now))
 	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
 		t.Fatal(err)
 	}

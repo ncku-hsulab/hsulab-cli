@@ -84,9 +84,13 @@ func registerChainRoot(ctx context.Context, f *cmdutil.Factory, portal, label st
 		return 0, err
 	}
 	pub := policy.EncodeBase64URL(key.Ed25519Public())
-	resp, err := client.CreateDeviceKeyWithResponse(ctx, connectapi.CreateDeviceKeyRequest{
+	body, err := connectapi.DeviceKeyBody(connectapi.CreateDeviceKeyRequest{
 		Kind: connectapi.CreateDeviceKeyRequestKindCLI, Label: label, Link: envelope, PublicKey: &pub,
 	})
+	if err != nil {
+		return 0, err
+	}
+	resp, err := client.CreateDeviceKeyWithResponse(ctx, body)
 	if err != nil {
 		return 0, err
 	}

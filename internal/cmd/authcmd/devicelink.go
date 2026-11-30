@@ -65,7 +65,12 @@ func deviceLinkRequest(ctx context.Context, f *cmdutil.Factory, key *devicekey.K
 	if err != nil {
 		return "", "", fmt.Errorf("read the chain head: %w", err)
 	}
-	return buildDeviceLink(resp.JSON200.UserId.String(), uint64(len(head)), policy.HashBase64URL(raw), key, label)
+	// A MACHINE entry is an approval bundle; the head is the hash of the link it embeds (PROTOCOL.md 12.1a).
+	headHash, err := policy.ChainEntryHash(raw)
+	if err != nil {
+		return "", "", fmt.Errorf("read the chain head: %w", err)
+	}
+	return buildDeviceLink(resp.JSON200.UserId.String(), uint64(len(head)), headHash, key, label)
 }
 
 // buildDeviceLink returns the base64url canonical device-link/1 payload that adds key to userID's chain at
@@ -126,7 +131,7 @@ func publishDeviceLink(ctx context.Context, f *cmdutil.Factory, grant *auth.Devi
 	if err != nil {
 		return err
 	}
-	resp, err := client.CreateDeviceKeyWithResponse(ctx, connectapi.CreateDeviceKeyRequest{
+	body, err := connectapi.DeviceKeyBody(connectapi.CreateDeviceKeyRequest{
 		Kind:      connectapi.CreateDeviceKeyRequestKindCLI,
 		Label:     label,
 		PublicKey: &newKey,
@@ -135,6 +140,10 @@ func publishDeviceLink(ctx context.Context, f *cmdutil.Factory, grant *auth.Devi
 			Signatures: []connectapi.Envelope_Signatures_Item{sig},
 		},
 	})
+	if err != nil {
+		return err
+	}
+	resp, err := client.CreateDeviceKeyWithResponse(ctx, body)
 	if err != nil {
 		return err
 	}

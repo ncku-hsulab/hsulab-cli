@@ -99,6 +99,8 @@ type Daemon struct {
 	status Status
 	// pendingProof is a directory proof that waits for the Portal key set that verifies it.
 	pendingProof *directory.Proof
+	// dirStatus is the last DirectoryStatus sent to the relay; it is sent again only when it changes (under mu).
+	dirStatus directoryStatus
 	// sessionSend sends on the current relay session's control stream; nil while disconnected.
 	sessionSend func(*controlv1.Envelope)
 }

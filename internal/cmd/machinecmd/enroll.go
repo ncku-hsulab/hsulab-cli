@@ -87,7 +87,7 @@ func machineWords(ed25519B64 string) (string, error) {
 // enrollSSH implements method B: install hsulabd over SSH, read back the public key, sign the
 // genesis policy with the CLI device key, push the signer chain over SSH, and approve the
 // enrollment with Connect.
-func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithResponses, key *deviceKey, target, name, kind string, now func() time.Time) (enrollResult, error) {
+func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithResponses, key *deviceKey, target, name, kind, joinSecret string, now func() time.Time) (enrollResult, error) {
 	res := enrollResult{Name: name, Kind: kind, Method: "ssh"}
 	if !sshTargetPattern.MatchString(target) {
 		return res, clierr.UsageError("--ssh must be user@host or host, got %q", target)
@@ -107,7 +107,7 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	if res.MachineWords, err = machineWords(id.Ed25519); err != nil {
 		return res, err
 	}
-	enrollment, err := createEnrollment(ctx, api, name, kind, id.Ed25519, id.X25519)
+	enrollment, err := createEnrollment(ctx, api, name, kind, id.Ed25519, id.X25519, joinSecret)
 	if err != nil {
 		return res, err
 	}
@@ -122,22 +122,22 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	if err != nil {
 		return res, err
 	}
-	genesis, machineLink, err := signGenesis(key, inputs, res.MachineID, name, kind, now())
+	approval, err := signGenesis(key, inputs, res.MachineID, name, kind, now())
 	if err != nil {
 		return res, err
 	}
-	proof, err := machineProofOf(inputs, machineLink)
+	proof, err := machineProofOf(inputs, approval)
 	if err != nil {
 		return res, err
 	}
-	push, err := json.Marshal(map[string]any{"signers": []policy.SignerChain{inputs.Signer}, "envelope": json.RawMessage(genesis), "machineProof": proof})
+	push, err := json.Marshal(map[string]any{"signers": []policy.SignerChain{inputs.Signer}, "envelope": json.RawMessage(approval), "machineProof": proof})
 	if err != nil {
 		return res, err
 	}
 	if _, err := ssh.Run(ctx, target, remoteGenesis, push, false); err != nil {
 		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_genesis_failed", Message: "pushing the signer chain to " + target + " failed; the enrollment stays pending", Err: err}
 	}
-	signerWords, err := approveEnrollment(ctx, api, enrollment.Id.String(), *enrollment.DeviceCode, genesis, machineLink)
+	signerWords, err := approveEnrollment(ctx, api, enrollment.Id.String(), *enrollment.DeviceCode, approval)
 	if err != nil {
 		return res, err
 	}
@@ -146,11 +146,16 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 }
 
 // createEnrollment asks Connect for an enrollment for the machine's public keys. The Noise key is
-// required: the MACHINE device link names it, and daemon-originated forwards depend on that link.
-func createEnrollment(ctx context.Context, api *connectapi.ClientWithResponses, name, kind, publicKey, noiseKey string) (*connectapi.Enrollment, error) {
-	body, err := json.Marshal(connectapi.CreateEnrollmentRequest{
+// required: the MACHINE device link names it, and daemon-originated forwards depend on that link. A
+// joinSecret (LAB only) redeems a signed join token instead of an administrator's own enrollment.
+func createEnrollment(ctx context.Context, api *connectapi.ClientWithResponses, name, kind, publicKey, noiseKey, joinSecret string) (*connectapi.Enrollment, error) {
+	req := connectapi.CreateEnrollmentRequest{
 		Name: name, Kind: connectapi.CreateEnrollmentRequestKind(kind), PublicKey: publicKey, NoiseKey: &noiseKey,
-	})
+	}
+	if joinSecret != "" {
+		req.JoinSecret = &joinSecret
+	}
+	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
@@ -166,11 +171,10 @@ func createEnrollment(ctx context.Context, api *connectapi.ClientWithResponses, 
 
 // approveEnrollment sends the signed genesis policy with the device code, and the MACHINE device link
 // that Connect stores in the owner's chain (PROTOCOL 12.1, "Daemon-originated forwards").
-func approveEnrollment(ctx context.Context, api *connectapi.ClientWithResponses, id, deviceCode string, envelope, machineLink []byte) (string, error) {
+func approveEnrollment(ctx context.Context, api *connectapi.ClientWithResponses, id, deviceCode string, approval []byte) (string, error) {
 	body, err := json.Marshal(map[string]any{
-		"deviceCode":  deviceCode,
-		"policy":      json.RawMessage(envelope),
-		"machineLink": json.RawMessage(machineLink),
+		"deviceCode": deviceCode,
+		"approval":   json.RawMessage(approval),
 	})
 	if err != nil {
 		return "", err
@@ -242,20 +246,19 @@ func genesisInputsFor(ctx context.Context, api *connectapi.ClientWithResponses, 
 		return genesisInputs{}, err
 	}
 	mine := policy.EncodeBase64URL(own.Public)
-	var links []policy.Envelope
+	signing := false
 	for _, item := range chain.Items {
-		if item.PublicKey != mine {
-			continue
-		}
-		for _, raw := range item.Links {
-			env, err := policy.DecodeEnvelope(raw)
-			if err != nil {
-				return genesisInputs{}, fmt.Errorf("read a chain link: %w", err)
-			}
-			links = append(links, env)
+		if item.PublicKey == mine && len(item.Links) > 0 {
+			signing = true
 		}
 	}
-	if len(links) == 0 {
+	// The proof is the whole chain up to its head, not only this key's links: a MACHINE entry or another device
+	// occupies a position, and an approval at position n must replay through every earlier entry (PROTOCOL.md 12.1a).
+	links, err := wholeChain(chain.Items)
+	if err != nil {
+		return genesisInputs{}, err
+	}
+	if !signing {
 		return genesisInputs{}, &clierr.Error{
 			Exit: clierr.ExitError, Code: "device_key_not_registered",
 			Message: "this CLI key is not in your device chain on Connect; sign in with `hsulab auth login` (browser) on this computer, or approve this device from one that is already a signing device",
@@ -285,6 +288,65 @@ func genesisInputsFor(ctx context.Context, api *connectapi.ClientWithResponses, 
 	}, nil
 }
 
+// chainEntry returns the canonical bytes of a chain entry's device link and its chainSeq. An enrollment approval
+// bundle stands for its embedded MACHINE link.
+func chainEntry(payload []byte) ([]byte, uint64, error) {
+	raw := payload
+	if policy.IsApprovalPayload(payload) {
+		var b struct {
+			MachineLink json.RawMessage `json:"machineLink"`
+		}
+		if err := json.Unmarshal(payload, &b); err != nil {
+			return nil, 0, err
+		}
+		raw = b.MachineLink
+	}
+	var pos struct {
+		ChainSeq uint64 `json:"chainSeq"`
+	}
+	if err := json.Unmarshal(raw, &pos); err != nil {
+		return nil, 0, err
+	}
+	return raw, pos.ChainSeq, nil
+}
+
+// wholeChain returns every chain entry, ordered by chainSeq, from the links Connect returns for all keys. Each key's
+// link list is a prefix of the chain up to that key, so the union is the chain. A gap is an error.
+func wholeChain(items []struct {
+	PublicKey string            `json:"publicKey"`
+	ChainSeq  uint64            `json:"chainSeq"`
+	Links     []json.RawMessage `json:"links"`
+},
+) ([]policy.Envelope, error) {
+	bySeq := map[uint64]policy.Envelope{}
+	for _, item := range items {
+		for _, raw := range item.Links {
+			env, err := policy.DecodeEnvelope(raw)
+			if err != nil {
+				return nil, fmt.Errorf("read a chain link: %w", err)
+			}
+			payload, err := policy.DecodeBase64URL(env.Payload)
+			if err != nil {
+				return nil, fmt.Errorf("read a chain link: %w", err)
+			}
+			_, seq, err := chainEntry(payload)
+			if err != nil {
+				return nil, fmt.Errorf("read a chain link: %w", err)
+			}
+			bySeq[seq] = env
+		}
+	}
+	out := make([]policy.Envelope, 0, len(bySeq))
+	for i := uint64(0); i < uint64(len(bySeq)); i++ {
+		env, ok := bySeq[i]
+		if !ok {
+			return nil, fmt.Errorf("the device chain has a gap at position %d", i)
+		}
+		out = append(out, env)
+	}
+	return out, nil
+}
+
 // chainHead finds the chain's next position and head hash from the links Connect returns: the
 // link with the highest chainSeq is the head, and the next link follows it.
 func chainHead(items []struct {
@@ -308,14 +370,13 @@ func chainHead(items []struct {
 			if err != nil {
 				return 0, "", fmt.Errorf("read a chain link: %w", err)
 			}
-			var pos struct {
-				ChainSeq uint64 `json:"chainSeq"`
-			}
-			if err := json.Unmarshal(payload, &pos); err != nil {
+			// A MACHINE entry is an approval bundle: its position and hash are those of the MACHINE link it embeds (PROTOCOL.md 12.1a).
+			linkRaw, seq, err := chainEntry(payload)
+			if err != nil {
 				return 0, "", fmt.Errorf("read a chain link: %w", err)
 			}
-			if !found || pos.ChainSeq > top {
-				found, top, head = true, pos.ChainSeq, policy.HashBase64URL(payload)
+			if !found || seq > top {
+				found, top, head = true, seq, policy.HashBase64URL(linkRaw)
 			}
 		}
 	}
@@ -325,11 +386,10 @@ func chainHead(items []struct {
 	return top + 1, head, nil
 }
 
-// signGenesis builds machine-policy/1 version 1 for machineID, signed by the device key with its
-// chain proof attached, and the MACHINE device link that puts the machine key and its Noise key into
-// the approver's chain (required: daemon-originated forwards depend on it). The owner is the
-// approving user, fixed here at genesis; it is never taken from the first signer.
-func signGenesis(key *deviceKey, in genesisInputs, machineID, name, kind string, now time.Time) (genesis, machineLink []byte, err error) {
+// signGenesis builds the enrollment approval bundle (PROTOCOL.md 12.1a): the version-1 genesis for machineID and the
+// MACHINE device link for the machine's keys, under one signature by the CLI device key with its chain proof. The
+// owner is the approving user, fixed here at genesis; it is never taken from the first signer.
+func signGenesis(key *deviceKey, in genesisInputs, machineID, name, kind string, now time.Time) ([]byte, error) {
 	doc := policy.MachinePolicy{
 		Type:          "hsulab.machine-policy/1",
 		MachineID:     machineID,
@@ -351,40 +411,41 @@ func signGenesis(key *deviceKey, in genesisInputs, machineID, name, kind string,
 		Grants:   []policy.Grant{},
 		IssuedAt: policy.NewTimestamp(now),
 	}
-	env, err := key.Sign(doc)
-	if err != nil {
-		return nil, nil, err
-	}
-	env.Chains = in.Chain
-	genesis, err = env.Canonical()
-	if err != nil {
-		return nil, nil, err
-	}
-	machineLink, err = signMachineLink(key, in, name)
-	if err != nil {
-		return nil, nil, err
-	}
-	return genesis, machineLink, nil
-}
-
-// signMachineLink signs the MACHINE device-link/1 document: the machine's Ed25519 key with its Noise
-// key, chained onto the owner's chain by the CLI device key.
-func signMachineLink(key *deviceKey, in genesisInputs, name string) ([]byte, error) {
-	machineKey, err := policy.NewEd25519Key(in.MachinePub)
+	bundle := policy.EnrollmentApproval{Type: policy.TypeEnrollmentApproval, Genesis: doc, MachineLink: machineLinkOf(in, name)}
+	env, err := key.Sign(bundle)
 	if err != nil {
 		return nil, err
 	}
-	link := policy.DeviceLink{
+	env.Chains = in.Chain
+	return env.Canonical()
+}
+
+// machineLinkOf is the MACHINE device link for the machine's Ed25519 key and Noise key, at the chain's next position.
+func machineLinkOf(in genesisInputs, name string) policy.DeviceLink {
+	return policy.DeviceLink{
 		Type:     policy.TypeDeviceLink,
 		UserID:   in.Signer.UserID,
 		ChainSeq: in.ChainSeq,
 		PrevHash: in.HeadHash,
-		NewKey:   machineKey.Ref(name),
+		NewKey:   mustMachineRef(in.MachinePub, name),
 		NoiseKey: policy.EncodeBase64URL(in.NoisePub),
 		Label:    name,
 		Kind:     policy.KindMachine,
 	}
-	env, err := key.Sign(link)
+}
+
+func mustMachineRef(pub []byte, name string) policy.SignerRef {
+	k, err := policy.NewEd25519Key(pub)
+	if err != nil {
+		panic(err)
+	}
+	return k.Ref(name)
+}
+
+// signMachineLink signs a standalone MACHINE device-link/1 document (reset-lock, resetlock.go). Enrollment does
+// not use it: an enrollment approval embeds the link instead.
+func signMachineLink(key *deviceKey, in genesisInputs, name string) ([]byte, error) {
+	env, err := key.Sign(machineLinkOf(in, name))
 	if err != nil {
 		return nil, err
 	}
@@ -398,9 +459,9 @@ func signMachineLink(key *deviceKey, in genesisInputs, name string) ([]byte, err
 //
 // Once Connect approves, the poll response carries the genesis document. The machine pins it only after
 // the local confirmation of the signer-chain words (confirm), through pin.
-func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub, noiseKey string, name, kind string, out io.Writer, show func(url, code string) error, poll time.Duration, confirm func(signerWords string) error, pin genesisPinner) (enrollResult, error) {
+func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub, noiseKey string, name, kind, joinSecret string, out io.Writer, show func(url, code string) error, poll time.Duration, confirm func(signerWords string) error, pin genesisPinner) (enrollResult, error) {
 	res := enrollResult{Name: name, Kind: kind, Method: "device-code"}
-	enrollment, err := createEnrollment(ctx, api, name, kind, pub, noiseKey)
+	enrollment, err := createEnrollment(ctx, api, name, kind, pub, noiseKey, joinSecret)
 	if err != nil {
 		return res, err
 	}
@@ -435,15 +496,15 @@ func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub,
 			fmt.Fprintln(out, "Enrollment approved in the Portal.")
 			// The poll itself carries the genesis document (method A, with the poll secret).
 			var approved struct {
-				GenesisPolicy    json.RawMessage   `json:"genesisPolicy"`
+				Approval         json.RawMessage   `json:"approval"`
 				SignerChainWords string            `json:"signerChainWords"`
 				MachineProof     []json.RawMessage `json:"machineProof"`
 			}
-			if err := json.Unmarshal(resp.Body, &approved); err != nil || len(approved.GenesisPolicy) == 0 {
-				return res, &clierr.Error{Exit: clierr.ExitError, Code: "genesis_missing", Message: "approved, but Connect's enrollment response has no genesis document"}
+			if err := json.Unmarshal(resp.Body, &approved); err != nil || len(approved.Approval) == 0 {
+				return res, &clierr.Error{Exit: clierr.ExitError, Code: "genesis_missing", Message: "approved, but Connect's enrollment response has no approval bundle"}
 			}
 			res.SignerWords = approved.SignerChainWords
-			signers, err := genesisSigners(approved.GenesisPolicy)
+			signers, err := genesisSigners(approved.Approval)
 			if err != nil {
 				return res, err
 			}
@@ -454,7 +515,7 @@ func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub,
 			if err != nil {
 				return res, err
 			}
-			if err := pin(ctx, signers, approved.GenesisPolicy, proof); err != nil {
+			if err := pin(ctx, signers, approved.Approval, proof); err != nil {
 				return res, err
 			}
 			return res, nil
@@ -470,34 +531,34 @@ type genesisPinner func(ctx context.Context, signers []policy.SignerChain, envel
 
 // machineProofOf is the chain a daemon presents as its requester identity (PROTOCOL.md 12.1, S6): the
 // owner's device links from the chain root down to the signing key, then the MACHINE link.
-func machineProofOf(in genesisInputs, machineLink []byte) ([]policy.Envelope, error) {
-	link, err := policy.DecodeEnvelope(machineLink)
+func machineProofOf(in genesisInputs, approval []byte) ([]policy.Envelope, error) {
+	bundle, err := policy.DecodeEnvelope(approval)
 	if err != nil {
-		return nil, fmt.Errorf("read the machine link: %w", err)
+		return nil, fmt.Errorf("read the approval bundle: %w", err)
 	}
 	var proof []policy.Envelope
 	for _, c := range in.Chain {
 		proof = append(proof, c.Links...)
 	}
-	return append(proof, link), nil
+	return append(proof, bundle), nil
 }
 
-// genesisSigners reads the signer chains that a genesis document pins (its signed payload).
+// genesisSigners reads the signer chains that an approval bundle's genesis pins (its signed payload).
 func genesisSigners(raw json.RawMessage) ([]policy.SignerChain, error) {
 	env, err := policy.DecodeEnvelope(raw)
 	if err != nil {
-		return nil, fmt.Errorf("read the genesis document: %w", err)
+		return nil, fmt.Errorf("read the approval bundle: %w", err)
 	}
 	payload, err := policy.DecodeBase64URL(env.Payload)
 	if err != nil {
-		return nil, fmt.Errorf("read the genesis document: %w", err)
+		return nil, fmt.Errorf("read the approval bundle: %w", err)
 	}
-	var doc policy.MachinePolicy
-	if err := json.Unmarshal(payload, &doc); err != nil {
-		return nil, fmt.Errorf("read the genesis document: %w", err)
+	doc, err := policy.MachinePolicyOf(payload)
+	if err != nil {
+		return nil, fmt.Errorf("read the approval bundle: %w", err)
 	}
 	if len(doc.Signers) == 0 {
-		return nil, errors.New("the genesis document pins no signers")
+		return nil, errors.New("the approval bundle pins no signers")
 	}
 	return doc.Signers, nil
 }

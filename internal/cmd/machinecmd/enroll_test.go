@@ -151,7 +151,7 @@ func TestEnrollSSHPushesSignedGenesisAndApproves(t *testing.T) {
 		Ed25519:      policy.EncodeBase64URL(machine.Ed25519Public()),
 		X25519:       policy.EncodeBase64URL(machine.X25519Public()),
 	}}
-	res, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", time.Now)
+	res, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", "", time.Now)
 	if err != nil {
 		t.Fatalf("enrollSSH: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestEnrollSSHPushesSignedGenesisAndApproves(t *testing.T) {
 
 func TestEnrollSSHRejectsBadTarget(t *testing.T) {
 	_, _, api, key, _, _ := newFixtures(t)
-	_, err := enrollSSH(context.Background(), &fakeSSH{t: t}, api, key, "-oProxyCommand=evil", "x", "PERSONAL", time.Now)
+	_, err := enrollSSH(context.Background(), &fakeSSH{t: t}, api, key, "-oProxyCommand=evil", "x", "PERSONAL", "", time.Now)
 	if err == nil {
 		t.Fatal("an option-like SSH target was accepted")
 	}
@@ -200,7 +200,7 @@ func TestEnrollDeviceShowsCodeAndReportsPendingGenesis(t *testing.T) {
 		return nil
 	}
 	var out bytes.Buffer
-	_, err := enrollDevice(context.Background(), api, policy.EncodeBase64URL(machine.Ed25519Public()), policy.EncodeBase64URL(machine.X25519Public()), "gpu1", "PERSONAL", &out, show, time.Millisecond,
+	_, err := enrollDevice(context.Background(), api, policy.EncodeBase64URL(machine.Ed25519Public()), policy.EncodeBase64URL(machine.X25519Public()), "gpu1", "PERSONAL", "", &out, show, time.Millisecond,
 		func(string) error { return nil }, func(context.Context, []policy.SignerChain, json.RawMessage, []policy.Envelope) error { return nil })
 	var cliErr interface{ Error() string }
 	if !errors.As(err, new(interface{ Error() string })) || err == nil {
@@ -281,7 +281,7 @@ func TestEnrollSSHGenesisOwnerAndMachineLink(t *testing.T) {
 		Ed25519:      policy.EncodeBase64URL(machine.Ed25519Public()),
 		X25519:       policy.EncodeBase64URL(machine.X25519Public()),
 	}}
-	if _, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", time.Now); err != nil {
+	if _, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", "", time.Now); err != nil {
 		t.Fatalf("enrollSSH: %v", err)
 	}
 	doc, err := st.Policy()
@@ -293,32 +293,31 @@ func TestEnrollSSHGenesisOwnerAndMachineLink(t *testing.T) {
 	}
 	fc.mu.Lock()
 	var body struct {
-		MachineLink policy.Envelope `json:"machineLink"`
+		Approval policy.Envelope `json:"approval"`
 	}
 	err = json.Unmarshal(fc.approved, &body)
 	fc.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload, err := policy.DecodeBase64URL(body.MachineLink.Payload)
+	pinned, err := key.Pinned()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var link policy.DeviceLink
-	if err := json.Unmarshal(payload, &link); err != nil {
-		t.Fatal(err)
+	// One signature by the CLI device key covers the genesis and the MACHINE link (PROTOCOL.md 12.1a).
+	ap, err := (policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}).AcceptApproval(
+		body.Approval, []policy.SignerChain{{UserID: testUserID, RootKeyID: pinned.ID}}, nil, time.Now())
+	if err != nil {
+		t.Fatalf("approval bundle does not verify: %v", err)
 	}
+	link := ap.MachineLink
 	if link.Kind != policy.KindMachine || link.UserID != testUserID || link.ChainSeq != 1 || link.NewKey.PublicKey != policy.EncodeBase64URL(machine.Ed25519Public()) {
 		t.Fatalf("machine link = %+v", link)
 	}
 	if link.NoiseKey != policy.EncodeBase64URL(machine.X25519Public()) {
 		t.Fatal("machine link carries another Noise key")
 	}
-	pinned, err := key.Pinned()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}).VerifyEnvelope(body.MachineLink, []policy.PinnedKey{pinned}); err != nil {
-		t.Fatalf("machine link is not signed by the CLI device key: %v", err)
+	if ap.Genesis.OwnerUserID != testUserID {
+		t.Fatalf("genesis owner %q", ap.Genesis.OwnerUserID)
 	}
 }

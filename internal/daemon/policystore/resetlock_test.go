@@ -31,7 +31,7 @@ func TestLocalResetLockAcceptedAndSurvivesRestart(t *testing.T) {
 	}
 	genesis := baseDoc(owner, 1, "", now)
 	genesis.MachineKeyID = mkeyID
-	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.envelope(t, genesis), now); err != nil {
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.approvalWith(t, genesis, machinePub, make([]byte, 32)), now); err != nil {
 		t.Fatalf("genesis: %v", err)
 	}
 
@@ -74,7 +74,7 @@ func TestLocalResetRefusedWithoutPinnedMachineKey(t *testing.T) {
 	}
 	genesis := baseDoc(owner, 1, "", now)
 	genesis.MachineKeyID = mkeyID
-	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.envelope(t, genesis), now); err != nil {
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.approvalWith(t, genesis, machinePub, make([]byte, 32)), now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.ResetLockEnvelope([]policy.SignerChain{owner.chain()}, machinePriv, now); err == nil {

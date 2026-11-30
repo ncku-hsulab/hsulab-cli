@@ -81,14 +81,13 @@ func TestE2EApproveMethodA(t *testing.T) {
 		t.Fatal(err)
 	}
 	machineID := preview.JSON200.MachineId.String()
-	genesis, machineLink, err := signGenesis(key, inputs, machineID, preview.JSON200.Name, string(preview.JSON200.Kind), time.Now())
+	approval, err := signGenesis(key, inputs, machineID, preview.JSON200.Name, string(preview.JSON200.Kind), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, err := json.Marshal(map[string]any{
-		"userCode":      code,
-		"genesisPolicy": json.RawMessage(genesis),
-		"machineLink":   json.RawMessage(machineLink),
+		"userCode": code,
+		"approval": json.RawMessage(approval),
 	})
 	if err != nil {
 		t.Fatal(err)

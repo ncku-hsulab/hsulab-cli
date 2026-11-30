@@ -299,7 +299,9 @@ Connect. Machines are enrolled by a person, not by you.
   the SSH prompts; never supply passwords. Without `--ssh`, the command runs on the machine itself
   with `sudo` and shows a device code and QR code for the Portal approval page.
 - `hsulab machine remove <machine>` shows the routes, grants and local accounts it affects and
-  asks for the machine name. Show the preview to the person before you confirm.
+  asks for the machine name. Show the preview to the person before you confirm. It does not remove the
+  local accounts: to delete them, run `hsulab machine accounts remove` first and wait for its result.
+  The dashboard can also queue the account removal for when the machine next comes online.
 - `hsulab machine accounts list <machine>` lists the local accounts hsulabd created on a shared
   machine, with home directory sizes. `hsulab machine accounts remove <machine> <account>
   [--keep-home]` removes one: it shows the preview, asks the person to confirm, signs a removal with
@@ -307,6 +309,13 @@ Connect. Machines are enrolled by a person, not by you.
   and the removal is queued until the machine reports a result (24 hours at most). The machine
   runs each `removalId` once and keeps its result. Deleting is irreversible. Ask first and
   show the size; use `--keep-home` when the person wants the files kept.
+- `hsulab machine requests list` shows the access requests you can decide; `--outgoing` shows the
+  ones you made. `hsulab machine requests approve <request-id>` shows who asks, the machine, the
+  permissions, the SSH accounts, the end of the grant and its grant words, then asks the person to
+  confirm. After the confirmation it signs the next policy version with this computer's device key and
+  uploads it. Approval binds the grant to the device the request names. Never approve a request the
+  person has not read the details of; `--yes` is only for when they already confirmed.
+  `hsulab machine requests deny <request-id>` answers no and also asks first.
 - `hsulab machine reset-lock` runs on the machine as the normal user, after the person reset their
   device chain on HsuLab Connect. It needs a sign-in made in the last five minutes (`hsulab auth
   login`); if the command says `recent_verification_required`, ask the person to sign in again first.

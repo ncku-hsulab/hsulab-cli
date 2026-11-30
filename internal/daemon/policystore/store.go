@@ -214,66 +214,81 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 			return nil, fmt.Errorf("stored policy: %w", err)
 		}
 		// Revocations do not apply to stored versions: they were valid when accepted.
-		var payload []byte
-		if s.state.MachineKey.Public != nil && s.isSignedByMachine(env) {
-			// A local reset-lock version: only the machine's own key signed it (PROTOCOL 12.1a).
-			payload, err = v.VerifyEnvelope(env, []policy.PinnedKey{s.state.MachineKey})
-		} else {
-			payload, err = v.VerifySigners(env, s.prev, nil)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
-		}
-		// The verified payload is the document in force. Without it the store answers every request
-		// with no_policy after a restart, until a newer version arrives.
 		var doc policy.MachinePolicy
-		if err := json.Unmarshal(payload, &doc); err != nil {
+		raw, err := policy.DecodeBase64URL(env.Payload)
+		if err != nil {
 			return nil, fmt.Errorf("stored policy: %w", err)
 		}
+		switch {
+		case s.state.MachineKey.Public != nil && s.isSignedByMachine(env):
+			// A local reset-lock version: only the machine's own key signed it (PROTOCOL 12.1a).
+			payload, err := v.VerifyEnvelope(env, []policy.PinnedKey{s.state.MachineKey})
+			if err != nil {
+				return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
+			}
+			if doc, err = policy.MachinePolicyOf(payload); err != nil {
+				return nil, fmt.Errorf("stored policy: %w", err)
+			}
+		case policy.IsApprovalPayload(raw):
+			// Version 1 is the enrollment approval bundle, verified against the signers that were pinned (PROTOCOL 12.1a).
+			ap, err := v.AcceptApproval(env, s.prev, nil, time.Time{})
+			if err != nil {
+				return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
+			}
+			doc = ap.Genesis
+		default:
+			payload, err := v.VerifySigners(env, s.prev, nil)
+			if err != nil {
+				return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
+			}
+			if err := json.Unmarshal(payload, &doc); err != nil {
+				return nil, fmt.Errorf("stored policy: %w", err)
+			}
+		}
+		// The verified document is the one in force. Without it the store answers every request
+		// with no_policy after a restart, until a newer version arrives.
 		s.doc = &doc
 		s.env = p.Envelope
 	}
 	return s, nil
 }
 
-// InstallGenesis pins the confirmed signer chains and accepts version 1 in one step. It only works
-// while the store holds no policy, so a machine cannot be re-enrolled under a different owner.
+// InstallGenesis pins the confirmed signer chains and installs version 1 from an enrollment approval bundle in one
+// step (PROTOCOL.md 12.1a). The bundle is verified against signers, and its genesis must pin exactly those signers.
+// It only works while the store holds no policy, so a machine cannot be re-enrolled under a different owner.
 func (s *Store) InstallGenesis(signers []policy.SignerChain, envelopeBytes []byte, now time.Time) (policy.MachinePolicy, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.doc != nil || s.state.Version != 0 {
-		s.mu.Unlock()
 		return policy.MachinePolicy{}, ErrAlreadyEnrolled
 	}
 	if len(signers) == 0 {
-		s.mu.Unlock()
 		return policy.MachinePolicy{}, errors.New("genesis needs at least one pinned signer")
 	}
-	s.mu.Unlock()
 	env, err := policy.DecodeEnvelope(envelopeBytes)
 	if err != nil {
 		return policy.MachinePolicy{}, err
 	}
-	payload, err := policy.DecodeBase64URL(env.Payload)
+	// The machine ID is taken from the bundle's genesis.
+	next := s.state
+	next.MachineID = ""
+	next.Signers = slices.Clone(signers)
+	doc, state, err := next.AcceptApproval(env, s.verifier, now)
 	if err != nil {
 		return policy.MachinePolicy{}, err
 	}
-	var head struct {
-		MachineID string `json:"machineId"`
-	}
-	if err := json.Unmarshal(payload, &head); err != nil || head.MachineID == "" {
-		return policy.MachinePolicy{}, errors.New("genesis policy has no machineId")
-	}
-	s.mu.Lock()
-	s.state.MachineID = head.MachineID
-	s.state.Signers = slices.Clone(signers)
-	s.mu.Unlock()
-	doc, err := s.Accept(envelopeBytes, now)
+	canonical, err := env.Canonical()
 	if err != nil {
-		s.mu.Lock()
-		s.state.Signers = nil // do not keep an unverified signer set
-		s.mu.Unlock()
+		return policy.MachinePolicy{}, err
 	}
-	return doc, err
+	s.prev = slices.Clone(signers)
+	s.state = state
+	s.doc = &doc
+	s.env = canonical
+	if err := s.saveLocked(); err != nil {
+		return policy.MachinePolicy{}, fmt.Errorf("persist policy: %w", err)
+	}
+	return doc, nil
 }
 
 // ErrAlreadyEnrolled means a policy was accepted before.
@@ -339,8 +354,8 @@ func (s *Store) ResetLockEnvelope(signers []policy.SignerChain, priv ed25519.Pri
 	if err != nil {
 		return nil, err
 	}
-	var doc policy.MachinePolicy
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	doc, err := policy.MachinePolicyOf(raw)
+	if err != nil {
 		return nil, err
 	}
 	doc.Version = s.state.Version + 1
@@ -740,27 +755,15 @@ func (s *Store) VerifyTarget(machineID string, genesis, noiseKey []byte) error {
 	if err != nil {
 		return err
 	}
-	payload, err := policy.DecodeBase64URL(env.Payload)
+	ap, err := s.verifier.VerifyGenesisBundle(env, nil)
 	if err != nil {
-		return err
-	}
-	dec := json.NewDecoder(bytes.NewReader(payload))
-	dec.DisallowUnknownFields()
-	var doc policy.MachinePolicy
-	if err := dec.Decode(&doc); err != nil {
 		return fmt.Errorf("genesis policy: %w", err)
 	}
-	if err := doc.Validate(); err != nil {
-		return err
+	if ap.Genesis.MachineID != machineID {
+		return errors.New("genesis policy is not the machine's")
 	}
-	if doc.MachineID != machineID || doc.Version != 1 {
-		return errors.New("genesis policy is not version 1 of the machine")
-	}
-	if doc.NoiseKeyID != policy.KeyIDFor(noiseKey) {
+	if ap.Genesis.NoiseKeyID != policy.KeyIDFor(noiseKey) {
 		return errors.New("noise key does not match the genesis noiseKeyId")
-	}
-	if _, err := s.verifier.VerifySigners(env, doc.Signers, nil); err != nil {
-		return fmt.Errorf("genesis policy: %w", err)
 	}
 	return nil
 }

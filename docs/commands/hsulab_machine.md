@@ -32,6 +32,7 @@ On the machine itself, without SSH: `sudo hsulab machine add --name gpu1` (devic
 * [hsulab machine list](hsulab_machine_list.md)	 - List machines you own or that are shared with you
 * [hsulab machine remove](hsulab_machine_remove.md)	 - Remove a machine and revoke everything it granted
 * [hsulab machine rename](hsulab_machine_rename.md)	 - Rename a machine (not available yet)
+* [hsulab machine requests](hsulab_machine_requests.md)	 - Review, approve or deny access requests to your machines
 * [hsulab machine reset-lock](hsulab_machine_reset-lock.md)	 - Re-pin this machine to your new device chain after a chain reset (sudo)
 * [hsulab machine show](hsulab_machine_show.md)	 - Show a machine's hardware, services and grants
 

@@ -21,8 +21,7 @@ import (
 // machine genesis signed by the owner's chain, and a target store that accepted that genesis.
 
 const (
-	fxGrantID      = "aaaaaaaa-1111-4111-8111-111111111111"
-	fxMachineKeyID = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+	fxGrantID = "aaaaaaaa-1111-4111-8111-111111111111"
 )
 
 var fxVerifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}
@@ -102,21 +101,7 @@ func (o fxOwner) genesis(t *testing.T, machine noise.Keypair, grants []policy.Gr
 		Grants:        grants,
 		IssuedAt:      policy.NewTimestamp(time.Now().UTC()),
 	}
-	payload, err := jcs.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sig, err := policy.SignEd25519(o.pin, o.priv, payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	env := policy.NewEnvelope(payload, sig)
-	env.Chains = []policy.ChainProof{{Links: []policy.Envelope{o.root}}}
-	data, err := env.Canonical()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
+	return o.approvalFor(t, doc, machine.Public)
 }
 
 // fxMachineID is the machine the fixture's genesis describes (a valid UUID).
@@ -181,3 +166,40 @@ func clientStore(t *testing.T) *policystore.Store {
 	}
 	return st
 }
+
+// approvalFor builds the enrollment approval bundle for doc (PROTOCOL.md 12.1a). The MACHINE link is the root's next
+// chain entry for the zero Ed25519 key, which the fixture's machine key ID names, with the given Noise key. The root
+// signs the bundle and attaches its own link as the chain proof.
+func (o fxOwner) approvalFor(t *testing.T, doc policy.MachinePolicy, noisePub []byte) []byte {
+	t.Helper()
+	rootPayload, err := policy.DecodeBase64URL(o.root.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine, err := policy.NewEd25519Key(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: o.userID, ChainSeq: 1, PrevHash: policy.HashBase64URL(rootPayload),
+		NewKey: machine.Ref("machine"), NoiseKey: policy.EncodeBase64URL(noisePub), Label: "machine", Kind: policy.KindMachine,
+	}
+	payload, err := policy.NewApprovalPayload(doc, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := policy.SignEd25519(o.pin, o.priv, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := policy.NewEnvelope(payload, sig)
+	env.Chains = []policy.ChainProof{{Links: []policy.Envelope{o.root}}}
+	data, err := env.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// fxMachineKeyID is the key ID of the zero Ed25519 key that the fixtures use as the machine key.
+var fxMachineKeyID = policy.KeyIDFor(make([]byte, 32))

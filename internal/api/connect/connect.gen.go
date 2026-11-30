@@ -239,6 +239,24 @@ func (e CreateEnrollmentRequestKind) Valid() bool {
 	}
 }
 
+// Defines values for DeleteMachineRequestAccounts.
+const (
+	Keep  DeleteMachineRequestAccounts = "keep"
+	Queue DeleteMachineRequestAccounts = "queue"
+)
+
+// Valid indicates whether the value is a known member of the DeleteMachineRequestAccounts enum.
+func (e DeleteMachineRequestAccounts) Valid() bool {
+	switch e {
+	case Keep:
+		return true
+	case Queue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceKeyKind.
 const (
 	DeviceKeyKindCLI     DeviceKeyKind = "CLI"
@@ -596,6 +614,30 @@ func (e MachineByNamePermissions) Valid() bool {
 	}
 }
 
+// Defines values for MachineByNameRouteHealthHealth.
+const (
+	MachineByNameRouteHealthHealthOK               MachineByNameRouteHealthHealth = "OK"
+	MachineByNameRouteHealthHealthPORTNOTLISTENING MachineByNameRouteHealthHealth = "PORT_NOT_LISTENING"
+	MachineByNameRouteHealthHealthSERVICEDOWN      MachineByNameRouteHealthHealth = "SERVICE_DOWN"
+	MachineByNameRouteHealthHealthUNSPECIFIED      MachineByNameRouteHealthHealth = "UNSPECIFIED"
+)
+
+// Valid indicates whether the value is a known member of the MachineByNameRouteHealthHealth enum.
+func (e MachineByNameRouteHealthHealth) Valid() bool {
+	switch e {
+	case MachineByNameRouteHealthHealthOK:
+		return true
+	case MachineByNameRouteHealthHealthPORTNOTLISTENING:
+		return true
+	case MachineByNameRouteHealthHealthSERVICEDOWN:
+		return true
+	case MachineByNameRouteHealthHealthUNSPECIFIED:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MachineByNameTransport.
 const (
 	MachineByNameTransportLessThannil MachineByNameTransport = "<nil>"
@@ -796,19 +838,61 @@ func (e ReductionKind) Valid() bool {
 
 // Defines values for ServiceProtocol.
 const (
-	HTTP ServiceProtocol = "HTTP"
-	TCP  ServiceProtocol = "TCP"
-	UDP  ServiceProtocol = "UDP"
+	ServiceProtocolHTTP ServiceProtocol = "HTTP"
+	ServiceProtocolTCP  ServiceProtocol = "TCP"
+	ServiceProtocolUDP  ServiceProtocol = "UDP"
 )
 
 // Valid indicates whether the value is a known member of the ServiceProtocol enum.
 func (e ServiceProtocol) Valid() bool {
 	switch e {
-	case HTTP:
+	case ServiceProtocolHTTP:
 		return true
-	case TCP:
+	case ServiceProtocolTCP:
 		return true
-	case UDP:
+	case ServiceProtocolUDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ServiceViewProtocol.
+const (
+	ServiceViewProtocolHTTP ServiceViewProtocol = "HTTP"
+	ServiceViewProtocolTCP  ServiceViewProtocol = "TCP"
+	ServiceViewProtocolUDP  ServiceViewProtocol = "UDP"
+)
+
+// Valid indicates whether the value is a known member of the ServiceViewProtocol enum.
+func (e ServiceViewProtocol) Valid() bool {
+	switch e {
+	case ServiceViewProtocolHTTP:
+		return true
+	case ServiceViewProtocolTCP:
+		return true
+	case ServiceViewProtocolUDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPendingDeviceLink200JSONResponseBodyStatus.
+const (
+	GetPendingDeviceLink200JSONResponseBodyStatusEXPIRED GetPendingDeviceLink200JSONResponseBodyStatus = "EXPIRED"
+	GetPendingDeviceLink200JSONResponseBodyStatusLINKED  GetPendingDeviceLink200JSONResponseBodyStatus = "LINKED"
+	GetPendingDeviceLink200JSONResponseBodyStatusPENDING GetPendingDeviceLink200JSONResponseBodyStatus = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the GetPendingDeviceLink200JSONResponseBodyStatus enum.
+func (e GetPendingDeviceLink200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case GetPendingDeviceLink200JSONResponseBodyStatusEXPIRED:
+		return true
+	case GetPendingDeviceLink200JSONResponseBodyStatusLINKED:
+		return true
+	case GetPendingDeviceLink200JSONResponseBodyStatusPENDING:
 		return true
 	default:
 		return false
@@ -953,6 +1037,21 @@ func (e CreateReductionJSONBodyKind) Valid() bool {
 	}
 }
 
+// Defines values for SearchPeopleParamsInclude.
+const (
+	Roles SearchPeopleParamsInclude = "roles"
+)
+
+// Valid indicates whether the value is a known member of the SearchPeopleParamsInclude enum.
+func (e SearchPeopleParamsInclude) Valid() bool {
+	switch e {
+	case Roles:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListAccessRequestsParamsRole.
 const (
 	Incoming ListAccessRequestsParamsRole = "incoming"
@@ -973,22 +1072,32 @@ func (e ListAccessRequestsParamsRole) Valid() bool {
 
 // AccessRequest defines model for AccessRequest.
 type AccessRequest struct {
-	CreatedAt   time.Time                  `json:"createdAt"`
-	DecidedAt   *time.Time                 `json:"decidedAt"`
-	DeviceKeyId *openapi_types.UUID        `json:"deviceKeyId,omitempty"`
-	DurationSec *int                       `json:"durationSec"`
-	ExpiresAt   time.Time                  `json:"expiresAt"`
-	GrantId     *openapi_types.UUID        `json:"grantId"`
-	Id          openapi_types.UUID         `json:"id"`
-	MachineId   openapi_types.UUID         `json:"machineId"`
-	Permissions []AccessRequestPermissions `json:"permissions"`
-	Reason      string                     `json:"reason"`
+	CreatedAt time.Time  `json:"createdAt"`
+	DecidedAt *time.Time `json:"decidedAt"`
+
+	// DecidedByName The approver's or denier's display name, once decided.
+	DecidedByName *string                    `json:"decidedByName"`
+	DeviceKeyId   *openapi_types.UUID        `json:"deviceKeyId,omitempty"`
+	DurationSec   *int                       `json:"durationSec"`
+	ExpiresAt     time.Time                  `json:"expiresAt"`
+	GrantId       *openapi_types.UUID        `json:"grantId"`
+	Id            openapi_types.UUID         `json:"id"`
+	MachineId     openapi_types.UUID         `json:"machineId"`
+	MachineName   *string                    `json:"machineName,omitempty"`
+	Permissions   []AccessRequestPermissions `json:"permissions"`
+	Reason        string                     `json:"reason"`
+
+	// RequesterChainRootKeyId The requester's chain root key ID: the grant the approval adds pins this root (grantee.chainRootKeyId).
+	RequesterChainRootKeyId *string `json:"requesterChainRootKeyId"`
 
 	// RequesterDevice The requesting device, for the approver to compare.
 	RequesterDevice *struct {
 		KeyId *string `json:"keyId,omitempty"`
 		Label *string `json:"label,omitempty"`
 	} `json:"requesterDevice"`
+
+	// RequesterName The requester's display name (username when none).
+	RequesterName   *string             `json:"requesterName,omitempty"`
 	RequesterUserId openapi_types.UUID  `json:"requesterUserId"`
 	SshAccounts     []string            `json:"sshAccounts"`
 	Status          AccessRequestStatus `json:"status"`
@@ -1088,6 +1197,9 @@ type ActivitySession struct {
 	BytesOut int       `json:"bytesOut"`
 	Device   *string   `json:"device"`
 
+	// DeviceLabel Label of the device that the session used.
+	DeviceLabel *string `json:"deviceLabel"`
+
 	// DurationSec Null while the session is open.
 	DurationSec *int                `json:"durationSec"`
 	GrantId     *openapi_types.UUID `json:"grantId"`
@@ -1099,20 +1211,14 @@ type ActivitySession struct {
 
 // ApproveEnrollmentRequest defines model for ApproveEnrollmentRequest.
 type ApproveEnrollmentRequest struct {
+	// Approval The enrollment approval bundle (genesis and MACHINE link), one signature by a key of the approver's chain.
+	Approval *Envelope `json:"approval,omitempty"`
+
 	// DeviceCode Method B: device code, binds the approval to the pending enrollment.
 	DeviceCode *string `json:"deviceCode,omitempty"`
 
-	// GenesisPolicy Method A. The genesis document (version 1), signed by a key of the approver's chain.
-	GenesisPolicy *Envelope `json:"genesisPolicy,omitempty"`
-
 	// Kind Optional. Must equal the signed genesis kind.
 	Kind *ApproveEnrollmentRequestKind `json:"kind,omitempty"`
-
-	// MachineLink Optional MACHINE device link to store in the owner's chain.
-	MachineLink *Envelope `json:"machineLink,omitempty"`
-
-	// Policy Method B. The genesis document (version 1).
-	Policy *Envelope `json:"policy,omitempty"`
 
 	// UserCode Method A: user code typed in the dashboard.
 	UserCode *string `json:"userCode,omitempty"`
@@ -1125,6 +1231,16 @@ type ApproveEnrollmentRequestKind string
 type ApproveRequestBody struct {
 	// Policy Signed envelope (PROTOCOL.md section 3). The payload is the signed document; `chains` prove signing keys belong to pinned chains (section 3.1).
 	Policy Envelope `json:"policy"`
+}
+
+// ChainRootRequest A passkey signs its own chain root on the dashboard's 簽名裝置 page. The payload is the canonical
+// `hsulab.chain-root/1` document `{type, userId, credentialId, publicKey, issuedAt}`, signed by that passkey
+// with WebAuthn (UP and UV). `userId` must equal the signed-in person, and `issuedAt` must be within five
+// minutes of the server clock. This form makes the chain on its own; the chain then continues with links
+// signed by the passkey.
+type ChainRootRequest struct {
+	// ChainRoot Signed `hsulab.chain-root/1` document.
+	ChainRoot Envelope `json:"chainRoot"`
 }
 
 // CreateAccessRequest defines model for CreateAccessRequest.
@@ -1142,7 +1258,7 @@ type CreateAccessRequest struct {
 // CreateAccessRequestPermissions defines model for CreateAccessRequest.Permissions.
 type CreateAccessRequestPermissions string
 
-// CreateDeviceKeyRequest defines model for CreateDeviceKeyRequest.
+// CreateDeviceKeyRequest A link signed by an existing chain key (or the first-use root of an account without a passkey).
 type CreateDeviceKeyRequest struct {
 	CredentialId *string                    `json:"credentialId,omitempty"`
 	Kind         CreateDeviceKeyRequestKind `json:"kind"`
@@ -1179,21 +1295,48 @@ type CreateJoinTokenRequest struct {
 	Document Envelope `json:"document"`
 }
 
-// DeleteMachineRequest defines model for DeleteMachineRequest.
+// DeleteMachineRequest Removing a machine that has local accounts (dashboard update pass, 2026-11-30). The machine is removed only
+// after the account removal has a result, or when the caller queues it:
+//  1. Online: `POST /machines/{id}/account-removals`, poll `GET .../account-removals/{removalId}` until
+//     `succeeded`, then delete with `accountRemovalId`. A queued removal makes the delete answer 409
+//     `account_removal_pending`; a failed or expired one answers 409 `account_removal_not_done`.
+//  2. Offline, 「等機器上線後一併刪除帳號」 (`accounts: queue`): post the removal, then delete with
+//     `accountRemovalId` and `accounts: queue`. The machine is removed now, its grants and routes are revoked,
+//     and a tombstone keeps the daemon admitted so the removal reaches it when it next connects. The
+//     tombstone lasts until the removal reports a result or its window ends (24 h from `issuedAt`).
+//  3. Offline, 「只移除機器，帳號留在電腦上」 (`accounts: keep`, or no removal): the machine is removed and its
+//     local accounts and home directories stay on the computer.
+//
+// `accounts: queue` without `accountRemovalId` answers 422 `account_removal_required`.
 type DeleteMachineRequest struct {
-	// ConfirmName The machine name, typed by the user.
+	// AccountRemovalId The `removalId` of the account removal that accompanies the deletion.
+	AccountRemovalId *openapi_types.UUID `json:"accountRemovalId"`
+
+	// Accounts `keep` leaves the local accounts on the machine; `queue` delivers the queued removal after the machine is deleted (requires accountRemovalId).
+	Accounts *DeleteMachineRequestAccounts `json:"accounts,omitempty"`
+
+	// ConfirmName The machine name, typed by the user (the dashboard fills it in).
 	ConfirmName string `json:"confirmName"`
 }
 
+// DeleteMachineRequestAccounts `keep` leaves the local accounts on the machine; `queue` delivers the queued removal after the machine is deleted (requires accountRemovalId).
+type DeleteMachineRequestAccounts string
+
 // DeletionPreview defines model for DeletionPreview.
 type DeletionPreview struct {
-	Grants        []Grant `json:"grants"`
+	Grants []Grant `json:"grants"`
+
+	// LastSeenAt Last time the machine was seen online; null when never.
+	LastSeenAt    *time.Time `json:"lastSeenAt"`
 	LocalAccounts []struct {
 		HomeBytes *int   `json:"homeBytes"`
 		Username  string `json:"username"`
 	} `json:"localAccounts"`
 	MachineId openapi_types.UUID `json:"machineId"`
-	Routes    []struct {
+
+	// Online Whether the machine's daemon is connected to the relay now. An offline machine can only queue its account removal (see DeleteMachineRequest).
+	Online bool `json:"online"`
+	Routes []struct {
 		Host    string             `json:"host"`
 		RouteId openapi_types.UUID `json:"routeId"`
 		Service string             `json:"service"`
@@ -1202,9 +1345,11 @@ type DeletionPreview struct {
 
 // DeletionResult defines model for DeletionResult.
 type DeletionResult struct {
-	MachineId     openapi_types.UUID `json:"machineId"`
-	RemovedRoutes int                `json:"removedRoutes"`
-	RevokedGrants int                `json:"revokedGrants"`
+	// AccountsQueued True when a tombstone keeps the daemon admitted until the queued account removal reports a result.
+	AccountsQueued bool               `json:"accountsQueued"`
+	MachineId      openapi_types.UUID `json:"machineId"`
+	RemovedRoutes  int                `json:"removedRoutes"`
+	RevokedGrants  int                `json:"revokedGrants"`
 }
 
 // DenyRequestBody defines model for DenyRequestBody.
@@ -1267,17 +1412,20 @@ type Ed25519Signature struct {
 
 // Enrollment defines model for Enrollment.
 type Enrollment struct {
-	// DeviceCode Method B. Shown once in response to `createEnrollment`. Omitted when polling.
-	DeviceCode *string   `json:"deviceCode,omitempty"`
-	ExpiresAt  time.Time `json:"expiresAt"`
+	// Approval Approved enrollment approval bundle (method A poll, after approval). Its genesis is version 1 of the machine.
+	Approval *Envelope `json:"approval,omitempty"`
 
-	// GenesisPolicy Approved genesis document (method A poll, after approval).
-	GenesisPolicy *Envelope          `json:"genesisPolicy,omitempty"`
-	Id            openapi_types.UUID `json:"id"`
-	Kind          EnrollmentKind     `json:"kind"`
+	// DeviceCode Method B. Shown once in response to `createEnrollment`. Omitted when polling.
+	DeviceCode *string            `json:"deviceCode,omitempty"`
+	ExpiresAt  time.Time          `json:"expiresAt"`
+	Id         openapi_types.UUID `json:"id"`
+	Kind       EnrollmentKind     `json:"kind"`
 
 	// MachineId The reserved machine ID (equal to the enrollment ID). The genesis document must carry it.
 	MachineId openapi_types.UUID `json:"machineId"`
+
+	// MachineProof Method A poll, after approval. The owner's chain links, root first, then the approval bundle. The daemon presents it for forwards.
+	MachineProof *[]Envelope `json:"machineProof,omitempty"`
 
 	// MachineWords Six words of the machine key (method A poll, after approval).
 	MachineWords *string `json:"machineWords,omitempty"`
@@ -1315,8 +1463,11 @@ type EnrollmentApproval struct {
 	AppliedPolicyVersion *int64   `json:"appliedPolicyVersion"`
 	Arch                 *string  `json:"arch"`
 	AutoUpdate           *bool    `json:"autoUpdate,omitempty"`
-	DaemonVersion        *string  `json:"daemonVersion"`
-	Disabled             *bool    `json:"disabled,omitempty"`
+
+	// CanSign Full views only. True when the caller's chain is a pinned signer of the machine's current policy.
+	CanSign       *bool   `json:"canSign,omitempty"`
+	DaemonVersion *string `json:"daemonVersion"`
+	Disabled      *bool   `json:"disabled,omitempty"`
 
 	// GrantId The grant through which the caller sees this machine: `owner`, `admin`, a grant ID, or null (PROTOCOL.md 12.1, I3).
 	GrantId *string `json:"grantId"`
@@ -1341,8 +1492,14 @@ type EnrollmentApproval struct {
 	MachineWords string `json:"machineWords"`
 
 	// Mine True when the caller owns the machine.
-	Mine                 bool     `json:"mine"`
-	Name                 string   `json:"name"`
+	Mine bool `json:"mine"`
+
+	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
+	Name             string     `json:"name"`
+
+	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
+	NeedsPortalKeyRepin  *bool    `json:"needsPortalKeyRepin,omitempty"`
 	NetworkRxBytesPerSec *float32 `json:"networkRxBytesPerSec"`
 	NetworkTxBytesPerSec *float32 `json:"networkTxBytesPerSec"`
 
@@ -1351,9 +1508,15 @@ type EnrollmentApproval struct {
 	Online   bool    `json:"online"`
 	Os       *string `json:"os"`
 
+	// OwnerName Full views only. The owner's display name.
+	OwnerName *string `json:"ownerName,omitempty"`
+
 	// OwnerUserId Present only when the caller may see the full record.
 	OwnerUserId    *openapi_types.UUID `json:"ownerUserId,omitempty"`
 	PendingCommand *map[string]any     `json:"pendingCommand"`
+
+	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
+	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
 	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
 	Permissions []EnrollmentApprovalPermissions `json:"permissions"`
@@ -1362,8 +1525,11 @@ type EnrollmentApproval struct {
 	Policy *MachinePolicySummary `json:"policy,omitempty"`
 
 	// PolicyVersion 0 in the limited view that a caller without full access gets.
-	PolicyVersion int   `json:"policyVersion"`
-	RelayHealthy  *bool `json:"relayHealthy,omitempty"`
+	PolicyVersion int `json:"policyVersion"`
+
+	// Reductions Active reductions (POST /machines/{id}/reductions), oldest first. The signed policy summary is the document without them.
+	Reductions   *[]Reduction `json:"reductions,omitempty"`
+	RelayHealthy *bool        `json:"relayHealthy,omitempty"`
 
 	// RouteHealth Route health as the daemon last reported it (route_state). Empty when no report arrived.
 	RouteHealth *[]struct {
@@ -1371,7 +1537,7 @@ type EnrollmentApproval struct {
 		ReportedAt time.Time                           `json:"reportedAt"`
 		RouteId    openapi_types.UUID                  `json:"routeId"`
 	} `json:"routeHealth,omitempty"`
-	Services               []Service                    `json:"services"`
+	Services               []ServiceView                `json:"services"`
 	SignerChainFingerprint string                       `json:"signerChainFingerprint"`
 	SignerChainWords       string                       `json:"signerChainWords"`
 	Signers                []SignerInfo                 `json:"signers"`
@@ -1411,10 +1577,16 @@ type Envelope_Signatures_Item struct {
 type Grant struct {
 	CreatedAt   time.Time           `json:"createdAt"`
 	DeviceKeyId *openapi_types.UUID `json:"deviceKeyId"`
-	ExpiresAt   *time.Time          `json:"expiresAt"`
+
+	// DeviceLabel Label of the bound device (for example 「MacBook Air」); null for grants without a device.
+	DeviceLabel *string    `json:"deviceLabel"`
+	ExpiresAt   *time.Time `json:"expiresAt"`
 
 	// Grantee A user grantee pins the user's chain root (chainRootKeyId). A role grantee carries none.
-	Grantee       Grantee             `json:"grantee"`
+	Grantee Grantee `json:"grantee"`
+
+	// GranteeName The grantee's display name (a person) or the role's name.
+	GranteeName   *string             `json:"granteeName,omitempty"`
 	Id            openapi_types.UUID  `json:"id"`
 	Permissions   []GrantPermissions  `json:"permissions"`
 	PolicyVersion int                 `json:"policyVersion"`
@@ -1468,7 +1640,10 @@ type JoinTokenKind string
 
 // Machine defines model for Machine.
 type Machine struct {
-	Arch          *string            `json:"arch"`
+	Arch *string `json:"arch"`
+
+	// CanSign Full views only. True when the caller's chain is a pinned signer of the machine's current policy.
+	CanSign       *bool              `json:"canSign,omitempty"`
 	DaemonVersion *string            `json:"daemonVersion"`
 	Disabled      *bool              `json:"disabled,omitempty"`
 	Hostname      *string            `json:"hostname"`
@@ -1477,13 +1652,25 @@ type Machine struct {
 	LastOnlineAt  *time.Time         `json:"lastOnlineAt"`
 
 	// Mine True when the caller owns the machine.
-	Mine   bool    `json:"mine"`
-	Name   string  `json:"name"`
-	Online bool    `json:"online"`
-	Os     *string `json:"os"`
+	Mine bool `json:"mine"`
+
+	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
+	Name             string     `json:"name"`
+
+	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
+	NeedsPortalKeyRepin *bool   `json:"needsPortalKeyRepin,omitempty"`
+	Online              bool    `json:"online"`
+	Os                  *string `json:"os"`
+
+	// OwnerName Full views only. The owner's display name.
+	OwnerName *string `json:"ownerName,omitempty"`
 
 	// OwnerUserId Present only when the caller may see the full record.
 	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
+
+	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
+	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
 	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
 	Permissions []MachinePermissions `json:"permissions"`
@@ -1514,34 +1701,87 @@ type MachineAccount struct {
 	Username         string             `json:"username"`
 }
 
-// MachineByName defines model for MachineByName.
+// MachineByName The MachineDetail of the matched machine (the same view as GET /machines/{id}), plus redirectedFrom.
 type MachineByName struct {
-	Arch          *string            `json:"arch"`
-	DaemonVersion *string            `json:"daemonVersion"`
-	Disabled      *bool              `json:"disabled,omitempty"`
-	Hostname      *string            `json:"hostname"`
-	Id            openapi_types.UUID `json:"id"`
-	Kind          MachineByNameKind  `json:"kind"`
-	LastOnlineAt  *time.Time         `json:"lastOnlineAt"`
+	Addresses            []string `json:"addresses"`
+	AppliedPolicyVersion *int64   `json:"appliedPolicyVersion"`
+	Arch                 *string  `json:"arch"`
+	AutoUpdate           *bool    `json:"autoUpdate,omitempty"`
+
+	// CanSign Full views only. True when the caller's chain is a pinned signer of the machine's current policy.
+	CanSign       *bool   `json:"canSign,omitempty"`
+	DaemonVersion *string `json:"daemonVersion"`
+	Disabled      *bool   `json:"disabled,omitempty"`
+
+	// GrantId The grant through which the caller sees this machine: `owner`, `admin`, a grant ID, or null (PROTOCOL.md 12.1, I3).
+	GrantId *string `json:"grantId"`
+
+	// Grants Grants the caller may see (filtered by visibility rules).
+	Grants   []Grant            `json:"grants"`
+	Hostname *string            `json:"hostname"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// Inventory Hardware inventory (CPU, RAM, GPU, disks). Written only when it changes.
+	Inventory     *map[string]any   `json:"inventory"`
+	Kind          MachineByNameKind `json:"kind"`
+	LastOnlineAt  *time.Time        `json:"lastOnlineAt"`
+	LatestVersion *string           `json:"latestVersion"`
+
+	// MachineKey base64url Ed25519 machine public key.
+	MachineKey   *string `json:"machineKey,omitempty"`
+	MachineKeyId *string `json:"machineKeyId,omitempty"`
 
 	// Mine True when the caller owns the machine.
-	Mine   bool    `json:"mine"`
-	Name   string  `json:"name"`
-	Online bool    `json:"online"`
-	Os     *string `json:"os"`
+	Mine bool `json:"mine"`
+
+	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
+	Name             string     `json:"name"`
+
+	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
+	NeedsPortalKeyRepin  *bool    `json:"needsPortalKeyRepin,omitempty"`
+	NetworkRxBytesPerSec *float32 `json:"networkRxBytesPerSec"`
+	NetworkTxBytesPerSec *float32 `json:"networkTxBytesPerSec"`
+
+	// NoiseKey base64url X25519 static key of the machine.
+	NoiseKey *string `json:"noiseKey"`
+	Online   bool    `json:"online"`
+	Os       *string `json:"os"`
+
+	// OwnerName Full views only. The owner's display name.
+	OwnerName *string `json:"ownerName,omitempty"`
 
 	// OwnerUserId Present only when the caller may see the full record.
-	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
+	OwnerUserId    *openapi_types.UUID `json:"ownerUserId,omitempty"`
+	PendingCommand *map[string]any     `json:"pendingCommand"`
+
+	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
+	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
 	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
 	Permissions []MachineByNamePermissions `json:"permissions"`
+
+	// Policy Summary of the current signed policy. Null when no policy is stored.
+	Policy *MachinePolicySummary `json:"policy,omitempty"`
 
 	// PolicyVersion 0 in the limited view that a caller without full access gets.
 	PolicyVersion int `json:"policyVersion"`
 
 	// RedirectedFrom The old name the lookup matched, or null when the current name matched.
-	RedirectedFrom *string                 `json:"redirectedFrom"`
-	Transport      *MachineByNameTransport `json:"transport"`
+	RedirectedFrom *string `json:"redirectedFrom"`
+
+	// Reductions Active reductions (POST /machines/{id}/reductions), oldest first. The signed policy summary is the document without them.
+	Reductions   *[]Reduction `json:"reductions,omitempty"`
+	RelayHealthy *bool        `json:"relayHealthy,omitempty"`
+
+	// RouteHealth Route health as the daemon last reported it (route_state). Empty when no report arrived.
+	RouteHealth *[]struct {
+		Health     MachineByNameRouteHealthHealth `json:"health"`
+		ReportedAt time.Time                      `json:"reportedAt"`
+		RouteId    openapi_types.UUID             `json:"routeId"`
+	} `json:"routeHealth,omitempty"`
+	Services  []ServiceView           `json:"services"`
+	Transport *MachineByNameTransport `json:"transport"`
 }
 
 // MachineByNameKind defines model for MachineByName.Kind.
@@ -1549,6 +1789,9 @@ type MachineByNameKind string
 
 // MachineByNamePermissions defines model for MachineByName.Permissions.
 type MachineByNamePermissions string
+
+// MachineByNameRouteHealthHealth defines model for MachineByName.RouteHealth.Health.
+type MachineByNameRouteHealthHealth string
 
 // MachineByNameTransport defines model for MachineByName.Transport.
 type MachineByNameTransport string
@@ -1577,8 +1820,11 @@ type MachineDetail struct {
 	AppliedPolicyVersion *int64   `json:"appliedPolicyVersion"`
 	Arch                 *string  `json:"arch"`
 	AutoUpdate           *bool    `json:"autoUpdate,omitempty"`
-	DaemonVersion        *string  `json:"daemonVersion"`
-	Disabled             *bool    `json:"disabled,omitempty"`
+
+	// CanSign Full views only. True when the caller's chain is a pinned signer of the machine's current policy.
+	CanSign       *bool   `json:"canSign,omitempty"`
+	DaemonVersion *string `json:"daemonVersion"`
+	Disabled      *bool   `json:"disabled,omitempty"`
 
 	// GrantId The grant through which the caller sees this machine: `owner`, `admin`, a grant ID, or null (PROTOCOL.md 12.1, I3).
 	GrantId *string `json:"grantId"`
@@ -1599,8 +1845,14 @@ type MachineDetail struct {
 	MachineKeyId *string `json:"machineKeyId,omitempty"`
 
 	// Mine True when the caller owns the machine.
-	Mine                 bool     `json:"mine"`
-	Name                 string   `json:"name"`
+	Mine bool `json:"mine"`
+
+	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
+	Name             string     `json:"name"`
+
+	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
+	NeedsPortalKeyRepin  *bool    `json:"needsPortalKeyRepin,omitempty"`
 	NetworkRxBytesPerSec *float32 `json:"networkRxBytesPerSec"`
 	NetworkTxBytesPerSec *float32 `json:"networkTxBytesPerSec"`
 
@@ -1609,9 +1861,15 @@ type MachineDetail struct {
 	Online   bool    `json:"online"`
 	Os       *string `json:"os"`
 
+	// OwnerName Full views only. The owner's display name.
+	OwnerName *string `json:"ownerName,omitempty"`
+
 	// OwnerUserId Present only when the caller may see the full record.
 	OwnerUserId    *openapi_types.UUID `json:"ownerUserId,omitempty"`
 	PendingCommand *map[string]any     `json:"pendingCommand"`
+
+	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
+	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
 	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
 	Permissions []MachineDetailPermissions `json:"permissions"`
@@ -1620,8 +1878,11 @@ type MachineDetail struct {
 	Policy *MachinePolicySummary `json:"policy,omitempty"`
 
 	// PolicyVersion 0 in the limited view that a caller without full access gets.
-	PolicyVersion int   `json:"policyVersion"`
-	RelayHealthy  *bool `json:"relayHealthy,omitempty"`
+	PolicyVersion int `json:"policyVersion"`
+
+	// Reductions Active reductions (POST /machines/{id}/reductions), oldest first. The signed policy summary is the document without them.
+	Reductions   *[]Reduction `json:"reductions,omitempty"`
+	RelayHealthy *bool        `json:"relayHealthy,omitempty"`
 
 	// RouteHealth Route health as the daemon last reported it (route_state). Empty when no report arrived.
 	RouteHealth *[]struct {
@@ -1629,7 +1890,7 @@ type MachineDetail struct {
 		ReportedAt time.Time                      `json:"reportedAt"`
 		RouteId    openapi_types.UUID             `json:"routeId"`
 	} `json:"routeHealth,omitempty"`
-	Services  []Service               `json:"services"`
+	Services  []ServiceView           `json:"services"`
 	Transport *MachineDetailTransport `json:"transport"`
 }
 
@@ -1721,6 +1982,22 @@ type PasskeyLinkDraftRequest struct {
 
 // PasskeyLinkDraftRequestKind defines model for PasskeyLinkDraftRequest.Kind.
 type PasskeyLinkDraftRequestKind string
+
+// PasskeyRootLinkRequest The first CLI key of a passkey account. `link.payload` is the canonical `hsulab.device-link/1` with
+// `chainSeq` 1, `prevHash` "" and a CLI `newKey`. Its single signature is the passkey's WebAuthn assertion
+// (UP and UV, challenge `base64url(SHA-256(payload))`). `passkeyRoot` is that passkey from
+// `GET /api/v1/me/passkeys`. The passkey is matched to the signature by its key ID.
+type PasskeyRootLinkRequest struct {
+	// Link Envelope with one WebAuthn signature. The CLI builds it from the D6 `hsulab_device_link` as `{payload, signatures: [signature]}`.
+	Link        Envelope `json:"link"`
+	PasskeyRoot struct {
+		// CredentialId base64url WebAuthn credential ID, as Portal lists it.
+		CredentialId string `json:"credentialId"`
+
+		// PublicKey base64url COSE_Key bytes, as Portal lists them.
+		PublicKey string `json:"publicKey"`
+	} `json:"passkeyRoot"`
+}
 
 // Person defines model for Person.
 type Person struct {
@@ -1825,6 +2102,12 @@ type RevokeDeviceKeyRequest struct {
 	Lost *bool `json:"lost,omitempty"`
 }
 
+// RoleHit defines model for RoleHit.
+type RoleHit struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
 // Service defines model for Service.
 type Service struct {
 	Name     string          `json:"name"`
@@ -1837,6 +2120,30 @@ type Service struct {
 
 // ServiceProtocol defines model for Service.Protocol.
 type ServiceProtocol string
+
+// ServiceView defines model for ServiceView.
+type ServiceView struct {
+	// Mounted The caller's mount preference for this service (PUT /me/mounts). Null when the caller has never set one.
+	Mounted  *bool               `json:"mounted"`
+	Name     string              `json:"name"`
+	Port     int                 `json:"port"`
+	Protocol ServiceViewProtocol `json:"protocol"`
+
+	// PublicRoute D12. Whether a public app route may target this service (signed in machine-policy/1).
+	PublicRoute bool `json:"publicRoute"`
+
+	// Routes Public app routes attached to this service.
+	Routes []struct {
+		Host    string             `json:"host"`
+		RouteId openapi_types.UUID `json:"routeId"`
+	} `json:"routes"`
+
+	// Users People with an active grant on the machine. Per machine in v1, because grants are not per service.
+	Users int `json:"users"`
+}
+
+// ServiceViewProtocol defines model for ServiceView.Protocol.
+type ServiceViewProtocol string
 
 // SignerChain A pinned signer, the device-link chain of one user. Any active key that is a member of the chain whose root is `chainRootKeyId` may sign (PROTOCOL.md section 4.1).
 type SignerChain struct {
@@ -1936,6 +2243,37 @@ type Unauthorized = Problem
 // Unprocessable RFC 9457 problem details with a stable `code`.
 type Unprocessable = Problem
 
+// CreateDeviceKeyJSONBody defines body for CreateDeviceKey for application/json ContentType.
+type CreateDeviceKeyJSONBody struct {
+	union json.RawMessage
+}
+
+// CreatePendingDeviceLinkJSONBody defines body for CreatePendingDeviceLink for application/json ContentType.
+type CreatePendingDeviceLinkJSONBody struct {
+	Label string `json:"label"`
+
+	// NoiseKey base64url X25519 Noise key (32 bytes).
+	NoiseKey string `json:"noiseKey"`
+
+	// PublicKey base64url Ed25519 public key (32 bytes).
+	PublicKey string `json:"publicKey"`
+}
+
+// LinkPendingDeviceKeyJSONBody defines body for LinkPendingDeviceKey for application/json ContentType.
+type LinkPendingDeviceKeyJSONBody struct {
+	// Link Signed envelope (PROTOCOL.md section 3). The payload is the signed document; `chains` prove signing keys belong to pinned chains (section 3.1).
+	Link        Envelope `json:"link"`
+	PasskeyRoot *struct {
+		CredentialId string `json:"credentialId"`
+
+		// PublicKey base64url COSE_Key.
+		PublicKey string `json:"publicKey"`
+	} `json:"passkeyRoot,omitempty"`
+}
+
+// GetPendingDeviceLink200JSONResponseBodyStatus defines model for GetPendingDeviceLink200JSONResponseBody.Status.
+type GetPendingDeviceLink200JSONResponseBodyStatus string
+
 // PreviewEnrollmentParams defines parameters for PreviewEnrollment.
 type PreviewEnrollmentParams struct {
 	Kind *PreviewEnrollmentParamsKind `form:"kind,omitempty" json:"kind,omitempty"`
@@ -2013,9 +2351,15 @@ type PutMountJSONBody struct {
 
 // SearchPeopleParams defines parameters for SearchPeople.
 type SearchPeopleParams struct {
-	// Q 1 to 64 characters.
+	// Q 1 to 64 characters. Matches usernames and names of people, and role names when include=roles.
 	Q string `form:"q" json:"q"`
+
+	// Include `roles` adds `roles` to the answer: directory roles whose name contains q (share pickers, signer and role grants).
+	Include *SearchPeopleParamsInclude `form:"include,omitempty" json:"include,omitempty"`
 }
+
+// SearchPeopleParamsInclude defines parameters for SearchPeople.
+type SearchPeopleParamsInclude string
 
 // ListAccessRequestsParams defines parameters for ListAccessRequests.
 type ListAccessRequestsParams struct {
@@ -2026,10 +2370,24 @@ type ListAccessRequestsParams struct {
 type ListAccessRequestsParamsRole string
 
 // CreateDeviceKeyJSONRequestBody defines body for CreateDeviceKey for application/json ContentType.
-type CreateDeviceKeyJSONRequestBody = CreateDeviceKeyRequest
+type CreateDeviceKeyJSONRequestBody CreateDeviceKeyJSONBody
+
+func (t CreateDeviceKeyJSONRequestBody) MarshalJSON() ([]byte, error) {
+	return CreateDeviceKeyJSONBody(t).MarshalJSON()
+}
+
+func (t *CreateDeviceKeyJSONRequestBody) UnmarshalJSON(b []byte) error {
+	return (*CreateDeviceKeyJSONBody)(t).UnmarshalJSON(b)
+}
 
 // PasskeyLinkDraftJSONRequestBody defines body for PasskeyLinkDraft for application/json ContentType.
 type PasskeyLinkDraftJSONRequestBody = PasskeyLinkDraftRequest
+
+// CreatePendingDeviceLinkJSONRequestBody defines body for CreatePendingDeviceLink for application/json ContentType.
+type CreatePendingDeviceLinkJSONRequestBody CreatePendingDeviceLinkJSONBody
+
+// LinkPendingDeviceKeyJSONRequestBody defines body for LinkPendingDeviceKey for application/json ContentType.
+type LinkPendingDeviceKeyJSONRequestBody LinkPendingDeviceKeyJSONBody
 
 // ResetDeviceChainJSONRequestBody defines body for ResetDeviceChain for application/json ContentType.
 type ResetDeviceChainJSONRequestBody = ResetChainRequest
@@ -2153,6 +2511,94 @@ func (t *Envelope_Signatures_Item) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsCreateDeviceKeyRequest returns the union data inside the CreateDeviceKeyJSONBody as a CreateDeviceKeyRequest
+func (t CreateDeviceKeyJSONBody) AsCreateDeviceKeyRequest() (CreateDeviceKeyRequest, error) {
+	var body CreateDeviceKeyRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateDeviceKeyRequest overwrites any union data inside the CreateDeviceKeyJSONBody as the provided CreateDeviceKeyRequest
+func (t *CreateDeviceKeyJSONBody) FromCreateDeviceKeyRequest(v CreateDeviceKeyRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateDeviceKeyRequest performs a merge with any union data inside the CreateDeviceKeyJSONBody, using the provided CreateDeviceKeyRequest
+func (t *CreateDeviceKeyJSONBody) MergeCreateDeviceKeyRequest(v CreateDeviceKeyRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPasskeyRootLinkRequest returns the union data inside the CreateDeviceKeyJSONBody as a PasskeyRootLinkRequest
+func (t CreateDeviceKeyJSONBody) AsPasskeyRootLinkRequest() (PasskeyRootLinkRequest, error) {
+	var body PasskeyRootLinkRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPasskeyRootLinkRequest overwrites any union data inside the CreateDeviceKeyJSONBody as the provided PasskeyRootLinkRequest
+func (t *CreateDeviceKeyJSONBody) FromPasskeyRootLinkRequest(v PasskeyRootLinkRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePasskeyRootLinkRequest performs a merge with any union data inside the CreateDeviceKeyJSONBody, using the provided PasskeyRootLinkRequest
+func (t *CreateDeviceKeyJSONBody) MergePasskeyRootLinkRequest(v PasskeyRootLinkRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsChainRootRequest returns the union data inside the CreateDeviceKeyJSONBody as a ChainRootRequest
+func (t CreateDeviceKeyJSONBody) AsChainRootRequest() (ChainRootRequest, error) {
+	var body ChainRootRequest
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromChainRootRequest overwrites any union data inside the CreateDeviceKeyJSONBody as the provided ChainRootRequest
+func (t *CreateDeviceKeyJSONBody) FromChainRootRequest(v ChainRootRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeChainRootRequest performs a merge with any union data inside the CreateDeviceKeyJSONBody, using the provided ChainRootRequest
+func (t *CreateDeviceKeyJSONBody) MergeChainRootRequest(v ChainRootRequest) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreateDeviceKeyJSONBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreateDeviceKeyJSONBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -2232,14 +2678,26 @@ type ClientInterface interface {
 	// Corresponds with GET /device-keys (the `ListDeviceKeys` operationId).
 	ListDeviceKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+	// CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+	//
+	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /device-keys (the `CreateDeviceKey` operationId).
 	CreateDeviceKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+	// CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+	//
+	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2263,6 +2721,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
 	PasskeyLinkDraft(ctx context.Context, body PasskeyLinkDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePendingDeviceLinkWithBody Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+	CreatePendingDeviceLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePendingDeviceLink Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+	CreatePendingDeviceLink(ctx context.Context, body CreatePendingDeviceLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LinkPendingDeviceKeyWithBody Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+	//
+	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+	LinkPendingDeviceKeyWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LinkPendingDeviceKey Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+	//
+	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+	LinkPendingDeviceKey(ctx context.Context, code string, body LinkPendingDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ResetDeviceChainWithBody Start a new device chain after the caller lost the old one. Requires a recent sign-in.
 	//
@@ -2310,6 +2806,18 @@ type ClientInterface interface {
 	// Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
 	RevocationPreview(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPendingDeviceLink Status of a pending device link. For a pending request, the draft that the signer must sign.
+	//
+	// Only the owner sees a request; other people get 404. The CLI polls `status`
+	// (PENDING, LINKED or EXPIRED). For PENDING, `draft` carries the server-computed link:
+	// `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
+	// a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
+	// This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
+	// GET /device-keys/{id}/grants.
+	//
+	// Corresponds with GET /device-link-requests/{code} (the `GetPendingDeviceLink` operationId).
+	GetPendingDeviceLink(ctx context.Context, code string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateEnrollmentWithBody Start an enrollment. Method B (with a bearer token) or method A (without, on the machine).
 	//
 	// Two methods, chosen by the presence of a bearer token:
@@ -2352,20 +2860,19 @@ type ClientInterface interface {
 
 	// GetEnrollment Poll an enrollment. Method A polls with the poll secret, without a token.
 	//
-	// With header `X-Enrollment-Secret` (method A, no token) the response carries `genesisPolicy`,
+	// With header `X-Enrollment-Secret` (method A, no token) the response carries `approval` (the signed bundle), `machineProof`,
 	// `signerChainFingerprint`, `machineWords` and `signerChainWords` once approved. Without it, the
 	// bearer token of the enrolling or approving user is required (method B). Any other caller gets 404.
 	//
 	// Corresponds with GET /enrollments/{id} (the `GetEnrollment` operationId).
 	GetEnrollment(ctx context.Context, id Id, params *GetEnrollmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ApproveEnrollmentWithBody Approve an enrollment with the initial signed policy (version 1).
+	// ApproveEnrollmentWithBody Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 	//
-	// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-	// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-	// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-	// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-	// the machine. The response is the machine detail plus the approval fields `signers`,
+	// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+	// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+	// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+	// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 	// `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 	//
 	// Takes any type of body and a specified content type.
@@ -2373,13 +2880,12 @@ type ClientInterface interface {
 	// Corresponds with POST /enrollments/{id}/approve (the `ApproveEnrollment` operationId).
 	ApproveEnrollmentWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ApproveEnrollment Approve an enrollment with the initial signed policy (version 1).
+	// ApproveEnrollment Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 	//
-	// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-	// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-	// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-	// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-	// the machine. The response is the machine detail plus the approval fields `signers`,
+	// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+	// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+	// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+	// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 	// `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 	//
 	// Takes a body of the `application/json` content type.
@@ -2419,7 +2925,7 @@ type ClientInterface interface {
 
 	// GetMachineByName Resolve a machine by its current name, or by a name it had within the last 30 days.
 	//
-	// Same visibility rules as `GET /machines/{id}`. `redirectedFrom` is set when the name is an alias.
+	// Same visibility rules and body as `GET /machines/{id}`, including machineKey, machineKeyId, noiseKey and grantId, which SSH and tunnels need (PROTOCOL.md 12.1a). `redirectedFrom` is set when the name is an alias.
 	//
 	// Corresponds with GET /machines/by-name (the `GetMachineByName` operationId).
 	GetMachineByName(ctx context.Context, params *GetMachineByNameParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2746,7 +3252,7 @@ type ClientInterface interface {
 	// Corresponds with PUT /me/mounts/{machineId}/{service} (the `PutMount` operationId).
 	PutMount(ctx context.Context, machineId openapi_types.UUID, service string, body PutMountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SearchPeople Search active directory users by username or name (at most 20 results).
+	// SearchPeople Search active directory users by username or name (at most 20 results); optionally directory roles by name.
 	//
 	// Corresponds with GET /people (the `SearchPeople` operationId).
 	SearchPeople(ctx context.Context, params *SearchPeopleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2860,7 +3366,13 @@ func (c *Client) ListDeviceKeys(ctx context.Context, reqEditors ...RequestEditor
 	return c.Client.Do(req)
 }
 
-// CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+// CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+//
+// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -2877,7 +3389,13 @@ func (c *Client) CreateDeviceKeyWithBody(ctx context.Context, contentType string
 	return c.Client.Do(req)
 }
 
-// CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+// CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+//
+// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2922,6 +3440,84 @@ func (c *Client) PasskeyLinkDraftWithBody(ctx context.Context, contentType strin
 // Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
 func (c *Client) PasskeyLinkDraft(ctx context.Context, body PasskeyLinkDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPasskeyLinkDraftRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePendingDeviceLinkWithBody Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+func (c *Client) CreatePendingDeviceLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePendingDeviceLinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePendingDeviceLink Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+func (c *Client) CreatePendingDeviceLink(ctx context.Context, body CreatePendingDeviceLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePendingDeviceLinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LinkPendingDeviceKeyWithBody Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+//
+// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+func (c *Client) LinkPendingDeviceKeyWithBody(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLinkPendingDeviceKeyRequestWithBody(c.Server, code, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LinkPendingDeviceKey Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+//
+// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+func (c *Client) LinkPendingDeviceKey(ctx context.Context, code string, body LinkPendingDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLinkPendingDeviceKeyRequest(c.Server, code, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3038,6 +3634,28 @@ func (c *Client) RevocationPreview(ctx context.Context, id Id, reqEditors ...Req
 	return c.Client.Do(req)
 }
 
+// GetPendingDeviceLink Status of a pending device link. For a pending request, the draft that the signer must sign.
+//
+// Only the owner sees a request; other people get 404. The CLI polls `status`
+// (PENDING, LINKED or EXPIRED). For PENDING, `draft` carries the server-computed link:
+// `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
+// a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
+// This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
+// GET /device-keys/{id}/grants.
+//
+// Corresponds with GET /device-link-requests/{code} (the `GetPendingDeviceLink` operationId).
+func (c *Client) GetPendingDeviceLink(ctx context.Context, code string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPendingDeviceLinkRequest(c.Server, code)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateEnrollmentWithBody Start an enrollment. Method B (with a bearer token) or method A (without, on the machine).
 //
 // Two methods, chosen by the presence of a bearer token:
@@ -3110,7 +3728,7 @@ func (c *Client) PreviewEnrollment(ctx context.Context, userCode string, params 
 
 // GetEnrollment Poll an enrollment. Method A polls with the poll secret, without a token.
 //
-// With header `X-Enrollment-Secret` (method A, no token) the response carries `genesisPolicy`,
+// With header `X-Enrollment-Secret` (method A, no token) the response carries `approval` (the signed bundle), `machineProof`,
 // `signerChainFingerprint`, `machineWords` and `signerChainWords` once approved. Without it, the
 // bearer token of the enrolling or approving user is required (method B). Any other caller gets 404.
 //
@@ -3127,13 +3745,12 @@ func (c *Client) GetEnrollment(ctx context.Context, id Id, params *GetEnrollment
 	return c.Client.Do(req)
 }
 
-// ApproveEnrollmentWithBody Approve an enrollment with the initial signed policy (version 1).
+// ApproveEnrollmentWithBody Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 //
-// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-// the machine. The response is the machine detail plus the approval fields `signers`,
+// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 // `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 //
 // Takes any type of body and a specified content type.
@@ -3151,13 +3768,12 @@ func (c *Client) ApproveEnrollmentWithBody(ctx context.Context, id Id, contentTy
 	return c.Client.Do(req)
 }
 
-// ApproveEnrollment Approve an enrollment with the initial signed policy (version 1).
+// ApproveEnrollment Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 //
-// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-// the machine. The response is the machine detail plus the approval fields `signers`,
+// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 // `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 //
 // Takes a body of the `application/json` content type.
@@ -3247,7 +3863,7 @@ func (c *Client) ListMachines(ctx context.Context, params *ListMachinesParams, r
 
 // GetMachineByName Resolve a machine by its current name, or by a name it had within the last 30 days.
 //
-// Same visibility rules as `GET /machines/{id}`. `redirectedFrom` is set when the name is an alias.
+// Same visibility rules and body as `GET /machines/{id}`, including machineKey, machineKeyId, noiseKey and grantId, which SSH and tunnels need (PROTOCOL.md 12.1a). `redirectedFrom` is set when the name is an alias.
 //
 // Corresponds with GET /machines/by-name (the `GetMachineByName` operationId).
 func (c *Client) GetMachineByName(ctx context.Context, params *GetMachineByNameParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3944,7 +4560,7 @@ func (c *Client) PutMount(ctx context.Context, machineId openapi_types.UUID, ser
 	return c.Client.Do(req)
 }
 
-// SearchPeople Search active directory users by username or name (at most 20 results).
+// SearchPeople Search active directory users by username or name (at most 20 results); optionally directory roles by name.
 //
 // Corresponds with GET /people (the `SearchPeople` operationId).
 func (c *Client) SearchPeople(ctx context.Context, params *SearchPeopleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4269,6 +4885,93 @@ func NewPasskeyLinkDraftRequestWithBody(server string, contentType string, body 
 	return req, nil
 }
 
+// NewCreatePendingDeviceLinkRequest calls the generic CreatePendingDeviceLink builder with application/json body
+func NewCreatePendingDeviceLinkRequest(server string, body CreatePendingDeviceLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePendingDeviceLinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreatePendingDeviceLinkRequestWithBody constructs an http.Request for the CreatePendingDeviceLink method, with any body, and a specified content type
+func NewCreatePendingDeviceLinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/device-keys/pending"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewLinkPendingDeviceKeyRequest calls the generic LinkPendingDeviceKey builder with application/json body
+func NewLinkPendingDeviceKeyRequest(server string, code string, body LinkPendingDeviceKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLinkPendingDeviceKeyRequestWithBody(server, code, "application/json", bodyReader)
+}
+
+// NewLinkPendingDeviceKeyRequestWithBody constructs an http.Request for the LinkPendingDeviceKey method, with any body, and a specified content type
+func NewLinkPendingDeviceKeyRequestWithBody(server string, code string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "code", code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/device-keys/pending/" + pathParam0 + "/link"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewResetDeviceChainRequest calls the generic ResetDeviceChain builder with application/json body
 func NewResetDeviceChainRequest(server string, body ResetDeviceChainJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -4407,6 +5110,40 @@ func NewRevocationPreviewRequest(server string, id Id) (*http.Request, error) {
 	}
 
 	operationPath := "/device-keys/" + pathParam0 + "/revoke-preview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPendingDeviceLinkRequest constructs an http.Request for the GetPendingDeviceLink method
+func NewGetPendingDeviceLinkRequest(server string, code string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "code", code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/device-link-requests/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5944,6 +6681,18 @@ func NewSearchPeopleRequest(server string, params *SearchPeopleParams) (*http.Re
 			}
 		}
 
+		if params.Include != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include", *params.Include, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -6294,14 +7043,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /device-keys (the `ListDeviceKeys` operationId).
 	ListDeviceKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListDeviceKeysResponse, error)
 
-	// CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+	// CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+	//
+	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /device-keys (the `CreateDeviceKey` operationId).
 	CreateDeviceKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDeviceKeyResponse, error)
 
-	// CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+	// CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+	//
+	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -6325,6 +7086,44 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
 	PasskeyLinkDraftWithResponse(ctx context.Context, body PasskeyLinkDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*PasskeyLinkDraftResponse, error)
+
+	// CreatePendingDeviceLinkWithBodyWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+	CreatePendingDeviceLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePendingDeviceLinkResponse, error)
+
+	// CreatePendingDeviceLinkWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+	CreatePendingDeviceLinkWithResponse(ctx context.Context, body CreatePendingDeviceLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePendingDeviceLinkResponse, error)
+
+	// LinkPendingDeviceKeyWithBodyWithResponse Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+	//
+	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+	LinkPendingDeviceKeyWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LinkPendingDeviceKeyResponse, error)
+
+	// LinkPendingDeviceKeyWithResponse Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+	//
+	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+	LinkPendingDeviceKeyWithResponse(ctx context.Context, code string, body LinkPendingDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*LinkPendingDeviceKeyResponse, error)
 
 	// ResetDeviceChainWithBodyWithResponse Start a new device chain after the caller lost the old one. Requires a recent sign-in.
 	//
@@ -6376,6 +7175,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
 	RevocationPreviewWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*RevocationPreviewResponse, error)
 
+	// GetPendingDeviceLinkWithResponse Status of a pending device link. For a pending request, the draft that the signer must sign.
+	//
+	// Only the owner sees a request; other people get 404. The CLI polls `status`
+	// (PENDING, LINKED or EXPIRED). For PENDING, `draft` carries the server-computed link:
+	// `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
+	// a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
+	// This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
+	// GET /device-keys/{id}/grants.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /device-link-requests/{code} (the `GetPendingDeviceLink` operationId).
+	GetPendingDeviceLinkWithResponse(ctx context.Context, code string, reqEditors ...RequestEditorFn) (*GetPendingDeviceLinkResponse, error)
+
 	// CreateEnrollmentWithBodyWithResponse Start an enrollment. Method B (with a bearer token) or method A (without, on the machine).
 	//
 	// Two methods, chosen by the presence of a bearer token:
@@ -6420,7 +7233,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetEnrollmentWithResponse Poll an enrollment. Method A polls with the poll secret, without a token.
 	//
-	// With header `X-Enrollment-Secret` (method A, no token) the response carries `genesisPolicy`,
+	// With header `X-Enrollment-Secret` (method A, no token) the response carries `approval` (the signed bundle), `machineProof`,
 	// `signerChainFingerprint`, `machineWords` and `signerChainWords` once approved. Without it, the
 	// bearer token of the enrolling or approving user is required (method B). Any other caller gets 404.
 	//
@@ -6429,13 +7242,12 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /enrollments/{id} (the `GetEnrollment` operationId).
 	GetEnrollmentWithResponse(ctx context.Context, id Id, params *GetEnrollmentParams, reqEditors ...RequestEditorFn) (*GetEnrollmentResponse, error)
 
-	// ApproveEnrollmentWithBodyWithResponse Approve an enrollment with the initial signed policy (version 1).
+	// ApproveEnrollmentWithBodyWithResponse Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 	//
-	// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-	// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-	// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-	// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-	// the machine. The response is the machine detail plus the approval fields `signers`,
+	// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+	// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+	// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+	// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 	// `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -6443,13 +7255,12 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /enrollments/{id}/approve (the `ApproveEnrollment` operationId).
 	ApproveEnrollmentWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveEnrollmentResponse, error)
 
-	// ApproveEnrollmentWithResponse Approve an enrollment with the initial signed policy (version 1).
+	// ApproveEnrollmentWithResponse Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 	//
-	// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-	// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-	// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-	// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-	// the machine. The response is the machine detail plus the approval fields `signers`,
+	// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+	// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+	// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+	// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 	// `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -6493,7 +7304,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetMachineByNameWithResponse Resolve a machine by its current name, or by a name it had within the last 30 days.
 	//
-	// Same visibility rules as `GET /machines/{id}`. `redirectedFrom` is set when the name is an alias.
+	// Same visibility rules and body as `GET /machines/{id}`, including machineKey, machineKeyId, noiseKey and grantId, which SSH and tunnels need (PROTOCOL.md 12.1a). `redirectedFrom` is set when the name is an alias.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -6850,7 +7661,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /me/mounts/{machineId}/{service} (the `PutMount` operationId).
 	PutMountWithResponse(ctx context.Context, machineId openapi_types.UUID, service string, body PutMountJSONRequestBody, reqEditors ...RequestEditorFn) (*PutMountResponse, error)
 
-	// SearchPeopleWithResponse Search active directory users by username or name (at most 20 results).
+	// SearchPeopleWithResponse Search active directory users by username or name (at most 20 results); optionally directory roles by name.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -7167,6 +7978,168 @@ func (r PasskeyLinkDraftResponse) ContentType() string {
 	return ""
 }
 
+type CreatePendingDeviceLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *struct {
+		// Code XXXX-XXXX.
+		Code      string    `json:"code"`
+		ExpiresAt time.Time `json:"expiresAt"`
+		Words     []string  `json:"words"`
+	}
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePendingDeviceLinkResponse) GetJSON201() *struct {
+	// Code XXXX-XXXX.
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Words     []string  `json:"words"`
+} {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreatePendingDeviceLinkResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreatePendingDeviceLinkResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreatePendingDeviceLinkResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreatePendingDeviceLinkResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePendingDeviceLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePendingDeviceLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePendingDeviceLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePendingDeviceLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LinkPendingDeviceKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DeviceKey
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON410 the response for an HTTP 410 `application/problem+json` response
+	ApplicationproblemJSON410 *map[string]any
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r LinkPendingDeviceKeyResponse) GetJSON201() *DeviceKey {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON410 returns the response for an HTTP 410 `application/problem+json` response
+func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON410() *map[string]any {
+	return r.ApplicationproblemJSON410
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r LinkPendingDeviceKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LinkPendingDeviceKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LinkPendingDeviceKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LinkPendingDeviceKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ResetDeviceChainResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7471,6 +8444,86 @@ func (r RevocationPreviewResponse) ContentType() string {
 	return ""
 }
 
+type GetPendingDeviceLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Code      string                                        `json:"code"`
+		Draft     *map[string]any                               `json:"draft,omitempty"`
+		ExpiresAt time.Time                                     `json:"expiresAt"`
+		Label     string                                        `json:"label"`
+		LinkedAt  *time.Time                                    `json:"linkedAt,omitempty"`
+		PublicKey string                                        `json:"publicKey"`
+		Status    GetPendingDeviceLink200JSONResponseBodyStatus `json:"status"`
+		Words     []string                                      `json:"words"`
+	}
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPendingDeviceLinkResponse) GetJSON200() *struct {
+	Code      string                                        `json:"code"`
+	Draft     *map[string]any                               `json:"draft,omitempty"`
+	ExpiresAt time.Time                                     `json:"expiresAt"`
+	Label     string                                        `json:"label"`
+	LinkedAt  *time.Time                                    `json:"linkedAt,omitempty"`
+	PublicKey string                                        `json:"publicKey"`
+	Status    GetPendingDeviceLink200JSONResponseBodyStatus `json:"status"`
+	Words     []string                                      `json:"words"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetPendingDeviceLinkResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPendingDeviceLinkResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPendingDeviceLinkResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPendingDeviceLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPendingDeviceLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPendingDeviceLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPendingDeviceLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // CreateEnrollmentResponse429Headers the declared response headers of an HTTP 429 response for CreateEnrollment
 type CreateEnrollmentResponse429Headers struct {
 	RetryAfter int
@@ -7566,12 +8619,12 @@ type PreviewEnrollmentResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		GenesisDraft struct {
+		ApprovalDraft struct {
 			Challenge string `json:"challenge"`
 
-			// Payload base64url of the JCS bytes to sign.
+			// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 			Payload string `json:"payload"`
-		} `json:"genesisDraft"`
+		} `json:"approvalDraft"`
 		JoinTokenFixesKind     *bool                                    `json:"joinTokenFixesKind,omitempty"`
 		Kind                   PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
 		MachineId              openapi_types.UUID                       `json:"machineId"`
@@ -7596,12 +8649,12 @@ type PreviewEnrollmentResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r PreviewEnrollmentResponse) GetJSON200() *struct {
-	GenesisDraft struct {
+	ApprovalDraft struct {
 		Challenge string `json:"challenge"`
 
-		// Payload base64url of the JCS bytes to sign.
+		// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 		Payload string `json:"payload"`
-	} `json:"genesisDraft"`
+	} `json:"approvalDraft"`
 	JoinTokenFixesKind     *bool                                    `json:"joinTokenFixesKind,omitempty"`
 	Kind                   PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
 	MachineId              openapi_types.UUID                       `json:"machineId"`
@@ -10735,7 +11788,13 @@ func (c *ClientWithResponses) ListDeviceKeysWithResponse(ctx context.Context, re
 	return ParseListDeviceKeysResponse(rsp)
 }
 
-// CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+// CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+//
+// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -10748,7 +11807,13 @@ func (c *ClientWithResponses) CreateDeviceKeyWithBodyWithResponse(ctx context.Co
 	return ParseCreateDeviceKeyResponse(rsp)
 }
 
-// CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key.
+// CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key, or a passkey root on an empty chain.
+//
+// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. On an empty chain it is the first-use root, which needs a recent sign-in and an account without a passkey.
+// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
+// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
+// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -10789,6 +11854,68 @@ func (c *ClientWithResponses) PasskeyLinkDraftWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePasskeyLinkDraftResponse(rsp)
+}
+
+// CreatePendingDeviceLinkWithBodyWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+func (c *ClientWithResponses) CreatePendingDeviceLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePendingDeviceLinkResponse, error) {
+	rsp, err := c.CreatePendingDeviceLinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePendingDeviceLinkResponse(rsp)
+}
+
+// CreatePendingDeviceLinkWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
+func (c *ClientWithResponses) CreatePendingDeviceLinkWithResponse(ctx context.Context, body CreatePendingDeviceLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePendingDeviceLinkResponse, error) {
+	rsp, err := c.CreatePendingDeviceLink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePendingDeviceLinkResponse(rsp)
+}
+
+// LinkPendingDeviceKeyWithBodyWithResponse Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+//
+// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+func (c *ClientWithResponses) LinkPendingDeviceKeyWithBodyWithResponse(ctx context.Context, code string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LinkPendingDeviceKeyResponse, error) {
+	rsp, err := c.LinkPendingDeviceKeyWithBody(ctx, code, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLinkPendingDeviceKeyResponse(rsp)
+}
+
+// LinkPendingDeviceKeyWithResponse Link the key of a pending request. The link must be the draft the server returned, byte for byte.
+//
+// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
+// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
+// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
+func (c *ClientWithResponses) LinkPendingDeviceKeyWithResponse(ctx context.Context, code string, body LinkPendingDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*LinkPendingDeviceKeyResponse, error) {
+	rsp, err := c.LinkPendingDeviceKey(ctx, code, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLinkPendingDeviceKeyResponse(rsp)
 }
 
 // ResetDeviceChainWithBodyWithResponse Start a new device chain after the caller lost the old one. Requires a recent sign-in.
@@ -10877,6 +12004,26 @@ func (c *ClientWithResponses) RevocationPreviewWithResponse(ctx context.Context,
 	return ParseRevocationPreviewResponse(rsp)
 }
 
+// GetPendingDeviceLinkWithResponse Status of a pending device link. For a pending request, the draft that the signer must sign.
+//
+// Only the owner sees a request; other people get 404. The CLI polls `status`
+// (PENDING, LINKED or EXPIRED). For PENDING, `draft` carries the server-computed link:
+// `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
+// a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
+// This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
+// GET /device-keys/{id}/grants.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /device-link-requests/{code} (the `GetPendingDeviceLink` operationId).
+func (c *ClientWithResponses) GetPendingDeviceLinkWithResponse(ctx context.Context, code string, reqEditors ...RequestEditorFn) (*GetPendingDeviceLinkResponse, error) {
+	rsp, err := c.GetPendingDeviceLink(ctx, code, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPendingDeviceLinkResponse(rsp)
+}
+
 // CreateEnrollmentWithBodyWithResponse Start an enrollment. Method B (with a bearer token) or method A (without, on the machine).
 //
 // Two methods, chosen by the presence of a bearer token:
@@ -10939,7 +12086,7 @@ func (c *ClientWithResponses) PreviewEnrollmentWithResponse(ctx context.Context,
 
 // GetEnrollmentWithResponse Poll an enrollment. Method A polls with the poll secret, without a token.
 //
-// With header `X-Enrollment-Secret` (method A, no token) the response carries `genesisPolicy`,
+// With header `X-Enrollment-Secret` (method A, no token) the response carries `approval` (the signed bundle), `machineProof`,
 // `signerChainFingerprint`, `machineWords` and `signerChainWords` once approved. Without it, the
 // bearer token of the enrolling or approving user is required (method B). Any other caller gets 404.
 //
@@ -10954,13 +12101,12 @@ func (c *ClientWithResponses) GetEnrollmentWithResponse(ctx context.Context, id 
 	return ParseGetEnrollmentResponse(rsp)
 }
 
-// ApproveEnrollmentWithBodyWithResponse Approve an enrollment with the initial signed policy (version 1).
+// ApproveEnrollmentWithBodyWithResponse Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 //
-// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-// the machine. The response is the machine detail plus the approval fields `signers`,
+// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 // `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -10974,13 +12120,12 @@ func (c *ClientWithResponses) ApproveEnrollmentWithBodyWithResponse(ctx context.
 	return ParseApproveEnrollmentResponse(rsp)
 }
 
-// ApproveEnrollmentWithResponse Approve an enrollment with the initial signed policy (version 1).
+// ApproveEnrollmentWithResponse Approve an enrollment with one signed enrollment approval bundle (hsulab.enrollment-approval/1).
 //
-// Method B sends `deviceCode`, method A sends `userCode`. The signed policy (`policy`, or
-// `genesisPolicy` for method A) must be version 1 with an empty `prevHash`, signed by the signer
-// keys it pins. Optional `kind` must equal the signed genesis kind. Optional `machineLink` is the
-// MACHINE device link to store in the owner's chain. The server verifies the envelope and creates
-// the machine. The response is the machine detail plus the approval fields `signers`,
+// Method B sends `deviceCode`, method A sends `userCode`. `approval` is the bundle envelope: the
+// genesis (version 1 with an empty `prevHash`) and the MACHINE device link, under one signature by
+// a key of the approver's chain (PROTOCOL.md 12.1a). Optional `kind` must equal the genesis kind.
+// The server verifies the bundle, stores the MACHINE link in the owner's chain and creates the machine. The response is the machine detail plus the approval fields `signers`,
 // `signerChainFingerprint`, `signerChainWords`, `machineId` and `machineWords`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -11054,7 +12199,7 @@ func (c *ClientWithResponses) ListMachinesWithResponse(ctx context.Context, para
 
 // GetMachineByNameWithResponse Resolve a machine by its current name, or by a name it had within the last 30 days.
 //
-// Same visibility rules as `GET /machines/{id}`. `redirectedFrom` is set when the name is an alias.
+// Same visibility rules and body as `GET /machines/{id}`, including machineKey, machineKeyId, noiseKey and grantId, which SSH and tunnels need (PROTOCOL.md 12.1a). `redirectedFrom` is set when the name is an alias.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -11633,7 +12778,7 @@ func (c *ClientWithResponses) PutMountWithResponse(ctx context.Context, machineI
 	return ParsePutMountResponse(rsp)
 }
 
-// SearchPeopleWithResponse Search active directory users by username or name (at most 20 results).
+// SearchPeopleWithResponse Search active directory users by username or name (at most 20 results); optionally directory roles by name.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -11971,6 +13116,133 @@ func ParsePasskeyLinkDraftResponse(rsp *http.Response) (*PasskeyLinkDraftRespons
 	return response, nil
 }
 
+// ParseCreatePendingDeviceLinkResponse parses an HTTP response from a CreatePendingDeviceLinkWithResponse call
+func ParseCreatePendingDeviceLinkResponse(rsp *http.Response) (*CreatePendingDeviceLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePendingDeviceLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest struct {
+			// Code XXXX-XXXX.
+			Code      string    `json:"code"`
+			ExpiresAt time.Time `json:"expiresAt"`
+			Words     []string  `json:"words"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLinkPendingDeviceKeyResponse parses an HTTP response from a LinkPendingDeviceKeyWithResponse call
+func ParseLinkPendingDeviceKeyResponse(rsp *http.Response) (*LinkPendingDeviceKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LinkPendingDeviceKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DeviceKey
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON410 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseResetDeviceChainResponse parses an HTTP response from a ResetDeviceChainWithResponse call
 func ParseResetDeviceChainResponse(rsp *http.Response) (*ResetDeviceChainResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -12201,6 +13473,62 @@ func ParseRevocationPreviewResponse(rsp *http.Response) (*RevocationPreviewRespo
 	return response, nil
 }
 
+// ParseGetPendingDeviceLinkResponse parses an HTTP response from a GetPendingDeviceLinkWithResponse call
+func ParseGetPendingDeviceLinkResponse(rsp *http.Response) (*GetPendingDeviceLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPendingDeviceLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Code      string                                        `json:"code"`
+			Draft     *map[string]any                               `json:"draft,omitempty"`
+			ExpiresAt time.Time                                     `json:"expiresAt"`
+			Label     string                                        `json:"label"`
+			LinkedAt  *time.Time                                    `json:"linkedAt,omitempty"`
+			PublicKey string                                        `json:"publicKey"`
+			Status    GetPendingDeviceLink200JSONResponseBodyStatus `json:"status"`
+			Words     []string                                      `json:"words"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateEnrollmentResponse parses an HTTP response from a CreateEnrollmentWithResponse call
 func ParseCreateEnrollmentResponse(rsp *http.Response) (*CreateEnrollmentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -12298,12 +13626,12 @@ func ParsePreviewEnrollmentResponse(rsp *http.Response) (*PreviewEnrollmentRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			GenesisDraft struct {
+			ApprovalDraft struct {
 				Challenge string `json:"challenge"`
 
-				// Payload base64url of the JCS bytes to sign.
+				// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 				Payload string `json:"payload"`
-			} `json:"genesisDraft"`
+			} `json:"approvalDraft"`
 			JoinTokenFixesKind     *bool                                    `json:"joinTokenFixesKind,omitempty"`
 			Kind                   PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
 			MachineId              openapi_types.UUID                       `json:"machineId"`

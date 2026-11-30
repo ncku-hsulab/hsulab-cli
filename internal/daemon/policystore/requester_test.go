@@ -55,7 +55,7 @@ func newProofFixture(t *testing.T) proofFixture {
 	now := time.Now().UTC()
 	owner := newSigner(t)
 	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
-	v1 := owner.envelope(t, baseDoc(owner, 1, "", now))
+	v1 := owner.approval(t, baseDoc(owner, 1, "", now))
 	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestVerifyTargetChecksGenesisNoiseKey(t *testing.T) {
 	noise[5] = 7
 	doc := baseDoc(owner, 1, "", now)
 	doc.NoiseKeyID = policy.KeyIDFor(noise)
-	genesis := owner.envelope(t, doc)
+	genesis := owner.approvalWith(t, doc, make([]byte, 32), noise)
 	if err := st.VerifyTarget(machineID, genesis, noise); err != nil {
 		t.Fatalf("genesis refused: %v", err)
 	}
