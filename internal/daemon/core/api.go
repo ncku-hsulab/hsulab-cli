@@ -1,0 +1,139 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+// API serves the local API from the daemon's state.
+type API struct {
+	Daemon  *Daemon
+	Policy  *policystore.Store
+	Keys    *keys.Identity
+	Backend keys.Capability
+	Version string
+	Now     func() time.Time
+	// Restart asks the service manager for a restart after the response is sent.
+	RestartFn func()
+	// Settings holds the owner, auto-update flag and machine ID.
+	Settings *SettingsStore
+	// Connect runs the local forwards. Nil when forwarding is not configured. Hook: forward.
+	Connect localapi.ConnectBackend
+}
+
+// Status implements localapi.Backend.
+func (a *API) Status(context.Context) (localapi.Status, error) {
+	st := a.Daemon.Status()
+	settings := a.Settings.Get()
+	version, _ := a.Policy.Version()
+	return localapi.Status{
+		APIVersion:    localapi.Version,
+		DaemonVersion: a.Version,
+		MachineID:     settings.MachineID,
+		MachineKeyID:  a.Keys.KeyID(),
+		KeyBackend:    a.Backend.Backend,
+		HardwareKey:   a.Backend.HardwareKey,
+		PolicyVersion: version,
+		Connected:     st.Connected,
+		Transport:     st.Transport,
+		AutoUpdate:    settings.AutoUpdate,
+		Removed:       a.Policy.Removed(),
+		Problem:       st.Problem,
+	}, nil
+}
+
+// Identity implements localapi.Backend: public keys only.
+func (a *API) Identity(context.Context) (localapi.Identity, error) {
+	return localapi.Identity{
+		MachineKeyID: a.Keys.KeyID(),
+		Ed25519:      policy.EncodeBase64URL(a.Keys.Ed25519Public()),
+		X25519:       policy.EncodeBase64URL(a.Keys.X25519Public()),
+	}, nil
+}
+
+// ResetLock implements localapi.ResetLockBackend: it signs the next version with the machine key, keeping
+// the current document and replacing the signers. Root on the machine already controls the key, so the
+// signer set may change (PROTOCOL 12.1a, T-B3 follow-ups). The version is not applied here.
+func (a *API) ResetLock(_ context.Context, req localapi.ResetLockRequest) (json.RawMessage, error) {
+	if len(req.Signers) == 0 {
+		return nil, &localapi.Problem{Code: "signers_missing", Message: "reset-lock needs the new signer chain"}
+	}
+	for _, chain := range req.Signers {
+		if err := chain.Validate(); err != nil {
+			return nil, &localapi.Problem{Code: "signer_invalid", Message: err.Error()}
+		}
+	}
+	env, err := a.Policy.ResetLockEnvelope(req.Signers, a.Keys.Ed25519Private, a.Now())
+	if err != nil {
+		code := policy.CodeOf(err)
+		if code == "" {
+			code = "reset_lock_refused"
+		}
+		return nil, &localapi.Problem{Code: code, Message: fmt.Sprintf("reset-lock refused: %v", err)}
+	}
+	return json.RawMessage(env), nil
+}
+
+// Genesis implements localapi.Backend.
+func (a *API) Genesis(_ context.Context, req localapi.GenesisRequest) (uint64, error) {
+	for _, chain := range req.Signers {
+		if err := chain.Validate(); err != nil {
+			return 0, &localapi.Problem{Code: "signer_invalid", Message: err.Error()}
+		}
+	}
+	if len(req.Envelope) == 0 {
+		return 0, &localapi.Problem{Code: "envelope_missing", Message: "genesis needs the signed version-1 policy"}
+	}
+	doc, err := a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
+	if errors.Is(err, policystore.ErrAlreadyEnrolled) {
+		return 0, &localapi.Problem{Code: "already_enrolled", Message: err.Error()}
+	}
+	if err != nil {
+		return 0, &localapi.Problem{Code: policy.CodeOf(err), Message: fmt.Sprintf("policy rejected: %v", err)}
+	}
+	owner := ""
+	if len(doc.Signers) > 0 {
+		owner = doc.Signers[0].UserID
+	}
+	var proof []policy.Envelope
+	if len(req.MachineProof) > 0 {
+		// Only a proof this daemon verifies is stored: it names the owner, the machine key and the
+		// machine's Noise key.
+		if _, err := a.Policy.VerifyRequester(req.MachineProof, a.Keys.X25519Public()); err != nil {
+			return 0, &localapi.Problem{Code: "machine_proof_invalid", Message: err.Error()}
+		}
+		proof = req.MachineProof
+	}
+	if err := a.Settings.Update(func(s *Settings) {
+		s.MachineID = doc.MachineID
+		s.OwnerUserID = owner
+		s.MachineProof = proof
+	}); err != nil {
+		return 0, err
+	}
+	return doc.Version, nil
+}
+
+// Restart implements localapi.Backend.
+func (a *API) Restart(context.Context) error {
+	if a.RestartFn == nil {
+		return &localapi.Problem{Code: "restart_unavailable", Message: "restart is not available"}
+	}
+	a.RestartFn()
+	return nil
+}
+
+// GenesisJSON builds the request body for POST /v1/genesis from an envelope, its signers and the
+// MACHINE device-link chain (machineProof) that lets the daemon originate forwards. It may be empty.
+func GenesisJSON(signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) ([]byte, error) {
+	return json.Marshal(localapi.GenesisRequest{Signers: signers, Envelope: envelope, MachineProof: machineProof})
+}

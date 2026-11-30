@@ -1,0 +1,6 @@
+Create the local account "alice" for Alice Chen on this machine.
+hsulabd will run exactly these commands:
+  useradd -m -s /bin/bash -c "HsuLab Alice Chen" alice
+  usermod -aG docker alice
+Every change is recorded in the hsulabd ledger. Undoing it deletes the account and its
+home directory, and only after a signed removal with a preview of the home size.

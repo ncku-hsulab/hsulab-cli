@@ -27,6 +27,16 @@ type TokenResponse struct {
 	RefreshToken string `json:"refresh_token"`
 	IDToken      string `json:"id_token"`
 	Scope        string `json:"scope"`
+	// DeviceLink is the signed device link the sign-in approved with a passkey (CONNECT-BRIDGE D6).
+	// Present only when the sign-in asked for it (Request.DeviceLink).
+	DeviceLink *DeviceLinkGrant `json:"hsulab_device_link,omitempty"`
+}
+
+// DeviceLinkGrant is a signed hsulab.device-link/1 document returned by a browser sign-in: the
+// canonical payload (base64url) and the passkey assertion over it.
+type DeviceLinkGrant struct {
+	Payload   string          `json:"payload"`
+	Signature json.RawMessage `json:"signature"`
 }
 
 // OAuthError is an RFC 6749 error response.

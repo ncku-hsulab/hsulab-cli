@@ -12,8 +12,13 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/authcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/completioncmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/configcmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/connectcmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/machinecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/route"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/site"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/updatecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/user"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/versioncmd"
@@ -53,9 +58,9 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 			cmd.AddCommand(child)
 		}
 	}
-	add("core", route.NewExposeCmd(f), route.NewCmd(f), application.NewCmd(f), user.NewCmd(f))
+	add("core", route.NewExposeCmd(f), route.NewCmd(f), application.NewCmd(f), user.NewCmd(f), machinecmd.NewCmd(f), daemoncmd.NewCmd(f), connectcmd.NewCmd(f), sshcmd.NewCmd(f))
 	add("site", site.NewCmd(f))
-	add("tool", authcmd.NewCmd(f), agentcmd.NewCmd(f), apicmd.NewCmd(f), configcmd.NewCmd(f), updatecmd.NewCmd(f), versioncmd.NewCmd(f), completioncmd.NewCmd(f))
+	add("tool", authcmd.NewCmd(f), devicecmd.NewCmd(f), agentcmd.NewCmd(f), apicmd.NewCmd(f), configcmd.NewCmd(f), updatecmd.NewCmd(f), versioncmd.NewCmd(f), completioncmd.NewCmd(f))
 	cmd.SetHelpCommandGroupID("tool")
 	return cmd
 }

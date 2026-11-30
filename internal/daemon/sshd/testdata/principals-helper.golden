@@ -1,0 +1,3 @@
+#!/bin/sh
+# Managed by hsulabd. sshd runs this as nobody with the login name and the certificate key ID.
+exec /usr/local/libexec/hsulabd/hsulab ssh principals "$1" "$2"

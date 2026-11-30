@@ -1,0 +1,853 @@
+// Package policystore keeps hsulabd's verified machine policy: the current machine-policy/1
+// version, the signer chain it pins, and every revocation ever received. All verification is
+// done by pkg/policy; this package only persists the results and answers authorization
+// questions from them. Revocations are persisted, so an older policy can never resurrect a
+// grant (design section 1 "Security model"; protocol section 4.1).
+package policystore
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+)
+
+// Kind is the kind of stream or action being authorized.
+type Kind string
+
+const (
+	KindHTTPRoute Kind = "HTTP_ROUTE"
+	KindForward   Kind = "FORWARD"
+	KindSSH       Kind = "SSH"
+	KindUDP       Kind = "UDP"
+)
+
+// Requester identifies who is asking. Device keys and user IDs come from the stream header
+// (StreamHeader.Requester); Admin and Roles come from the verified user directory.
+type Requester struct {
+	UserID      string
+	DeviceKeyID string
+	// RootKeyID is the chain root that proved the requester (VerifyRequester).
+	RootKeyID string
+	Roles     []string
+	Admin     bool
+	// Owner is true when the requester's chain is one of the signers pinned in the policy.
+	Owner bool
+}
+
+// Target is what the stream wants: a published service and port, or an SSH account.
+type Target struct {
+	Service string
+	Port    int
+	Account string
+	// GrantID is the grant named in the StreamHeader; empty for the owner's own requests.
+	GrantID string
+}
+
+// Decision is the result of Authorize. Reason is a stable code, never free text from the peer.
+type Decision struct {
+	Allowed bool
+	Reason  string
+}
+
+func allow(reason string) Decision { return Decision{Allowed: true, Reason: reason} }
+func deny(reason string) Decision  { return Decision{Allowed: false, Reason: reason} }
+
+// Revocation is one item from the relay's revocation feed (control.proto Revocation).
+type Revocation struct {
+	Seq       uint64
+	Kind      string // grant | device_key | user_disabled | machine_removed
+	GrantID   string
+	SubjectID string
+	// RevokedAtChainSeq is set for device_key items: the chain length at revocation.
+	RevokedAtChainSeq uint64
+}
+
+// Reduction is one unsigned reduction from the owner, admin or signer (PROTOCOL U1-U4). Kind is
+// disable_ssh, disable_portal_cert, remove_service, unpublish_route, disable_admins,
+// disable_shared_server or remove_grantee_account; Target names the service or account it
+// concerns (empty when the kind has none). ServerTime is when the server recorded it.
+type Reduction struct {
+	Seq        uint64    `json:"seq"`
+	Kind       string    `json:"kind"`
+	Target     string    `json:"target,omitempty"`
+	ServerTime time.Time `json:"serverTime"`
+}
+
+// reductionKinds are the reduction kinds the overlay understands.
+var reductionKinds = map[string]bool{
+	"disable_ssh": true, "disable_portal_cert": true, "remove_service": true, "unpublish_route": true,
+	"disable_admins": true, "disable_shared_server": true, "remove_grantee_account": true,
+}
+
+// persisted is the on-disk layout (Version 1). Keys are base64 raw public keys.
+type persisted struct {
+	Version      int    `json:"version"`
+	MachineID    string `json:"machineId"`
+	MachineKeyID string `json:"machineKeyId"`
+	// MachinePublicKey is the machine's own Ed25519 key (base64url). A local reset-lock version is signed by
+	// it, so the stored chain must be verifiable after a restart (PROTOCOL 12.1a, I4).
+	MachinePublicKey string `json:"machinePublicKey,omitempty"`
+	// OwnerUserID is fixed by genesis; later versions must repeat it (policy.CodeOwnerMismatch).
+	OwnerUserID   string               `json:"ownerUserId"`
+	PolicyVersion uint64               `json:"policyVersion"`
+	HeadHash      string               `json:"headHash"`
+	Signers       []policy.SignerChain `json:"signers"`
+	PrevSigners   []policy.SignerChain `json:"prevSigners"`
+	Envelope      []byte               `json:"envelope,omitempty"`
+	Revoked       []string             `json:"revokedGrants"`
+	RevokedKeys   []string             `json:"revokedDeviceKeys"`
+	// RevokedKeySeq maps each revoked device key to its revokedAtChainSeq (policy.MachineState).
+	RevokedKeySeq map[string]uint64 `json:"revokedDeviceKeySeq,omitempty"`
+	DisabledUsers []string          `json:"disabledUsers"`
+	Removed       bool              `json:"removed"`
+	RevocationSeq uint64            `json:"revocationSeq"`
+	Reductions    []Reduction       `json:"reductions,omitempty"`
+	ReductionSeq  uint64            `json:"reductionSeq,omitempty"`
+}
+
+// Store is safe for concurrent use.
+type Store struct {
+	path     string
+	verifier policy.Verifier
+
+	mu      sync.Mutex
+	state   policy.MachineState
+	prev    []policy.SignerChain
+	doc     *policy.MachinePolicy
+	env     []byte
+	revKeys map[string]struct{}
+	users   map[string]struct{}
+	removed bool
+	revSeq  uint64
+	// reductions is the overlay on top of the signed policy. It only grows until a signed version
+	// issued after a reduction clears it; redSeq makes replays of old reductions harmless.
+	reductions []Reduction
+	redSeq     uint64
+	dir        Directory
+}
+
+// ErrNoPolicy means no policy has been accepted yet.
+var ErrNoPolicy = errors.New("no machine policy accepted yet")
+
+// Open loads the store at path, or starts an empty chain for machineID with the genesis signer
+// chains when the file does not exist. machineKeyID is this machine's own key ID (genesis
+// machineKeyId). The genesis signers are pinned by enrollment.
+func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v policy.Verifier) (*Store, error) {
+	s := &Store{path: path, verifier: v, revKeys: map[string]struct{}{}, users: map[string]struct{}{}}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		s.state = policy.NewMachineState(machineID, machineKeyID, genesis)
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var p persisted
+	if err := json.Unmarshal(data, &p); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", path, err)
+	}
+	if p.Version != 1 {
+		return nil, fmt.Errorf("%s has unsupported version %d", path, p.Version)
+	}
+	if machineID != "" && p.MachineID != machineID {
+		return nil, fmt.Errorf("%s belongs to machine %q", path, p.MachineID)
+	}
+	if machineKeyID != "" && p.MachineKeyID != machineKeyID {
+		return nil, fmt.Errorf("%s pins machine key %q", path, p.MachineKeyID)
+	}
+	s.prev = slices.Clone(p.PrevSigners)
+	var machineKey policy.PinnedKey
+	if p.MachinePublicKey != "" {
+		raw, err := policy.DecodeBase64URL(p.MachinePublicKey)
+		if err != nil {
+			return nil, fmt.Errorf("decode %s: machine key: %w", path, err)
+		}
+		pinned, err := policy.MachineState{MachineID: machineID, MachineKeyID: p.MachineKeyID}.WithMachineKey(ed25519.PublicKey(raw))
+		if err != nil {
+			return nil, fmt.Errorf("%s: machine key: %w", path, err)
+		}
+		machineKey = pinned.MachineKey
+	}
+	s.state = policy.MachineState{
+		MachineID:    machineID,
+		MachineKeyID: p.MachineKeyID,
+		OwnerUserID:  p.OwnerUserID,
+		Version:      p.PolicyVersion,
+		HeadHash:     p.HeadHash,
+		Signers:      slices.Clone(p.Signers),
+		Revoked:      map[string]struct{}{},
+		RevokedKeys:  map[string]uint64{},
+		MachineKey:   machineKey,
+	}
+	for _, id := range p.Revoked {
+		s.state.Revoked[id] = struct{}{}
+	}
+	for _, id := range p.RevokedKeys {
+		s.revKeys[id] = struct{}{}
+		s.state.RevokedKeys[id] = p.RevokedKeySeq[id]
+	}
+	for _, id := range p.DisabledUsers {
+		s.users[id] = struct{}{}
+	}
+	s.removed = p.Removed
+	s.revSeq = p.RevocationSeq
+	s.reductions = slices.Clone(p.Reductions)
+	s.redSeq = p.ReductionSeq
+	if len(p.Envelope) > 0 {
+		// Re-verify the stored document against the signers that were allowed to sign it.
+		// A file edited on disk fails here instead of being trusted.
+		env, err := policy.DecodeEnvelope(p.Envelope)
+		if err != nil {
+			return nil, fmt.Errorf("stored policy: %w", err)
+		}
+		// Revocations do not apply to stored versions: they were valid when accepted.
+		var doc policy.MachinePolicy
+		raw, err := policy.DecodeBase64URL(env.Payload)
+		if err != nil {
+			return nil, fmt.Errorf("stored policy: %w", err)
+		}
+		switch {
+		case s.state.MachineKey.Public != nil && s.isSignedByMachine(env):
+			// A local reset-lock version: only the machine's own key signed it (PROTOCOL 12.1a).
+			payload, err := v.VerifyEnvelope(env, []policy.PinnedKey{s.state.MachineKey})
+			if err != nil {
+				return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
+			}
+			if doc, err = policy.MachinePolicyOf(payload); err != nil {
+				return nil, fmt.Errorf("stored policy: %w", err)
+			}
+		case policy.IsApprovalPayload(raw):
+			// Version 1 is the enrollment approval bundle, verified against the signers that were pinned (PROTOCOL 12.1a).
+			ap, err := v.AcceptApproval(env, s.prev, nil, time.Time{})
+			if err != nil {
+				return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
+			}
+			doc = ap.Genesis
+		default:
+			payload, err := v.VerifySigners(env, s.prev, nil)
+			if err != nil {
+				return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
+			}
+			if err := json.Unmarshal(payload, &doc); err != nil {
+				return nil, fmt.Errorf("stored policy: %w", err)
+			}
+		}
+		// The verified document is the one in force. Without it the store answers every request
+		// with no_policy after a restart, until a newer version arrives.
+		s.doc = &doc
+		s.env = p.Envelope
+	}
+	return s, nil
+}
+
+// InstallGenesis pins the confirmed signer chains and installs version 1 from an enrollment approval bundle in one
+// step (PROTOCOL.md 12.1a). The bundle is verified against signers, and its genesis must pin exactly those signers.
+// It only works while the store holds no policy, so a machine cannot be re-enrolled under a different owner.
+func (s *Store) InstallGenesis(signers []policy.SignerChain, envelopeBytes []byte, now time.Time) (policy.MachinePolicy, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc != nil || s.state.Version != 0 {
+		return policy.MachinePolicy{}, ErrAlreadyEnrolled
+	}
+	if len(signers) == 0 {
+		return policy.MachinePolicy{}, errors.New("genesis needs at least one pinned signer")
+	}
+	env, err := policy.DecodeEnvelope(envelopeBytes)
+	if err != nil {
+		return policy.MachinePolicy{}, err
+	}
+	// The machine ID is taken from the bundle's genesis.
+	next := s.state
+	next.MachineID = ""
+	next.Signers = slices.Clone(signers)
+	doc, state, err := next.AcceptApproval(env, s.verifier, now)
+	if err != nil {
+		return policy.MachinePolicy{}, err
+	}
+	canonical, err := env.Canonical()
+	if err != nil {
+		return policy.MachinePolicy{}, err
+	}
+	s.prev = slices.Clone(signers)
+	s.state = state
+	s.doc = &doc
+	s.env = canonical
+	if err := s.saveLocked(); err != nil {
+		return policy.MachinePolicy{}, fmt.Errorf("persist policy: %w", err)
+	}
+	return doc, nil
+}
+
+// ErrAlreadyEnrolled means a policy was accepted before.
+var ErrAlreadyEnrolled = errors.New("machine already has a policy")
+
+// Accept verifies a relay-delivered policy envelope and, if it passes the chain rules,
+// persists it. A rejected document leaves the store unchanged.
+func (s *Store) Accept(envelopeBytes []byte, now time.Time) (policy.MachinePolicy, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	env, err := policy.DecodeEnvelope(envelopeBytes)
+	if err != nil {
+		return policy.MachinePolicy{}, err
+	}
+	doc, next, err := s.state.AcceptPolicy(env, s.verifier, now)
+	if err != nil {
+		return policy.MachinePolicy{}, err
+	}
+	canonical, err := env.Canonical()
+	if err != nil {
+		return policy.MachinePolicy{}, err
+	}
+	prevSigners := s.state.Signers
+	s.prev = slices.Clone(prevSigners)
+	s.state = next
+	s.doc = &doc
+	s.env = canonical
+	// A version signed after a reduction supersedes it: it was issued with the reduction in view.
+	kept := s.reductions[:0]
+	for _, r := range s.reductions {
+		if !doc.IssuedAt.After(r.ServerTime) {
+			kept = append(kept, r)
+		}
+	}
+	s.reductions = kept
+	if err := s.saveLocked(); err != nil {
+		return policy.MachinePolicy{}, fmt.Errorf("persist policy: %w", err)
+	}
+	return doc, nil
+}
+
+// ResetLockEnvelope signs the next policy version with the machine's own key (a local reset-lock, PROTOCOL
+// 12.1a, I4). The version keeps the current document and replaces the signers with signers, which is what a
+// chain reset needs. It only signs: the store changes when the version is accepted, through Accept or as the
+// relay delivers it after Connect stores it, so a version that never reaches Connect does not diverge the chain.
+func (s *Store) ResetLockEnvelope(signers []policy.SignerChain, priv ed25519.PrivateKey, now time.Time) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.env) == 0 {
+		return nil, ErrNoPolicy
+	}
+	if s.state.MachineKey.Public == nil {
+		return nil, errors.New("machine key is not pinned")
+	}
+	if len(priv) != ed25519.PrivateKeySize || !bytes.Equal(priv.Public().(ed25519.PublicKey), s.state.MachineKey.Public) {
+		return nil, errors.New("machine private key does not match the pinned machine key")
+	}
+	cur, err := policy.DecodeEnvelope(s.env)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := policy.DecodeBase64URL(cur.Payload)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := policy.MachinePolicyOf(raw)
+	if err != nil {
+		return nil, err
+	}
+	doc.Version = s.state.Version + 1
+	doc.PrevHash = s.state.HeadHash
+	doc.Signers = slices.Clone(signers)
+	doc.IssuedAt = policy.NewTimestamp(now.UTC().Truncate(time.Second))
+	payload, err := jcs.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+	sig, err := policy.SignEd25519(s.state.MachineKey, priv, payload)
+	if err != nil {
+		return nil, err
+	}
+	return policy.NewEnvelope(payload, sig).Canonical()
+}
+
+// PinMachineKey pins the machine's own public key, so a version signed by it (a local reset-lock, PROTOCOL
+// 12.1a) is accepted. The key is persisted with the next accepted version.
+func (s *Store) PinMachineKey(pub ed25519.PublicKey) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := s.state.WithMachineKey(pub)
+	if err != nil {
+		return err
+	}
+	s.state = st
+	return nil
+}
+
+// isSignedByMachine reports whether env carries a signature by the pinned machine key.
+func (s *Store) isSignedByMachine(env policy.Envelope) bool {
+	return s.state.SignedByMachineKey(env)
+}
+
+// ApplyRevocations applies a batch from the relay feed. Items with a sequence number at or
+// below the last applied one are ignored. It returns the highest sequence applied.
+func (s *Store) ApplyRevocations(items []Revocation) (uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, item := range items {
+		if item.Seq <= s.revSeq {
+			continue
+		}
+		switch item.Kind {
+		case "grant":
+			s.state = s.state.WithRevocation(item.GrantID)
+		case "device_key":
+			s.revKeys[item.SubjectID] = struct{}{}
+			s.state = s.state.WithDeviceKeyRevocation(item.SubjectID, item.RevokedAtChainSeq)
+		case "user_disabled":
+			s.users[item.SubjectID] = struct{}{}
+		case "machine_removed":
+			s.removed = true
+		default:
+			return s.revSeq, fmt.Errorf("unknown revocation kind %q", item.Kind)
+		}
+		s.revSeq = item.Seq
+	}
+	return s.revSeq, s.saveLocked()
+}
+
+// ApplyReductions adds reductions from the relay feed. Sequence numbers at or below the last applied
+// one are ignored, so the overlay only grows. It returns the highest sequence applied.
+func (s *Store) ApplyReductions(items []Reduction) (uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range items {
+		if r.Seq <= s.redSeq {
+			continue
+		}
+		if !reductionKinds[r.Kind] {
+			return s.redSeq, fmt.Errorf("unknown reduction kind %q", r.Kind)
+		}
+		if err := checkReductionTarget(r); err != nil {
+			return s.redSeq, err
+		}
+		s.reductions = append(s.reductions, r)
+		s.redSeq = r.Seq
+	}
+	return s.redSeq, s.saveLocked()
+}
+
+// reduced reports whether an active reduction of kind covers target ("" matches any target of
+// that kind only when the reduction has no target).
+func (s *Store) reduced(kind, target string) bool {
+	for _, r := range s.reductions {
+		if r.Kind == kind && (r.Target == "" || r.Target == target) {
+			return true
+		}
+	}
+	return false
+}
+
+// MachineState returns a copy of the chain state removals and revocations are checked against.
+func (s *Store) MachineState() policy.MachineState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state
+}
+
+// RevokedDeviceKeys returns the revoked device key IDs (sorted), so the principals index can refuse
+// their certificates even when the owner's chain would otherwise allow them.
+func (s *Store) RevokedDeviceKeys() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return sortedKeys(s.revKeys)
+}
+
+// PortalCertDisabled reports whether the overlay turns Portal-certificate logins off (disable_portal_cert).
+// The principals index is built without them; the SSH tunnel is not affected.
+func (s *Store) PortalCertDisabled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reduced("disable_portal_cert", "")
+}
+
+// VerifyPortalKeyPin checks a hsulab.portal-key-pin/1 envelope against the machine's pinned signers
+// (PROTOCOL 12.1a, emergency re-pin). The caller applies the pin to its Portal key set.
+func (s *Store) VerifyPortalKeyPin(document []byte, now time.Time) (policy.PortalKeyPin, error) {
+	env, err := policy.DecodeEnvelope(document)
+	if err != nil {
+		return policy.PortalKeyPin{}, err
+	}
+	return policy.AcceptPortalKeyPin(env, s.MachineState(), s.verifier, now)
+}
+
+// SharedServerReduced reports whether the overlay turns shared-server mode off (disable_shared_server).
+// The signed policy may still say enabled; the overlay wins until a newer signed version is accepted.
+func (s *Store) SharedServerReduced() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reduced("disable_shared_server", "")
+}
+
+// Version returns the accepted policy version and head hash, for Hello.
+func (s *Store) Version() (uint64, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state.Version, s.state.HeadHash
+}
+
+// RevocationSeq returns the highest applied revocation sequence, for Hello.revocations_seen.
+func (s *Store) RevocationSeq() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.revSeq
+}
+
+// Policy returns the current verified document.
+func (s *Store) Policy() (policy.MachinePolicy, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc == nil {
+		return policy.MachinePolicy{}, ErrNoPolicy
+	}
+	return *s.doc, nil
+}
+
+// Removed reports whether a machine_removed revocation was received.
+func (s *Store) Removed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.removed
+}
+
+// GrantOwner and GrantAdmin are the pseudo-grant IDs for the owner's and administrators' own
+// access (AccessEntry.grant_id, PROTOCOL S6). They are never grant IDs in a policy.
+const (
+	GrantOwner = "owner"
+	GrantAdmin = "admin"
+)
+
+// Authorize decides whether a stream of kind may reach target for requester. The daemon is the
+// authority: it re-checks grants, revocations, device bindings and the clock on every stream.
+// target.GrantID is the grant named in the StreamHeader and is matched exactly. An empty grant
+// ID is the owner's own request (control.proto StreamHeader.grant_id).
+func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target) Decision {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.removed {
+		return deny("machine_removed")
+	}
+	if s.doc == nil {
+		return deny("no_policy")
+	}
+	if _, ok := s.users[req.UserID]; ok && req.UserID != "" {
+		return deny("user_disabled")
+	}
+	if _, ok := s.revKeys[req.DeviceKeyID]; ok && req.DeviceKeyID != "" {
+		return deny("device_key_revoked")
+	}
+	doc := s.doc
+	svc, hasSvc := findService(doc.Services, target.Service)
+	ownerRequest := target.GrantID == GrantOwner || (target.GrantID == "" && req.Owner)
+	// The overlay applies on top of the signed policy (PROTOCOL U1-U4).
+	if kind == KindSSH && s.reduced("disable_ssh", "") {
+		return deny("reduced:disable_ssh")
+	}
+	// disable_portal_cert is not checked here: it turns off Portal-certificate logins only (the
+	// principals index, see PortalCertDisabled). The SSH tunnel stays open; disable_ssh closes it.
+	if kind == KindSSH && target.Account != "" && req.UserID != "" && s.reduced("remove_grantee_account", req.UserID+":"+target.Account) {
+		return deny("reduced:remove_grantee_account")
+	}
+	if target.Service != "" && s.reduced("remove_service", target.Service) {
+		return deny("reduced:remove_service")
+	}
+	if kind == KindHTTPRoute && s.reduced("unpublish_route", target.Service) {
+		return deny("reduced:unpublish_route")
+	}
+	if target.GrantID == GrantAdmin && s.reduced("disable_admins", "") {
+		return deny("reduced:disable_admins")
+	}
+
+	switch kind {
+	case KindHTTPRoute:
+		// D12: only services the owner signed as publicRoute accept public traffic.
+		if !hasSvc || !svc.PublicRoute {
+			return deny("public_route_not_allowed")
+		}
+		return allow("public_route")
+	case KindForward, KindUDP:
+		published := hasSvc && svc.Port == target.Port
+		switch {
+		case ownerRequest:
+			if !req.Owner {
+				return deny("not_owner")
+			}
+			if published || doc.OwnerAnyPort {
+				return allow(GrantOwner)
+			}
+			return deny("service_not_published")
+		case target.GrantID == GrantAdmin:
+			if !req.Admin || !doc.AdminsAllowed.Tunnel {
+				return deny("not_admin")
+			}
+			if published {
+				return allow("admin_tunnel")
+			}
+			return deny("service_not_published")
+		case target.GrantID == "":
+			return deny("grant_required")
+		}
+		if !published {
+			return deny("service_not_published")
+		}
+		if _, ok := s.matchGrant(now, req, "FORWARD", target.GrantID); ok {
+			return allow("grant")
+		}
+		return deny("no_grant")
+	case KindSSH:
+		if !doc.SSH.Enabled {
+			return deny("ssh_disabled")
+		}
+		if ownerRequest {
+			if req.Owner {
+				return allow(GrantOwner)
+			}
+			return deny("not_owner")
+		}
+		if target.Account == "" {
+			return deny("account_required")
+		}
+		if target.GrantID == GrantAdmin {
+			if req.Admin && slices.Contains(doc.AdminsAllowed.SSHAccounts, target.Account) {
+				return allow("admin_account")
+			}
+			return deny("not_admin")
+		}
+		if target.GrantID == "" {
+			return deny("grant_required")
+		}
+		if g, ok := s.matchGrant(now, req, "SSH", target.GrantID); ok && slices.Contains(g.SSHAccounts, target.Account) {
+			return allow("grant")
+		}
+		return deny("no_grant")
+	}
+	return deny("unknown_kind")
+}
+
+// matchGrant returns the grant with exactly this ID when it is live for req: not revoked, active
+// at now, carrying perm, bound to req's device key if it has one, and granted to req.
+func (s *Store) matchGrant(now time.Time, req Requester, perm, id string) (policy.Grant, bool) {
+	for _, g := range s.doc.Grants {
+		if g.ID != id {
+			continue
+		}
+		if _, revoked := s.state.Revoked[g.ID]; revoked {
+			return policy.Grant{}, false
+		}
+		if !slices.Contains(g.Permissions, perm) || !policy.GrantActive(g.ExpiresAt, now) {
+			return policy.Grant{}, false
+		}
+		if g.DeviceKey != "" && g.DeviceKey != req.DeviceKeyID {
+			return policy.Grant{}, false
+		}
+		if !granteeMatches(g.Grantee, req) {
+			return policy.Grant{}, false
+		}
+		return g, true
+	}
+	return policy.Grant{}, false
+}
+
+// granteeMatches checks the grantee. A user grant pins the person's chain root, so the grant
+// applies only to a requester whose proven chain has that root. A role grant cannot pin a root
+// (PROTOCOL S6, documented weaker rule); it needs role membership in Requester.Roles, which only a
+// verified directory can supply. None is wired yet, so role grants fail closed.
+func granteeMatches(g policy.Grantee, req Requester) bool {
+	switch g.Type {
+	case "user":
+		return req.UserID != "" && g.ID == req.UserID && req.RootKeyID != "" && g.ChainRootKeyID == req.RootKeyID
+	case "role":
+		return slices.Contains(req.Roles, g.ID)
+	}
+	return false
+}
+
+// Directory answers role membership and admin status from Portal's verified directory snapshot
+// (internal/daemon/directory). ok is false when no fresh snapshot covers the user, and the
+// requester then has no roles and no admin status.
+type Directory interface {
+	Member(userID string) (roles []string, admin bool, ok bool)
+}
+
+// SetDirectory installs the directory used for role grants and the admin pseudo-grant.
+func (s *Store) SetDirectory(d Directory) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dir = d
+}
+
+// VerifyRequester proves who sent a Noise handshake from the requester's device-link chain
+// (PROTOCOL S6). links run from the chain root to the device; the last link carries the device's
+// X25519 key, which must equal noiseStatic, the static key the handshake authenticated. Every
+// signer is checked against revocations (revokedAtChainSeq) as policy.MachineState does. Nothing is
+// trusted from the peer except these signed documents.
+func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Requester, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc == nil {
+		return Requester{}, ErrNoPolicy
+	}
+	if len(links) == 0 || len(links) > policy.MaxChainLinks {
+		return Requester{}, fmt.Errorf("chain proof must have 1 to %d links", policy.MaxChainLinks)
+	}
+	var chain policy.DeviceChain
+	var last policy.DeviceLink
+	for i, link := range links {
+		raw, err := policy.DecodeBase64URL(link.Payload)
+		if err != nil {
+			return Requester{}, fmt.Errorf("chain link %d: %w", i, err)
+		}
+		var head policy.DeviceLink
+		if err := json.Unmarshal(raw, &head); err != nil {
+			return Requester{}, fmt.Errorf("chain link %d: %w", i, err)
+		}
+		if i == 0 {
+			chain = policy.NewDeviceChain(head.UserID)
+		}
+		for _, sig := range link.Signatures {
+			if at, bad := s.state.RevokedKeys[sig.KeyID]; bad && chain.Length >= at {
+				return Requester{}, fmt.Errorf("chain link %d signed by a revoked key", i)
+			}
+		}
+		linked, next, err := chain.AcceptLink(link, s.verifier)
+		if err != nil {
+			return Requester{}, fmt.Errorf("chain link %d: %w", i, err)
+		}
+		chain, last = next, linked
+	}
+	pinned, err := policy.DecodeBase64URL(last.NoiseKey)
+	if err != nil || !bytes.Equal(pinned, noiseStatic) {
+		return Requester{}, errors.New("device noise key does not match the handshake")
+	}
+	root := chain.Keys[0].ID
+	owner := false
+	for _, sc := range s.state.Signers {
+		if sc.UserID == chain.UserID && sc.RootKeyID == root {
+			owner = true
+		}
+	}
+	req := Requester{UserID: chain.UserID, DeviceKeyID: last.NewKey.KeyID, RootKeyID: root, Owner: owner}
+	if s.dir != nil {
+		if roles, admin, ok := s.dir.Member(req.UserID); ok {
+			req.Roles, req.Admin = roles, admin
+		}
+	}
+	return req, nil
+}
+
+// VerifyTarget checks one access entry for another machine (PROTOCOL S6). genesis must be that
+// machine's version-1 policy, signed by the signer chains it pins, and noiseKeyId must name the
+// Noise key the entry carries. An error refuses the entry; the mount is then not created.
+func (s *Store) VerifyTarget(machineID string, genesis, noiseKey []byte) error {
+	env, err := policy.DecodeEnvelope(genesis)
+	if err != nil {
+		return err
+	}
+	ap, err := s.verifier.VerifyGenesisBundle(env, nil)
+	if err != nil {
+		return fmt.Errorf("genesis policy: %w", err)
+	}
+	if ap.Genesis.MachineID != machineID {
+		return errors.New("genesis policy is not the machine's")
+	}
+	if ap.Genesis.NoiseKeyID != policy.KeyIDFor(noiseKey) {
+		return errors.New("noise key does not match the genesis noiseKeyId")
+	}
+	return nil
+}
+
+func findService(services []policy.Service, name string) (policy.Service, bool) {
+	for _, s := range services {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return policy.Service{}, false
+}
+
+func (s *Store) saveLocked() error {
+	p := persisted{
+		Version:       1,
+		MachineID:     s.state.MachineID,
+		MachineKeyID:  s.state.MachineKeyID,
+		OwnerUserID:   s.state.OwnerUserID,
+		PolicyVersion: s.state.Version,
+		HeadHash:      s.state.HeadHash,
+		Signers:       slices.Clone(s.state.Signers),
+		PrevSigners:   slices.Clone(s.prev),
+		Envelope:      s.env,
+		Revoked:       sortedKeys(s.state.Revoked),
+		RevokedKeys:   sortedKeys(s.revKeys),
+		RevokedKeySeq: maps.Clone(s.state.RevokedKeys),
+		DisabledUsers: sortedKeys(s.users),
+		Removed:       s.removed,
+		RevocationSeq: s.revSeq,
+		Reductions:    slices.Clone(s.reductions),
+		ReductionSeq:  s.redSeq,
+	}
+	if s.state.MachineKey.Public != nil {
+		p.MachinePublicKey = policy.EncodeBase64URL(s.state.MachineKey.Public)
+	}
+	data, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".policy-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(name, s.path)
+}
+
+func sortedKeys[M ~map[string]V, V any](m M) []string {
+	return slices.Sorted(maps.Keys(m))
+}
+
+// checkReductionTarget enforces the target shape of each kind (PROTOCOL 12.1 U1-U4): kinds without a
+// target must not carry one, service and route kinds need a name, and remove_grantee_account needs
+// `<granteeUUID>:<account>`. An empty target would otherwise match every grant of its kind.
+func checkReductionTarget(r Reduction) error {
+	switch r.Kind {
+	case "disable_ssh", "disable_portal_cert", "disable_admins", "disable_shared_server":
+		if r.Target != "" {
+			return fmt.Errorf("reduction %q takes no target", r.Kind)
+		}
+	case "remove_service", "unpublish_route":
+		if r.Target == "" {
+			return fmt.Errorf("reduction %q needs a service name", r.Kind)
+		}
+	case "remove_grantee_account":
+		grantee, account, ok := strings.Cut(r.Target, ":")
+		if !ok || grantee == "" || account == "" {
+			return fmt.Errorf("reduction %q needs <granteeUUID>:<account>", r.Kind)
+		}
+	}
+	return nil
+}

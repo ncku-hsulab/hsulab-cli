@@ -1,0 +1,281 @@
+package daemoncmd
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os/exec"
+	"sync"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/build"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/commands"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/directory"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/forward"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sshd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/updater"
+)
+
+// Verifier is the WebAuthn expectation for this deployment (protocol Q7). Development builds may
+// override it through a build flag; release builds cannot.
+var Verifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}
+
+// runDaemon is the body of `hsulab daemon run`: it assembles the daemon and runs until ctx ends
+// or a restart or removal is requested.
+func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Logger) error {
+	settings, err := core.OpenSettings(layout.SettingsPath())
+	if err != nil {
+		return err
+	}
+	ident, created, err := keys.Ensure(&keys.FileBackend{Path: layout.KeyPath(), CheckMode: h.GOOS != "windows", Secure: secureFile(h)})
+	if err != nil {
+		return err
+	}
+	if created {
+		log.Info("created machine key", "keyId", ident.KeyID())
+	}
+	store, err := policystore.Open(layout.PolicyPath(), settings.Get().MachineID, ident.KeyID(), nil, Verifier)
+	if err != nil {
+		return err
+	}
+	// The machine's own key may sign a version (a local reset-lock, PROTOCOL 12.1a). It is pinned here.
+	if err := store.PinMachineKey(ident.Ed25519Public()); err != nil {
+		return err
+	}
+	// Role and admin status come from Portal's verified directory snapshot. Until the relay delivers
+	// one, the cache is empty and role grants fail closed.
+	dirCache := directory.NewCache(nil)
+	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath(), time.Now)
+	if err != nil {
+		return err
+	}
+	store.SetDirectory(dirCache)
+	dialer, err := newDialer(layout.StateDir)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	restart := func() {
+		log.Info("restart requested")
+		cancel()
+	}
+
+	mgr, err := service.NewManager(layout, service.Host{Elevated: h.Elevated, Run: h.Run})
+	if err != nil {
+		return err
+	}
+	ledger := service.NewLedger(layout.LedgerPath())
+	accountsOps := newAccountOps(layout.StateDir, h.GOOS, ledger, store, Verifier)
+	up := updater.New(build.Version, &http.Client{Timeout: 10 * time.Minute})
+	disp := &commands.Dispatcher{
+		Updater:  up,
+		Restart:  restart,
+		Shutdown: cancel,
+		Remover: commands.Remover{
+			Ledger:    ledger,
+			Uninstall: mgr.Backend.Uninstall,
+			StateDir:  layout.StateDir,
+		},
+	}
+	// The forward manager runs the local mounts and the target side of FORWARD streams. The owner
+	// is read from settings on each stream, because genesis may come after the daemon starts.
+	noiseKey, err := noise.KeypairFromPrivate(ident.X25519Private.Bytes())
+	if err != nil {
+		return err
+	}
+	fwd, err := forward.NewManager(forward.Config{
+		GOOS: h.GOOS, Root: h.Root, StateDir: layout.StateDir, Policy: store, Log: log,
+		SSH:       sshd.Gate{Policy: store},
+		MachineID: func() string { return settings.Get().MachineID },
+		// A daemon-originated forward presents the machine's MACHINE link (genesis MachineProof):
+		// the device is the machine key, and the requester is the owner.
+		SelfFunc: func() forward.Self {
+			cur := settings.Get()
+			return forward.Self{UserID: cur.OwnerUserID, DeviceKeyID: ident.KeyID(), Noise: noiseKey, Proof: cur.MachineProof}
+		},
+	})
+	if err != nil {
+		return err
+	}
+	if err := fwd.Recover(ctx); err != nil {
+		log.Warn("forward recovery", "error", err)
+	}
+	go fwd.Run(ctx)
+
+	// Portal-certificate SSH (design 4.6): reconciled at start and after every policy change.
+	sshMode := sshModeFor(h, store, ledger, log)
+	sshReconcile := func() {
+		rctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		if err := sshMode.Reconcile(rctx); err != nil {
+			log.Warn("ssh certificate mode", "error", err)
+		}
+	}
+	go sshReconcile()
+	sshStreamsHook := newSSHStreams(fwd, sshReconcile)
+
+	sampler := metrics.NewSampler()
+	d := core.New(core.Deps{
+		Log:        log,
+		Identity:   ident,
+		Settings:   settings,
+		Version:    build.Version,
+		Dialer:     dialer,
+		Policy:     store,
+		Commands:   disp,
+		Sampler:    sampler,
+		Inventory:  inventory.Collect,
+		Streams:    sshStreamsHook,
+		HostKeys:   hostKeysFor(sshd.Paths{Root: h.Root}, settings, ident),
+		Directory:  dirCache,
+		PortalKeys: portalKeys,
+		Accounts:   accountsOps,
+	})
+
+	owner := settings.Get()
+	ln, err := listenLocal(layout, owner)
+	if err != nil {
+		return err
+	}
+	api := &core.API{
+		Daemon:    d,
+		Policy:    store,
+		Keys:      ident,
+		Backend:   keys.Capability{Backend: "file", HardwareKey: false},
+		Version:   build.Version,
+		Now:       time.Now,
+		RestartFn: restart,
+		Settings:  settings,
+		Connect:   fwd,
+	}
+	go func() {
+		if err := localapi.Serve(ctx, ln, api); err != nil {
+			log.Error("local API stopped", "error", err)
+		}
+	}()
+	idle := newSessionTracker(time.Now())
+	go idle.run(ctx, d.ActiveSessions)
+	go autoUpdate(ctx, up, settings, log, idle, d.ActiveSessions, restart)
+	go func() {
+		<-ctx.Done()
+		_ = ln.Close()
+	}()
+	return d.Run(ctx)
+}
+
+// sessionTracker records when the last data stream ended, for the updater's idle rule. Before any
+// stream has run, the daemon's start time stands in for it.
+type sessionTracker struct {
+	mu        sync.Mutex
+	lastEnd   time.Time
+	wasActive bool
+}
+
+func newSessionTracker(started time.Time) *sessionTracker {
+	return &sessionTracker{lastEnd: started}
+}
+
+// run samples the open-stream count until ctx ends.
+func (t *sessionTracker) run(ctx context.Context, active func() int) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		t.observe(active() > 0, time.Now())
+	}
+}
+
+func (t *sessionTracker) observe(active bool, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if active {
+		t.wasActive = true
+		return
+	}
+	if t.wasActive {
+		t.wasActive = false
+		t.lastEnd = now
+	}
+}
+
+// LastEnd is when the most recent stream ended (or the daemon started).
+func (t *sessionTracker) LastEnd() time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.lastEnd
+}
+
+// autoUpdate checks for releases every 10 minutes and installs them under the rule in
+// updater.Due. It reads the open streams (ActiveSessions) and the tracked idle time.
+func autoUpdate(ctx context.Context, up *updater.Updater, settings *core.SettingsStore, log *slog.Logger, idle *sessionTracker, active func() int, restart func()) {
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if !settings.Get().AutoUpdate {
+			continue
+		}
+		plan, err := up.Available(ctx)
+		if err != nil || plan == nil {
+			continue
+		}
+		now := time.Now()
+		var firstSeen time.Time
+		_ = settings.Update(func(s *core.Settings) {
+			if s.FirstSeen == nil {
+				s.FirstSeen = map[string]string{}
+			}
+			if v, ok := s.FirstSeen[plan.Latest]; ok {
+				firstSeen, _ = time.Parse(time.RFC3339, v)
+			} else {
+				firstSeen = now
+				s.FirstSeen[plan.Latest] = now.UTC().Format(time.RFC3339)
+			}
+		})
+		dec := updater.Due(true, now, firstSeen, idle.LastEnd(), active())
+		if !dec.Install {
+			continue
+		}
+		log.Info("installing automatic update", "to", plan.Latest, "reason", dec.Reason)
+		if _, err := up.ApplyVersion(ctx, plan.Latest); err != nil {
+			log.Error("automatic update failed", "to", plan.Latest, "error", err)
+			continue
+		}
+		restart()
+	}
+}
+
+// secureFile restricts the key file: root-only on Unix (created 0600), SYSTEM and Administrators
+// on Windows.
+func secureFile(h Host) func(path string) error {
+	if h.GOOS != "windows" {
+		return nil
+	}
+	return func(path string) error {
+		cmd := exec.CommandContext(context.Background(), "icacls", path, "/inheritance:r", "/grant:r", "*S-1-5-18:F", "*S-1-5-32-544:F") //nolint:gosec // fixed tool and arguments
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("restrict %s to SYSTEM and Administrators: %w: %s", path, err, out)
+		}
+		return nil
+	}
+}

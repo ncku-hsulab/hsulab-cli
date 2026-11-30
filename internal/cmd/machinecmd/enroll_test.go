@@ -1,0 +1,323 @@
+package machinecmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+const (
+	testEnrollmentID = "5b1e2c3a-0000-4000-8000-000000000001"
+	testMachineID    = "5b1e2c3a-0000-4000-8000-000000000002"
+)
+
+// fakeConnect serves the enrollment endpoints and records what the CLI sent.
+type fakeConnect struct {
+	// chain is the GET /device-keys body: the caller's chain with the CLI key as root.
+	chain     string
+	mu        sync.Mutex
+	approved  []byte
+	polls     int
+	pollsDone int // polls that report APPROVED
+	publicKey string
+}
+
+func (f *fakeConnect) handler(t *testing.T) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/device-keys", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(f.chain))
+	})
+	mux.HandleFunc("POST /api/v1/enrollments", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req connectapi.CreateEnrollmentRequest
+		if err := json.Unmarshal(body, &req); err != nil {
+			t.Errorf("bad enrollment body: %v", err)
+		}
+		f.mu.Lock()
+		f.publicKey = req.PublicKey
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"` + testEnrollmentID + `","name":"` + req.Name + `","kind":"PERSONAL","status":"PENDING",` +
+			`"deviceCode":"DEV-CODE-123","verificationUrl":"https://portal.hsulab.net/connect/approve","userCode":"DEV-CODE-123","verificationUri":"https://portal.hsulab.net/connect/approve","pollSecret":"poll-secret-test","machineId":"` + testMachineID + `",` +
+			`"expiresAt":"2030-01-01T00:00:00Z"}`))
+	})
+	mux.HandleFunc("POST /api/v1/enrollments/{id}/approve", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.approved = body
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"` + testMachineID + `","name":"gpu1","kind":"PERSONAL","online":false,"policyVersion":1,"mine":true,` +
+			`"permissions":[],"addresses":[],"services":[],"grants":[]}`))
+	})
+	mux.HandleFunc("GET /api/v1/enrollments/{id}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.polls++
+		status := "PENDING"
+		if f.polls >= 2 {
+			status = "APPROVED"
+			f.pollsDone++
+		}
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"` + testEnrollmentID + `","name":"gpu1","kind":"PERSONAL","status":"` + status + `","expiresAt":"2030-01-01T00:00:00Z"}`))
+	})
+	return mux
+}
+
+// fakeSSH plays the remote machine: hsulab install, daemon identity and daemon genesis. The
+// genesis is handed to a real policy store, so the test checks the daemon's own acceptance.
+type fakeSSH struct {
+	t        *testing.T
+	identity localapi.Identity
+	store    *policystore.Store
+	commands []string
+	pushed   []byte
+}
+
+func (f *fakeSSH) Run(_ context.Context, target, command string, stdin []byte, _ bool) ([]byte, error) {
+	f.commands = append(f.commands, command)
+	switch {
+	case strings.Contains(command, "daemon install"):
+		return nil, nil
+	case strings.Contains(command, "daemon identity"):
+		return json.Marshal(f.identity)
+	case strings.Contains(command, "daemon genesis"):
+		f.pushed = stdin
+		var req localapi.GenesisRequest
+		if err := json.Unmarshal(stdin, &req); err != nil {
+			return nil, err
+		}
+		if _, err := f.store.InstallGenesis(req.Signers, req.Envelope, time.Now()); err != nil {
+			return nil, err
+		}
+		return []byte(`{"version":1}`), nil
+	}
+	return nil, nil
+}
+
+func newFixtures(t *testing.T) (*fakeConnect, *httptest.Server, *connectapi.ClientWithResponses, *deviceKey, *policystore.Store, keys.Identity) {
+	t.Helper()
+	t.Setenv("HSULAB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HSULAB_CREDENTIAL_STORE", "file")
+	fc := &fakeConnect{}
+	srv := httptest.NewServer(fc.handler(t))
+	t.Cleanup(srv.Close)
+	api, err := connectapi.NewClientWithResponses(srv.URL + "/api/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := loadDeviceKey("https://portal.hsulab.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine, err := keys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fc.setChain(t, key)
+	st, err := policystore.Open(filepath.Join(t.TempDir(), "policy.json"), "", machine.KeyID(), nil, policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fc, srv, api, key, st, *machine
+}
+
+func TestEnrollSSHPushesSignedGenesisAndApproves(t *testing.T) {
+	fc, _, api, key, st, machine := newFixtures(t)
+	ssh := &fakeSSH{t: t, store: st, identity: localapi.Identity{
+		MachineKeyID: machine.KeyID(),
+		Ed25519:      policy.EncodeBase64URL(machine.Ed25519Public()),
+		X25519:       policy.EncodeBase64URL(machine.X25519Public()),
+	}}
+	res, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", "", time.Now)
+	if err != nil {
+		t.Fatalf("enrollSSH: %v", err)
+	}
+	if res.MachineID != testMachineID {
+		t.Fatalf("machine id %q", res.MachineID)
+	}
+	// The machine accepted version 1 through its own policy store.
+	v, _ := st.Version()
+	if v != 1 {
+		t.Fatalf("machine policy version = %d", v)
+	}
+	doc, err := st.Policy()
+	if err != nil || doc.MachineID != testMachineID {
+		t.Fatalf("machine policy: %+v %v", doc, err)
+	}
+	// Connect got the same envelope, approved with the device code.
+	fc.mu.Lock()
+	approved := fc.approved
+	pubKey := fc.publicKey
+	fc.mu.Unlock()
+	if !strings.Contains(string(approved), `"deviceCode":"DEV-CODE-123"`) || !strings.Contains(string(approved), `"payload"`) {
+		t.Fatalf("approval body = %s", approved)
+	}
+	if pubKey != policy.EncodeBase64URL(machine.Ed25519Public()) {
+		t.Fatal("the enrollment carried a different machine key")
+	}
+	if len(ssh.commands) != 3 {
+		t.Fatalf("remote commands = %d, want install, identity, genesis", len(ssh.commands))
+	}
+	_ = core.ErrClockSkew
+}
+
+func TestEnrollSSHRejectsBadTarget(t *testing.T) {
+	_, _, api, key, _, _ := newFixtures(t)
+	_, err := enrollSSH(context.Background(), &fakeSSH{t: t}, api, key, "-oProxyCommand=evil", "x", "PERSONAL", "", time.Now)
+	if err == nil {
+		t.Fatal("an option-like SSH target was accepted")
+	}
+}
+
+func TestEnrollDeviceShowsCodeAndReportsPendingGenesis(t *testing.T) {
+	fc, _, api, _, _, machine := newFixtures(t)
+	var shown []string
+	show := func(url, code string) error {
+		shown = append(shown, url, code)
+		return nil
+	}
+	var out bytes.Buffer
+	_, err := enrollDevice(context.Background(), api, policy.EncodeBase64URL(machine.Ed25519Public()), policy.EncodeBase64URL(machine.X25519Public()), "gpu1", "PERSONAL", "", &out, show, time.Millisecond,
+		func(string) error { return nil }, func(context.Context, []policy.SignerChain, json.RawMessage, []policy.Envelope) error { return nil })
+	var cliErr interface{ Error() string }
+	if !errors.As(err, new(interface{ Error() string })) || err == nil {
+		t.Fatalf("expected the pending-genesis error, got %v", err)
+	}
+	cliErr = err
+	if !strings.Contains(cliErr.Error(), "approved") {
+		t.Fatalf("error = %v", cliErr)
+	}
+	if len(shown) != 2 || shown[1] != "DEV-CODE-123" {
+		t.Fatalf("shown = %v", shown)
+	}
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	if fc.polls < 2 {
+		t.Fatalf("polls = %d", fc.polls)
+	}
+	if !strings.Contains(out.String(), "approved") {
+		t.Fatalf("output = %q", out.String())
+	}
+}
+
+func TestDeviceKeyPersistsAcrossLoads(t *testing.T) {
+	t.Setenv("HSULAB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HSULAB_CREDENTIAL_STORE", "file")
+	a, err := loadDeviceKey("https://portal.hsulab.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := loadDeviceKey("https://portal.hsulab.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.KeyID() != b.KeyID() {
+		t.Fatal("device key changed between loads")
+	}
+	if _, err := base64.RawURLEncoding.DecodeString(policy.EncodeBase64URL([]byte{1})); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testUserID is the Connect user that owns the test device chain.
+const testUserID = "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60"
+
+// setChain makes the fake Connect report key as the root of testUserID's chain, with the root link
+// signed by key itself, as the real GET /device-keys returns it.
+func (f *fakeConnect) setChain(t *testing.T, key *deviceKey) {
+	t.Helper()
+	pinned, err := key.Pinned()
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: testUserID, ChainSeq: 0,
+		NewKey:   pinned.Ref("laptop"),
+		NoiseKey: policy.EncodeBase64URL(make([]byte, 32)), Label: "laptop",
+	}
+	env, err := key.Sign(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.chain = `{"userId":"` + testUserID + `","chainRootKeyId":"` + pinned.ID + `","items":[{"id":"` +
+		"00000000-0000-4000-8000-000000000001" + `","kind":"CLI","label":"laptop","chainSeq":0,` +
+		`"publicKey":"` + policy.EncodeBase64URL(pinned.Public) + `","createdAt":"2026-11-29T00:00:00Z",` +
+		`"links":[` + string(raw) + `]}]}`
+}
+
+// The genesis names the approving user as owner, and the approval carries the MACHINE device link
+// that chains the machine key and its Noise key onto that user's chain.
+func TestEnrollSSHGenesisOwnerAndMachineLink(t *testing.T) {
+	fc, _, api, key, st, machine := newFixtures(t)
+	ssh := &fakeSSH{t: t, store: st, identity: localapi.Identity{
+		MachineKeyID: machine.KeyID(),
+		Ed25519:      policy.EncodeBase64URL(machine.Ed25519Public()),
+		X25519:       policy.EncodeBase64URL(machine.X25519Public()),
+	}}
+	if _, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", "", time.Now); err != nil {
+		t.Fatalf("enrollSSH: %v", err)
+	}
+	doc, err := st.Policy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.OwnerUserID != testUserID {
+		t.Fatalf("ownerUserId = %q, want the approving user", doc.OwnerUserID)
+	}
+	fc.mu.Lock()
+	var body struct {
+		Approval policy.Envelope `json:"approval"`
+	}
+	err = json.Unmarshal(fc.approved, &body)
+	fc.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned, err := key.Pinned()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One signature by the CLI device key covers the genesis and the MACHINE link (PROTOCOL.md 12.1a).
+	ap, err := (policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}).AcceptApproval(
+		body.Approval, []policy.SignerChain{{UserID: testUserID, RootKeyID: pinned.ID}}, nil, time.Now())
+	if err != nil {
+		t.Fatalf("approval bundle does not verify: %v", err)
+	}
+	link := ap.MachineLink
+	if link.Kind != policy.KindMachine || link.UserID != testUserID || link.ChainSeq != 1 || link.NewKey.PublicKey != policy.EncodeBase64URL(machine.Ed25519Public()) {
+		t.Fatalf("machine link = %+v", link)
+	}
+	if link.NoiseKey != policy.EncodeBase64URL(machine.X25519Public()) {
+		t.Fatal("machine link carries another Noise key")
+	}
+	if ap.Genesis.OwnerUserID != testUserID {
+		t.Fatalf("genesis owner %q", ap.Genesis.OwnerUserID)
+	}
+}

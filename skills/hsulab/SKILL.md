@@ -52,6 +52,8 @@ hsulab auth status          # exit 3 when not signed in or the sign-in ended
 If `auth status` exits 3 (`not_logged_in`, `session_ended`), ask the user to run
 `hsulab auth login` themselves (`hsulab auth login --device` on a machine without a browser).
 A person approves the sign-in in the Portal; you cannot do it for them.
+A browser sign-in can also add this computer's key to the person's signed devices. The person
+chooses that on the sign-in page; `--device` never offers it, so tell them to approve it on the web later.
 
 Some Portal actions (OIDC/SAML settings, client secrets, NAS access) need an identity check from
 the last five minutes and fail with `recent_login_required` (exit 4). Ask the user to run
@@ -285,6 +287,116 @@ hsulab user update alice --add-role website:editor
 `user create` and `user invite` send email. `--role` on `update` replaces all roles; prefer
 `--add-role` / `--remove-role`. `disable`, `enable` and `reset-mfa --reason …` end sessions or
 force re-enrolment: describe the effect and get an OK first.
+
+## Machines (HsuLab Connect)
+
+A machine runs `hsulabd`, the daemon that keeps the machine's key and connects it to HsuLab
+Connect. Machines are enrolled by a person, not by you.
+
+- `hsulab machine list` and `hsulab machine show <machine>` read the machines you can see.
+- `hsulab machine add --ssh user@host --name <name>` enrolls a remote machine over SSH. It
+  installs the daemon on that machine and asks for sudo there. A person must watch and approve
+  the SSH prompts; never supply passwords. Without `--ssh`, the command runs on the machine itself
+  with `sudo` and shows a device code and QR code for the Portal approval page.
+- `hsulab machine remove <machine>` shows the routes, grants and local accounts it affects and
+  asks for the machine name. Show the preview to the person before you confirm. It does not remove the
+  local accounts: to delete them, run `hsulab machine accounts remove` first and wait for its result.
+  The dashboard can also queue the account removal for when the machine next comes online.
+- `hsulab machine accounts list <machine>` lists the local accounts hsulabd created on a shared
+  machine, with home directory sizes. `hsulab machine accounts remove <machine> <account>
+  [--keep-home]` removes one: it shows the preview, asks the person to confirm, signs a removal with
+  this computer's device key and sends it to HsuLab Connect. Connect answers with a `removalId`
+  and the removal is queued until the machine reports a result (24 hours at most). The machine
+  runs each `removalId` once and keeps its result. Deleting is irreversible. Ask first and
+  show the size; use `--keep-home` when the person wants the files kept.
+- `hsulab machine requests list` shows the access requests you can decide; `--outgoing` shows the
+  ones you made. `hsulab machine requests approve <request-id>` shows who asks, the machine, the
+  permissions, the SSH accounts, the end of the grant, the requester's device words, its host and
+  source address when the request has them, and the grant words, then asks the person to confirm. The
+  device's public key comes from the request; the key ID and words must match it, or approval stops.
+  After the confirmation it signs the next policy version with this computer's device key and uploads
+  it. Approval binds the grant to that device. `hsulab machine requests list` shows the end of an
+  approved grant. Never approve a request the person has not read the details of; `--yes` is only for
+  when they already confirmed. If the approval stops with `requester_device_key_unavailable`, the
+  server did not send the device key: ask the requester to request again, do not approve by hand.
+  `hsulab machine requests deny <request-id>` answers no and also asks first.
+- `hsulab machine reset-lock` runs on the machine as the normal user, after the person reset their
+  device chain on HsuLab Connect. It needs a sign-in made in the last five minutes (`hsulab auth
+  login`); if the command says `recent_verification_required`, ask the person to sign in again first.
+  It shows the machine words and the new signer-chain words, and the signers that change. Compare them
+  with the dashboard, then confirm. Only the machine-key signature runs with `sudo`, which asks the
+  person for their password. This computer's device key then links the machine into the new chain,
+  and both documents are sent to HsuLab Connect. Grants and services are kept.
+- `hsulab machine add` (method A) prints six fingerprint words for the machine's key. Ask the person
+  to compare them with the approval page before they approve. Method B prints the machine and
+  signer-chain words after approval.
+- `hsulab machine add` (method A) with `--yes` skips the confirmation of the signer-chain words. Use
+  it only when the person has already compared the words on the approval page.
+- `hsulab device link` adds this computer to the person's signed devices. It prints the computer's key
+  words and a code, opens the signing page in the Portal, and waits. The person's passkey signs once.
+  Ask the person to compare the words with the page; do not sign anything for them.
+- `hsulab device approve` approves a pending device from a computer that is already signed in. It
+  prints the words of the pending device. Ask the person to compare them with the screen before they
+  approve; `--yes` skips the prompt and is for when they have already compared.
+- `hsulab machine join-token --count N --expires 1h` creates a token for bulk lab enrollment. It
+  is shown once; hand it to the person, do not store it.
+- `hsulab daemon status` shows whether the daemon runs. `hsulab daemon install` and
+  `hsulab daemon uninstall` change the system service and need administrator rights; run them
+  only when the person asks, and let them confirm.
+
+`machine rename` is not available yet.
+
+## Local forwards (`hsulab connect`)
+
+`hsulabd` mounts the services you can reach on this computer, for example
+`jupyter.gpu1.hsulab.internal`. It needs the daemon running and a signed-in CLI.
+
+- `hsulab connect list` shows the machines and services you can reach.
+- `hsulab connect status` shows what is mounted, whether it listens, and any problem.
+- `hsulab connect sync` asks the daemon to request the current access view from HsuLab Connect
+  (AccessViewRequest). It needs a connected daemon and reports `relay_not_connected` otherwise.
+- `hsulab connect off <service>.<machine>` and `hsulab connect on <service>.<machine>` set the
+  person's mount preference in HsuLab Connect, on every device, and also apply it on this computer.
+  If Connect has no preference setting yet, only this computer changes and the command says so. Ask
+  the person before you change a mount.
+- `hsulab connect port <machine> <port> [--for 1h]` opens any port of a machine the person owns,
+  for a while. It is owner-only and temporary. Ask the person first, and close it with
+  `--close` when they are done.
+
+A forward reaches only what the machine's signed policy publishes. A "target_key_unknown" problem
+in `status` means the machine's key is not available to this computer yet; report it, do not work
+around it. "requester_unavailable" means this computer has no device chain proof for forwards yet.
+
+## SSH to machines (`hsulab ssh`)
+
+`ssh <machine>.ssh.hsulab.internal`, VS Code Remote-SSH and SFTP reach a machine's own sshd
+through HsuLab Connect. The owner's existing keys and passwords keep working; Portal-certificate
+login is optional per machine and is switched on by the owner.
+
+- `hsulab ssh setup` writes one managed block to `~/.ssh/config`. It is idempotent and goes at the
+  top of the file. Changing a person's SSH config is a system change: ask first.
+- `hsulab ssh status` shows whether the block is present, the known hosts, the certificate and key.
+- `hsulab ssh uninstall` removes the block and the managed known_hosts and certificate. The private
+  key stays; say so when you report it.
+- `hsulab ssh proxy <host> <port> [account]` is the ProxyCommand that `setup` configures (ssh passes
+  the login name as `account`). You do not run it by hand. It ends at once when the tunnel ends, for
+  example after the owner cuts access; it exits non-zero without a message, which is normal. It works without the daemon: the CLI's
+  device key opens the tunnel directly, and the host keys are checked against the machine key. When
+  the login names an account that the owner mapped to the person, shared-server mode is on, and the
+  machine does not have it yet, a terminal login asks y/N before anything is created. Without a
+  terminal (VS Code) the command creates a pending confirmation, prints the dashboard link where the
+  same person approves it, and waits up to 2 minutes for the outcome. An account that already exists
+  is not created again; the login continues. A refusal reports Connect's code, for example `shared_server_disabled`
+  or `account_not_mapped`. Never answer the y/N prompt for the person.
+
+When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` silently
+uses the normal keys; set `HSULAB_DEBUG=1` to see why in the log. Do not treat that as an error.
+
+Host keys come from the machine's signed host-keys document, so there is no trust prompt. A host
+key problem is a signal to report, not to work around by editing known_hosts.
+
+On Windows, set `remote.SSH.useLocalServer` to `false` for VS Code Remote-SSH to HsuLab hosts.
+Portal-certificate login is not offered on Windows; key and password login still works there.
 
 ## Anything else
 

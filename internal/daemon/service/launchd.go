@@ -1,0 +1,114 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/xml"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// RenderLaunchd returns the LaunchDaemon plist. It runs at boot, is kept alive, and is throttled
+// so a crash loop cannot spin the CPU.
+func RenderLaunchd(l Layout, s Spec) []byte {
+	var b bytes.Buffer
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>` + LaunchdLabel + `</string>
+  <key>ProgramArguments</key>
+  <array>
+`)
+	for _, arg := range s.ExecArgs() {
+		b.WriteString("    <string>" + xmlText(arg) + "</string>\n")
+	}
+	b.WriteString(`  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>` + xmlText(l.LogPath) + `</string>
+  <key>StandardErrorPath</key>
+  <string>` + xmlText(l.LogPath) + `</string>
+</dict>
+</plist>
+`)
+	return b.Bytes()
+}
+
+func xmlText(s string) string {
+	var b bytes.Buffer
+	_ = xml.EscapeText(&b, []byte(s))
+	return b.String()
+}
+
+// RenderSystemd returns the system unit.
+func RenderSystemd(s Spec) []byte {
+	return []byte(`# Installed by ` + "`hsulab daemon install`" + `; removed by ` + "`hsulab daemon uninstall`" + `.
+[Unit]
+Description=` + s.Description + `
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=` + quoteWords(s.ExecArgs()) + `
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+`)
+}
+
+// unixRunner is the command runner used by launchd and systemd backends.
+type unixRunner func(ctx context.Context, name string, args ...string) error
+
+// launchdBackend installs the LaunchDaemon. launchctl bootstrap loads it into the system domain.
+type launchdBackend struct {
+	layout Layout
+	run    unixRunner
+}
+
+func (b *launchdBackend) Install(ctx context.Context, s Spec) ([]LedgerEntry, error) {
+	path := b.layout.DefinitionPath
+	if _, err := os.Stat(path); err == nil {
+		return nil, fmt.Errorf("%s already exists; run `hsulab daemon uninstall` first", path)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, RenderLaunchd(b.layout, s), 0o644); err != nil { //nolint:gosec // system plists are world-readable
+		return nil, err
+	}
+	entries := []LedgerEntry{{Kind: KindFile, Path: path}}
+	if err := b.run(ctx, "launchctl", "bootstrap", "system", path); err != nil {
+		return entries, err
+	}
+	return entries, nil
+}
+
+func (b *launchdBackend) Uninstall(ctx context.Context) error {
+	// bootout fails when the job is not loaded; the file removal still has to happen.
+	_ = b.run(ctx, "launchctl", "bootout", "system/"+LaunchdLabel)
+	if err := os.Remove(b.layout.DefinitionPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func (b *launchdBackend) Start(ctx context.Context) error {
+	return b.run(ctx, "launchctl", "kickstart", "-k", "system/"+LaunchdLabel)
+}
+
+func (b *launchdBackend) Stop(ctx context.Context) error {
+	return b.run(ctx, "launchctl", "kill", "TERM", "system/"+LaunchdLabel)
+}

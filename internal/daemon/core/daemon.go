@@ -1,0 +1,665 @@
+// Package core runs hsulabd's control loop: it keeps one authenticated session to the relay,
+// sends Hello, inventory and metrics, and applies the policy, revocations, commands and metrics
+// mode the relay sends back (protocol sections 8.3 to 8.6). Data streams (forwards, SSH, public
+// routes) are S6 and S7 and are not handled here.
+package core
+
+import (
+	"context"
+	crand "crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/commands"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/directory"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+// ProtoVersion is the hsulab-connect protocol version sent in Hello.
+const ProtoVersion = 1
+
+// ErrRelayRejected means the relay closed the session after the QUIC/TCP handshake, before
+// Welcome: an authentication failure (transport S3 reports it as Done). Retried with backoff.
+var ErrRelayRejected = errors.New("relay_rejected")
+
+// ErrMTLSIntercepted means a TLS-intercepting proxy broke the client certificate exchange.
+// Networks like this are unsupported in v1 (PROTOCOL §12.1).
+var ErrMTLSIntercepted = errors.New("mtls_intercepted")
+
+// ErrClockSkew means the local clock differs from the relay's by more than the tolerance. The
+// daemon fails closed: it stays disconnected and applies nothing.
+var ErrClockSkew = errors.New("clock_skew")
+
+// relayRetry is a relay Goodbye that asks the daemon to come back: "not_ready" (the relay is starting) or
+// "shutdown" (it is restarting), or any Goodbye with a retry hint. The daemon honors the hint without
+// escalating its reconnect backoff, so a restarted relay is reached promptly.
+type relayRetry struct {
+	reason     string
+	retryAfter time.Duration
+}
+
+// maxRelayHint caps a relay's retry hint: a relay can ask for a short pause, never a long one.
+const maxRelayHint = 5 * time.Second
+
+func (r *relayRetry) Error() string { return "relay not ready: goodbye " + r.reason }
+
+// delay is the wait before the next attempt: at least the relay's hint (or the minimum backoff when the hint
+// is zero), with up to half again as much jitter so daemons do not reconnect in lockstep.
+func (r *relayRetry) delay() time.Duration {
+	base := r.retryAfter
+	if base <= 0 {
+		base = transport.ReconnectBackoffMin
+	}
+	if base > maxRelayHint {
+		base = maxRelayHint
+	}
+	return base + time.Duration(rand.Int64N(int64(base/2)+1)) //nolint:gosec // jitter, not security
+}
+
+// retryableGoodbye reports whether a Goodbye asks for a reconnect rather than refusing the daemon.
+func retryableGoodbye(g *controlv1.Goodbye) bool {
+	return g.GetRetryAfterMs() > 0 || g.GetReason() == "not_ready" || g.GetReason() == "shutdown"
+}
+
+// Deps are the daemon's collaborators. Tests replace Dialer and the sampler.
+type Deps struct {
+	Log       *slog.Logger
+	Identity  *keys.Identity
+	Settings  *SettingsStore
+	Version   string
+	Dialer    transport.Dialer
+	Policy    *policystore.Store
+	Commands  *commands.Dispatcher
+	Sampler   *metrics.Sampler
+	Inventory func(ctx context.Context) (inventory.Inventory, error)
+	Now       func() time.Time
+	// Backoff returns the delay before reconnect attempt n (0-based). Nil uses the design's
+	// backoff: 1 s doubling to 32 s, with jitter.
+	Backoff func(attempt int) time.Duration
+	// Sleep waits d or returns false when ctx ends. Nil uses a timer.
+	Sleep func(ctx context.Context, d time.Duration) bool
+	// PingInterval overrides transport.AppPingInterval in tests.
+	PingInterval time.Duration
+	// Streams serves data streams (forwards) for each session. Nil disables them. Hook: forward.
+	Streams Streams
+	// HostKeys reports the SSH host keys, signed by the machine key (Hook: sshd). It runs once per
+	// session after Welcome. A nil function or an error sends nothing for that session.
+	HostKeys func(ctx context.Context) (*controlv1.HostKeys, error)
+	// Directory holds Portal's verified snapshot for role and admin decisions, and PortalKeys the
+	// trusted Portal stream keys (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). Nil
+	// disables the proof exchange; role grants then fail closed.
+	Directory  *directory.Cache
+	PortalKeys *directory.KeySet
+	// Accounts is the shared-server side (account removal, confirmed creation, ledger report). Nil
+	// disables it: the daemon then answers those messages with shared_server_unsupported.
+	Accounts AccountOps
+}
+
+// Status is the live connection state, for `hsulab daemon status`.
+type Status struct {
+	Connected bool
+	Transport string
+	Problem   string
+}
+
+// Daemon runs the control loop.
+type Daemon struct {
+	deps Deps
+	// pathID identifies this daemon run in Hello (PROTOCOL.md 12.1a, re-probe): a random 128-bit value
+	// created once per run. A restarted daemon has a new pathId, so the relay replaces the old carrier
+	// and sends the full catch-up (AccessView included) instead of treating it as a second carrier.
+	pathID []byte
+
+	mu     sync.Mutex
+	status Status
+	// pendingProof is a directory proof that waits for the Portal key set that verifies it.
+	pendingProof *directory.Proof
+	// dirStatus is the last DirectoryStatus sent to the relay; it is sent again only when it changes (under mu).
+	dirStatus directoryStatus
+	// sessionSend sends on the current relay session's control stream; nil while disconnected.
+	sessionSend func(*controlv1.Envelope)
+}
+
+// errNotConnected means the daemon has no relay session to ask.
+var errNotConnected = &localapi.Problem{Code: "relay_not_connected", Message: "hsulabd is not connected to HsuLab Connect"}
+
+// RequestAccessView asks the relay for the owner's current AccessView (AccessViewRequest, PROTOCOL
+// 12.1). It fails with relay_not_connected when no session is up.
+func (d *Daemon) RequestAccessView() error {
+	d.mu.Lock()
+	send := d.sessionSend
+	d.mu.Unlock()
+	if send == nil {
+		return errNotConnected
+	}
+	send(&controlv1.Envelope{Body: &controlv1.Envelope_AccessViewRequest{AccessViewRequest: &controlv1.AccessViewRequest{}}})
+	return nil
+}
+
+func (d *Daemon) setSessionSend(send func(*controlv1.Envelope)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.sessionSend = send
+}
+
+// New returns a daemon for deps.
+func New(deps Deps) *Daemon {
+	if deps.Log == nil {
+		deps.Log = slog.Default()
+	}
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	if deps.Backoff == nil {
+		deps.Backoff = defaultBackoff
+	}
+	if deps.Sleep == nil {
+		deps.Sleep = sleepCtx
+	}
+	if deps.PingInterval == 0 {
+		deps.PingInterval = transport.AppPingInterval
+	}
+	pathID := make([]byte, 16)
+	if _, err := crand.Read(pathID); err != nil {
+		deps.Log.Warn("no path id: the relay cannot tell a restarted daemon apart", "error", err)
+		pathID = nil
+	}
+	return &Daemon{deps: deps, pathID: pathID}
+}
+
+// ActiveSessions counts open data streams (forwards). The updater installs only when it is zero,
+// so an update never cuts a session in use. It is 0 when no stream hook is configured.
+func (d *Daemon) ActiveSessions() int {
+	if d.deps.Streams == nil {
+		return 0
+	}
+	return d.deps.Streams.ActiveStreams()
+}
+
+func (d *Daemon) recheckStreams() {
+	if d.deps.Streams != nil {
+		d.deps.Streams.Recheck()
+	}
+}
+
+// Status returns the current connection state.
+func (d *Daemon) Status() Status {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.status
+}
+
+func (d *Daemon) setStatus(f func(*Status)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	f(&d.status)
+}
+
+// Run connects and serves until ctx ends, reconnecting with backoff after every failure.
+func (d *Daemon) Run(ctx context.Context) error {
+	attempt := 0
+	for {
+		if ctx.Err() != nil {
+			return nil //nolint:nilerr // the context ended; a clean stop is the result
+		}
+		if d.deps.Settings.Get().MachineID == "" {
+			// Not enrolled yet: wait for `hsulab machine add` to pin the genesis policy.
+			if !d.deps.Sleep(ctx, 5*time.Second) {
+				return nil
+			}
+			continue
+		}
+		started := d.deps.Now()
+		err := d.connectOnce(ctx)
+		d.setStatus(func(s *Status) { s.Connected, s.Transport = false, "" })
+		if ctx.Err() != nil {
+			return nil //nolint:nilerr // the context ended; a clean stop is the result
+		}
+		var retry *relayRetry
+		if err != nil {
+			problem := errString(err)
+			if errors.Is(err, ErrClockSkew) || errors.Is(err, ErrRelayRejected) || errors.Is(err, ErrMTLSIntercepted) {
+				problem = err.Error()
+			}
+			if errors.As(err, &retry) {
+				problem = retry.Error()
+			}
+			d.setStatus(func(s *Status) { s.Problem = problem })
+		}
+		if d.deps.Now().Sub(started) >= transport.ReconnectResetAfter {
+			attempt = 0
+		}
+		var delay time.Duration
+		if retry != nil {
+			// The relay asked for a short retry: its hint, not the escalating backoff.
+			delay = retry.delay()
+		} else {
+			delay = d.deps.Backoff(attempt)
+			attempt++
+		}
+		d.deps.Log.Info("relay session ended", "error", errString(err), "retryIn", delay.String())
+		if !d.deps.Sleep(ctx, delay) {
+			return nil
+		}
+	}
+}
+
+func (d *Daemon) connectOnce(ctx context.Context) error {
+	tlsConfig, err := keys.TLSConfig(d.deps.Identity, d.deps.Now())
+	if err != nil {
+		return err
+	}
+	r := d.deps.Settings.Get().Relay
+	target := transport.Target{Host: r.Host, QUICAddr: r.QUICAddr, TCPAddr: r.TCPAddr, WSURL: r.WSURL}
+	sess, err := d.deps.Dialer.Dial(ctx, target, transport.DialOptions{TLSConfig: tlsConfig})
+	if err != nil {
+		var verify *tls.CertificateVerificationError
+		var unknown x509.UnknownAuthorityError
+		if errors.As(err, &verify) || errors.As(err, &unknown) {
+			return ErrMTLSIntercepted
+		}
+		return err
+	}
+	if p, ok := sess.(*transport.Path); ok {
+		go d.logUpgrades(ctx, p)
+	}
+	defer func() { _ = sess.Close() }()
+	return d.serve(ctx, sess)
+}
+
+// serve runs one session: Hello, then the read loop, with metrics and pings in the background.
+func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ctrl, err := sess.OpenStream(ctx)
+	if err != nil {
+		return err
+	}
+	go func() {
+		<-ctx.Done()
+		_ = sess.Close()
+	}()
+
+	out := make(chan *controlv1.Envelope, 64)
+	writeErr := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case env := <-out:
+				if err := WriteFrame(ctrl, env); err != nil {
+					writeErr <- err
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	send := func(env *controlv1.Envelope) {
+		select {
+		case out <- env:
+		case <-ctx.Done():
+		}
+	}
+
+	policyVersion, head := d.deps.Policy.Version()
+	send(&controlv1.Envelope{Body: &controlv1.Envelope_Hello{Hello: &controlv1.Hello{
+		ProtoVersion:    ProtoVersion,
+		Kind:            controlv1.ClientKind_CLIENT_KIND_DAEMON,
+		MachineId:       d.deps.Settings.Get().MachineID,
+		DaemonVersion:   d.deps.Version,
+		Os:              hostOS(),
+		Addrs:           inventory.Addresses(),
+		Transport:       transportEnum(sess.Kind()),
+		Caps:            []string{"metrics", "update", "remove", "policy-result"},
+		RevocationsSeen: d.deps.Policy.RevocationSeq(),
+		PolicyVersion:   policyVersion,
+		PolicyHeadHash:  head,
+		PathId:          d.pathID,
+	}}})
+
+	welcome, err := readWelcome(ctx, ctrl)
+	if err != nil {
+		// The relay may close the carrier right after its Goodbye: the retry answer wins over that close.
+		var retry *relayRetry
+		if errors.As(err, &retry) {
+			return retry
+		}
+		select {
+		case <-sess.Done():
+			// The carrier ended before Welcome: the relay rejected the client after the handshake.
+			return ErrRelayRejected
+		default:
+		}
+		return err
+	}
+	if err := policy.CheckClockSkew(d.deps.Now(), welcome.RelayTime.AsTime()); err != nil {
+		return ErrClockSkew
+	}
+	d.setStatus(func(s *Status) { s.Connected, s.Transport, s.Problem = true, string(sess.Kind()), "" })
+	d.setSessionSend(send)
+	defer d.setSessionSend(nil)
+	d.deps.Log.Info("connected to relay", "transport", sess.Kind())
+	// Hook: data streams (forward). They end with the session, through ctx.
+	if d.deps.Streams != nil {
+		go d.deps.Streams.Serve(ctx, sess)
+	}
+
+	if d.deps.Inventory != nil {
+		if inv, err := d.deps.Inventory(ctx); err == nil {
+			send(&controlv1.Envelope{Body: &controlv1.Envelope_Inventory{Inventory: inventoryMessage(inv)}})
+		}
+	}
+	// The account ledger is replayed on every session: each report replaces the server's list.
+	if d.deps.Accounts != nil {
+		go d.reportLocalAccounts(ctx, send)
+	}
+	// Hook: host keys (sshd). The document is signed by the machine key, so the relay cannot forge it.
+	if d.deps.HostKeys != nil {
+		if hk, err := d.deps.HostKeys(ctx); err == nil && hk != nil {
+			send(&controlv1.Envelope{Body: &controlv1.Envelope_HostKeys{HostKeys: hk}})
+		} else if err != nil {
+			d.deps.Log.Info("host keys not reported", "error", errString(err))
+		}
+	}
+	go d.deps.Sampler.Run(ctx, func(s metrics.Sample) {
+		select {
+		case out <- &controlv1.Envelope{Body: &controlv1.Envelope_Metrics{Metrics: metricsMessage(s)}}:
+		default: // a full queue drops a sample; the next one is 60 s or 2 s away
+		}
+	})
+	lastPong := make(chan struct{}, 1)
+	go d.pings(ctx, send, lastPong, cancel)
+	go d.directoryWatch(ctx, send)
+
+	for {
+		env, err := ReadFrame(ctrl)
+		if err != nil {
+			select {
+			case werr := <-writeErr:
+				return werr
+			default:
+			}
+			return err
+		}
+		done, err := d.handle(ctx, env, send, lastPong)
+		if err != nil || done {
+			return err
+		}
+	}
+}
+
+// logUpgrades records when a re-probe moved the session to a faster carrier. Control-stream
+// migration (Hello with resume, PROTOCOL §12.1) waits for the proto fields from S4.
+func (d *Daemon) logUpgrades(ctx context.Context, p *transport.Path) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case k := <-p.Upgrades():
+			d.deps.Log.Info("relay path upgraded", "transport", k)
+		}
+	}
+}
+
+// pings sends an application ping every interval; a session with no pong for two intervals ends.
+func (d *Daemon) pings(ctx context.Context, send func(*controlv1.Envelope), pong chan struct{}, cancel context.CancelFunc) {
+	ticker := time.NewTicker(d.deps.PingInterval)
+	defer ticker.Stop()
+	var nonce uint64
+	waiting := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-pong:
+			waiting = false
+		case <-ticker.C:
+			if waiting {
+				d.deps.Log.Info("relay missed a pong; closing session")
+				cancel()
+				return
+			}
+			nonce++
+			waiting = true
+			send(&controlv1.Envelope{Body: &controlv1.Envelope_Ping{Ping: &controlv1.Ping{Nonce: nonce}}})
+		}
+	}
+}
+
+// handle applies one relay message. It returns done when the session must end.
+func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(*controlv1.Envelope), pong chan struct{}) (bool, error) {
+	switch b := env.Body.(type) {
+	case *controlv1.Envelope_Welcome:
+		// Welcome is only valid once per session; ignore repeats.
+	case *controlv1.Envelope_Policy:
+		if _, err := d.deps.Policy.Accept(b.Policy.Envelope, d.deps.Now()); err != nil {
+			// The last good policy stays in force. The code is logged, not sent as free text.
+			d.deps.Log.Warn("policy rejected", "code", policy.CodeOf(err))
+		} else {
+			version, _ := d.deps.Policy.Version()
+			d.deps.Log.Info("policy accepted", "version", version)
+			d.recheckStreams() // Hook: open streams are checked against the new policy.
+		}
+	case *controlv1.Envelope_Revocations:
+		items := make([]policystore.Revocation, 0, len(b.Revocations.Items))
+		for _, it := range b.Revocations.Items {
+			items = append(items, policystore.Revocation{
+				Seq: it.Seq, Kind: it.Kind, GrantID: it.GrantId, SubjectID: it.SubjectId,
+				RevokedAtChainSeq: it.RevokedAtChainSeq,
+			})
+		}
+		seq, err := d.deps.Policy.ApplyRevocations(items)
+		if err != nil {
+			return false, err
+		}
+		d.recheckStreams() // Hook: a revoked grant closes its open splices at once.
+		send(&controlv1.Envelope{Body: &controlv1.Envelope_Ack{Ack: &controlv1.Ack{Seq: seq}}})
+	case *controlv1.Envelope_Command:
+		cmd := commands.Command{ID: b.Command.Id, Kind: commandKind(b.Command.Kind), Version: b.Command.Version}
+		go func() {
+			res := d.deps.Commands.Handle(ctx, cmd)
+			send(&controlv1.Envelope{Body: &controlv1.Envelope_CommandResult{CommandResult: &controlv1.CommandResult{
+				Id: res.ID, Ok: res.OK, ErrorCode: res.ErrorCode,
+			}}})
+		}()
+	case *controlv1.Envelope_MetricsMode:
+		if !d.deps.Sampler.SetInterval(millis(b.MetricsMode.IntervalMs)) {
+			d.deps.Log.Warn("metrics interval refused", "ms", b.MetricsMode.IntervalMs)
+		}
+	case *controlv1.Envelope_AccessView:
+		// What this owner can reach. The forward manager verifies every entry before it mounts it.
+		if d.deps.Streams != nil {
+			if err := d.deps.Streams.ApplyAccessView(ctx, b.AccessView); err != nil {
+				// The view is stored; a failed mount is reported in hsulab connect status (per-mount problem).
+				d.deps.Log.Warn("access view applied with mount problems", "version", b.AccessView.GetVersion(), "error", err)
+			}
+		}
+	case *controlv1.Envelope_Reduction:
+		// Owner reductions (PROTOCOL 12.1 U1-U4) join the overlay the policy store enforces, so a
+		// reduced SSH or Portal-certificate login closes at once. Replayed on every Welcome.
+		items := []policystore.Reduction{{
+			Seq: b.Reduction.GetSeq(), Kind: b.Reduction.GetKind(), Target: b.Reduction.GetTarget(),
+			ServerTime: b.Reduction.GetServerTime().AsTime(),
+		}}
+		if _, err := d.deps.Policy.ApplyReductions(items); err != nil {
+			d.deps.Log.Warn("reduction refused", "kind", b.Reduction.GetKind())
+		} else {
+			d.recheckStreams() // Hook: open streams are checked against the new overlay.
+		}
+	case *controlv1.Envelope_AccountRemoval:
+		go d.removeAccounts(ctx, send, b.AccountRemoval.GetDocument())
+	case *controlv1.Envelope_AccountCreateConfirm:
+		c := b.AccountCreateConfirm
+		req := AccountConfirm{
+			ConfirmationID: c.GetConfirmationId(), UserID: c.GetUserId(), GrantID: c.GetGrantId(),
+			Account: c.GetAccount(), ExpiresAt: c.GetExpiresAt().AsTime(),
+		}
+		go d.confirmAccount(ctx, send, req)
+	case *controlv1.Envelope_PortalKeyPin:
+		d.applyPortalKeyPin(b.PortalKeyPin.GetDocument())
+	case *controlv1.Envelope_MachineSettings:
+		// The owner's autoUpdate choice from Connect (PATCH /machines/{id}/settings). The updater reads
+		// the same store on every check, so the change applies at the next check and persists.
+		auto := b.MachineSettings.GetAutoUpdate()
+		if err := d.deps.Settings.Update(func(s *Settings) { s.AutoUpdate = auto }); err != nil {
+			d.deps.Log.Warn("machine settings not saved", "error", err.Error())
+		}
+	case *controlv1.Envelope_PortalKeys:
+		d.acceptPortalKeys(b.PortalKeys.GetJwks())
+	case *controlv1.Envelope_DirectoryProof:
+		d.acceptDirectoryProof(directory.Proof{
+			Body: string(b.DirectoryProof.GetBody()), Signature: policy.EncodeBase64URL(b.DirectoryProof.GetSignature()), KID: b.DirectoryProof.GetKid(),
+		})
+	case *controlv1.Envelope_RouteAttach:
+		if d.deps.Streams != nil {
+			d.deps.Streams.AttachRoute(b.RouteAttach.GetRouteId(), b.RouteAttach.GetService(), int(b.RouteAttach.GetPort()))
+		}
+	case *controlv1.Envelope_RouteDetach:
+		if d.deps.Streams != nil {
+			d.deps.Streams.DetachRoute(b.RouteDetach.GetRouteId())
+		}
+	case *controlv1.Envelope_Ping:
+		send(&controlv1.Envelope{Body: &controlv1.Envelope_Pong{Pong: &controlv1.Pong{Nonce: b.Ping.Nonce}}})
+	case *controlv1.Envelope_Pong:
+		select {
+		case pong <- struct{}{}:
+		default:
+		}
+	case *controlv1.Envelope_Goodbye:
+		d.deps.Log.Info("relay said goodbye", "reason", b.Goodbye.Reason)
+		return true, nil
+	default:
+		// Client-only messages from the relay are ignored.
+	}
+	return false, nil
+}
+
+func readWelcome(ctx context.Context, ctrl transport.Stream) (*controlv1.Welcome, error) {
+	_ = ctrl.SetDeadline(time.Now().Add(10 * time.Second))
+	defer func() { _ = ctrl.SetDeadline(time.Time{}) }()
+	env, err := ReadFrame(ctrl)
+	if err != nil {
+		return nil, err
+	}
+	w := env.GetWelcome()
+	if w == nil {
+		// A relay that is still starting (or shutting down) says Goodbye instead of Welcome. Name the
+		// reason, so the retry loop waits for readiness rather than reporting a broken relay.
+		if g := env.GetGoodbye(); g != nil {
+			if retryableGoodbye(g) {
+				return nil, &relayRetry{reason: g.GetReason(), retryAfter: time.Duration(g.GetRetryAfterMs()) * time.Millisecond}
+			}
+			return nil, fmt.Errorf("relay said goodbye: %s", g.GetReason())
+		}
+		return nil, errors.New("relay did not answer Hello with Welcome")
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return w, nil
+}
+
+func defaultBackoff(attempt int) time.Duration {
+	d := transport.ReconnectBackoffMin
+	for i := 0; i < attempt && d < transport.ReconnectBackoffMax; i++ {
+		d *= 2
+	}
+	if d > transport.ReconnectBackoffMax {
+		d = transport.ReconnectBackoffMax
+	}
+	// Jitter between 50% and 100% of the step keeps restarts from synchronizing.
+	return d/2 + time.Duration(rand.Int64N(int64(d/2)+1)) //nolint:gosec // jitter, not security
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func millis(ms uint32) time.Duration { return time.Duration(ms) * time.Millisecond }
+
+func commandKind(k controlv1.CommandKind) commands.Kind {
+	switch k {
+	case controlv1.CommandKind_COMMAND_KIND_RESTART:
+		return commands.KindRestart
+	case controlv1.CommandKind_COMMAND_KIND_UPDATE:
+		return commands.KindUpdate
+	case controlv1.CommandKind_COMMAND_KIND_REMOVE:
+		return commands.KindRemove
+	}
+	return ""
+}
+
+func transportEnum(k transport.Kind) controlv1.Transport {
+	switch k {
+	case transport.KindQUIC:
+		return controlv1.Transport_TRANSPORT_QUIC
+	case transport.KindTCP:
+		return controlv1.Transport_TRANSPORT_TCP
+	case transport.KindWS:
+		return controlv1.Transport_TRANSPORT_WS
+	}
+	return controlv1.Transport_TRANSPORT_UNSPECIFIED
+}
+
+func inventoryMessage(inv inventory.Inventory) *controlv1.Inventory {
+	msg := &controlv1.Inventory{
+		Hash:             inv.Hash,
+		CpuModel:         inv.CPUModel,
+		CpuCores:         uint32(inv.CPUCores), //nolint:gosec // core counts are small
+		MemoryTotalBytes: inv.MemoryTotal,
+	}
+	for _, g := range inv.GPUs {
+		msg.Gpus = append(msg.Gpus, &controlv1.Gpu{Name: g.Name, MemoryTotalBytes: g.MemoryTotal})
+	}
+	for _, d := range inv.Disks {
+		msg.Disks = append(msg.Disks, &controlv1.Disk{Mount: d.Mount, TotalBytes: d.TotalBytes})
+	}
+	return msg
+}
+
+func metricsMessage(s metrics.Sample) *controlv1.Metrics {
+	msg := &controlv1.Metrics{
+		SampledAt:       timestamppb.New(s.At),
+		CpuPercent:      s.CPUPercent,
+		MemoryUsedBytes: s.MemoryUsed,
+	}
+	for _, g := range s.GPUs {
+		msg.Gpus = append(msg.Gpus, &controlv1.GpuUsage{UtilizationPercent: g.Utilization, MemoryUsedBytes: g.MemoryUsed})
+	}
+	for _, d := range s.Disks {
+		msg.Disks = append(msg.Disks, &controlv1.DiskUsage{Mount: d.Mount, UsedBytes: d.UsedBytes})
+	}
+	return msg
+}

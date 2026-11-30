@@ -79,6 +79,9 @@ func NewFactory() *cmdutil.Factory {
 }
 
 func reportError(f *cmdutil.Factory, err error) int {
+	if errors.Is(err, clierr.ErrSilent) {
+		return int(clierr.ErrSilent.Exit)
+	}
 	if errors.Is(err, context.Canceled) {
 		err = clierr.ErrCanceled
 	}
@@ -121,6 +124,11 @@ func wantsJSONErrors(f *cmdutil.Factory) bool {
 func startUpdateNotice(ctx context.Context, f *cmdutil.Factory, args []string) func() string {
 	none := func() string { return "" }
 	if !build.IsRelease() || !f.IOStreams.IsStderrTTY() || len(args) > 0 && (args[0] == "update" || args[0] == "__complete") {
+		return none
+	}
+	// ssh runs `hsulab ssh proxy` and `hsulab ssh cert` on the connection's path: they must end at once,
+	// so they never wait for the notice.
+	if len(args) > 1 && args[0] == "ssh" && (args[1] == "proxy" || args[1] == "cert") {
 		return none
 	}
 	cfg, err := f.Config()

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
+
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
@@ -142,6 +144,26 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	streams := f.IOStreams
 	var result *auth.LoginResult
 	noDisplay := isHeadless()
+	// D6: a browser sign-in may add this computer's key to the person's device chain. The key is
+	// created before the sign-in, and the request needs the chain head that Connect reports now.
+	browser := !opts.device && (opts.web || !noDisplay)
+	var linkKey *devicekey.Key
+	if browser && !reverify {
+		key, err := devicekey.Load(manager.Portal)
+		if err != nil {
+			return fmt.Errorf("prepare this computer's key: %w", err)
+		}
+		payload, reason, err := deviceLinkRequest(ctx, f, key, deviceName)
+		switch {
+		case err != nil:
+			cmdutil.Status(streams, "note: this sign-in will not add this computer to your devices (%v)", err)
+		case payload != "":
+			request.DeviceLink = payload
+			linkKey = key
+		default:
+			cmdutil.Status(streams, "note: this sign-in will not add this computer to your devices (%s)", reason)
+		}
+	}
 	if opts.device || (!opts.web && noDisplay) {
 		code, err := auth.StartDevice(ctx, f.HTTP(), server, request)
 		if err != nil {
@@ -183,6 +205,15 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	if err := manager.Save(ctx, server, result, deviceName); err != nil {
 		return fmt.Errorf("store credentials: %w", err)
 	}
+	if linkKey != nil {
+		if result.Token.DeviceLink == nil {
+			cmdutil.Status(streams, "This computer was not added to your devices; approve it on the web later.")
+		} else if err := publishDeviceLink(ctx, f, result.Token.DeviceLink, deviceName); err != nil {
+			cmdutil.Status(streams, "warning: %v", err)
+		} else {
+			cmdutil.Status(streams, "Added this computer's key to your signed devices.")
+		}
+	}
 	// The ID token carries only the subject; the Portal reports the account itself. This is
 	// also the first authenticated call, so it proves the new sign-in works.
 	identity, err := currentAccount(ctx, f)
@@ -192,6 +223,9 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	if err := manager.SetIdentity(identity); err != nil {
 		return err
 	}
+	// Chain root on first sign-in, in any sign-in mode (PROTOCOL.md 12.1, 2026-11-30).
+	outcome, rootErr := registerChainRoot(ctx, f, manager.Portal, deviceName)
+	explainRootOutcome(streams, outcome, rootErr)
 	result.Identity = identity
 	printer, err := f.Printer()
 	if err != nil {
