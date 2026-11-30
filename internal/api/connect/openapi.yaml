@@ -2499,11 +2499,12 @@ components:
             The device key the request names (PROTOCOL.md 12.1a). The approver's grant must bind exactly
             this key: `keyId` is the grant's `deviceKey`. `publicKey` is the raw Ed25519 key, and `words`
             its six-word fingerprint (the same encoding as machine words). Null only if the key was removed.
-          required: [keyId, publicKey, words]
+          required: [keyId, publicKey, words, label]
           properties:
             keyId: {type: string, pattern: "^sha256:[0-9a-f]{64}$"}
             publicKey: {type: string, description: "base64url raw Ed25519 public key (32 bytes)."}
             words: {type: string, description: "Six EFF words joined by spaces."}
+            label: {type: string, description: "The device's name (user device label), shown to the approver next to the words."}
         grantEndsAt:
           type: [string, "null"]
           format: date-time

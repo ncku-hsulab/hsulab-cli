@@ -1099,6 +1099,9 @@ type AccessRequest struct {
 	RequesterDevice *struct {
 		KeyId string `json:"keyId"`
 
+		// Label The device's name (user device label), shown to the approver next to the words.
+		Label string `json:"label"`
+
 		// PublicKey base64url raw Ed25519 public key (32 bytes).
 		PublicKey string `json:"publicKey"`
 

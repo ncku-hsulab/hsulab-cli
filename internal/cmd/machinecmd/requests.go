@@ -49,6 +49,7 @@ type accessRequestRow struct {
 	Machine     string   `json:"machine"`
 	Requester   string   `json:"requester"`
 	Device      string   `json:"device"`
+	DeviceWords string   `json:"deviceWords"`
 	Permissions []string `json:"permissions"`
 	Accounts    []string `json:"sshAccounts"`
 	Until       string   `json:"until"`
@@ -160,7 +161,8 @@ func requestRow(r requestItem, now time.Time) accessRequestRow {
 		row.Requester = r.RequesterUserId.String()
 	}
 	if r.RequesterDevice != nil {
-		row.Device = r.RequesterDevice.Words
+		row.Device = r.RequesterDevice.Label
+		row.DeviceWords = r.RequesterDevice.Words
 	}
 	for _, p := range r.Permissions {
 		row.Permissions = append(row.Permissions, string(p))
@@ -361,6 +363,9 @@ func requestReview(req requestItem, grant policy.Grant, words string, deviceWord
 		"  誰：        " + ptrText(req.RequesterName),
 		"  機器：      " + ptrText(req.MachineName),
 		"  裝置詞彙：  " + strings.Join(deviceWords, " "),
+	}
+	if req.RequesterDevice != nil && req.RequesterDevice.Label != "" {
+		lines = append(lines[:3], append([]string{"  裝置：      " + req.RequesterDevice.Label}, lines[3:]...)...)
 	}
 	if h := req.extra.Host; h != nil {
 		host := strings.TrimSpace(h.Hostname + " " + h.OS)
