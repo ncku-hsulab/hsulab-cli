@@ -294,8 +294,10 @@ A machine runs `hsulabd`, the daemon that keeps the machine's key and connects i
 Connect. Machines are enrolled by a person, not by you.
 
 - `hsulab machine list` and `hsulab machine show <machine>` read the machines you can see.
-- `hsulab machine add --ssh user@host --name <name>` enrolls a remote machine over SSH. It
-  installs the daemon on that machine and asks for sudo there. A person must watch and approve
+- `hsulab machine add --ssh user@host` enrolls a remote machine over SSH. `--name` is optional: the
+  default is the remote host name, which a person can change at the prompt. Without a terminal the
+  default is used and printed, and a taken name gets the next free `-N`. It installs the daemon on
+  that machine and asks for sudo there. A person must watch and approve
   the SSH prompts; never supply passwords. Without `--ssh`, the command runs on the machine itself
   with `sudo` and shows a device code and QR code for the Portal approval page.
 - `hsulab machine remove <machine>` shows the routes, grants and local accounts it affects and

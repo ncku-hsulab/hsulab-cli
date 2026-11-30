@@ -12,7 +12,7 @@ hsulab machine add [flags]
   -h, --help[=true|false]    help for add
       --join-secret string   LAB only: the secret of a signed join token (its administrator signers approve the machine)
       --kind string          PERSONAL or LAB (default "PERSONAL")
-      --name string          machine name, a DNS label such as gpu1
+      --name string          機器名稱（DNS 標籤，例如 gpu1）；省略時自動產生
       --ssh string           enroll over SSH: user@host (run from your computer)
   -y, --yes[=true|false]     do not ask for confirmation
 ```

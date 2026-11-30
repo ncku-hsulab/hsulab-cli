@@ -31,8 +31,9 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon
 holds the machine key; Connect stores only the public key and the signed policy.
 
-Enroll over SSH from your computer (preferred): ` + "`hsulab machine add --ssh user@host --name gpu1`" + `.
-On the machine itself, without SSH: ` + "`sudo hsulab machine add --name gpu1`" + ` (device code and QR).`,
+Enroll over SSH from your computer (preferred): ` + "`hsulab machine add --ssh user@host`" + `.
+On the machine itself, without SSH: ` + "`sudo hsulab machine add`" + ` (device code and QR).
+未指定 --name 時，機器名稱取自電腦名稱（--ssh 則取遠端主機名稱）；互動模式下可以確認或修改。`,
 	}
 	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f))
 	return cmd
@@ -46,21 +47,23 @@ func newAddCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Enroll this computer or a remote machine with HsuLab Connect",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if name == "" {
-				return clierr.UsageError("--name is required")
-			}
 			if joinSecret != "" && kind != "LAB" {
 				return clierr.UsageError("--join-secret enrolls a LAB machine: add --kind LAB")
 			}
+			nameArg := ""
+			if name != "" {
+				nameArg = " --name " + name
+			}
 			if target == "" {
 				if !isRoot() {
-					return clierr.UsageError("choose a method: `hsulab machine add --ssh user@host --name %s` from your computer, or `sudo hsulab machine add --name %s` on the machine", name, name)
+					return clierr.UsageError("choose a method: `hsulab machine add --ssh user@host%s` from your computer, or `sudo hsulab machine add%s` on the machine", nameArg, nameArg)
 				}
 			}
 			ctx := cmd.Context()
 			var res enrollResult
 			var err error
-			if target != "" {
+			switch {
+			case target != "":
 				var key *deviceKey
 				var api *connectapi.ClientWithResponses
 				if key, err = enrollmentKey(f); err != nil {
@@ -69,11 +72,18 @@ func newAddCmd(f *cmdutil.Factory) *cobra.Command {
 				if api, err = newConnect(f); err != nil {
 					return err
 				}
+				if name == "" {
+					if name, err = chooseSSHName(ctx, systemSSH{}, api, f.IOStreams, yes, target); err != nil {
+						return err
+					}
+				}
 				res, err = enrollSSH(ctx, systemSSH{}, api, key, target, name, kind, joinSecret, time.Now)
-			} else {
+			case name != "":
 				// Method A runs on the machine, which has no Portal sign-in. Connect's enrollment endpoints
 				// take the poll secret instead of a token.
 				res, err = enrollLocal(ctx, f, name, kind, joinSecret, yes)
+			default:
+				res, err = enrollLocalNamed(ctx, f, kind, joinSecret, yes)
 			}
 			if err != nil {
 				return err
@@ -94,7 +104,7 @@ func newAddCmd(f *cmdutil.Factory) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&target, "ssh", "", "enroll over SSH: user@host (run from your computer)")
-	cmd.Flags().StringVar(&name, "name", "", "machine name, a DNS label such as gpu1")
+	cmd.Flags().StringVar(&name, "name", "", "機器名稱（DNS 標籤，例如 gpu1）；省略時自動產生")
 	cmd.Flags().StringVar(&kind, "kind", "PERSONAL", "PERSONAL or LAB")
 	cmd.Flags().StringVar(&joinSecret, "join-secret", "", "LAB only: the secret of a signed join token (its administrator signers approve the machine)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
