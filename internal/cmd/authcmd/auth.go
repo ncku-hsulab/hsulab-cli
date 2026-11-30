@@ -475,3 +475,10 @@ Prefer ` + "`hsulab api`" + `, which refreshes tokens automatically. Treat the o
 	cmd.Flags().StringVar(&resource, "resource", "portal", "API the token is for: portal or website")
 	return cmd
 }
+
+// BrowserUnavailable reports whether this computer cannot open a browser for a sign-in (SSH session or a
+// headless Linux host). A sign-in then has to be approved on another device.
+func BrowserUnavailable() bool { return isHeadless() }
+
+// SignedIn reports whether a stored sign-in still gets tokens from the Portal.
+func SignedIn(ctx context.Context, f *cmdutil.Factory) (bool, error) { return hasUsableSignIn(ctx, f) }

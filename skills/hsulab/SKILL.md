@@ -300,6 +300,10 @@ Connect. Machines are enrolled by a person, not by you.
   person to approve this computer with a passkey). It then installs hsulabd and enrolls with the
   computer's device key. Installing on this computer asks for sudo; the person types the password at
   sudo's own prompt. Never supply passwords. On Windows the terminal must already be elevated.
+- `hsulab machine add --code` (method A) enrolls this computer without signing in here. It installs
+  hsulabd if needed, prints an enroll URL, a user code and six machine words, and waits. A person
+  signed in on another device approves the words on the Portal page. Use it on a headless server with
+  no browser. The command asks for sudo when it is not root.
 - `hsulab machine add --ssh user@host` does the same for a remote machine over SSH: the name defaults to
   the remote host name, and the SSH prompts are the person's to answer. `--name` overrides the name. A
   taken name is retried with the next free `-N`.

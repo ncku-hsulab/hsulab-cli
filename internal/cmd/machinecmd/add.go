@@ -28,7 +28,7 @@ const sshTargetHint = "請輸入 user@host，例如 ops@gpu1.example.edu"
 // addRequest holds the flags of `machine add`.
 type addRequest struct {
 	target, name, kind, joinSecret string
-	yes                            bool
+	yes, code                      bool
 }
 
 func newAddCmd(f *cmdutil.Factory) *cobra.Command {
@@ -51,8 +51,64 @@ sets up the device chain. Installing hsulabd on this computer asks for administr
 	cmd.Flags().StringVar(&req.kind, "kind", "PERSONAL", "PERSONAL or LAB")
 	cmd.Flags().StringVar(&req.joinSecret, "join-secret", "", "LAB only: the secret of a signed join token (its administrator signers approve the machine)")
 	cmd.Flags().BoolVarP(&req.yes, "yes", "y", false, "do not ask for confirmation")
+	cmd.Flags().BoolVar(&req.code, "code", false, "enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)")
 	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions([]string{"PERSONAL", "LAB"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
+}
+
+// guidedChoice is the answer to "which machine": this computer, another one over SSH, or a code enrollment
+// that a signed-in device approves.
+type guidedChoice int
+
+const (
+	guidedThis guidedChoice = iota
+	guidedSSH
+	guidedCode
+)
+
+// chooseGuided asks which machine to add when no flags say so. A headless computer cannot sign in through a
+// browser, so the code enrollment is offered in place of a device-code sign-in. Declining the browser
+// sign-in on a computer that has one also offers the code enrollment. --yes takes the default without asking.
+func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guidedChoice, error) {
+	streams := f.IOStreams
+	headless := authcmd.BrowserUnavailable()
+	if req.yes {
+		if headless {
+			return guidedCode, nil
+		}
+		return guidedThis, nil
+	}
+	if headless {
+		choice, err := cmdutil.Select(streams, "要加入哪台？", []string{"在另一台裝置核准（顯示代碼）", "另一台（透過 SSH）"}, 0)
+		if err != nil {
+			return 0, err
+		}
+		if choice == 0 {
+			return guidedCode, nil
+		}
+		return guidedSSH, nil
+	}
+	usable, err := authcmd.SignedIn(ctx, f)
+	if err != nil {
+		return 0, err
+	}
+	if !usable {
+		choice, err := cmdutil.Select(streams, "這台電腦需要登入 Portal 帳號。", []string{"用瀏覽器登入", "在另一台裝置核准（顯示代碼）"}, 0)
+		if err != nil {
+			return 0, err
+		}
+		if choice == 1 {
+			return guidedCode, nil
+		}
+	}
+	choice, err := cmdutil.Select(streams, "要加入哪台？", []string{"這台電腦", "另一台（透過 SSH）"}, 0)
+	if err != nil {
+		return 0, err
+	}
+	if choice == 1 {
+		return guidedSSH, nil
+	}
+	return guidedThis, nil
 }
 
 // runAdd is the guided enrollment. Everything that can be checked up front is checked before anything
@@ -65,22 +121,29 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	if req.name != "" && !validMachineName(req.name) {
 		return clierr.UsageError("%s", nameRuleMessage)
 	}
+	if req.code {
+		return runCodeEnrollment(ctx, f, req)
+	}
 	if done, err := reexecAsOwner(ctx); done || err != nil {
 		return err
 	}
-	if err := authcmd.EnsureSignedIn(ctx, f); err != nil {
-		return err
-	}
-	if req.target == "" && req.joinSecret == "" && !req.yes {
-		choice, err := cmdutil.Select(streams, "要加入哪台？", []string{"這台電腦", "另一台（透過 SSH）"}, 0)
+	if req.target == "" && req.joinSecret == "" {
+		choice, err := chooseGuided(ctx, f, req)
 		if err != nil {
 			return err
 		}
-		if choice == 1 {
+		switch choice {
+		case guidedCode:
+			req.code = true
+			return runCodeEnrollment(ctx, f, req)
+		case guidedSSH:
 			if req.target, err = promptSSHTarget(streams); err != nil {
 				return err
 			}
 		}
+	}
+	if err := authcmd.EnsureSignedIn(ctx, f); err != nil {
+		return err
 	}
 	if req.target == "" {
 		if err := checkLocalPrivileges(streams); err != nil {

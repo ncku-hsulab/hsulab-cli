@@ -281,3 +281,28 @@ func TestPromptSSHTargetReasksUntilValid(t *testing.T) {
 }
 
 func runtimeEuidRoot() bool { return os.Geteuid() == 0 }
+
+func TestCodeEnrollmentReexecsItselfUnderSudoWhenNotRoot(t *testing.T) {
+	if runtimeEuidRoot() {
+		t.Skip("running as root: the sudo re-exec is not taken")
+	}
+	var got []string
+	prev := sudoCommand
+	sudoCommand = func(ctx context.Context, args ...string) *exec.Cmd {
+		got = args
+		return exec.CommandContext(ctx, "true")
+	}
+	t.Cleanup(func() { sudoCommand = prev })
+	streams, _, _, errOut := iostreams.Test()
+	f := &cmdutil.Factory{IOStreams: streams}
+	if err := runCodeEnrollment(context.Background(), f, addRequest{name: "gpu1", kind: "PERSONAL", yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	// The last arguments are: machine add --code --name gpu1 --yes, after "-- <exe>".
+	if len(got) < 4 || got[0] != "--" || strings.Join(got[len(got)-6:], " ") != "machine add --code --name gpu1 --yes" {
+		t.Fatalf("sudo arguments %v", got)
+	}
+	if !strings.Contains(errOut.String(), "系統管理員權限") {
+		t.Errorf("status %q", errOut.String())
+	}
+}

@@ -17,6 +17,7 @@ hsulab machine add [flags]
 ### Options
 
 ```
+      --code[=true|false]    enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)
   -h, --help[=true|false]    help for add
       --join-secret string   LAB only: the secret of a signed join token (its administrator signers approve the machine)
       --kind string          PERSONAL or LAB (default "PERSONAL")

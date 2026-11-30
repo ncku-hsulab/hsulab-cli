@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -469,4 +470,113 @@ func machineProofOf(in genesisInputs, approval []byte) ([]policy.Envelope, error
 		proof = append(proof, c.Links...)
 	}
 	return append(proof, bundle), nil
+}
+
+// enrollDevice implements method A: Connect creates the enrollment without a token (the machine has no
+// Portal sign-in), the user types the user code in the dashboard, and the machine polls with the poll
+// secret until the enrollment is approved or expires (PROTOCOL.md 12.1, S5 follow-ups).
+//
+// Once Connect approves, the poll response carries the genesis document. The machine pins it only after
+// the local confirmation of the signer-chain words (confirm), through pin.
+func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub, noiseKey string, name, kind, joinSecret string, out io.Writer, show func(url, code string) error, poll time.Duration, confirm func(signerWords string) error, pin genesisPinner) (enrollResult, error) {
+	res := enrollResult{Name: name, Kind: kind, Method: "device-code"}
+	enrollment, err := createEnrollment(ctx, api, name, kind, pub, noiseKey, joinSecret)
+	if err != nil {
+		return res, err
+	}
+	if enrollment.MachineId != (connectapi.Id{}) {
+		res.MachineID = enrollment.MachineId.String()
+	}
+	if enrollment.VerificationUri == nil || enrollment.UserCode == nil || enrollment.PollSecret == nil {
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "device_code_missing", Message: "Connect 沒有回傳代碼與輪詢密鑰"}
+	}
+	if err := show(*enrollment.VerificationUri, *enrollment.UserCode); err != nil {
+		return res, err
+	}
+	pollSecret := *enrollment.PollSecret
+	parsed := enrollment.Id
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return res, clierr.ErrCanceled
+		case <-ticker.C:
+		}
+		resp, err := api.GetEnrollmentWithResponse(ctx, parsed, &connectapi.GetEnrollmentParams{XEnrollmentSecret: &pollSecret})
+		if err != nil {
+			return res, err
+		}
+		if resp.JSON200 == nil {
+			return res, apiError(resp.StatusCode(), resp.Body)
+		}
+		switch resp.JSON200.Status {
+		case connectapi.EnrollmentStatusAPPROVED:
+			fmt.Fprintln(out, "已在 Portal 核准。")
+			// The poll itself carries the genesis document (method A, with the poll secret).
+			var approved struct {
+				Approval         json.RawMessage   `json:"approval"`
+				SignerChainWords string            `json:"signerChainWords"`
+				MachineProof     []json.RawMessage `json:"machineProof"`
+			}
+			if err := json.Unmarshal(resp.Body, &approved); err != nil || len(approved.Approval) == 0 {
+				return res, &clierr.Error{Exit: clierr.ExitError, Code: "genesis_missing", Message: "已核准，但 Connect 的回應沒有核准文件"}
+			}
+			res.SignerWords = approved.SignerChainWords
+			signers, err := genesisSigners(approved.Approval)
+			if err != nil {
+				return res, err
+			}
+			if err := confirm(approved.SignerChainWords); err != nil {
+				return res, err
+			}
+			proof, err := decodeProof(approved.MachineProof)
+			if err != nil {
+				return res, err
+			}
+			if err := pin(ctx, signers, approved.Approval, proof); err != nil {
+				return res, err
+			}
+			return res, nil
+		case connectapi.EnrollmentStatusEXPIRED:
+			return res, &clierr.Error{Exit: clierr.ExitError, Code: "enrollment_expired", Message: "加入請求在核准前已過期，這台機器沒有加入"}
+		}
+	}
+}
+
+// genesisPinner hands the approved genesis to the local daemon, which pins version 1 and stores the
+// MACHINE proof that lets it originate forwards.
+type genesisPinner func(ctx context.Context, signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) error
+
+// genesisSigners reads the signer chains that an approval bundle's genesis pins (its signed payload).
+func genesisSigners(raw json.RawMessage) ([]policy.SignerChain, error) {
+	env, err := policy.DecodeEnvelope(raw)
+	if err != nil {
+		return nil, fmt.Errorf("read the approval bundle: %w", err)
+	}
+	payload, err := policy.DecodeBase64URL(env.Payload)
+	if err != nil {
+		return nil, fmt.Errorf("read the approval bundle: %w", err)
+	}
+	doc, err := policy.MachinePolicyOf(payload)
+	if err != nil {
+		return nil, fmt.Errorf("read the approval bundle: %w", err)
+	}
+	if len(doc.Signers) == 0 {
+		return nil, errors.New("the approval bundle pins no signers")
+	}
+	return doc.Signers, nil
+}
+
+// decodeProof reads the MACHINE proof that Connect returns with an approved method A enrollment.
+func decodeProof(raw []json.RawMessage) ([]policy.Envelope, error) {
+	proof := make([]policy.Envelope, 0, len(raw))
+	for _, r := range raw {
+		env, err := policy.DecodeEnvelope(r)
+		if err != nil {
+			return nil, fmt.Errorf("read the machine proof: %w", err)
+		}
+		proof = append(proof, env)
+	}
+	return proof, nil
 }
