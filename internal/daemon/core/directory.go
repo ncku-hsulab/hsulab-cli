@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	controlv1 "github.com/ncku-hsulab/hsulab-connect/proto/gen/hsulab/connect/v1"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/directory"
 )

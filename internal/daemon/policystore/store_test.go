@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/jcs"
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // testRoot is a syntactically valid chain root key ID for grantees in these tests.

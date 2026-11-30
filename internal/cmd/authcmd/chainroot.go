@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"

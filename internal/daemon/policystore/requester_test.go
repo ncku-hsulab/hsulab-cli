@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/jcs"
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // deviceLink adds a CLI device under the owner's root: the root key signs the link, and the link

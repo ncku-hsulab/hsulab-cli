@@ -23,8 +23,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
-	"github.com/ncku-hsulab/hsulab-connect/pkg/transport"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 )
 
 // Identity is the machine's key material. Private keys never leave the process except through

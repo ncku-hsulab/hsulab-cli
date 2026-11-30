@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // policyPatchKeys are the policy sections the harness may replace. Everything else keeps the draft's value.

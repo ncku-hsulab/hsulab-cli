@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	controlv1 "github.com/ncku-hsulab/hsulab-connect/proto/gen/hsulab/connect/v1"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 )
 
 // MaxFrame is the largest control frame accepted (protocol section 8.3, proposal: 1 MiB).

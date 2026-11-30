@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
 )

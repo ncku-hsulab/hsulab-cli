@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/spf13/cobra"
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"

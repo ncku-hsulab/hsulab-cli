@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // A reduction denies at once, replays cannot re-add an older one, and only a signed version issued

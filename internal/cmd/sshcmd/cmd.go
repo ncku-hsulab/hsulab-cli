@@ -15,7 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/transport"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"

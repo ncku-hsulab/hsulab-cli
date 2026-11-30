@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 func writeHostKeys(t *testing.T, root string) {

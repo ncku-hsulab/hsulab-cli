@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // A local reset-lock version signed by the machine's own key is accepted once the key is pinned, replaces

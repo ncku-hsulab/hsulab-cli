@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/noise"
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // Machine is what the SSH commands need to know about one machine.

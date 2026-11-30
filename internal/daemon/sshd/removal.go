@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // ErrRemovalReplayed means a removalId was claimed but has no stored result: the earlier run did not

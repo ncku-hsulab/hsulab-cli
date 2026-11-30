@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // HostSuffix is the DNS suffix of HsuLab machines. A machine's SSH host is <machine>.ssh.hsulab.internal.

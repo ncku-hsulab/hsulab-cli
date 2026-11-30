@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // ConfirmWindow is how long Connect keeps a shared-server confirmation open (PROTOCOL 12.1a, 2 min).

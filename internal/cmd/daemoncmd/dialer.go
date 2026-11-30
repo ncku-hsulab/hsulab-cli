@@ -3,7 +3,7 @@ package daemoncmd
 import (
 	"path/filepath"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/transport"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 )
 
 // newDialer returns the relay dialer: the QUIC, TCP and WebSocket race from hsulab-connect, with

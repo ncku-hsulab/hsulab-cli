@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"

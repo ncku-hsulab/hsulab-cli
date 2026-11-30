@@ -3,8 +3,8 @@ package core
 import (
 	"context"
 
-	"github.com/ncku-hsulab/hsulab-connect/pkg/transport"
-	controlv1 "github.com/ncku-hsulab/hsulab-connect/proto/gen/hsulab/connect/v1"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 )
 
 // Streams is the hook through which data streams run. It is a small, clearly-marked addition to
