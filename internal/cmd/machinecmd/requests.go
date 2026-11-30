@@ -3,6 +3,7 @@ package machinecmd
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -54,6 +55,42 @@ type accessRequestRow struct {
 	Status      string   `json:"status"`
 }
 
+// requestExtra holds the requester's host when the server sends one. The contract does not define it yet
+// (PROTOCOL.md 12.1a), so it is read from the same response body and matched to the request by ID; without it
+// the approval review shows no host line.
+type requestExtra struct {
+	Host *struct {
+		Hostname string `json:"hostname"`
+		OS       string `json:"os"`
+		SourceIP string `json:"sourceIp"`
+	} `json:"requesterHost"`
+}
+
+// requestItem is one access request with its extra fields.
+type requestItem struct {
+	connectapi.AccessRequest
+	extra requestExtra
+}
+
+// decodeRequestExtras reads the extra fields of every item by request ID. A body it cannot read yields no
+// extras, so the approval refuses rather than guess.
+func decodeRequestExtras(body []byte) map[string]requestExtra {
+	var page struct {
+		Items []struct {
+			ID string `json:"id"`
+			requestExtra
+		} `json:"items"`
+	}
+	out := map[string]requestExtra{}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return out
+	}
+	for _, it := range page.Items {
+		out[it.ID] = it.requestExtra
+	}
+	return out
+}
+
 func newRequestsListCmd(f *cmdutil.Factory) *cobra.Command {
 	var outgoing bool
 	cmd := &cobra.Command{
@@ -65,9 +102,10 @@ func newRequestsListCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			now := time.Now()
 			rows := make([]accessRequestRow, 0, len(items))
 			for _, it := range items {
-				rows = append(rows, requestRow(it))
+				rows = append(rows, requestRow(it, now))
 			}
 			printer, err := f.Printer()
 			if err != nil {
@@ -85,7 +123,7 @@ func newRequestsListCmd(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-func listAccessRequests(ctx context.Context, f *cmdutil.Factory, outgoing bool) ([]connectapi.AccessRequest, error) {
+func listAccessRequests(ctx context.Context, f *cmdutil.Factory, outgoing bool) ([]requestItem, error) {
 	api, err := newConnect(f)
 	if err != nil {
 		return nil, err
@@ -101,14 +139,19 @@ func listAccessRequests(ctx context.Context, f *cmdutil.Factory, outgoing bool) 
 	if resp.JSON200 == nil {
 		return nil, apiError(resp.StatusCode(), resp.Body)
 	}
-	return resp.JSON200.Items, nil
+	extras := decodeRequestExtras(resp.Body)
+	items := make([]requestItem, 0, len(resp.JSON200.Items))
+	for _, it := range resp.JSON200.Items {
+		items = append(items, requestItem{AccessRequest: it, extra: extras[it.Id.String()]})
+	}
+	return items, nil
 }
 
-func requestRow(r connectapi.AccessRequest) accessRequestRow {
+func requestRow(r requestItem, now time.Time) accessRequestRow {
 	row := accessRequestRow{
 		ID: r.Id.String(), Machine: ptrText(r.MachineName), Requester: ptrText(r.RequesterName),
 		Permissions: make([]string, 0, len(r.Permissions)), Accounts: r.SshAccounts, Status: string(r.Status),
-		Until: untilText(r.DurationSec, time.Now()),
+		Until: requestUntil(r, now),
 	}
 	if row.Machine == "" {
 		row.Machine = r.MachineId.String()
@@ -117,7 +160,7 @@ func requestRow(r connectapi.AccessRequest) accessRequestRow {
 		row.Requester = r.RequesterUserId.String()
 	}
 	if r.RequesterDevice != nil {
-		row.Device = ptrText(r.RequesterDevice.Label)
+		row.Device = r.RequesterDevice.Words
 	}
 	for _, p := range r.Permissions {
 		row.Permissions = append(row.Permissions, string(p))
@@ -135,6 +178,21 @@ func ptrText(s *string) string {
 	return *s
 }
 
+// requestUntil is the end of an approved grant as the server reports it. A pending request shows the duration it
+// asks for, counted from now.
+func requestUntil(r requestItem, now time.Time) string {
+	if r.Status == connectapi.AccessRequestStatusAPPROVED {
+		if r.GrantEndsAt != nil {
+			return r.GrantEndsAt.Local().Format("2006-01-02 15:04")
+		}
+		if r.DurationSec == nil {
+			return "永久"
+		}
+		return "—"
+	}
+	return untilText(r.DurationSec, now)
+}
+
 // untilText describes the grant's end: a fixed time for a timed request, 「永久」 for a permanent one.
 func untilText(durationSec *int, now time.Time) string {
 	if durationSec == nil {
@@ -144,17 +202,17 @@ func untilText(durationSec *int, now time.Time) string {
 }
 
 // findIncomingRequest returns the request with the given ID among the requests the caller may decide.
-func findIncomingRequest(ctx context.Context, f *cmdutil.Factory, id string) (connectapi.AccessRequest, error) {
+func findIncomingRequest(ctx context.Context, f *cmdutil.Factory, id string) (requestItem, error) {
 	items, err := listAccessRequests(ctx, f, false)
 	if err != nil {
-		return connectapi.AccessRequest{}, err
+		return requestItem{}, err
 	}
 	for _, it := range items {
 		if it.Id.String() == id {
 			return it, nil
 		}
 	}
-	return connectapi.AccessRequest{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "request_not_found", Message: fmt.Sprintf("access request %s is not one you can decide", id)}
+	return requestItem{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "request_not_found", Message: fmt.Sprintf("access request %s is not one you can decide", id)}
 }
 
 func newRequestsApproveCmd(f *cmdutil.Factory) *cobra.Command {
@@ -176,8 +234,9 @@ add exactly the requested grant.`,
 			if req.Status != connectapi.AccessRequestStatusPENDING {
 				return clierr.UsageError("request %s is %s, not pending", args[0], string(req.Status))
 			}
-			if req.RequesterDevice == nil || req.RequesterDevice.KeyId == nil {
-				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_unknown", Message: "the request names no device key; ask the requester to request again"}
+			deviceKeyID, deviceWords, err := requesterDeviceKey(req)
+			if err != nil {
+				return err
 			}
 			if req.RequesterChainRootKeyId == nil {
 				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_chain_missing", Message: "the requester has no device chain yet, so the grant cannot pin a root"}
@@ -190,17 +249,17 @@ add exactly the requested grant.`,
 			if err != nil {
 				return err
 			}
-			grant := buildRequestGrant(req, time.Now())
+			grant := buildRequestGrant(req.AccessRequest, deviceKeyID, time.Now())
 			words, err := grantWords(grant)
 			if err != nil {
 				return err
 			}
-			review := requestReview(req, grant, words)
+			review := requestReview(req, grant, words, deviceWords)
 			_, _ = fmt.Fprintln(f.IOStreams.ErrOut, review)
 			if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Approve %s for %s?", ptrText(req.RequesterName), ptrText(req.MachineName))); err != nil {
 				return err
 			}
-			canon, version, err := signRequestPolicy(ctx, api, key, req, grant)
+			canon, version, err := signRequestPolicy(ctx, api, key, req.AccessRequest, grant)
 			if err != nil {
 				return err
 			}
@@ -231,8 +290,35 @@ add exactly the requested grant.`,
 	return cmd
 }
 
-// buildRequestGrant is the one grant the request describes (matchRequestGrant on the server).
-func buildRequestGrant(req connectapi.AccessRequest, now time.Time) policy.Grant {
+// requesterDeviceKey binds the requester's device. The grant's device key is the key ID of the device's Ed25519
+// public key (requesterDevice.publicKey). The key ID and the six words the server states must match what this
+// computer derives from that key; any mismatch refuses the approval.
+func requesterDeviceKey(req requestItem) (string, []string, error) {
+	dev := req.RequesterDevice
+	if dev == nil || dev.KeyId == "" {
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_unknown", Message: "the request names no device key; ask the requester to request again"}
+	}
+	if dev.PublicKey == "" {
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_unavailable", Message: "the server sent no device public key for this request, so the grant cannot be bound to the device"}
+	}
+	raw, err := policy.DecodeBase64URL(dev.PublicKey)
+	if err != nil || len(raw) != ed25519.PublicKeySize {
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_invalid", Message: "the requester's device public key is not an Ed25519 key"}
+	}
+	keyID := policy.KeyIDFor(raw)
+	if keyID != dev.KeyId {
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_mismatch", Message: "the requester's device key does not match the key ID the request names"}
+	}
+	words := wordlist.Fingerprint(raw)
+	if dev.Words != strings.Join(words, " ") {
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_words_mismatch", Message: "the requester's device words do not match its public key"}
+	}
+	return keyID, words, nil
+}
+
+// buildRequestGrant is the one grant the request describes (matchRequestGrant on the server). deviceKeyID comes
+// from requesterDeviceKey.
+func buildRequestGrant(req connectapi.AccessRequest, deviceKeyID string, now time.Time) policy.Grant {
 	grant := policy.Grant{
 		ID: uuid.NewString(),
 		Grantee: policy.Grantee{
@@ -240,7 +326,7 @@ func buildRequestGrant(req connectapi.AccessRequest, now time.Time) policy.Grant
 		},
 		Permissions: make([]string, 0, len(req.Permissions)),
 		SSHAccounts: append([]string{}, req.SshAccounts...),
-		DeviceKey:   *req.RequesterDevice.KeyId,
+		DeviceKey:   deviceKeyID,
 	}
 	for _, p := range req.Permissions {
 		grant.Permissions = append(grant.Permissions, string(p))
@@ -261,7 +347,7 @@ func grantWords(grant policy.Grant) (string, error) {
 	return strings.Join(wordlist.Fingerprint(raw), " "), nil
 }
 
-func requestReview(req connectapi.AccessRequest, grant policy.Grant, words string) string {
+func requestReview(req requestItem, grant policy.Grant, words string, deviceWords []string) string {
 	accounts := strings.Join(req.SshAccounts, ", ")
 	if accounts == "" {
 		accounts = "—"
@@ -270,16 +356,27 @@ func requestReview(req connectapi.AccessRequest, grant policy.Grant, words strin
 	if grant.ExpiresAt != nil {
 		until = grant.ExpiresAt.Time.Local().Format("2006-01-02 15:04")
 	}
-	return strings.Join([]string{
+	lines := []string{
 		"存取請求：",
 		"  誰：        " + ptrText(req.RequesterName),
 		"  機器：      " + ptrText(req.MachineName),
-		"  裝置：      " + ptrText(req.RequesterDevice.Label),
-		"  權限：      " + strings.Join(grant.Permissions, ", "),
-		"  帳號：      " + accounts,
-		"  有效至：    " + until,
-		"  授予詞彙：  " + words,
-	}, "\n")
+		"  裝置詞彙：  " + strings.Join(deviceWords, " "),
+	}
+	if h := req.extra.Host; h != nil {
+		host := strings.TrimSpace(h.Hostname + " " + h.OS)
+		if host != "" {
+			lines = append(lines, "  主機：      "+host)
+		}
+		if h.SourceIP != "" {
+			lines = append(lines, "  來源 IP：   "+h.SourceIP)
+		}
+	}
+	return strings.Join(append(lines,
+		"  權限：      "+strings.Join(grant.Permissions, ", "),
+		"  帳號：      "+accounts,
+		"  有效至：    "+until,
+		"  授予詞彙：  "+words,
+	), "\n")
 }
 
 // signRequestPolicy returns the next policy version of the machine, with the grant added, signed by this

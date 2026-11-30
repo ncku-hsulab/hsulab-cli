@@ -731,3 +731,160 @@ func TestMachineOriginatedForward(t *testing.T) {
 		t.Fatalf("machine-originated forward failed: %q %v", got, err)
 	}
 }
+
+// Re-applying an access view never fails to bind. An identical view keeps every listener; a rename keeps the
+// socket; a changed grant or port on the same socket releases the old listener before the new one binds.
+func TestReapplyAccessNeverFailsToBind(t *testing.T) {
+	ctx := context.Background()
+	fn, nw := newFakeNet(), newFakeNetwork()
+	m, _ := newClient(t, Self{}, fn, nw, time.Now)
+	const addr = "127.77.0.2:8888"
+	get := func() *fakeListener {
+		nw.mu.Lock()
+		defer nw.mu.Unlock()
+		return nw.listeners[addr]
+	}
+	view := func(name, grant string, port int) []Machine {
+		return []Machine{{ID: "m1", Name: name, Services: []Service{{Name: "jupyter", Port: port, GrantID: grant}}}}
+	}
+	apply := func(machines []Machine) {
+		t.Helper()
+		if err := m.SetAccess(ctx, machines); err != nil {
+			t.Fatalf("apply %+v: %v", machines, err)
+		}
+		if st := m.Status(); len(st.Mounts) != 1 || !st.Mounts[0].Listening {
+			t.Fatalf("status after apply = %+v", st.Mounts)
+		}
+	}
+
+	apply(view("gpu1", "g1", 8888))
+	first := get()
+	if first == nil || first.isClosed() {
+		t.Fatal("first apply did not listen")
+	}
+	for i := 0; i < 3; i++ {
+		apply(view("gpu1", "g1", 8888))
+	}
+	if get() != first {
+		t.Fatal("identical view rebound the listener")
+	}
+
+	apply(view("gpu2", "g1", 8888))
+	if get() != first || first.isClosed() {
+		t.Fatal("rename rebound the listener")
+	}
+
+	// A new grant on the same socket: the old listener is released and the new one carries the new grant.
+	apply(view("gpu2", "g2", 8888))
+	second := get()
+	if second == first || !first.isClosed() || second.isClosed() {
+		t.Fatal("changed grant did not replace the listener")
+	}
+	if got := m.listeners[addr].mount.grantID; got != "g2" {
+		t.Fatalf("listener serves grant %q, want g2", got)
+	}
+
+	// Alternating changes keep binding cleanly.
+	for i := 0; i < 4; i++ {
+		grant := "g1"
+		if i%2 == 0 {
+			grant = "g3"
+		}
+		apply(view("gpu2", grant, 8888))
+	}
+
+	// Leaving the socket drops it; the port is then free for a later view.
+	apply(view("gpu2", "g3", 8889))
+	if !nw.live("127.77.0.2:8889") {
+		t.Fatal("new port did not listen")
+	}
+	if nw.live(addr) {
+		t.Fatal("old socket still listening after the port moved")
+	}
+	apply(view("gpu2", "g3", 8888))
+	if !nw.live(addr) {
+		t.Fatal("port moved back but the socket is not listening")
+	}
+}
+
+// closeRecorder stands in for a client SSH tunnel and records that it was closed.
+type closeRecorder struct {
+	mu     sync.Mutex
+	closed int
+}
+
+func (c *closeRecorder) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed++
+	return nil
+}
+
+func (c *closeRecorder) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.closed
+}
+
+// A reduction in the access view closes the client SSH tunnel to a machine whose grant or key it no longer
+// names, and keeps tunnels that are still granted.
+func TestAccessReductionClosesClientSSH(t *testing.T) {
+	fn, nw := newFakeNet(), newFakeNetwork()
+	m, _ := newClient(t, Self{}, fn, nw, time.Now)
+	key := []byte("noise-key-a")
+	granted := &closeRecorder{}
+	reduced := &closeRecorder{}
+	rekeyed := &closeRecorder{}
+	m.trackClientSSH(&clientSSH{machineID: "m-keep", grantID: "g1", noise: key, conn: granted})
+	m.trackClientSSH(&clientSSH{machineID: "m-cut", grantID: "g1", noise: key, conn: reduced})
+	m.trackClientSSH(&clientSSH{machineID: "m-rekey", grantID: "g1", noise: key, conn: rekeyed})
+
+	if err := m.SetAccess(context.Background(), []Machine{
+		{ID: "m-keep", Name: "a", GrantID: "g1", NoiseKey: key},
+		{ID: "m-cut", Name: "b", GrantID: "g2", NoiseKey: key},
+		{ID: "m-rekey", Name: "c", GrantID: "g1", NoiseKey: []byte("other")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if granted.count() != 0 {
+		t.Fatal("a still-granted tunnel was closed")
+	}
+	if reduced.count() != 1 || rekeyed.count() != 1 {
+		t.Fatalf("reduced closed %d, rekeyed closed %d; want 1 and 1", reduced.count(), rekeyed.count())
+	}
+	m.spMu.Lock()
+	left := len(m.clientTunnels)
+	m.spMu.Unlock()
+	if left != 1 {
+		t.Fatalf("%d tunnels still tracked, want 1", left)
+	}
+}
+
+// Closing a tunnel through the local API stops tracking it, and CloseWrite is passed through.
+func TestTrackedSSHCloseUntracks(t *testing.T) {
+	fn, nw := newFakeNet(), newFakeNetwork()
+	m, _ := newClient(t, Self{}, fn, nw, time.Now)
+	cs := &clientSSH{machineID: "m1", grantID: "g1", conn: &closeRecorder{}}
+	m.trackClientSSH(cs)
+	stream := &trackedSSH{ReadWriteCloser: pipeStreamRW{}, m: m, cs: cs}
+	if err := stream.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	m.spMu.Lock()
+	left := len(m.clientTunnels)
+	m.spMu.Unlock()
+	if left != 0 {
+		t.Fatalf("closed tunnel still tracked (%d)", left)
+	}
+}
+
+// pipeStreamRW is an in-memory stream with a CloseWrite, for the tracked wrapper.
+type pipeStreamRW struct{}
+
+func (pipeStreamRW) Read([]byte) (int, error)    { return 0, io.EOF }
+func (pipeStreamRW) Write(p []byte) (int, error) { return len(p), nil }
+func (pipeStreamRW) Close() error                { return nil }
+func (pipeStreamRW) CloseWrite() error           { return nil }

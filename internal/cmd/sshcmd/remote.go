@@ -59,6 +59,14 @@ type Refusal struct {
 
 func (r *Refusal) Error() string { return fmt.Sprintf("refused: %s (%d)", r.Code, r.Status) }
 
+// RateLimited is a Connect 429. ssh runs `hsulab ssh cert --ensure` on every connection, so a rate limit is
+// a silent fallback to the normal keys: it is logged in debug mode only and never reaches the terminal.
+type RateLimited struct {
+	Status int
+}
+
+func (r *RateLimited) Error() string { return fmt.Sprintf("rate limited (%d)", r.Status) }
+
 // Remote is what the SSH commands read from HsuLab Connect. Every call uses the signed-in person's
 // Connect token; the production implementation is in connect.go.
 type Remote interface {
@@ -84,5 +92,11 @@ type Device interface {
 // isRefusal reports whether err is a Connect refusal.
 func isRefusal(err error) bool {
 	var r *Refusal
+	return errors.As(err, &r)
+}
+
+// isRateLimited reports whether err is a Connect 429.
+func isRateLimited(err error) bool {
+	var r *RateLimited
 	return errors.As(err, &r)
 }

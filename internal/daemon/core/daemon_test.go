@@ -170,3 +170,108 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 	}
 	_ = relay.Close()
 }
+
+// A relay that says Goodbye with a retry hint is retried after that hint, with jitter and without escalating the
+// reconnect backoff; the next Welcome brings the daemon up.
+func TestRelayGoodbyeRetryHintHonoured(t *testing.T) {
+	id, err := keys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	store, err := policystore.Open(filepath.Join(dir, "policy.json"), "", "", nil, policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, err := OpenSettings(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.Update(func(s *Settings) { s.MachineID = "11111111-2222-4333-8444-555555555555" }); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var sleeps []time.Duration
+	backoffCalls := 0
+	dialer := &fakeDialer{sessions: make(chan *fakeSession, 4)}
+	d := New(Deps{
+		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Identity: id, Settings: settings, Version: "test", Dialer: dialer, Policy: store,
+		Commands: &commands.Dispatcher{Restart: func() {}}, Sampler: metrics.NewSampler(), Now: time.Now,
+		Backoff: func(int) time.Duration {
+			mu.Lock()
+			defer mu.Unlock()
+			backoffCalls++
+			return time.Hour
+		},
+		Sleep: func(ctx context.Context, delay time.Duration) bool {
+			mu.Lock()
+			sleeps = append(sleeps, delay)
+			mu.Unlock()
+			return ctx.Err() == nil
+		},
+		PingInterval: time.Hour,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- d.Run(ctx) }()
+
+	// First session: the relay is not ready and says so with a 40 ms hint, then closes the carrier.
+	relay := <-relayConns
+	_ = relay.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if env, err := ReadFrame(relay); err != nil || env.GetHello() == nil {
+		t.Fatalf("hello = %v, %v", env, err)
+	}
+	if err := WriteFrame(relay, &controlv1.Envelope{Body: &controlv1.Envelope_Goodbye{Goodbye: &controlv1.Goodbye{Reason: "not_ready", RetryAfterMs: 40}}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = relay.Close()
+
+	// Second session: the relay is back and welcomes the daemon.
+	relay = <-relayConns
+	_ = relay.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if env, err := ReadFrame(relay); err != nil || env.GetHello() == nil {
+		t.Fatalf("second hello = %v, %v", env, err)
+	}
+	if err := WriteFrame(relay, &controlv1.Envelope{Body: &controlv1.Envelope_Welcome{Welcome: &controlv1.Welcome{ProtoVersion: 1, RelayTime: timestamppb.Now()}}}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !d.Status().Connected {
+		if time.Now().After(deadline) {
+			t.Fatal("daemon did not reconnect after the relay came back")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("run returned %v", err)
+	}
+	_ = relay.Close()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if backoffCalls != 0 {
+		t.Fatalf("escalating backoff used %d times for a relay retry", backoffCalls)
+	}
+	if len(sleeps) == 0 || sleeps[0] < 40*time.Millisecond || sleeps[0] > 60*time.Millisecond {
+		t.Fatalf("retry delay = %v, want the 40 ms hint plus at most half of it", sleeps)
+	}
+}
+
+// The retry delay honors the hint as a minimum, caps long hints, and uses the minimum backoff without one.
+func TestRelayRetryDelayBounds(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		if d := (&relayRetry{retryAfter: 200 * time.Millisecond}).delay(); d < 200*time.Millisecond || d > 300*time.Millisecond {
+			t.Fatalf("hint 200ms -> %v", d)
+		}
+		if d := (&relayRetry{retryAfter: time.Hour}).delay(); d < maxRelayHint || d > maxRelayHint+maxRelayHint/2 {
+			t.Fatalf("long hint -> %v", d)
+		}
+		if d := (&relayRetry{}).delay(); d < transport.ReconnectBackoffMin || d > transport.ReconnectBackoffMin+transport.ReconnectBackoffMin/2 {
+			t.Fatalf("no hint -> %v", d)
+		}
+	}
+}

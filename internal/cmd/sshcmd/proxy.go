@@ -62,7 +62,7 @@ func Proxy(ctx context.Context, d ProxyDeps, host, port, account string) error {
 	if err == nil {
 		defer func() { _ = conn.Close() }()
 		splice(ctx, d.Stdin, d.Stdout, br, conn, func() { closeWriteOf(conn) }, func() { _ = conn.Close() })
-		return nil
+		return tunnelEnded(d.Stdout)
 	}
 	var problem *localapi.Problem
 	if errors.As(err, &problem) {
@@ -156,7 +156,17 @@ func (d ProxyDeps) direct(ctx context.Context, name string) error {
 	}
 	defer func() { _ = conn.Close() }()
 	splice(ctx, d.Stdin, d.Stdout, conn, conn, func() { _ = conn.CloseWrite() }, func() { _ = conn.Close() })
-	return nil
+	return tunnelEnded(d.Stdout)
+}
+
+// tunnelEnded finishes the proxy when its data stream has closed or reset, whether the target ended the
+// session, a reduction cut it, or the relay dropped it. stdout is closed first, so ssh reads end of file at
+// once; the exit is non-zero and silent.
+func tunnelEnded(stdout io.Writer) error {
+	if c, ok := stdout.(io.Closer); ok {
+		_ = c.Close()
+	}
+	return clierr.ErrSilent
 }
 
 // splice copies stdin to the connection and the connection to stdout. It returns when the

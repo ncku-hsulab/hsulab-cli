@@ -186,9 +186,23 @@ func (r connectRemote) Chain(ctx context.Context, keyID string) (string, []polic
 	return "", nil, errors.New("device_key_not_found")
 }
 
-// apiRefusal maps a non-2xx Connect answer: "not offered" statuses become Refusal, others errors.
+// notOfferedCode is the stable problem code Connect answers when Portal-certificate login is not offered
+// for the machine (PROTOCOL 12.1a, ssh cert --ensure).
+const notOfferedCode = "portal_cert_not_offered"
+
+// apiRefusal maps a non-2xx Connect answer. "Not offered" answers (the stable code, or a refusal status)
+// become Refusal; a 429 becomes RateLimited; anything else is an error.
 func apiRefusal(status int, body []byte) error {
+	var problem struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(body, &problem)
+	if problem.Code == notOfferedCode {
+		return &Refusal{Status: status, Code: notOfferedCode}
+	}
 	switch status {
+	case http.StatusTooManyRequests:
+		return &RateLimited{Status: status}
 	case http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity:
 		return &Refusal{Status: status, Code: fmt.Sprintf("http_%d", status)}
 	}

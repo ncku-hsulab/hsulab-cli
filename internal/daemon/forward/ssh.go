@@ -1,6 +1,7 @@
 package forward
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -97,7 +98,77 @@ func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteC
 	if err != nil {
 		return nil, &sshRefused{code: "tunnel_refused", err: err}
 	}
-	return conn, nil
+	cs := &clientSSH{machineID: mc.ID, grantID: mc.GrantID, noise: append([]byte(nil), mc.NoiseKey...), conn: conn}
+	m.trackClientSSH(cs)
+	return &trackedSSH{ReadWriteCloser: conn, m: m, cs: cs}, nil
+}
+
+// clientSSH is an SSH tunnel this daemon opened for `hsulab ssh proxy`. When the access view stops granting
+// that machine under the same grant and key, the tunnel is closed at once, so the proxy ends with it.
+type clientSSH struct {
+	machineID string
+	grantID   string
+	noise     []byte
+	conn      io.Closer
+}
+
+// trackedSSH is the stream handed to the local API. Closing it stops tracking; half-close is passed on.
+type trackedSSH struct {
+	io.ReadWriteCloser
+	m  *Manager
+	cs *clientSSH
+}
+
+func (t *trackedSSH) Close() error {
+	t.m.untrackClientSSH(t.cs)
+	return t.ReadWriteCloser.Close()
+}
+
+// CloseWrite half-closes the tunnel when the underlying stream supports it.
+func (t *trackedSSH) CloseWrite() error {
+	if cw, ok := t.ReadWriteCloser.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+	return nil
+}
+
+func (m *Manager) trackClientSSH(cs *clientSSH) {
+	m.spMu.Lock()
+	defer m.spMu.Unlock()
+	if m.clientTunnels == nil {
+		m.clientTunnels = map[*clientSSH]struct{}{}
+	}
+	m.clientTunnels[cs] = struct{}{}
+}
+
+func (m *Manager) untrackClientSSH(cs *clientSSH) {
+	m.spMu.Lock()
+	defer m.spMu.Unlock()
+	delete(m.clientTunnels, cs)
+}
+
+// dropStaleClientSSH closes the client tunnels the new access view no longer grants: the machine is gone, or
+// its grant or pinned Noise key changed. This is the pushed reduction the `hsulab ssh proxy` waits for.
+func (m *Manager) dropStaleClientSSH(machines []Machine) {
+	keep := make(map[string]Machine, len(machines))
+	for _, mc := range machines {
+		keep[mc.ID] = mc
+	}
+	var stale []*clientSSH
+	m.spMu.Lock()
+	for cs := range m.clientTunnels {
+		mc, ok := keep[cs.machineID]
+		if ok && mc.GrantID == cs.grantID && bytes.Equal(mc.NoiseKey, cs.noise) {
+			continue
+		}
+		stale = append(stale, cs)
+		delete(m.clientTunnels, cs)
+	}
+	m.spMu.Unlock()
+	for _, cs := range stale {
+		m.cfg.Log.Info("ssh tunnel closed: access reduced", "machine", cs.machineID)
+		_ = cs.conn.Close()
+	}
 }
 
 // sshRefused is a local SSH open failure with a stable code for the CLI.

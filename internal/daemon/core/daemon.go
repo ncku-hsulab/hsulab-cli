@@ -46,6 +46,37 @@ var ErrMTLSIntercepted = errors.New("mtls_intercepted")
 // daemon fails closed: it stays disconnected and applies nothing.
 var ErrClockSkew = errors.New("clock_skew")
 
+// relayRetry is a relay Goodbye that asks the daemon to come back: "not_ready" (the relay is starting) or
+// "shutdown" (it is restarting), or any Goodbye with a retry hint. The daemon honors the hint without
+// escalating its reconnect backoff, so a restarted relay is reached promptly.
+type relayRetry struct {
+	reason     string
+	retryAfter time.Duration
+}
+
+// maxRelayHint caps a relay's retry hint: a relay can ask for a short pause, never a long one.
+const maxRelayHint = 5 * time.Second
+
+func (r *relayRetry) Error() string { return "relay not ready: goodbye " + r.reason }
+
+// delay is the wait before the next attempt: at least the relay's hint (or the minimum backoff when the hint
+// is zero), with up to half again as much jitter so daemons do not reconnect in lockstep.
+func (r *relayRetry) delay() time.Duration {
+	base := r.retryAfter
+	if base <= 0 {
+		base = transport.ReconnectBackoffMin
+	}
+	if base > maxRelayHint {
+		base = maxRelayHint
+	}
+	return base + time.Duration(rand.Int64N(int64(base/2)+1)) //nolint:gosec // jitter, not security
+}
+
+// retryableGoodbye reports whether a Goodbye asks for a reconnect rather than refusing the daemon.
+func retryableGoodbye(g *controlv1.Goodbye) bool {
+	return g.GetRetryAfterMs() > 0 || g.GetReason() == "not_ready" || g.GetReason() == "shutdown"
+}
+
 // Deps are the daemon's collaborators. Tests replace Dialer and the sampler.
 type Deps struct {
 	Log       *slog.Logger
@@ -200,18 +231,28 @@ func (d *Daemon) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil //nolint:nilerr // the context ended; a clean stop is the result
 		}
+		var retry *relayRetry
 		if err != nil {
 			problem := errString(err)
 			if errors.Is(err, ErrClockSkew) || errors.Is(err, ErrRelayRejected) || errors.Is(err, ErrMTLSIntercepted) {
 				problem = err.Error()
+			}
+			if errors.As(err, &retry) {
+				problem = retry.Error()
 			}
 			d.setStatus(func(s *Status) { s.Problem = problem })
 		}
 		if d.deps.Now().Sub(started) >= transport.ReconnectResetAfter {
 			attempt = 0
 		}
-		delay := d.deps.Backoff(attempt)
-		attempt++
+		var delay time.Duration
+		if retry != nil {
+			// The relay asked for a short retry: its hint, not the escalating backoff.
+			delay = retry.delay()
+		} else {
+			delay = d.deps.Backoff(attempt)
+			attempt++
+		}
 		d.deps.Log.Info("relay session ended", "error", errString(err), "retryIn", delay.String())
 		if !d.deps.Sleep(ctx, delay) {
 			return nil
@@ -296,6 +337,11 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 
 	welcome, err := readWelcome(ctx, ctrl)
 	if err != nil {
+		// The relay may close the carrier right after its Goodbye: the retry answer wins over that close.
+		var retry *relayRetry
+		if errors.As(err, &retry) {
+			return retry
+		}
 		select {
 		case <-sess.Done():
 			// The carrier ended before Welcome: the relay rejected the client after the handshake.
@@ -518,7 +564,10 @@ func readWelcome(ctx context.Context, ctrl transport.Stream) (*controlv1.Welcome
 		// A relay that is still starting (or shutting down) says Goodbye instead of Welcome. Name the
 		// reason, so the retry loop waits for readiness rather than reporting a broken relay.
 		if g := env.GetGoodbye(); g != nil {
-			return nil, fmt.Errorf("relay not ready: goodbye %s", g.GetReason())
+			if retryableGoodbye(g) {
+				return nil, &relayRetry{reason: g.GetReason(), retryAfter: time.Duration(g.GetRetryAfterMs()) * time.Millisecond}
+			}
+			return nil, fmt.Errorf("relay said goodbye: %s", g.GetReason())
 		}
 		return nil, errors.New("relay did not answer Hello with Welcome")
 	}

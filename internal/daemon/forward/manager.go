@@ -150,19 +150,33 @@ type Manager struct {
 	sessMu sync.Mutex
 	sess   transport.Session
 
-	spMu     sync.Mutex
-	splices  map[*splice]struct{}
-	active   atomic.Int64
-	nowFunc  func() time.Time
-	listenFn func(ctx context.Context, addr string) (net.Listener, error)
-	dialFn   func(ctx context.Context, addr string) (net.Conn, error)
+	spMu    sync.Mutex
+	splices map[*splice]struct{}
+	// clientTunnels holds the SSH tunnels this daemon opened for `hsulab ssh proxy` (guarded by spMu).
+	clientTunnels map[*clientSSH]struct{}
+	active        atomic.Int64
+	nowFunc       func() time.Time
+	listenFn      func(ctx context.Context, addr string) (net.Listener, error)
+	dialFn        func(ctx context.Context, addr string) (net.Conn, error)
 }
 
+// listener is one bound loopback socket. Identity is (address, port): a listener is kept while the
+// mount on that socket is unchanged, and released before a new one binds the same socket when it changes.
 type listener struct {
 	ln   net.Listener
 	addr netip.Addr
 	port int
 	key  string
+	// mount is what the listener serves: the grant, the target and the expiry travel with each stream.
+	mount mount
+}
+
+// sameListening reports whether a live listener may keep serving the desired mount. The machine's name is
+// not part of it: a rename changes only the hosts block.
+func sameListening(live, want mount) bool {
+	return live.key == want.key && live.machineID == want.machineID && live.service == want.service &&
+		live.port == want.port && live.localPort == want.localPort && live.grantID == want.grantID &&
+		live.temporary == want.temporary && live.expires.Equal(want.expires)
 }
 
 // NewManager loads the persisted state and returns a manager. It does not touch the system:
@@ -237,6 +251,7 @@ func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
 		m.access[mc.ID] = mc
 	}
 	m.mu.Unlock()
+	m.dropStaleClientSSH(machines)
 	return m.Reconcile(ctx)
 }
 
@@ -445,10 +460,10 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		}
 	}
 
-	// Listeners: release the ones no longer wanted first, so a port they held can be bound again in this
-	// pass (the old mount is released before rebinding). Then open the new ones.
+	// Listeners: release every listener whose socket is no longer wanted, or whose mount changed, before
+	// opening any new one, so a socket is never bound twice. Unchanged listeners stay open.
 	for lkey, l := range m.listeners {
-		if _, ok := want[lkey]; ok {
+		if w, ok := want[lkey]; ok && sameListening(l.mount, w) {
 			continue
 		}
 		_ = l.ln.Close()
@@ -469,7 +484,7 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 			}
 			continue
 		}
-		l := &listener{ln: ln, addr: d.addr, port: d.localPort, key: d.key}
+		l := &listener{ln: ln, addr: d.addr, port: d.localPort, key: d.key, mount: d}
 		m.listeners[lkey] = l
 		go m.acceptLocal(l, d)
 	}

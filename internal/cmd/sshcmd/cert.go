@@ -92,9 +92,10 @@ func (k Keys) StoredCert() *ssh.Certificate {
 
 // Outcome of Ensure.
 const (
-	OutcomeKept       = "kept"        // the stored certificate is still valid for long enough
-	OutcomeIssued     = "issued"      // a new certificate was written
-	OutcomeNotOffered = "not_offered" // Connect does not offer Portal-certificate login here
+	OutcomeKept        = "kept"         // the stored certificate is still valid for long enough
+	OutcomeIssued      = "issued"       // a new certificate was written
+	OutcomeNotOffered  = "not_offered"  // Connect does not offer Portal-certificate login here
+	OutcomeRateLimited = "rate_limited" // Connect answered 429; ssh falls back to the normal keys
 )
 
 // Ensure gets or renews the certificate for host. When the machine does not offer Portal-certificate
@@ -114,6 +115,9 @@ func Ensure(ctx context.Context, r Remote, keys Keys, host string, now time.Time
 	if err != nil {
 		if isRefusal(err) {
 			return OutcomeNotOffered, nil
+		}
+		if isRateLimited(err) {
+			return OutcomeRateLimited, nil
 		}
 		return "", err
 	}
@@ -139,6 +143,9 @@ func Ensure(ctx context.Context, r Remote, keys Keys, host string, now time.Time
 	if err != nil {
 		if isRefusal(err) {
 			return OutcomeNotOffered, nil
+		}
+		if isRateLimited(err) {
+			return OutcomeRateLimited, nil
 		}
 		return "", err
 	}

@@ -311,10 +311,14 @@ Connect. Machines are enrolled by a person, not by you.
   show the size; use `--keep-home` when the person wants the files kept.
 - `hsulab machine requests list` shows the access requests you can decide; `--outgoing` shows the
   ones you made. `hsulab machine requests approve <request-id>` shows who asks, the machine, the
-  permissions, the SSH accounts, the end of the grant and its grant words, then asks the person to
-  confirm. After the confirmation it signs the next policy version with this computer's device key and
-  uploads it. Approval binds the grant to the device the request names. Never approve a request the
-  person has not read the details of; `--yes` is only for when they already confirmed.
+  permissions, the SSH accounts, the end of the grant, the requester's device words, its host and
+  source address when the request has them, and the grant words, then asks the person to confirm. The
+  device's public key comes from the request; the key ID and words must match it, or approval stops.
+  After the confirmation it signs the next policy version with this computer's device key and uploads
+  it. Approval binds the grant to that device. `hsulab machine requests list` shows the end of an
+  approved grant. Never approve a request the person has not read the details of; `--yes` is only for
+  when they already confirmed. If the approval stops with `requester_device_key_unavailable`, the
+  server did not send the device key: ask the requester to request again, do not approve by hand.
   `hsulab machine requests deny <request-id>` answers no and also asks first.
 - `hsulab machine reset-lock` runs on the machine as the normal user, after the person reset their
   device chain on HsuLab Connect. It needs a sign-in made in the last five minutes (`hsulab auth
@@ -375,7 +379,8 @@ login is optional per machine and is switched on by the owner.
 - `hsulab ssh uninstall` removes the block and the managed known_hosts and certificate. The private
   key stays; say so when you report it.
 - `hsulab ssh proxy <host> <port> [account]` is the ProxyCommand that `setup` configures (ssh passes
-  the login name as `account`). You do not run it by hand. It works without the daemon: the CLI's
+  the login name as `account`). You do not run it by hand. It ends at once when the tunnel ends, for
+  example after the owner cuts access; it exits non-zero without a message, which is normal. It works without the daemon: the CLI's
   device key opens the tunnel directly, and the host keys are checked against the machine key. When
   the login names an account that the owner mapped to the person, shared-server mode is on, and the
   machine does not have it yet, a terminal login asks y/N before anything is created. Without a
@@ -383,6 +388,9 @@ login is optional per machine and is switched on by the owner.
   same person approves it, and waits up to 2 minutes for the outcome. An account that already exists
   is not created again; the login continues. A refusal reports Connect's code, for example `shared_server_disabled`
   or `account_not_mapped`. Never answer the y/N prompt for the person.
+
+When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` silently
+uses the normal keys; set `HSULAB_DEBUG=1` to see why in the log. Do not treat that as an error.
 
 Host keys come from the machine's signed host-keys document, so there is no trust prompt. A host
 key problem is a signal to report, not to work around by editing known_hosts.

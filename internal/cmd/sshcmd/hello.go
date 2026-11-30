@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"runtime"
 	"time"
 
@@ -47,6 +48,9 @@ func relayHello(ctx context.Context, sess transport.Session) error {
 	}
 	if env.GetWelcome() == nil {
 		_ = ctrl.Close()
+		if g := env.GetGoodbye(); g != nil {
+			return fmt.Errorf("relay said goodbye: %s", g.GetReason())
+		}
 		return errors.New("relay did not answer Hello with Welcome")
 	}
 	go answerPings(ctrl)

@@ -147,3 +147,35 @@ func TestEnsureSkipsWhenPortalCertOff(t *testing.T) {
 		t.Fatalf("a certificate was requested although portalCert is off")
 	}
 }
+
+// A Connect rate limit is a silent fallback: no key, no certificate, no error for the terminal.
+func TestEnsureRateLimitedFallsBackSilently(t *testing.T) {
+	keys := Keys{Dir: t.TempDir()}
+	r := &fakeRemote{resolveErr: &RateLimited{Status: 429}}
+	out, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
+	if err != nil || out != OutcomeRateLimited {
+		t.Fatalf("resolve 429 = %q, %v", out, err)
+	}
+	r = &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true}, refuse: &RateLimited{Status: 429}}
+	out, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
+	if err != nil || out != OutcomeRateLimited {
+		t.Fatalf("sign 429 = %q, %v", out, err)
+	}
+	if _, err := os.Stat(keys.PrivatePath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("key written after a rate limit")
+	}
+}
+
+// Connect's stable "not offered" code is a refusal whatever the status, and 429 is a rate limit.
+func TestAPIRefusalClassifiesNotOffered(t *testing.T) {
+	err := apiRefusal(400, []byte(`{"code":"portal_cert_not_offered","title":"x"}`))
+	if !isRefusal(err) {
+		t.Fatalf("not-offered code = %v", err)
+	}
+	if err := apiRefusal(429, []byte(`{"code":"rate_limited"}`)); !isRateLimited(err) || isRefusal(err) {
+		t.Fatalf("429 = %v", err)
+	}
+	if err := apiRefusal(500, []byte(`oops`)); isRefusal(err) || isRateLimited(err) || err == nil {
+		t.Fatalf("500 = %v", err)
+	}
+}

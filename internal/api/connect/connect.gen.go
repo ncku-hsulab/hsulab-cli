@@ -1076,24 +1076,34 @@ type AccessRequest struct {
 	DecidedAt *time.Time `json:"decidedAt"`
 
 	// DecidedByName The approver's or denier's display name, once decided.
-	DecidedByName *string                    `json:"decidedByName"`
-	DeviceKeyId   *openapi_types.UUID        `json:"deviceKeyId,omitempty"`
-	DurationSec   *int                       `json:"durationSec"`
-	ExpiresAt     time.Time                  `json:"expiresAt"`
-	GrantId       *openapi_types.UUID        `json:"grantId"`
-	Id            openapi_types.UUID         `json:"id"`
-	MachineId     openapi_types.UUID         `json:"machineId"`
-	MachineName   *string                    `json:"machineName,omitempty"`
-	Permissions   []AccessRequestPermissions `json:"permissions"`
-	Reason        string                     `json:"reason"`
+	DecidedByName *string             `json:"decidedByName"`
+	DeviceKeyId   *openapi_types.UUID `json:"deviceKeyId,omitempty"`
+	DurationSec   *int                `json:"durationSec"`
+	ExpiresAt     time.Time           `json:"expiresAt"`
+
+	// GrantEndsAt End of the grant an approved request created. Null while pending or denied, and for a grant that never expires.
+	GrantEndsAt *time.Time                 `json:"grantEndsAt"`
+	GrantId     *openapi_types.UUID        `json:"grantId"`
+	Id          openapi_types.UUID         `json:"id"`
+	MachineId   openapi_types.UUID         `json:"machineId"`
+	MachineName *string                    `json:"machineName,omitempty"`
+	Permissions []AccessRequestPermissions `json:"permissions"`
+	Reason      string                     `json:"reason"`
 
 	// RequesterChainRootKeyId The requester's chain root key ID: the grant the approval adds pins this root (grantee.chainRootKeyId).
 	RequesterChainRootKeyId *string `json:"requesterChainRootKeyId"`
 
-	// RequesterDevice The requesting device, for the approver to compare.
+	// RequesterDevice The device key the request names (PROTOCOL.md 12.1a). The approver's grant must bind exactly
+	// this key: `keyId` is the grant's `deviceKey`. `publicKey` is the raw Ed25519 key, and `words`
+	// its six-word fingerprint (the same encoding as machine words). Null only if the key was removed.
 	RequesterDevice *struct {
-		KeyId *string `json:"keyId,omitempty"`
-		Label *string `json:"label,omitempty"`
+		KeyId string `json:"keyId"`
+
+		// PublicKey base64url raw Ed25519 public key (32 bytes).
+		PublicKey string `json:"publicKey"`
+
+		// Words Six EFF words joined by spaces.
+		Words string `json:"words"`
 	} `json:"requesterDevice"`
 
 	// RequesterName The requester's display name (username when none).
@@ -1274,6 +1284,9 @@ type CreateDeviceKeyRequestKind string
 
 // CreateEnrollmentRequest defines model for CreateEnrollmentRequest.
 type CreateEnrollmentRequest struct {
+	// Hostname Method A only, optional. The machine's self-reported DNS name (1..253 characters). Shown on the by-code preview as reported, next to the observed source address.
+	Hostname *string `json:"hostname,omitempty"`
+
 	// JoinSecret The secret of a LAB join token. Redeems it and pins its administrator signer set at approval.
 	JoinSecret *string                     `json:"joinSecret,omitempty"`
 	Kind       CreateEnrollmentRequestKind `json:"kind"`
@@ -1281,6 +1294,9 @@ type CreateEnrollmentRequest struct {
 
 	// NoiseKey base64url X25519 static key of the machine (32 bytes). Required for method A (no token).
 	NoiseKey *string `json:"noiseKey,omitempty"`
+
+	// Os Method A only, optional. The machine's self-reported OS (1..64 printable ASCII characters).
+	Os *string `json:"os,omitempty"`
 
 	// PublicKey base64url Ed25519 machine public key (32 bytes). The private key never leaves the machine.
 	PublicKey string `json:"publicKey"`
@@ -8625,13 +8641,25 @@ type PreviewEnrollmentResponse struct {
 			// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 			Payload string `json:"payload"`
 		} `json:"approvalDraft"`
-		JoinTokenFixesKind     *bool                                    `json:"joinTokenFixesKind,omitempty"`
-		Kind                   PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
-		MachineId              openapi_types.UUID                       `json:"machineId"`
-		Name                   string                                   `json:"name"`
-		SignerChainFingerprint string                                   `json:"signerChainFingerprint"`
-		SignerChainWords       string                                   `json:"signerChainWords"`
-		Signers                []SignerInfo                             `json:"signers"`
+		JoinTokenFixesKind *bool                                    `json:"joinTokenFixesKind,omitempty"`
+		Kind               PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
+		MachineId          openapi_types.UUID                       `json:"machineId"`
+		Name               string                                   `json:"name"`
+
+		// Requester What the requesting machine said about itself, and what the server observed. Stored at creation (method A).
+		Requester *struct {
+			// Hostname Self-reported by the machine. Not verified.
+			Hostname *string `json:"hostname"`
+
+			// Ip Source address as the server observed it (X-Forwarded-For only behind a trusted proxy).
+			Ip *string `json:"ip"`
+
+			// Os Self-reported by the machine. Not verified.
+			Os *string `json:"os"`
+		} `json:"requester,omitempty"`
+		SignerChainFingerprint string       `json:"signerChainFingerprint"`
+		SignerChainWords       string       `json:"signerChainWords"`
+		Signers                []SignerInfo `json:"signers"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *BadRequest
@@ -8655,13 +8683,25 @@ func (r PreviewEnrollmentResponse) GetJSON200() *struct {
 		// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 		Payload string `json:"payload"`
 	} `json:"approvalDraft"`
-	JoinTokenFixesKind     *bool                                    `json:"joinTokenFixesKind,omitempty"`
-	Kind                   PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
-	MachineId              openapi_types.UUID                       `json:"machineId"`
-	Name                   string                                   `json:"name"`
-	SignerChainFingerprint string                                   `json:"signerChainFingerprint"`
-	SignerChainWords       string                                   `json:"signerChainWords"`
-	Signers                []SignerInfo                             `json:"signers"`
+	JoinTokenFixesKind *bool                                    `json:"joinTokenFixesKind,omitempty"`
+	Kind               PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
+	MachineId          openapi_types.UUID                       `json:"machineId"`
+	Name               string                                   `json:"name"`
+
+	// Requester What the requesting machine said about itself, and what the server observed. Stored at creation (method A).
+	Requester *struct {
+		// Hostname Self-reported by the machine. Not verified.
+		Hostname *string `json:"hostname"`
+
+		// Ip Source address as the server observed it (X-Forwarded-For only behind a trusted proxy).
+		Ip *string `json:"ip"`
+
+		// Os Self-reported by the machine. Not verified.
+		Os *string `json:"os"`
+	} `json:"requester,omitempty"`
+	SignerChainFingerprint string       `json:"signerChainFingerprint"`
+	SignerChainWords       string       `json:"signerChainWords"`
+	Signers                []SignerInfo `json:"signers"`
 } {
 	return r.JSON200
 }
@@ -11689,6 +11729,8 @@ type CreateSshCertificateResponse struct {
 	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *Unprocessable
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
@@ -11724,6 +11766,11 @@ func (r CreateSshCertificateResponse) GetApplicationproblemJSON403() *Forbidden 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r CreateSshCertificateResponse) GetApplicationproblemJSON404() *NotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSshCertificateResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -13632,13 +13679,25 @@ func ParsePreviewEnrollmentResponse(rsp *http.Response) (*PreviewEnrollmentRespo
 				// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 				Payload string `json:"payload"`
 			} `json:"approvalDraft"`
-			JoinTokenFixesKind     *bool                                    `json:"joinTokenFixesKind,omitempty"`
-			Kind                   PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
-			MachineId              openapi_types.UUID                       `json:"machineId"`
-			Name                   string                                   `json:"name"`
-			SignerChainFingerprint string                                   `json:"signerChainFingerprint"`
-			SignerChainWords       string                                   `json:"signerChainWords"`
-			Signers                []SignerInfo                             `json:"signers"`
+			JoinTokenFixesKind *bool                                    `json:"joinTokenFixesKind,omitempty"`
+			Kind               PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
+			MachineId          openapi_types.UUID                       `json:"machineId"`
+			Name               string                                   `json:"name"`
+
+			// Requester What the requesting machine said about itself, and what the server observed. Stored at creation (method A).
+			Requester *struct {
+				// Hostname Self-reported by the machine. Not verified.
+				Hostname *string `json:"hostname"`
+
+				// Ip Source address as the server observed it (X-Forwarded-For only behind a trusted proxy).
+				Ip *string `json:"ip"`
+
+				// Os Self-reported by the machine. Not verified.
+				Os *string `json:"os"`
+			} `json:"requester,omitempty"`
+			SignerChainFingerprint string       `json:"signerChainFingerprint"`
+			SignerChainWords       string       `json:"signerChainWords"`
+			Signers                []SignerInfo `json:"signers"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -16099,6 +16158,13 @@ func ParseCreateSshCertificateResponse(rsp *http.Response) (*CreateSshCertificat
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Unprocessable

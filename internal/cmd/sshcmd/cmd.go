@@ -162,8 +162,11 @@ func newCertCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			// ssh runs this on every connection. Transient Connect errors (rate limits, network) must not
 			// reach the terminal: they are debug output, and ssh connects without a certificate.
-			if _, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], env.Now()); err != nil {
+			outcome, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], env.Now())
+			if err != nil {
 				debugf("hsulab ssh cert: %v", err)
+			} else if outcome == OutcomeRateLimited {
+				debugf("hsulab ssh cert: Connect rate limited the certificate request; using the normal keys")
 			}
 			return nil
 		},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,4 +157,17 @@ func TestProxyRecordsOnlyVerifiedHostKeys(t *testing.T) {
 	if !strings.Contains(stderr, "host keys not updated") {
 		t.Fatalf("stderr = %q", stderr)
 	}
+}
+
+// When the tunnel ends, the proxy closes its stdout (ssh reads end of file at once) and exits non-zero silently.
+func TestTunnelEndClosesStdoutAndExitsSilently(t *testing.T) {
+	pr, pw := io.Pipe()
+	err := tunnelEnded(pw)
+	if !errors.Is(err, clierr.ErrSilent) {
+		t.Fatalf("tunnel end = %v, want silent exit", err)
+	}
+	if _, werr := pw.Write([]byte("x")); werr == nil {
+		t.Fatal("stdout still open after the tunnel ended")
+	}
+	_ = pr.Close()
 }
