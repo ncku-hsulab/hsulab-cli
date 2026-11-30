@@ -31,9 +31,10 @@ func TestDecideChainStep(t *testing.T) {
 
 // fakeChain records which step EnsureChain took. refusals are returned by firstUse in order; nil means success.
 type fakeChain struct {
-	keys      []string
-	keysErr   error
-	passkey   bool
+	keys       []string
+	keysErr    error
+	passkey    bool
+	passkeyErr error
 	refusals  []error
 	calls     []string
 	firstUses int
@@ -46,7 +47,7 @@ func (f *fakeChain) chainKeys(context.Context) ([]string, error) {
 
 func (f *fakeChain) hasPasskey(context.Context) (bool, error) {
 	f.calls = append(f.calls, "passkey")
-	return f.passkey, nil
+	return f.passkey, f.passkeyErr
 }
 
 func (f *fakeChain) link(context.Context) error {
@@ -162,5 +163,21 @@ func TestExplainFirstUseErrorNamesThePasskeyRule(t *testing.T) {
 	var ce *clierr.Error
 	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "passkey") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestEnsureChainUnreadablePasskeyListUsesThePendingLink(t *testing.T) {
+	// /me/passkeys unavailable (404 on a stand-in Portal, or a network error): the chain is empty, so the
+	// pending link is used. It works for a passkey account and for another signed device alike.
+	env := &fakeChain{passkeyErr: errors.New("Portal GET /api/v1/me/passkeys: http_404")}
+	s, _, _, errOut := iostreams.Test()
+	if err := ensureChainWith(context.Background(), env, "mine", s); err != nil {
+		t.Fatalf("an unreadable passkey list must not fail enrollment: %v", err)
+	}
+	if !hasCall(env.calls, "link") || hasCall(env.calls, "firstUse") {
+		t.Fatalf("calls %v: want the pending link, not a first-use root", env.calls)
+	}
+	if strings.Contains(errOut.String(), "http_404") {
+		t.Errorf("the fallback must not print the lookup error: %q", errOut.String())
 	}
 }

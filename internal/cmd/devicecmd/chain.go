@@ -65,9 +65,10 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 	}
 	hasPasskey := false
 	if len(keys) == 0 {
-		if hasPasskey, err = env.hasPasskey(ctx); err != nil {
-			return err
-		}
+		// The pending link works for a passkey account and for any other signed device, so when the passkey list
+		// cannot be read, the link is the safe path: it is taken as if the account had a passkey.
+		passkey, passkeyErr := env.hasPasskey(ctx)
+		hasPasskey = passkey || passkeyErr != nil
 	}
 	switch decideChainStep(keys, mine, hasPasskey) {
 	case chainReady:
