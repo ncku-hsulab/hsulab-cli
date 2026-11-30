@@ -276,23 +276,3 @@ func remoteHostname(ctx context.Context, ssh sshRunner, target string) (string, 
 	}
 	return strings.TrimSpace(string(out)), nil
 }
-
-// enrollLocalNamed enrolls this computer without --name. Method A has no Portal sign-in, so the
-// check is Connect's answer: when it reports the name as taken, the next name is chosen and the
-// enrollment is retried. Connect refuses before it shows a device code, so nothing is left behind.
-func enrollLocalNamed(ctx context.Context, f *cmdutil.Factory, kind, joinSecret string, yes bool) (enrollResult, error) {
-	chooser := newNameChooser(f.IOStreams, yes, nil)
-	def := defaultLocalName()
-	for attempt := 1; ; attempt++ {
-		name, err := chooser.choose(ctx, def)
-		if err != nil {
-			return enrollResult{}, err
-		}
-		res, err := enrollLocal(ctx, f, name, kind, joinSecret, yes)
-		if err == nil || !isNameConflict(err) || attempt >= maxNameAttempts {
-			return res, err
-		}
-		chooser.reject(name)
-		def = name
-	}
-}

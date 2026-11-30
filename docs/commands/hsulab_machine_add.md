@@ -2,6 +2,14 @@
 
 Enroll this computer or a remote machine with HsuLab Connect
 
+### Synopsis
+
+Enroll this computer, or a remote machine over SSH, with HsuLab Connect.
+
+With no flags it is guided: it signs you in if needed, asks which machine to add, proposes a name, and
+sets up the device chain. Installing hsulabd on this computer asks for administrator rights through sudo
+(on Windows, run it from an elevated PowerShell).
+
 ```
 hsulab machine add [flags]
 ```
@@ -12,7 +20,7 @@ hsulab machine add [flags]
   -h, --help[=true|false]    help for add
       --join-secret string   LAB only: the secret of a signed join token (its administrator signers approve the machine)
       --kind string          PERSONAL or LAB (default "PERSONAL")
-      --name string          機器名稱（DNS 標籤，例如 gpu1）；省略時自動產生
+      --name string          machine name, a DNS label such as gpu1; derived when omitted
       --ssh string           enroll over SSH: user@host (run from your computer)
   -y, --yes[=true|false]     do not ask for confirmation
 ```

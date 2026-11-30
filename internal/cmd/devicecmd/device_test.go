@@ -28,6 +28,8 @@ type fakeConnect struct {
 	statuses []map[string]any
 	posts    []map[string]any
 	linkPath string
+	// chainKeys are the public keys in the person's chain, served by GET /device-keys.
+	chainKeys []string
 }
 
 func (c *fakeConnect) handler(t *testing.T) http.Handler {
@@ -43,6 +45,15 @@ func (c *fakeConnect) handler(t *testing.T) http.Handler {
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"code": "ABCD-EFGH", "words": wordlist.Fingerprint(pub), "expiresAt": time.Now().Add(10 * time.Minute),
 		})
+	})
+	mux.HandleFunc("GET /api/v1/device-keys", func(w http.ResponseWriter, _ *http.Request) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		items := []map[string]any{}
+		for _, k := range c.chainKeys {
+			items = append(items, map[string]any{"publicKey": k, "chainSeq": 0})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"userId": testUser, "chainRootKeyId": "root", "items": items})
 	})
 	mux.HandleFunc("GET /api/v1/device-link-requests/{code}", func(w http.ResponseWriter, _ *http.Request) {
 		c.mu.Lock()
@@ -80,6 +91,10 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // setup starts a signed-in CLI with the fake Connect and a fake Portal that mints Connect tokens.
 func setup(t *testing.T, c *fakeConnect) *cmdtest.Env {
 	t.Helper()
+	// By default the chain already exists without this computer, so a link is requested in the browser.
+	if c.chainKeys == nil {
+		c.chainKeys = []string{"someone-elses-key"}
+	}
 	connect := httptest.NewServer(c.handler(t))
 	t.Cleanup(connect.Close)
 	t.Setenv("HSULAB_CONNECT", connect.URL+"/api/v1")
@@ -120,7 +135,7 @@ func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 	if !strings.Contains(env.ErrOut.String(), strings.Join(wordlist.Fingerprint(key.Ed25519Public()), " ")) {
 		t.Fatalf("words not printed:\n%s", env.ErrOut)
 	}
-	if !strings.Contains(env.ErrOut.String(), "Added this computer") {
+	if !strings.Contains(env.ErrOut.String(), "已把這台電腦加入你的裝置鏈") {
 		t.Fatalf("no success line:\n%s", env.ErrOut)
 	}
 }
@@ -162,6 +177,7 @@ func TestApproveSignsTheDraftAfterConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.chainKeys = []string{policy.EncodeBase64URL(approver.Ed25519Public())}
 	c.statuses = []map[string]any{{
 		"code": "ABCD-EFGH", "status": "PENDING", "label": "phone", "words": wordlist.Fingerprint(newPub),
 		"publicKey": policy.EncodeBase64URL(newPub), "expiresAt": time.Now(),
@@ -204,6 +220,12 @@ func TestApproveRefusesAnotherKeysDraft(t *testing.T) {
 	noise := policy.EncodeBase64URL(make([]byte, 32))
 	c := &fakeConnect{}
 	env := setup(t, c)
+	// This computer is already in the chain, so approve goes straight to the draft check.
+	if mgr, err := env.Factory.Auth(); err == nil {
+		if approver, err := devicekey.Load(mgr.Portal); err == nil {
+			c.chainKeys = []string{policy.EncodeBase64URL(approver.Ed25519Public())}
+		}
+	}
 	payload, _ := jcs.Marshal(policy.DeviceLink{
 		Type: policy.TypeDeviceLink, UserID: testUser, ChainSeq: 1, PrevHash: "x",
 		NewKey:   policy.SignerRef{KeyID: policy.KeyIDFor(other), Type: policy.KeyTypeEd25519, PublicKey: policy.EncodeBase64URL(other), Label: "phone"},

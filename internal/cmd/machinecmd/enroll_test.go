@@ -1,11 +1,9 @@
 package machinecmd
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -189,37 +187,6 @@ func TestEnrollSSHRejectsBadTarget(t *testing.T) {
 	_, err := enrollSSH(context.Background(), &fakeSSH{t: t}, api, key, "-oProxyCommand=evil", "x", "PERSONAL", "", time.Now)
 	if err == nil {
 		t.Fatal("an option-like SSH target was accepted")
-	}
-}
-
-func TestEnrollDeviceShowsCodeAndReportsPendingGenesis(t *testing.T) {
-	fc, _, api, _, _, machine := newFixtures(t)
-	var shown []string
-	show := func(url, code string) error {
-		shown = append(shown, url, code)
-		return nil
-	}
-	var out bytes.Buffer
-	_, err := enrollDevice(context.Background(), api, policy.EncodeBase64URL(machine.Ed25519Public()), policy.EncodeBase64URL(machine.X25519Public()), "gpu1", "PERSONAL", "", &out, show, time.Millisecond,
-		func(string) error { return nil }, func(context.Context, []policy.SignerChain, json.RawMessage, []policy.Envelope) error { return nil })
-	var cliErr interface{ Error() string }
-	if !errors.As(err, new(interface{ Error() string })) || err == nil {
-		t.Fatalf("expected the pending-genesis error, got %v", err)
-	}
-	cliErr = err
-	if !strings.Contains(cliErr.Error(), "approved") {
-		t.Fatalf("error = %v", cliErr)
-	}
-	if len(shown) != 2 || shown[1] != "DEV-CODE-123" {
-		t.Fatalf("shown = %v", shown)
-	}
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-	if fc.polls < 2 {
-		t.Fatalf("polls = %d", fc.polls)
-	}
-	if !strings.Contains(out.String(), "approved") {
-		t.Fatalf("output = %q", out.String())
 	}
 }
 

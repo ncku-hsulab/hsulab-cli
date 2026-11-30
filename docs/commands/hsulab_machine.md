@@ -7,9 +7,8 @@ Enroll and manage machines running hsulabd (HsuLab Connect)
 A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon
 holds the machine key; Connect stores only the public key and the signed policy.
 
-Enroll over SSH from your computer (preferred): `hsulab machine add --ssh user@host`.
-On the machine itself, without SSH: `sudo hsulab machine add` (device code and QR).
-未指定 --name 時，機器名稱取自電腦名稱（--ssh 則取遠端主機名稱）；互動模式下可以確認或修改。
+Add this computer with `hsulab machine add` (it asks for sudo when needed), or enroll a remote
+machine over SSH with `hsulab machine add --ssh user@host`. The name is derived when --name is omitted.
 
 ### Options
 

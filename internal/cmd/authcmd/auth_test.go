@@ -74,7 +74,7 @@ func TestDeviceLoginOpensTheCodeInALocalBrowser(t *testing.T) {
 				if len(opened) != 0 {
 					t.Fatalf("opened %v", opened)
 				}
-				if !strings.Contains(status, "open this link on any device") {
+				if !strings.Contains(status, "請在任一裝置打開這個連結") {
 					t.Fatalf("status:\n%s", status)
 				}
 				return
@@ -82,7 +82,7 @@ func TestDeviceLoginOpensTheCodeInALocalBrowser(t *testing.T) {
 			if len(opened) != 1 || !strings.HasSuffix(opened[0], "/device?user_code=WDJB-MJHT") {
 				t.Fatalf("opened %v, want the prefilled verification link", opened)
 			}
-			if !strings.Contains(status, "Check that it shows this code") {
+			if !strings.Contains(status, "請確認頁面顯示這個代碼") {
 				t.Fatalf("status:\n%s", status)
 			}
 		})

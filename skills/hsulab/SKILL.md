@@ -294,12 +294,17 @@ A machine runs `hsulabd`, the daemon that keeps the machine's key and connects i
 Connect. Machines are enrolled by a person, not by you.
 
 - `hsulab machine list` and `hsulab machine show <machine>` read the machines you can see.
-- `hsulab machine add --ssh user@host` enrolls a remote machine over SSH. `--name` is optional: the
-  default is the remote host name, which a person can change at the prompt. Without a terminal the
-  default is used and printed, and a taken name gets the next free `-N`. It installs the daemon on
-  that machine and asks for sudo there. A person must watch and approve
-  the SSH prompts; never supply passwords. Without `--ssh`, the command runs on the machine itself
-  with `sudo` and shows a device code and QR code for the Portal approval page.
+- `hsulab machine add` with no flags is guided. It signs the person in through the browser if needed,
+  asks "which machine" (this computer, or another one over SSH), proposes a name from the computer or
+  remote host name, and makes sure this computer is in the person's device chain (the browser may ask the
+  person to approve this computer with a passkey). It then installs hsulabd and enrolls with the
+  computer's device key. Installing on this computer asks for sudo; the person types the password at
+  sudo's own prompt. Never supply passwords. On Windows the terminal must already be elevated.
+- `hsulab machine add --ssh user@host` does the same for a remote machine over SSH: the name defaults to
+  the remote host name, and the SSH prompts are the person's to answer. `--name` overrides the name. A
+  taken name is retried with the next free `-N`.
+- A machine name is a DNS label: lowercase letters, digits and hyphens, 1 to 40 characters, not starting or
+  ending with a hyphen. An invalid `--name` is refused before anything changes.
 - `hsulab machine remove <machine>` shows the routes, grants and local accounts it affects and
   asks for the machine name. Show the preview to the person before you confirm. It does not remove the
   local accounts: to delete them, run `hsulab machine accounts remove` first and wait for its result.
@@ -329,11 +334,6 @@ Connect. Machines are enrolled by a person, not by you.
   with the dashboard, then confirm. Only the machine-key signature runs with `sudo`, which asks the
   person for their password. This computer's device key then links the machine into the new chain,
   and both documents are sent to HsuLab Connect. Grants and services are kept.
-- `hsulab machine add` (method A) prints six fingerprint words for the machine's key. Ask the person
-  to compare them with the approval page before they approve. Method B prints the machine and
-  signer-chain words after approval.
-- `hsulab machine add` (method A) with `--yes` skips the confirmation of the signer-chain words. Use
-  it only when the person has already compared the words on the approval page.
 - `hsulab device link` adds this computer to the person's signed devices. It prints the computer's key
   words and a code, opens the signing page in the Portal, and waits. The person's passkey signs once.
   Ask the person to compare the words with the page; do not sign anything for them.

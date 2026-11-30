@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/mdp/qrterminal/v3"
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -18,8 +17,6 @@ import (
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
@@ -31,124 +28,11 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon
 holds the machine key; Connect stores only the public key and the signed policy.
 
-Enroll over SSH from your computer (preferred): ` + "`hsulab machine add --ssh user@host`" + `.
-On the machine itself, without SSH: ` + "`sudo hsulab machine add`" + ` (device code and QR).
-未指定 --name 時，機器名稱取自電腦名稱（--ssh 則取遠端主機名稱）；互動模式下可以確認或修改。`,
+Add this computer with ` + "`hsulab machine add`" + ` (it asks for sudo when needed), or enroll a remote
+machine over SSH with ` + "`hsulab machine add --ssh user@host`" + `. The name is derived when --name is omitted.`,
 	}
 	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f))
 	return cmd
-}
-
-func newAddCmd(f *cmdutil.Factory) *cobra.Command {
-	var target, name, kind, joinSecret string
-	var yes bool
-	cmd := &cobra.Command{
-		Use:   "add",
-		Short: "Enroll this computer or a remote machine with HsuLab Connect",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if joinSecret != "" && kind != "LAB" {
-				return clierr.UsageError("--join-secret enrolls a LAB machine: add --kind LAB")
-			}
-			nameArg := ""
-			if name != "" {
-				nameArg = " --name " + name
-			}
-			if target == "" {
-				if !isRoot() {
-					return clierr.UsageError("choose a method: `hsulab machine add --ssh user@host%s` from your computer, or `sudo hsulab machine add%s` on the machine", nameArg, nameArg)
-				}
-			}
-			ctx := cmd.Context()
-			var res enrollResult
-			var err error
-			switch {
-			case target != "":
-				var key *deviceKey
-				var api *connectapi.ClientWithResponses
-				if key, err = enrollmentKey(f); err != nil {
-					return err
-				}
-				if api, err = newConnect(f); err != nil {
-					return err
-				}
-				if name == "" {
-					if name, err = chooseSSHName(ctx, systemSSH{}, api, f.IOStreams, yes, target); err != nil {
-						return err
-					}
-				}
-				res, err = enrollSSH(ctx, systemSSH{}, api, key, target, name, kind, joinSecret, time.Now)
-			case name != "":
-				// Method A runs on the machine, which has no Portal sign-in. Connect's enrollment endpoints
-				// take the poll secret instead of a token.
-				res, err = enrollLocal(ctx, f, name, kind, joinSecret, yes)
-			default:
-				res, err = enrollLocalNamed(ctx, f, kind, joinSecret, yes)
-			}
-			if err != nil {
-				return err
-			}
-			printer, err := f.Printer()
-			if err != nil {
-				return err
-			}
-			return printer.Print(res, func(t *output.Table) {
-				t.Field("Machine", res.Name+" ("+res.MachineID+")")
-				if res.MachineWords != "" {
-					t.Field("Machine words", res.MachineWords)
-				}
-				if res.SignerWords != "" {
-					t.Field("Signer chain words", res.SignerWords)
-				}
-			})
-		},
-	}
-	cmd.Flags().StringVar(&target, "ssh", "", "enroll over SSH: user@host (run from your computer)")
-	cmd.Flags().StringVar(&name, "name", "", "機器名稱（DNS 標籤，例如 gpu1）；省略時自動產生")
-	cmd.Flags().StringVar(&kind, "kind", "PERSONAL", "PERSONAL or LAB")
-	cmd.Flags().StringVar(&joinSecret, "join-secret", "", "LAB only: the secret of a signed join token (its administrator signers approve the machine)")
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
-	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions([]string{"PERSONAL", "LAB"}, cobra.ShellCompDirectiveNoFileComp))
-	return cmd
-}
-
-// enrollLocal runs method A on this machine: it needs the local daemon's public key first.
-func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind, joinSecret string, yes bool) (enrollResult, error) {
-	api, err := connectapi.NewClientWithResponses(connectapi.ServerURL(), connectapi.WithHTTPClient(f.HTTP()))
-	if err != nil {
-		return enrollResult{}, err
-	}
-	var id localapi.Identity
-	if err := localapi.NewClient(localapi.Endpoint).Get(ctx, "identity", &id); err != nil {
-		return enrollResult{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "daemon_not_running", Message: "hsulabd is not running here: " + err.Error(), Hint: "run `sudo hsulab daemon install` first"}
-	}
-	words, err := machineWords(id.Ed25519)
-	if err != nil {
-		return enrollResult{}, err
-	}
-	show := func(url, code string) error {
-		fmt.Fprintf(f.IOStreams.ErrOut, "Open this link on your signed-in computer, or scan the code:\n%s\nDevice code: %s\n", url, code)
-		fmt.Fprintf(f.IOStreams.ErrOut, "Machine key: %s\nMachine words: %s\nCompare these words with the approval page before you approve.\n", id.MachineKeyID, words)
-		qrterminal.GenerateHalfBlock(url, qrterminal.L, f.IOStreams.ErrOut)
-		return nil
-	}
-	// The daemon pins version 1 only after this local confirmation (PROTOCOL.md 12.1, S5 follow-ups).
-	confirm := func(signerWords string) error {
-		fmt.Fprintf(f.IOStreams.ErrOut, "Signer chain words: %s\n", signerWords)
-		return cmdutil.Confirm(f.IOStreams, yes, "Do the signer chain words match the approval page?")
-	}
-	pin := func(ctx contextT, signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) error {
-		body, err := core.GenesisJSON(signers, envelope, machineProof)
-		if err != nil {
-			return err
-		}
-		var out map[string]uint64
-		if err := localapi.NewClient(localapi.Endpoint).Post(ctx, "genesis", body, &out); err != nil {
-			return &clierr.Error{Exit: clierr.ExitInvalid, Code: "genesis_rejected", Message: err.Error()}
-		}
-		return nil
-	}
-	return enrollDevice(ctx, api, id.Ed25519, id.X25519, name, kind, joinSecret, f.IOStreams.ErrOut, show, 3*time.Second, confirm, pin)
 }
 
 func newListCmd(f *cmdutil.Factory) *cobra.Command {

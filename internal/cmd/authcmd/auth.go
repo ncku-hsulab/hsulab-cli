@@ -11,16 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
-
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
@@ -144,30 +144,10 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	streams := f.IOStreams
 	var result *auth.LoginResult
 	noDisplay := isHeadless()
-	// D6: a browser sign-in may add this computer's key to the person's device chain. The key is
-	// created before the sign-in, and the request needs the chain head that Connect reports now.
-	browser := !opts.device && (opts.web || !noDisplay)
-	var linkKey *devicekey.Key
-	if browser && !reverify {
-		key, err := devicekey.Load(manager.Portal)
-		if err != nil {
-			return fmt.Errorf("prepare this computer's key: %w", err)
-		}
-		payload, reason, err := deviceLinkRequest(ctx, f, key, deviceName)
-		switch {
-		case err != nil:
-			cmdutil.Status(streams, "note: this sign-in will not add this computer to your devices (%v)", err)
-		case payload != "":
-			request.DeviceLink = payload
-			linkKey = key
-		default:
-			cmdutil.Status(streams, "note: this sign-in will not add this computer to your devices (%s)", reason)
-		}
-	}
 	if opts.device || (!opts.web && noDisplay) {
 		code, err := auth.StartDevice(ctx, f.HTTP(), server, request)
 		if err != nil {
-			return fmt.Errorf("start device sign-in: %w", err)
+			return fmt.Errorf("開始裝置登入: %w", err)
 		}
 		link := code.VerificationURIComplete
 		if link == "" {
@@ -177,10 +157,10 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		// With a local browser (--device on a desktop), open the link with the code filled in;
 		// the Portal shows the code large so it can be compared with the one printed here.
 		if !opts.noBrowser && !noDisplay && code.VerificationURIComplete != "" && f.Browser(code.VerificationURIComplete) == nil {
-			cmdutil.Status(streams, "Opened the Portal in your browser. Check that it shows this code, then approve %q:\n\n  %s\n\nIf nothing happened, open %s (expires in %d minutes)\nWaiting for approval…",
+			cmdutil.Status(streams, "已開啟瀏覽器。請確認頁面顯示這個代碼，然後核准 %q：\n\n  %s\n\n如果沒有出現，請打開 %s（%d 分鐘內有效）\n等待核准中…",
 				deviceName, code.UserCode, link, minutes)
 		} else {
-			cmdutil.Status(streams, "To sign in, open this link on any device and approve %q:\n\n  %s\n\nCode: %s (expires in %d minutes)\nWaiting for approval…",
+			cmdutil.Status(streams, "請在任一裝置打開這個連結，並核准 %q：\n\n  %s\n\n代碼: %s（%d 分鐘內有效）\n等待核准中…",
 				deviceName, link, code.UserCode, minutes)
 		}
 		result, err = auth.PollDevice(ctx, f.HTTP(), server, code)
@@ -192,40 +172,34 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		defer cancel()
 		result, err = auth.BrowserLogin(ctx, f.HTTP(), server, request, func(url string) {
 			if opts.noBrowser || f.Browser(url) != nil {
-				cmdutil.Status(streams, "Open this link to sign in:\n\n  %s\n", url)
+				cmdutil.Status(streams, "請打開這個連結登入：\n\n  %s\n", url)
 			} else {
-				cmdutil.Status(streams, "Opened the Portal in your browser. If nothing happened, open:\n\n  %s\n", url)
+				cmdutil.Status(streams, "已開啟瀏覽器。如果沒有出現，請打開：\n\n  %s\n", url)
 			}
-			cmdutil.Status(streams, "Waiting for sign-in…")
+			cmdutil.Status(streams, "等待登入中…")
 		})
 		if err != nil {
 			return loginError(err)
 		}
 	}
 	if err := manager.Save(ctx, server, result, deviceName); err != nil {
-		return fmt.Errorf("store credentials: %w", err)
-	}
-	if linkKey != nil {
-		if result.Token.DeviceLink == nil {
-			cmdutil.Status(streams, "This computer was not added to your devices; approve it on the web later.")
-		} else if err := publishDeviceLink(ctx, f, result.Token.DeviceLink, deviceName); err != nil {
-			cmdutil.Status(streams, "warning: %v", err)
-		} else {
-			cmdutil.Status(streams, "Added this computer's key to your signed devices.")
-		}
+		return fmt.Errorf("儲存登入資料: %w", err)
 	}
 	// The ID token carries only the subject; the Portal reports the account itself. This is
 	// also the first authenticated call, so it proves the new sign-in works.
 	identity, err := currentAccount(ctx, f)
 	if err != nil {
-		return fmt.Errorf("signed in, but the Portal API did not accept the new credentials: %w", err)
+		return fmt.Errorf("已登入，但 Portal 不接受新的登入資料: %w", err)
 	}
 	if err := manager.SetIdentity(identity); err != nil {
 		return err
 	}
-	// Chain root on first sign-in, in any sign-in mode (PROTOCOL.md 12.1, 2026-11-30).
-	outcome, rootErr := registerChainRoot(ctx, f, manager.Portal, deviceName)
-	explainRootOutcome(streams, outcome, rootErr)
+	// After sign-in the device chain must include this computer. The bootstrap starts the chain or runs
+	// the browser link itself, so the person never has to run a setup command (any sign-in mode).
+	if err := devicecmd.EnsureChain(ctx, f, DeviceSession(f), deviceName, opts.noBrowser); err != nil {
+		// The sign-in worked. `machine add` and `device` commands try the same step again.
+		cmdutil.Status(streams, "注意：這台電腦還沒有加入你的裝置鏈（%v）。之後執行 hsulab machine add 時會再試一次。", err)
+	}
 	result.Identity = identity
 	printer, err := f.Printer()
 	if err != nil {
@@ -253,16 +227,71 @@ func currentAccount(ctx context.Context, f *cmdutil.Factory) (auth.Identity, err
 	return auth.Identity{Subject: me.Id.String(), Username: me.Username, Name: me.DisplayName, Email: string(me.Email)}, nil
 }
 
+// DeviceSession are the sign-in hooks the device commands use: the same browser sign-in as `auth login`.
+func DeviceSession(f *cmdutil.Factory) devicecmd.Session {
+	return devicecmd.Session{
+		Ensure: func(ctx context.Context) error { return EnsureSignedIn(ctx, f) },
+		Login:  func(ctx context.Context) error { return LoginInline(ctx, f) },
+	}
+}
+
+// EnsureSignedIn signs the person in through the browser when there is no usable sign-in: none stored,
+// or the Portal ended it. It does nothing when the stored sign-in still works.
+func EnsureSignedIn(ctx context.Context, f *cmdutil.Factory) error {
+	usable, err := hasUsableSignIn(ctx, f)
+	if err != nil {
+		return err
+	}
+	return ensureSignedInWith(f.IOStreams, usable, func() error { return LoginInline(ctx, f) })
+}
+
+// hasUsableSignIn reports whether a stored sign-in still gets tokens from the Portal.
+func hasUsableSignIn(ctx context.Context, f *cmdutil.Factory) (bool, error) {
+	manager, err := f.Auth()
+	if err != nil {
+		return false, err
+	}
+	creds, err := manager.Credentials()
+	if errors.Is(err, auth.ErrNoCredentials) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_, tokenErr := manager.Token(ctx, creds.Server.PortalResource, "")
+	switch {
+	case tokenErr == nil:
+		return true, nil
+	case errors.Is(tokenErr, auth.ErrNoCredentials), errors.Is(tokenErr, auth.ErrSessionEnded):
+		return false, nil
+	}
+	return false, tokenErr
+}
+
+// ensureSignedInWith runs login only when the sign-in is not usable.
+func ensureSignedInWith(streams *iostreams.IOStreams, usable bool, login func() error) error {
+	if usable {
+		return nil
+	}
+	cmdutil.Status(streams, "尚未登入，正在開啟瀏覽器登入。")
+	return login()
+}
+
+// LoginInline runs the same sign-in as `hsulab auth login`, with its defaults.
+func LoginInline(ctx context.Context, f *cmdutil.Factory) error {
+	return runLogin(ctx, f, &loginOptions{}, false)
+}
+
 func loginError(err error) error {
 	var oe *auth.OAuthError
 	if errors.As(err, &oe) {
 		switch oe.Code {
 		case "access_denied":
-			return &clierr.Error{Exit: clierr.ExitAuth, Code: "access_denied", Message: "sign-in was denied"}
+			return &clierr.Error{Exit: clierr.ExitAuth, Code: "access_denied", Message: "登入被拒絕"}
 		case "expired_token":
-			return &clierr.Error{Exit: clierr.ExitAuth, Code: "expired_token", Message: "the sign-in code expired", Hint: "run `hsulab auth login --device` again"}
+			return &clierr.Error{Exit: clierr.ExitAuth, Code: "expired_token", Message: "登入代碼已過期", Hint: "請執行 hsulab auth login --device 再試一次"}
 		}
-		return &clierr.Error{Exit: clierr.ExitAuth, Code: oe.Code, Message: "sign-in failed: " + oe.Error(), Err: err}
+		return &clierr.Error{Exit: clierr.ExitAuth, Code: oe.Code, Message: "登入失敗: " + oe.Error(), Err: err}
 	}
 	return err
 }
