@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -43,23 +42,15 @@ func (b *sshBackend) ConnectSSH(_ context.Context, machine string) (io.ReadWrite
 	return client, nil
 }
 
-// startSSHServer serves the local API on a short unix socket path (macOS limits its length).
+// startSSHServer serves the local API on this platform's endpoint (testListener) and returns the
+// endpoint the client dials.
 func startSSHServer(t *testing.T, b ConnectBackend) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "hsd")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	sock := filepath.Join(dir, "s.sock")
-	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ln, endpoint := testListener(t)
 	srv := &http.Server{Handler: Handler(b.(Backend)), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return sock
+	return endpoint
 }
 
 func TestSSHProxyTakeoverEchoesAndKeepsBufferedBytes(t *testing.T) {
