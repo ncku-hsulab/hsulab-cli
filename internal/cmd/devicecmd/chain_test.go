@@ -31,6 +31,8 @@ func TestDecideChainStep(t *testing.T) {
 
 // fakeChain records which step EnsureChain took. refusals are returned by firstUse in order; nil means success.
 type fakeChain struct {
+	// keysAfter, when set, is what chainKeys reports after the first use (the chain moved on).
+	keysAfter  []string
 	keys       []string
 	keysErr    error
 	passkey    bool
@@ -42,6 +44,9 @@ type fakeChain struct {
 
 func (f *fakeChain) chainKeys(context.Context) ([]string, error) {
 	f.calls = append(f.calls, "keys")
+	if f.firstUses > 0 && f.keysAfter != nil {
+		return f.keysAfter, f.keysErr
+	}
 	return f.keys, f.keysErr
 }
 
@@ -179,5 +184,82 @@ func TestEnsureChainUnreadablePasskeyListUsesThePendingLink(t *testing.T) {
 	}
 	if strings.Contains(errOut.String(), "http_404") {
 		t.Errorf("the fallback must not print the lookup error: %q", errOut.String())
+	}
+}
+
+func TestDecideRelinkAsksOnATerminal(t *testing.T) {
+	timeout := &clierr.Error{Exit: clierr.ExitError, Code: linkTimeoutCode, Message: "10 分鐘內沒有完成核准"}
+	t.Setenv("CI", "")
+	t.Setenv("HSULAB_NO_TTY", "")
+	s, in, _, errOut := iostreams.Test()
+	s.SetTTY(true)
+	in.WriteString("y\n")
+	again, err := decideRelink(context.Background(), s, timeout)
+	if err != nil || !again {
+		t.Fatalf("yes must run the link again: %v, %v", again, err)
+	}
+	if !strings.Contains(errOut.String(), "要重新產生代碼嗎？") {
+		t.Errorf("the question is missing: %q", errOut.String())
+	}
+	in.WriteString("n\n")
+	if again, err := decideRelink(context.Background(), s, timeout); again || err == nil {
+		t.Fatalf("no must stop: %v, %v", again, err)
+	}
+}
+
+func TestDecideRelinkWithoutATerminalReturnsTheErrorOnce(t *testing.T) {
+	timeout := &clierr.Error{Exit: clierr.ExitError, Code: linkTimeoutCode, Message: "10 分鐘內沒有完成核准"}
+	s, _, _, _ := iostreams.Test() // no terminal: never loop, return the clear message
+	again, err := decideRelink(context.Background(), s, timeout)
+	if again || !errors.Is(err, timeout) {
+		t.Fatalf("a timeout without a terminal must return the error: %v, %v", again, err)
+	}
+}
+
+func TestDecideRelinkLeavesOtherErrorsAlone(t *testing.T) {
+	other := errors.New("offline")
+	if again, err := decideRelink(context.Background(), nil, other); again || !errors.Is(err, other) {
+		t.Fatalf("got %v, %v", again, err)
+	}
+}
+
+func TestEnsureChainSeqMismatchIsSuccessWhenThisKeyIsLinked(t *testing.T) {
+	// A second run finds the first run's link: first use answers device_chain_seq_mismatch, and the key is in the
+	// chain now. That is success, not an error.
+	env := &fakeChain{
+		refusals:  []error{&rootRefused{Code: "device_chain_seq_mismatch"}},
+		keysAfter: []string{"mine"},
+	}
+	if err := ensureChainWith(context.Background(), env, "mine", streamsForTest()); err != nil {
+		t.Fatalf("an already linked key must be success: %v", err)
+	}
+}
+
+func TestEnsureChainSeqMismatchWithoutTheKeyIsAnError(t *testing.T) {
+	env := &fakeChain{
+		refusals:  []error{&rootRefused{Code: "device_chain_seq_mismatch"}},
+		keysAfter: []string{"someone-else"},
+	}
+	if err := ensureChainWith(context.Background(), env, "mine", streamsForTest()); err == nil {
+		t.Fatal("a seq mismatch without this key in the chain must still fail")
+	}
+}
+
+func TestEnsureChainRecentRefusalLogsInWithReverifyOnceAndDoesNotLoop(t *testing.T) {
+	// The reverify sign-in must not start the chain again. The fake counts logins: exactly one.
+	refusal := &rootRefused{Code: "recent_verification_required"}
+	env := &fakeChain{refusals: []error{refusal, refusal}}
+	err := ensureChainWith(context.Background(), env, "mine", streamsForTest())
+	if err == nil {
+		t.Fatal("a refusal after the one re-verification must fail")
+	}
+	logins := 0
+	for _, c := range env.calls {
+		if c == "login" {
+			logins++
+		}
+	}
+	if logins != 1 {
+		t.Fatalf("logins %d, want exactly one re-verification", logins)
 	}
 }

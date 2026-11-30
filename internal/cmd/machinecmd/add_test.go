@@ -10,6 +10,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -29,6 +30,9 @@ func stubSudo(t *testing.T, standIn func(ctx context.Context) *exec.Cmd) *[][]st
 func trueCmd(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, "true") }
 
 func TestLocalRunnerBuildsSudoReexecArguments(t *testing.T) {
+	// The effective Connect settings must reach the root child: sudo resets the environment.
+	t.Setenv("HSULAB_CONNECT", "http://connect-api:8080/api/v1")
+	t.Setenv("HSULAB_PORTAL", "https://portal.hsulab.net")
 	calls := stubSudo(t, trueCmd)
 	streams, _, _, errOut := iostreams.Test()
 	l := &localRunner{exe: "/usr/local/bin/hsulab", streams: streams}
@@ -38,12 +42,21 @@ func TestLocalRunnerBuildsSudoReexecArguments(t *testing.T) {
 	if _, err := l.Run(context.Background(), "", remoteIdentity, nil, false); err != nil {
 		t.Fatal(err)
 	}
-	want := [][]string{
-		{"--", "/usr/local/bin/hsulab", "daemon", "install", "--yes"},
-		{"--", "/usr/local/bin/hsulab", "daemon", "identity"},
+	if len(*calls) != 2 {
+		t.Fatalf("sudo calls %v", *calls)
 	}
-	if len(*calls) != 2 || strings.Join((*calls)[0], " ") != strings.Join(want[0], " ") || strings.Join((*calls)[1], " ") != strings.Join(want[1], " ") {
-		t.Fatalf("sudo calls %v, want %v", *calls, want)
+	install := strings.Join((*calls)[0], " ")
+	identity := strings.Join((*calls)[1], " ")
+	if !strings.HasPrefix(install, "-- env ") || !strings.HasSuffix(install, " /usr/local/bin/hsulab daemon install --yes") {
+		t.Fatalf("install argv %q", install)
+	}
+	if !strings.HasSuffix(identity, " /usr/local/bin/hsulab daemon identity") {
+		t.Fatalf("identity argv %q", identity)
+	}
+	for _, want := range []string{"HSULAB_CONNECT=http://connect-api:8080/api/v1", "HSULAB_PORTAL=https://portal.hsulab.net", "HSULAB_CONFIG_DIR="} {
+		if !strings.Contains(install, want) {
+			t.Errorf("sudo argv lacks %s: %q", want, install)
+		}
 	}
 	if !l.installed {
 		t.Error("a successful install must be recorded for rollback")
@@ -113,8 +126,8 @@ func TestLocalDaemonArgsMapsEveryTemplate(t *testing.T) {
 }
 
 func TestOwnerReexecArgs(t *testing.T) {
-	got := strings.Join(ownerReexecArgs("alice", "/usr/local/bin/hsulab", []string{"machine", "add", "--name", "gpu1"}), " ")
-	if got != "-u alice -- /usr/local/bin/hsulab machine add --name gpu1" {
+	got := strings.Join(ownerReexecArgs("alice", "/usr/local/bin/hsulab", []string{"machine", "add", "--name", "gpu1"}, []string{"HSULAB_CONNECT=x"}), " ")
+	if got != "-u alice -- env HSULAB_CONNECT=x /usr/local/bin/hsulab machine add --name gpu1" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -271,7 +284,7 @@ func TestPromptSSHTargetReasksUntilValid(t *testing.T) {
 	streams, in, _, errOut := iostreams.Test()
 	streams.SetTTY(true)
 	in.WriteString("not a target\nops@gpu1.example.edu\n")
-	got, err := promptSSHTarget(streams)
+	got, err := promptSSHTarget(context.Background(), streams)
 	if err != nil || got != "ops@gpu1.example.edu" {
 		t.Fatalf("got %q, %v", got, err)
 	}
@@ -283,6 +296,7 @@ func TestPromptSSHTargetReasksUntilValid(t *testing.T) {
 func runtimeEuidRoot() bool { return os.Geteuid() == 0 }
 
 func TestCodeEnrollmentReexecsItselfUnderSudoWhenNotRoot(t *testing.T) {
+	t.Setenv("HSULAB_CONNECT", "http://connect-api:8080/api/v1")
 	if runtimeEuidRoot() {
 		t.Skip("running as root: the sudo re-exec is not taken")
 	}
@@ -298,11 +312,52 @@ func TestCodeEnrollmentReexecsItselfUnderSudoWhenNotRoot(t *testing.T) {
 	if err := runCodeEnrollment(context.Background(), f, addRequest{name: "gpu1", kind: "PERSONAL", yes: true}); err != nil {
 		t.Fatal(err)
 	}
+	// The effective Connect settings travel with the re-exec: sudo drops the environment otherwise.
+	joined := strings.Join(got, " ")
+	if !strings.Contains(joined, "HSULAB_CONNECT=http://connect-api:8080/api/v1") || !strings.Contains(joined, "HSULAB_CONFIG_DIR=") {
+		t.Fatalf("the sudo argv must carry the Connect settings and config dir: %q", joined)
+	}
 	// The last arguments are: machine add --code --name gpu1 --yes, after "-- <exe>".
 	if len(got) < 4 || got[0] != "--" || strings.Join(got[len(got)-6:], " ") != "machine add --code --name gpu1 --yes" {
 		t.Fatalf("sudo arguments %v", got)
 	}
 	if !strings.Contains(errOut.String(), "系統管理員權限") {
 		t.Errorf("status %q", errOut.String())
+	}
+}
+
+func TestLocalInstallPassesTheLocalPortalOrigin(t *testing.T) {
+	calls := stubSudo(t, trueCmd)
+	streams, _, _, _ := iostreams.Test()
+	l := &localRunner{exe: "/bin/hsulab", portal: "http://localhost:5173", streams: streams}
+	if _, err := l.Run(context.Background(), "", remoteInstall, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	argv := strings.Join((*calls)[0], " ")
+	if !strings.HasSuffix(argv, "/bin/hsulab daemon install --yes --portal http://localhost:5173") {
+		t.Fatalf("install must carry the Portal it trusts: %q", argv)
+	}
+}
+
+func TestRemoteInstallForQuotesOnlyAValidOrigin(t *testing.T) {
+	cmd, err := remoteInstallFor("https://portal.hsulab.net")
+	if err != nil || !strings.HasSuffix(cmd, `daemon install --yes --portal 'https://portal.hsulab.net'`) {
+		t.Fatalf("got %q, %v", cmd, err)
+	}
+	for _, bad := range []string{"https://x.example';rm -rf /;'", "https://x.example/p", "http://x y"} {
+		if _, err := remoteInstallFor(bad); err == nil {
+			t.Errorf("%q must not reach a remote shell", bad)
+		}
+	}
+}
+
+func TestPortalOriginForProductionIsEmpty(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("HSULAB_CONFIG_DIR", cfgDir)
+	streams, _, _, _ := iostreams.Test()
+	f := &cmdutil.Factory{IOStreams: streams, Config: config.Load}
+	got, err := portalOriginFor(f)
+	if err != nil || got != "" {
+		t.Fatalf("production must pass no --portal, got %q, %v", got, err)
 	}
 }

@@ -31,7 +31,13 @@ type sshRunner interface {
 
 // systemSSH is the production runner: the system's ssh client, with the terminal attached when a
 // sudo password may be asked.
-type systemSSH struct{}
+type systemSSH struct {
+	// Portal is the origin the remote daemon trusts (its install passes it). Empty means production.
+	Portal string
+}
+
+// portalOrigin is the Portal origin a runner passes on install. Only the install step uses it.
+func (s systemSSH) portalOrigin() string { return s.Portal }
 
 func (systemSSH) Run(ctx context.Context, target, command string, stdin []byte, tty bool) ([]byte, error) {
 	args := []string{}
@@ -93,10 +99,15 @@ func machineWords(ed25519B64 string) (string, error) {
 // enrollment with Connect.
 func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithResponses, key *deviceKey, target, name, kind, joinSecret string, now func() time.Time) (enrollResult, error) {
 	res := enrollResult{Name: name, Kind: kind, Method: "ssh"}
-	if !sshTargetPattern.MatchString(target) {
+	// The local runner enrolls this computer, which has no SSH target: only a real target is checked.
+	if target != "" && !sshTargetPattern.MatchString(target) {
 		return res, clierr.UsageError("--ssh must be user@host or host, got %q", target)
 	}
-	if _, err := ssh.Run(ctx, target, remoteInstall, nil, true); err != nil {
+	install, err := installCommandFor(ssh)
+	if err != nil {
+		return res, err
+	}
+	if _, err := ssh.Run(ctx, target, install, nil, true); err != nil {
 		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: "在 " + target + " 安裝 hsulabd 失敗", Err: err}
 	}
 	res.installed = true
@@ -605,4 +616,28 @@ func readIdentityWhenReady(ctx context.Context, ssh sshRunner, target string) ([
 		}
 	}
 	return nil, lastErr
+}
+
+// portalInstaller is implemented by the runners that install hsulabd for a given Portal.
+type portalInstaller interface{ portalOrigin() string }
+
+// installCommandFor is the install step for ssh: the fixed template, with --portal when the runner names a Portal.
+func installCommandFor(ssh sshRunner) (string, error) {
+	p, ok := ssh.(portalInstaller)
+	if !ok || p.portalOrigin() == "" {
+		return remoteInstall, nil
+	}
+	return remoteInstallFor(p.portalOrigin())
+}
+
+// portalOriginPattern is the shape of an origin that may be quoted into the remote command (no quotes, spaces or
+// shell syntax). The daemon re-checks it with verifierFor.
+var portalOriginPattern = regexp.MustCompile(`^https?://[A-Za-z0-9.:\[\]-]+$`)
+
+// remoteInstallFor is remoteInstall with --portal, for a Portal origin that the remote daemon must trust.
+func remoteInstallFor(origin string) (string, error) {
+	if !portalOriginPattern.MatchString(origin) {
+		return "", clierr.UsageError("the Portal origin %q cannot be passed to a remote machine", origin)
+	}
+	return remoteInstall + " --portal '" + origin + "'", nil
 }

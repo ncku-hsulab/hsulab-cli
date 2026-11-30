@@ -39,6 +39,7 @@ The daemon's key and policy live in /var/lib/hsulabd (macOS and Linux) or Progra
 
 func newInstallCmd(f *cmdutil.Factory) *cobra.Command {
 	var yes bool
+	var portal string
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Install hsulabd as a system service and start it",
@@ -52,10 +53,16 @@ until you run ` + "`hsulab machine add`" + `.`,
 				return err
 			}
 			layout := layoutFor(h)
+			if _, err := verifierFor(portal); err != nil {
+				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "bad_portal", Message: err.Error()}
+			}
 			if !h.Elevated() {
 				args := []string{"daemon", "install"}
 				if yes {
 					args = append(args, "--yes")
+				}
+				if portal != "" {
+					args = append(args, "--portal", portal)
 				}
 				if err := sudoReexec(f.IOStreams.ErrOut, args); err != nil {
 					return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: "installing the service needs administrator rights: " + err.Error()}
@@ -78,6 +85,9 @@ until you run ` + "`hsulab machine add`" + `.`,
 			if err := ledger.Add(service.LedgerEntry{Kind: service.KindFile, Path: layout.StateDir}); err != nil {
 				return err
 			}
+			if err := recordPortal(layout, portal); err != nil {
+				return err
+			}
 			if err := recordOwner(layout, h.Owner); err != nil {
 				return err
 			}
@@ -96,6 +106,7 @@ until you run ` + "`hsulab machine add`" + `.`,
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	cmd.Flags().StringVar(&portal, "portal", "", "Portal origin this daemon trusts (default: production); set once at install")
 	return cmd
 }
 
@@ -294,6 +305,19 @@ func recordOwner(layout service.Layout, owner OwnerIdentity) error {
 		s.OwnerAccount, s.OwnerUID, s.OwnerSID = owner.Account, owner.UID, owner.SID
 		s.AutoUpdate = true
 	})
+}
+
+// recordPortal stores the Portal origin the daemon trusts. An empty origin keeps the stored one (a reinstall
+// without --portal does not silently return to production).
+func recordPortal(layout service.Layout, origin string) error {
+	if origin == "" {
+		return nil
+	}
+	st, err := core.OpenSettings(layout.SettingsPath())
+	if err != nil {
+		return err
+	}
+	return st.Update(func(s *core.Settings) { s.PortalOrigin = origin })
 }
 
 // dropUninstalled removes the ledger entries that uninstall just undid (binary and definition).

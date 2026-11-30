@@ -1,11 +1,9 @@
 package machinecmd
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -136,7 +134,6 @@ type nameChooser struct {
 	listed func(context.Context) (map[string]bool, error)
 	taken  map[string]bool
 	loaded bool
-	reader *bufio.Reader
 }
 
 // newNameChooser prompts only on a terminal without --yes; everywhere else it takes the default.
@@ -183,7 +180,7 @@ func (c *nameChooser) choose(ctx context.Context, def string) (string, error) {
 		if clash != "" {
 			_, _ = fmt.Fprintf(c.streams.ErrOut, "機器名稱 %s 已被使用，建議 %s。\n", clash, def)
 		}
-		return c.ask(def, taken)
+		return c.ask(ctx, def, taken)
 	}
 	if def == "" {
 		return "", clierr.UsageError("無法從電腦名稱或主機名稱產生機器名稱，請用 --name 指定，例如 --name gpu1")
@@ -197,24 +194,17 @@ func (c *nameChooser) choose(ctx context.Context, def string) (string, error) {
 }
 
 // ask prompts until the user enters a valid, free name. Enter accepts def.
-func (c *nameChooser) ask(def string, taken map[string]bool) (string, error) {
-	if c.reader == nil {
-		c.reader = bufio.NewReader(c.streams.In)
-	}
+func (c *nameChooser) ask(ctx context.Context, def string, taken map[string]bool) (string, error) {
 	for {
 		if def == "" {
 			_, _ = fmt.Fprint(c.streams.ErrOut, "機器名稱: ")
 		} else {
 			_, _ = fmt.Fprintf(c.streams.ErrOut, "機器名稱 (%s): ", def)
 		}
-		line, err := c.reader.ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
+		input, err := cmdutil.ReadAnswer(ctx, c.streams)
+		if err != nil {
 			return "", err
 		}
-		if errors.Is(err, io.EOF) && line == "" {
-			return "", clierr.ErrCanceled
-		}
-		input := strings.TrimSpace(line)
 		if input == "" {
 			input = def
 		}

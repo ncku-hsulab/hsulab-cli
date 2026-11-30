@@ -1,7 +1,7 @@
 package cmdutil
 
 import (
-	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -14,22 +14,7 @@ import (
 // Confirm asks a yes/no question on the terminal. Without a terminal it refuses unless yes is
 // already set, so unattended runs never block and never act without explicit consent.
 func Confirm(streams *iostreams.IOStreams, yes bool, question string) error {
-	if yes {
-		return nil
-	}
-	if !streams.CanPrompt() {
-		return clierr.UsageError("refusing to continue without confirmation: pass --yes to confirm (%s)", question)
-	}
-	_, _ = fmt.Fprintf(streams.ErrOut, "%s [y/N] ", question)
-	answer, err := bufio.NewReader(streams.In).ReadString('\n')
-	if err != nil && err != io.EOF {
-		return err
-	}
-	switch strings.ToLower(strings.TrimSpace(answer)) {
-	case "y", "yes":
-		return nil
-	}
-	return clierr.ErrCanceled
+	return ConfirmCtx(context.Background(), streams, yes, question)
 }
 
 // ReadInput reads a value given as a literal, "@path" (file) or "-" (stdin).

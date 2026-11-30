@@ -33,6 +33,16 @@ const (
 	chainFirstUse                  // no passkey and no chain yet: this computer's key starts the chain
 )
 
+// containsKey reports whether key is one of the chain's public keys.
+func containsKey(keys []string, key string) bool {
+	for _, k := range keys {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
 // decideChainStep picks the step from the public keys in the chain (base64url), this computer's public
 // key, and whether the account has a passkey. A passkey-only account starts its chain in the browser.
 func decideChainStep(chainKeys []string, mine string, hasPasskey bool) chainStep {
@@ -88,6 +98,13 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 			return err
 		}
 		err = env.firstUse(ctx)
+	}
+	if isRefusal(err, "device_chain_seq_mismatch") {
+		// The chain moved on since it was read: an earlier run may already have linked this computer. That is
+		// success when this key is in the chain now.
+		if after, listErr := env.chainKeys(ctx); listErr == nil && containsKey(after, mine) {
+			return nil
+		}
 	}
 	if err != nil {
 		return explainFirstUseError(err)
@@ -152,8 +169,39 @@ func (c *liveChain) hasPasskey(ctx context.Context) (bool, error) {
 	return len(passkeys) > 0, nil
 }
 
+// linkTimeoutCode is the error RunLink gives when no one signed the code within its window.
+const linkTimeoutCode = "link_timeout"
+
+// link runs the pending link. When the code times out or expires, the person is asked whether to make a new one
+// (never silently). Without a terminal the error is returned as it is.
 func (c *liveChain) link(ctx context.Context) error {
-	return RunLink(ctx, c.f, c.label, c.noBrowser)
+	for {
+		err := RunLink(ctx, c.f, c.label, c.noBrowser)
+		again, decideErr := decideRelink(ctx, c.f.IOStreams, err)
+		if decideErr != nil || !again {
+			return decideErr
+		}
+	}
+}
+
+// decideRelink says whether to run the pending link again after err. A timeout or an expired code asks on a
+// terminal, and says so when there is none.
+func decideRelink(ctx context.Context, streams *iostreams.IOStreams, err error) (bool, error) {
+	var ce *clierr.Error
+	if err == nil || !errors.As(err, &ce) || (ce.Code != linkTimeoutCode && ce.Code != "request_expired") {
+		return false, err
+	}
+	if !streams.CanPrompt() {
+		return false, err
+	}
+	again, askErr := cmdutil.Ask(ctx, streams, "要重新產生代碼嗎？", true)
+	if askErr != nil {
+		return false, askErr
+	}
+	if !again {
+		return false, &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消，這台電腦沒有加入你的裝置鏈"}
+	}
+	return true, nil
 }
 
 func (c *liveChain) firstUse(ctx context.Context) error {

@@ -42,6 +42,9 @@ type loginOptions struct {
 	portal     string
 	deviceName string
 	noBrowser  bool
+	// skipChain is set when the sign-in runs inside the device-chain bootstrap itself: that bootstrap must not
+	// start again, or a refused chain start would sign in again forever.
+	skipChain bool
 }
 
 func newLoginCmd(f *cmdutil.Factory) *cobra.Command {
@@ -213,9 +216,11 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	}
 	// After sign-in the device chain must include this computer. The bootstrap starts the chain or runs
 	// the browser link itself, so the person never has to run a setup command (any sign-in mode).
-	if err := devicecmd.EnsureChain(ctx, f, DeviceSession(f), deviceName, opts.noBrowser); err != nil {
-		// The sign-in worked. `machine add` and `device` commands try the same step again.
-		cmdutil.Status(streams, "注意：這台電腦還沒有加入你的裝置鏈（%v）。之後執行 hsulab machine add 時會再試一次。", err)
+	if !opts.skipChain {
+		if err := devicecmd.EnsureChain(ctx, f, DeviceSession(f), deviceName, opts.noBrowser); err != nil {
+			// The sign-in worked. `machine add` and `device` commands try the same step again.
+			cmdutil.Status(streams, "注意：這台電腦還沒有加入你的裝置鏈（%v）。之後執行 hsulab machine add 時會再試一次。", err)
+		}
 	}
 	result.Identity = identity
 	printer, err := f.Printer()
@@ -248,7 +253,7 @@ func currentAccount(ctx context.Context, f *cmdutil.Factory) (auth.Identity, err
 func DeviceSession(f *cmdutil.Factory) devicecmd.Session {
 	return devicecmd.Session{
 		Ensure: func(ctx context.Context) error { return EnsureSignedIn(ctx, f) },
-		Login:  func(ctx context.Context) error { return LoginInline(ctx, f) },
+		Login:  func(ctx context.Context) error { return ReverifyInline(ctx, f) },
 	}
 }
 
@@ -297,6 +302,12 @@ func ensureSignedInWith(streams *iostreams.IOStreams, usable bool, login func() 
 // LoginInline runs the same sign-in as `hsulab auth login`, with its defaults.
 func LoginInline(ctx context.Context, f *cmdutil.Factory) error {
 	return runLogin(ctx, f, &loginOptions{}, false)
+}
+
+// ReverifyInline signs in again through the browser with a fresh identity check (max_age=0). It is how a chain start
+// gets a recent sign-in: the device-code flow does not refresh auth_time. It does not start the chain again.
+func ReverifyInline(ctx context.Context, f *cmdutil.Factory) error {
+	return runLogin(ctx, f, &loginOptions{web: true, skipChain: true}, true)
 }
 
 func loginError(err error) error {

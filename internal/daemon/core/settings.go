@@ -28,6 +28,8 @@ type Settings struct {
 	// MachineProof is the MACHINE device-link chain this daemon presents when it originates forwards.
 	// Genesis verifies it before it is stored.
 	MachineProof []policy.Envelope `json:"machineProof,omitempty"`
+	// PortalOrigin is the Portal this daemon trusts (its WebAuthn RP ID is the host). Empty means production.
+	PortalOrigin string `json:"portalOrigin,omitempty"`
 	// AutoUpdate is the per-machine opt-out (rev. 4): true by default.
 	AutoUpdate bool `json:"autoUpdate"`
 	// Relay is the relay target; empty fields use the defaults from pkg/transport.

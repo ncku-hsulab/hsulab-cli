@@ -232,7 +232,7 @@ func RunLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrows
 		case <-parent.Done():
 			return &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消，這台電腦沒有加入你的裝置鏈"}
 		case <-ctx.Done():
-			return &clierr.Error{Exit: clierr.ExitError, Code: "request_expired", Message: "10 分鐘內沒有完成核准，這台電腦沒有加入", Hint: "請重新執行這個指令"}
+			return &clierr.Error{Exit: clierr.ExitError, Code: linkTimeoutCode, Message: "10 分鐘內沒有完成核准，這台電腦沒有加入", Hint: "請重新執行這個指令"}
 		case <-time.After(pollInterval):
 		}
 	}

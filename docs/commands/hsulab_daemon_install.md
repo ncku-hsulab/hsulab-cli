@@ -16,6 +16,7 @@ hsulab daemon install [flags]
 
 ```
   -h, --help[=true|false]   help for install
+      --portal string       Portal origin this daemon trusts (default: production); set once at install
   -y, --yes[=true|false]    do not ask for confirmation
 ```
 

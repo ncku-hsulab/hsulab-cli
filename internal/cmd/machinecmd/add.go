@@ -15,6 +15,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
@@ -79,7 +80,7 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 		return guidedThis, nil
 	}
 	if headless {
-		choice, err := cmdutil.Select(streams, "要加入哪台？", []string{"在另一台裝置核准（顯示代碼）", "另一台（透過 SSH）"}, 0)
+		choice, err := cmdutil.Select(ctx, streams, "要加入哪台？", []string{"在另一台裝置核准（顯示代碼）", "另一台（透過 SSH）"}, 0)
 		if err != nil {
 			return 0, err
 		}
@@ -93,7 +94,7 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 		return 0, err
 	}
 	if !usable {
-		choice, err := cmdutil.Select(streams, "這台電腦需要登入 Portal 帳號。", []string{"用瀏覽器登入", "在另一台裝置核准（顯示代碼）"}, 0)
+		choice, err := cmdutil.Select(ctx, streams, "這台電腦需要登入 Portal 帳號。", []string{"用瀏覽器登入", "在另一台裝置核准（顯示代碼）"}, 0)
 		if err != nil {
 			return 0, err
 		}
@@ -101,7 +102,7 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 			return guidedCode, nil
 		}
 	}
-	choice, err := cmdutil.Select(streams, "要加入哪台？", []string{"這台電腦", "另一台（透過 SSH）"}, 0)
+	choice, err := cmdutil.Select(ctx, streams, "要加入哪台？", []string{"這台電腦", "另一台（透過 SSH）"}, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -137,7 +138,7 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			req.code = true
 			return runCodeEnrollment(ctx, f, req)
 		case guidedSSH:
-			if req.target, err = promptSSHTarget(streams); err != nil {
+			if req.target, err = promptSSHTarget(ctx, streams); err != nil {
 				return err
 			}
 		}
@@ -161,8 +162,12 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 
 	var runner sshRunner
 	def := ""
+	portal, err := portalOriginFor(f)
+	if err != nil {
+		return err
+	}
 	if req.target != "" {
-		runner = systemSSH{}
+		runner = systemSSH{Portal: portal}
 		if req.name == "" {
 			host, err := remoteHostname(ctx, runner, req.target)
 			if err != nil {
@@ -175,7 +180,7 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 		if err != nil {
 			return err
 		}
-		runner = &localRunner{exe: exe, streams: streams}
+		runner = &localRunner{exe: exe, portal: portal, streams: streams}
 		if req.name == "" {
 			def = defaultLocalName()
 		}
@@ -290,9 +295,9 @@ func canceledError(streams *iostreams.IOStreams, installed bool) error {
 }
 
 // promptSSHTarget asks for user@host until the answer is a valid SSH target.
-func promptSSHTarget(streams *iostreams.IOStreams) (string, error) {
+func promptSSHTarget(ctx context.Context, streams *iostreams.IOStreams) (string, error) {
 	for {
-		answer, err := cmdutil.Prompt(streams, "SSH 目標 (user@host)", "")
+		answer, err := cmdutil.Prompt(ctx, streams, "SSH 目標 (user@host)", "")
 		if err != nil {
 			return "", err
 		}
@@ -339,12 +344,27 @@ func reexecAsOwner(ctx context.Context) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	cmd := exec.CommandContext(ctx, "sudo", ownerReexecArgs(user, exe, os.Args[1:])...) //nolint:gosec // re-runs this executable as the original user
+	cmd := exec.CommandContext(ctx, "sudo", ownerReexecArgs(user, exe, os.Args[1:], hsulabEnv())...) //nolint:gosec // re-runs this executable as the original user
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return true, cmd.Run()
 }
 
-// ownerReexecArgs is the sudo argument list that runs exe with args as user.
-func ownerReexecArgs(user, exe string, args []string) []string {
-	return append([]string{"-u", user, "--", exe}, args...)
+// ownerReexecArgs is the sudo argument list that runs exe with args as user, with env passed through.
+func ownerReexecArgs(user, exe string, args, env []string) []string {
+	out := append([]string{"-u", user, "--", "env"}, env...)
+	out = append(out, exe)
+	return append(out, args...)
+}
+
+// portalOriginFor is the Portal origin this computer signs in to, which its daemon must trust. Empty means the
+// production default (no --portal is passed).
+func portalOriginFor(f *cmdutil.Factory) (string, error) {
+	cfg, err := f.Config()
+	if err != nil {
+		return "", err
+	}
+	if cfg.PortalURL() == config.DefaultPortal {
+		return "", nil
+	}
+	return cfg.PortalURL(), nil
 }

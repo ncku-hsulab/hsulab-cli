@@ -367,3 +367,27 @@ func TestIdentityReadGivesUpWithTheLastError(t *testing.T) {
 		t.Fatalf("reads %d, want 3", ssh.reads)
 	}
 }
+
+// TestEnrollThisComputerWithoutAnSSHTarget: the local path (this computer, through the sudo runner) enrolls with no
+// SSH target. The target check must not reject the empty target, which the walk found as "--ssh must be user@host".
+func TestEnrollThisComputerWithoutAnSSHTarget(t *testing.T) {
+	fc, _, api, key, st, machine := newFixtures(t)
+	_ = fc
+	local := &fakeSSH{t: t, store: st, identity: localapi.Identity{
+		MachineKeyID: machine.KeyID(),
+		Ed25519:      policy.EncodeBase64URL(machine.Ed25519Public()),
+		X25519:       policy.EncodeBase64URL(machine.X25519Public()),
+	}}
+	res, err := enrollSSH(context.Background(), local, api, key, "", "laptop", "PERSONAL", "", time.Now)
+	if err != nil {
+		t.Fatalf("enrolling this computer with no SSH target must work: %v", err)
+	}
+	if res.MachineID != testMachineID || !res.installed {
+		t.Fatalf("result %+v", res)
+	}
+	for _, cmd := range local.commands {
+		if strings.Contains(cmd, "hostname") {
+			t.Errorf("this computer must not read a remote host name: %q", cmd)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
@@ -36,6 +37,10 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 	if req.name == "" {
 		def = defaultLocalName()
 	}
+	portal, err := portalOriginFor(f)
+	if err != nil {
+		return err
+	}
 	res, err := enrollWithNames(ctx, namePlan{
 		chooser:  newNameChooser(streams, req.yes, nil),
 		def:      def,
@@ -44,10 +49,18 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 			installed := false
 			if !daemonRunning(ctx) {
 				cmdutil.Status(streams, "正在安裝 hsulabd…")
-				if err := runDaemon(ctx, exe, "daemon", "install", "--yes"); err != nil {
+				installArgs := []string{"daemon", "install", "--yes"}
+				if portal != "" {
+					installArgs = append(installArgs, "--portal", portal)
+				}
+				if err := runDaemon(ctx, exe, installArgs...); err != nil {
 					return enrollResult{}, err
 				}
 				installed = true
+				// The service starts asynchronously: its socket can appear just after install returns.
+				if !waitDaemonReady(ctx, daemonRunning, codeDaemonTries, codeDaemonStep) {
+					return enrollResult{installed: installed}, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_not_ready", Message: "hsulabd 已安裝，但沒有開始執行", Hint: "請執行 hsulab daemon status 查看原因，或執行 hsulab daemon uninstall --purge 後再試一次"}
+				}
 			}
 			res, err := enrollLocal(ctx, f, name, req.kind, req.joinSecret, req.yes)
 			res.installed = installed
@@ -95,7 +108,7 @@ func rerunCodeAsRoot(ctx context.Context, streams *iostreams.IOStreams, req addR
 		args = append(args, "--yes")
 	}
 	cmdutil.Status(streams, "加入這台電腦需要系統管理員權限，系統會要求輸入 sudo 密碼。")
-	cmd := sudoCommand(ctx, sudoArgs(exe, args)...)
+	cmd := sudoCommand(ctx, sudoArgs(exe, args, hsulabEnv())...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
@@ -125,4 +138,25 @@ func runDaemon(ctx context.Context, exe string, args ...string) error {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_failed", Message: "hsulabd 的步驟沒有完成: " + strings.TrimSpace(lastLine(errOut.String())), Err: err}
 	}
 	return nil
+}
+
+// codeDaemonTries and codeDaemonStep bound the wait for a freshly installed hsulabd (tests shorten them).
+var (
+	codeDaemonTries = 30
+	codeDaemonStep  = time.Second
+)
+
+// waitDaemonReady polls ready until it reports true, tries times, with step between polls. It stops at ctx.
+func waitDaemonReady(ctx context.Context, ready func(context.Context) bool, tries int, step time.Duration) bool {
+	for i := 0; i < tries; i++ {
+		if ready(ctx) {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(step):
+		}
+	}
+	return false
 }

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,9 +29,33 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/updater"
 )
 
-// Verifier is the WebAuthn expectation for this deployment (protocol Q7). Development builds may
-// override it through a build flag; release builds cannot.
+// Verifier is the WebAuthn expectation of the production Portal (protocol Q7). A daemon installed for another
+// Portal (a local development stack) carries that Portal's origin instead; see verifierFor.
 var Verifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}
+
+// verifierFor returns the WebAuthn expectation for a Portal origin, stored at install. The RP ID is the origin's
+// host (production: portal.hsulab.net), so a policy signed for another RP ID is refused by the policy store.
+// An empty origin is production. Plain http is accepted only for a loopback host (a local development Portal).
+func verifierFor(origin string) (policy.Verifier, error) {
+	if origin == "" {
+		return Verifier, nil
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.User != nil {
+		return policy.Verifier{}, fmt.Errorf("the Portal origin %q must be scheme://host[:port]", origin)
+	}
+	host := u.Hostname()
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if host != "localhost" && host != "127.0.0.1" && host != "::1" && !strings.HasSuffix(host, ".localhost") {
+			return policy.Verifier{}, fmt.Errorf("the Portal origin %q must use https (http is for localhost only)", origin)
+		}
+	default:
+		return policy.Verifier{}, fmt.Errorf("the Portal origin %q must use https", origin)
+	}
+	return policy.Verifier{RPID: host, Origins: []string{u.Scheme + "://" + u.Host}}, nil
+}
 
 // runDaemon is the body of `hsulab daemon run`: it assembles the daemon and runs until ctx ends
 // or a restart or removal is requested.
@@ -45,7 +71,11 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if created {
 		log.Info("created machine key", "keyId", ident.KeyID())
 	}
-	store, err := policystore.Open(layout.PolicyPath(), settings.Get().MachineID, ident.KeyID(), nil, Verifier)
+	verifier, err := verifierFor(settings.Get().PortalOrigin)
+	if err != nil {
+		return err
+	}
+	store, err := policystore.Open(layout.PolicyPath(), settings.Get().MachineID, ident.KeyID(), nil, verifier)
 	if err != nil {
 		return err
 	}
@@ -77,7 +107,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		return err
 	}
 	ledger := service.NewLedger(layout.LedgerPath())
-	accountsOps := newAccountOps(layout.StateDir, h.GOOS, ledger, store, Verifier)
+	accountsOps := newAccountOps(layout.StateDir, h.GOOS, ledger, store, verifier)
 	up := updater.New(build.Version, &http.Client{Timeout: 10 * time.Minute})
 	disp := &commands.Dispatcher{
 		Updater:  up,

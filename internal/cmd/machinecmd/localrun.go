@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"sort"
 	"strings"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -24,6 +27,7 @@ var sudoCommand = func(ctx context.Context, args ...string) *exec.Cmd {
 // the SSH enrollment code path is reused as it is.
 type localRunner struct {
 	exe       string
+	portal    string // the Portal origin this computer's daemon trusts; empty is production
 	streams   *iostreams.IOStreams
 	announced bool
 	installed bool // set once `daemon install` succeeded in this run
@@ -31,6 +35,9 @@ type localRunner struct {
 
 // localDaemonArgs maps the fixed remote command templates to this executable's arguments.
 func localDaemonArgs(command string) ([]string, error) {
+	if isInstallCommand(command) {
+		return []string{"daemon", "install", "--yes"}, nil
+	}
 	switch command {
 	case remoteInstall:
 		return []string{"daemon", "install", "--yes"}, nil
@@ -44,22 +51,55 @@ func localDaemonArgs(command string) ([]string, error) {
 	return nil, errors.New("本機不支援的步驟")
 }
 
-// sudoArgs is the argument list for running exe with args under sudo. "--" keeps exe from being read as
-// a sudo option.
-func sudoArgs(exe string, args []string) []string {
-	return append([]string{"--", exe}, args...)
+// hsulabEnv is the environment that decides which Connect, Portal and CA the child uses, and where its config is:
+// every HSULAB_* variable, the resolved config directory, and the certificate bundle variables. sudo resets the
+// environment (env_reset), so the child receives these as explicit assignments.
+func hsulabEnv() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "HSULAB_") {
+			out = append(out, kv)
+		}
+	}
+	if dir, err := config.Dir(); err == nil {
+		out = append(out, "HSULAB_CONFIG_DIR="+dir)
+	}
+	for _, k := range []string{"SSL_CERT_FILE", "SSL_CERT_DIR"} {
+		if v := os.Getenv(k); v != "" {
+			out = append(out, k+"="+v)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
+
+// sudoArgs is the argument list for running exe with args under sudo, with env passed as assignments. "--"
+// keeps exe from being read as a sudo option.
+func sudoArgs(exe string, args, env []string) []string {
+	out := append([]string{"--", "env"}, env...)
+	out = append(out, exe)
+	return append(out, args...)
+}
+
+// portalOrigin is the origin the install passes; see installCommandFor.
+func (l *localRunner) portalOrigin() string { return l.portal }
+
+// isInstallCommand reports whether command is the install step (the fixed template, with or without --portal).
+func isInstallCommand(command string) bool { return strings.HasPrefix(command, remoteInstall) }
 
 func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin []byte, _ bool) ([]byte, error) {
 	args, err := localDaemonArgs(command)
 	if err != nil {
 		return nil, err
 	}
-	if command == remoteInstall && !l.announced {
+	if isInstallCommand(command) && l.portal != "" {
+		args = append(args, "--portal", l.portal)
+	}
+	if isInstallCommand(command) && !l.announced {
 		l.announced = true
 		cmdutil.Status(l.streams, "安裝 hsulabd 需要系統管理員權限，系統會要求輸入 sudo 密碼。")
 	}
-	cmd := sudoCommand(ctx, sudoArgs(l.exe, args)...)
+	cmd := sudoCommand(ctx, sudoArgs(l.exe, args, hsulabEnv())...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -77,7 +117,7 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 			Err:     runErr,
 		}
 	}
-	if command == remoteInstall {
+	if isInstallCommand(command) {
 		l.installed = true
 	}
 	return out.Bytes(), nil
