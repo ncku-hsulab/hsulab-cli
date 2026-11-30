@@ -35,9 +35,9 @@ type fakeChain struct {
 	keysErr    error
 	passkey    bool
 	passkeyErr error
-	refusals  []error
-	calls     []string
-	firstUses int
+	refusals   []error
+	calls      []string
+	firstUses  int
 }
 
 func (f *fakeChain) chainKeys(context.Context) ([]string, error) {

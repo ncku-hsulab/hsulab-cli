@@ -37,6 +37,14 @@ type TokenResponse struct {
 type DeviceLinkGrant struct {
 	Payload   string          `json:"payload"`
 	Signature json.RawMessage `json:"signature"`
+	// PasskeyRoot is the passkey that roots an empty chain (link 1). Present with a link of chainSeq 1.
+	PasskeyRoot *PasskeyRoot `json:"passkeyRoot,omitempty"`
+}
+
+// PasskeyRoot is a passkey of the person, as Connect stores it (base64url credential ID and COSE key).
+type PasskeyRoot struct {
+	CredentialID string `json:"credentialId"`
+	PublicKey    string `json:"publicKey"`
 }
 
 // OAuthError is an RFC 6749 error response.

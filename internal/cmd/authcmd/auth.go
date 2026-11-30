@@ -14,12 +14,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
+	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
@@ -143,6 +145,7 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 
 	streams := f.IOStreams
 	var result *auth.LoginResult
+	var linkKey *devicekey.Key
 	noDisplay := isHeadless()
 	if opts.device || (!opts.web && noDisplay) {
 		code, err := auth.StartDevice(ctx, f.HTTP(), server, request)
@@ -170,6 +173,14 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	} else {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
+		// D6 connect_key: a browser sign-in tells Portal this computer's new key, so Portal can offer link 1 of an
+		// empty chain (not sent with --device). A key that cannot be encoded is simply not sent.
+		if key, keyErr := devicekey.Load(manager.Portal); keyErr == nil {
+			if param, paramErr := connectKeyParam(key, deviceName); paramErr == nil {
+				request.ConnectKey = param
+				linkKey = key
+			}
+		}
 		result, err = auth.BrowserLogin(ctx, f.HTTP(), server, request, func(url string) {
 			if opts.noBrowser || f.Browser(url) != nil {
 				cmdutil.Status(streams, "請打開這個連結登入：\n\n  %s\n", url)
@@ -184,6 +195,12 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	}
 	if err := manager.Save(ctx, server, result, deviceName); err != nil {
 		return fmt.Errorf("儲存登入資料: %w", err)
+	}
+	if linkKey != nil && result.Token.DeviceLink != nil {
+		// Portal approved link 1 with a passkey. A failure here is quiet: the pending-link flow below still runs.
+		if client, err := connectapi.NewAuthorizedClient(f.HTTP(), connectapi.NewTokens(f.Portal)); err == nil {
+			_ = finishPasskeyRoot(ctx, streams, client, result.Token.DeviceLink, linkKey, deviceName)
+		}
 	}
 	// The ID token carries only the subject; the Portal reports the account itself. This is
 	// also the first authenticated call, so it proves the new sign-in works.

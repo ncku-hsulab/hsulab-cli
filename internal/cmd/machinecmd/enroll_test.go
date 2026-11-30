@@ -321,3 +321,49 @@ func TestEnrollDeviceShowsCodeAndReportsPendingGenesis(t *testing.T) {
 		t.Fatalf("output = %q", out.String())
 	}
 }
+
+// flakyIdentitySSH answers the identity read with an error for the first failures calls, as a daemon that
+// has just been installed does before its socket exists.
+type flakyIdentitySSH struct {
+	*fakeSSH
+	failures int
+	reads    int
+}
+
+func (f *flakyIdentitySSH) Run(ctx context.Context, target, command string, stdin []byte, tty bool) ([]byte, error) {
+	if command == remoteIdentity {
+		f.reads++
+		if f.reads <= f.failures {
+			return nil, errors.New("daemon_not_running")
+		}
+	}
+	return f.fakeSSH.Run(ctx, target, command, stdin, tty)
+}
+
+func TestIdentityReadWaitsForAFreshlyInstalledDaemon(t *testing.T) {
+	prevTries, prevStep := identityWaitTries, identityWaitStep
+	identityWaitTries, identityWaitStep = 5, time.Millisecond
+	t.Cleanup(func() { identityWaitTries, identityWaitStep = prevTries, prevStep })
+	ssh := &flakyIdentitySSH{fakeSSH: &fakeSSH{t: t, identity: localapi.Identity{MachineKeyID: "k"}}, failures: 3}
+	raw, err := readIdentityWhenReady(context.Background(), ssh, "root@machine-a")
+	if err != nil {
+		t.Fatalf("a daemon that comes up after three tries must be read: %v", err)
+	}
+	var id localapi.Identity
+	if err := json.Unmarshal(raw, &id); err != nil || id.MachineKeyID != "k" || ssh.reads != 4 {
+		t.Fatalf("reads %d, identity %+v, err %v", ssh.reads, id, err)
+	}
+}
+
+func TestIdentityReadGivesUpWithTheLastError(t *testing.T) {
+	prevTries, prevStep := identityWaitTries, identityWaitStep
+	identityWaitTries, identityWaitStep = 3, time.Millisecond
+	t.Cleanup(func() { identityWaitTries, identityWaitStep = prevTries, prevStep })
+	ssh := &flakyIdentitySSH{fakeSSH: &fakeSSH{t: t}, failures: 100}
+	if _, err := readIdentityWhenReady(context.Background(), ssh, "root@machine-a"); err == nil {
+		t.Fatal("a daemon that never answers must fail, not hang")
+	}
+	if ssh.reads != 3 {
+		t.Fatalf("reads %d, want 3", ssh.reads)
+	}
+}

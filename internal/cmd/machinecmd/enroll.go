@@ -100,7 +100,7 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: "在 " + target + " 安裝 hsulabd 失敗", Err: err}
 	}
 	res.installed = true
-	raw, err := ssh.Run(ctx, target, remoteIdentity, nil, false)
+	raw, err := readIdentityWhenReady(ctx, ssh, target)
 	if err != nil {
 		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_identity_failed", Message: "讀取 " + target + " 的機器金鑰失敗", Err: err}
 	}
@@ -579,4 +579,30 @@ func decodeProof(raw []json.RawMessage) ([]policy.Envelope, error) {
 		proof = append(proof, env)
 	}
 	return proof, nil
+}
+
+// identityWaitTries and identityWaitStep bound how long enrollment waits for hsulabd to come up after the
+// install. The service starts asynchronously, so its local socket can appear a moment after `daemon install`
+// returns. Tests shorten the step.
+var (
+	identityWaitTries = 30
+	identityWaitStep  = time.Second
+)
+
+// readIdentityWhenReady reads the machine identity over SSH, waiting for the freshly installed hsulabd to answer.
+func readIdentityWhenReady(ctx context.Context, ssh sshRunner, target string) ([]byte, error) {
+	var lastErr error
+	for try := 0; try < identityWaitTries; try++ {
+		raw, err := ssh.Run(ctx, target, remoteIdentity, nil, false)
+		if err == nil {
+			return raw, nil
+		}
+		lastErr = err
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(identityWaitStep):
+		}
+	}
+	return nil, lastErr
 }

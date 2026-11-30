@@ -54,6 +54,9 @@ type Request struct {
 	// DeviceLink is a base64url device-link/1 payload for this computer's key, offered on the
 	// browser sign-in page (connect_link, CONNECT-BRIDGE D6). The device-code flow never offers it.
 	DeviceLink string
+	// ConnectKey is base64url(JCS({label, noiseKey, publicKey})): this computer's new key, sent so that Portal can
+	// offer link 1 of an empty chain (CONNECT-BRIDGE D6, connect_key). connect_link wins when both are sent.
+	ConnectKey string
 }
 
 func (r Request) params() url.Values {
@@ -97,6 +100,8 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 	}
 	if request.DeviceLink != "" {
 		query.Set("connect_link", request.DeviceLink)
+	} else if request.ConnectKey != "" {
+		query.Set("connect_key", request.ConnectKey)
 	}
 	authorizeURL := server.AuthorizationEndpoint + "?" + query.Encode()
 
