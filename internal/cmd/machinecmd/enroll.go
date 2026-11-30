@@ -1,0 +1,516 @@
+package machinecmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect/pkg/wordlist"
+
+	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+)
+
+// sshTargetPattern accepts user@host or host and nothing that ssh could read as an option.
+var sshTargetPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*(@[A-Za-z0-9_][A-Za-z0-9_.-]*)?$`)
+
+// sshRunner runs one command on the target over the system ssh client.
+type sshRunner interface {
+	Run(ctx context.Context, target, command string, stdin []byte, tty bool) ([]byte, error)
+}
+
+// systemSSH is the production runner: the system's ssh client, with the terminal attached when a
+// sudo password may be asked.
+type systemSSH struct{}
+
+func (systemSSH) Run(ctx context.Context, target, command string, stdin []byte, tty bool) ([]byte, error) {
+	args := []string{}
+	if tty {
+		args = append(args, "-t")
+	}
+	args = append(args, target, command)
+	cmd := exec.CommandContext(ctx, "ssh", args...) //nolint:gosec // target is validated; the command is a fixed template
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
+	if tty {
+		cmd.Stdin = nil
+	}
+	cmd.Stderr = nil
+	if err := cmd.Run(); err != nil {
+		return out.Bytes(), fmt.Errorf("ssh %s: %w", target, err)
+	}
+	return out.Bytes(), nil
+}
+
+// Remote command templates. The CLI never builds them from user input except the validated target.
+const (
+	remoteInstall  = `set -e; H="$(command -v hsulab || true)"; if [ -z "$H" ]; then curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.sh | sh; H="$HOME/.local/bin/hsulab"; fi; sudo "$H" daemon install --yes`
+	remoteIdentity = `sudo -n "$(command -v hsulab)" daemon identity`
+	remoteGenesis  = `sudo -n "$(command -v hsulab)" daemon genesis --file -`
+)
+
+// enrollResult is printed after a successful enrollment.
+type enrollResult struct {
+	MachineID string `json:"machineId"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Method    string `json:"method"`
+	KeyID     string `json:"machineKeyId"`
+	// MachineWords are the six words of the machine's public key, for comparison on the machine
+	// (wordlist.Fingerprint, PROTOCOL 12.1 D13). SignerWords come from the approval response.
+	MachineWords string `json:"machineWords,omitempty"`
+	SignerWords  string `json:"signerChainWords,omitempty"`
+}
+
+// machineWords renders the fingerprint words of a base64url Ed25519 public key.
+func machineWords(ed25519B64 string) (string, error) {
+	pub, err := policy.DecodeBase64URL(ed25519B64)
+	if err != nil {
+		return "", fmt.Errorf("machine public key: %w", err)
+	}
+	return strings.Join(wordlist.Fingerprint(pub), " "), nil
+}
+
+// enrollSSH implements method B: install hsulabd over SSH, read back the public key, sign the
+// genesis policy with the CLI device key, push the signer chain over SSH, and approve the
+// enrollment with Connect.
+func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithResponses, key *deviceKey, target, name, kind string, now func() time.Time) (enrollResult, error) {
+	res := enrollResult{Name: name, Kind: kind, Method: "ssh"}
+	if !sshTargetPattern.MatchString(target) {
+		return res, clierr.UsageError("--ssh must be user@host or host, got %q", target)
+	}
+	if _, err := ssh.Run(ctx, target, remoteInstall, nil, true); err != nil {
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: "installing hsulabd on " + target + " failed", Err: err}
+	}
+	raw, err := ssh.Run(ctx, target, remoteIdentity, nil, false)
+	if err != nil {
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_identity_failed", Message: "reading the machine key on " + target + " failed", Err: err}
+	}
+	var id localapi.Identity
+	if err := json.Unmarshal(raw, &id); err != nil {
+		return res, fmt.Errorf("read machine identity: %w", err)
+	}
+	res.KeyID = id.MachineKeyID
+	if res.MachineWords, err = machineWords(id.Ed25519); err != nil {
+		return res, err
+	}
+	enrollment, err := createEnrollment(ctx, api, name, kind, id.Ed25519, id.X25519)
+	if err != nil {
+		return res, err
+	}
+	if enrollment.MachineId == (connectapi.Id{}) {
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "machine_id_not_reserved", Message: "Connect did not reserve a machine ID for this enrollment"}
+	}
+	res.MachineID = enrollment.MachineId.String()
+	if enrollment.DeviceCode == nil {
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "device_code_missing", Message: "Connect did not return a device code"}
+	}
+	inputs, err := genesisInputsFor(ctx, api, key, id)
+	if err != nil {
+		return res, err
+	}
+	genesis, machineLink, err := signGenesis(key, inputs, res.MachineID, name, kind, now())
+	if err != nil {
+		return res, err
+	}
+	proof, err := machineProofOf(inputs, machineLink)
+	if err != nil {
+		return res, err
+	}
+	push, err := json.Marshal(map[string]any{"signers": []policy.SignerChain{inputs.Signer}, "envelope": json.RawMessage(genesis), "machineProof": proof})
+	if err != nil {
+		return res, err
+	}
+	if _, err := ssh.Run(ctx, target, remoteGenesis, push, false); err != nil {
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_genesis_failed", Message: "pushing the signer chain to " + target + " failed; the enrollment stays pending", Err: err}
+	}
+	signerWords, err := approveEnrollment(ctx, api, enrollment.Id.String(), *enrollment.DeviceCode, genesis, machineLink)
+	if err != nil {
+		return res, err
+	}
+	res.SignerWords = signerWords
+	return res, nil
+}
+
+// createEnrollment asks Connect for an enrollment for the machine's public keys. The Noise key is
+// required: the MACHINE device link names it, and daemon-originated forwards depend on that link.
+func createEnrollment(ctx context.Context, api *connectapi.ClientWithResponses, name, kind, publicKey, noiseKey string) (*connectapi.Enrollment, error) {
+	body, err := json.Marshal(connectapi.CreateEnrollmentRequest{
+		Name: name, Kind: connectapi.CreateEnrollmentRequestKind(kind), PublicKey: publicKey, NoiseKey: &noiseKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := api.CreateEnrollmentWithBodyWithResponse(ctx, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if resp.JSON201 == nil {
+		return nil, apiError(resp.StatusCode(), resp.Body)
+	}
+	return resp.JSON201, nil
+}
+
+// approveEnrollment sends the signed genesis policy with the device code, and the MACHINE device link
+// that Connect stores in the owner's chain (PROTOCOL 12.1, "Daemon-originated forwards").
+func approveEnrollment(ctx context.Context, api *connectapi.ClientWithResponses, id, deviceCode string, envelope, machineLink []byte) (string, error) {
+	body, err := json.Marshal(map[string]any{
+		"deviceCode":  deviceCode,
+		"policy":      json.RawMessage(envelope),
+		"machineLink": json.RawMessage(machineLink),
+	})
+	if err != nil {
+		return "", err
+	}
+	parsed, err := parseID(id)
+	if err != nil {
+		return "", err
+	}
+	resp, err := api.ApproveEnrollmentWithBodyWithResponse(ctx, parsed, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	if resp.JSON201 == nil {
+		return "", apiError(resp.StatusCode(), resp.Body)
+	}
+	// The approver's signer chain words, for the machine owner to compare (PROTOCOL 12.1, D13). The
+	// contract's summary promises them, but the 201 schema is MachineDetail, so read them from the body
+	// and treat them as optional until Connect documents them on that schema.
+	var approved struct {
+		SignerChainWords string `json:"signerChainWords"`
+	}
+	_ = json.Unmarshal(resp.Body, &approved)
+	return approved.SignerChainWords, nil
+}
+
+// genesisInputs are the parts of version 1 that come from Connect and the enrolment, not from the
+// local device key: the user's chain root (pinned signer), the chain links that prove the device
+// key's membership, and the machine's key IDs.
+type genesisInputs struct {
+	Signer       policy.SignerChain
+	Chain        []policy.ChainProof
+	MachineKeyID string
+	NoiseKeyID   string
+	// MachinePub and NoisePub are the machine's Ed25519 and X25519 public keys, linked into the
+	// owner's chain as a MACHINE device link.
+	MachinePub []byte
+	NoisePub   []byte
+	// ChainSeq and HeadHash are the next link's position and the hash of the chain head, which the
+	// MACHINE link must chain onto.
+	ChainSeq uint64
+	HeadHash string
+}
+
+// genesisInputsFor reads the caller's device chain from Connect: the user ID and chain root, and the
+// link envelopes from the root to this CLI key, which are the chain proof (PROTOCOL.md 4.1). The
+// machine key and its Noise key come from the machine's own identity.
+func genesisInputsFor(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey, id localapi.Identity) (genesisInputs, error) {
+	resp, err := api.ListDeviceKeysWithResponse(ctx)
+	if err != nil {
+		return genesisInputs{}, err
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return genesisInputs{}, apiError(resp.StatusCode(), resp.Body)
+	}
+	var chain struct {
+		UserID         string `json:"userId"`
+		ChainRootKeyID string `json:"chainRootKeyId"`
+		Items          []struct {
+			PublicKey string            `json:"publicKey"`
+			ChainSeq  uint64            `json:"chainSeq"`
+			Links     []json.RawMessage `json:"links"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(resp.Body, &chain); err != nil {
+		return genesisInputs{}, fmt.Errorf("read the device chain: %w", err)
+	}
+	own, err := key.Pinned()
+	if err != nil {
+		return genesisInputs{}, err
+	}
+	mine := policy.EncodeBase64URL(own.Public)
+	var links []policy.Envelope
+	for _, item := range chain.Items {
+		if item.PublicKey != mine {
+			continue
+		}
+		for _, raw := range item.Links {
+			env, err := policy.DecodeEnvelope(raw)
+			if err != nil {
+				return genesisInputs{}, fmt.Errorf("read a chain link: %w", err)
+			}
+			links = append(links, env)
+		}
+	}
+	if len(links) == 0 {
+		return genesisInputs{}, &clierr.Error{
+			Exit: clierr.ExitError, Code: "device_key_not_registered",
+			Message: "this CLI key is not in your device chain on Connect; sign in with `hsulab auth login` (browser) on this computer, or approve this device from one that is already a signing device",
+		}
+	}
+	machinePub, err := policy.DecodeBase64URL(id.Ed25519)
+	if err != nil {
+		return genesisInputs{}, fmt.Errorf("machine public key: %w", err)
+	}
+	noise, err := policy.DecodeBase64URL(id.X25519)
+	if err != nil {
+		return genesisInputs{}, fmt.Errorf("machine Noise key: %w", err)
+	}
+	next, head, err := chainHead(chain.Items)
+	if err != nil {
+		return genesisInputs{}, err
+	}
+	return genesisInputs{
+		Signer:       policy.SignerChain{UserID: chain.UserID, RootKeyID: chain.ChainRootKeyID},
+		Chain:        []policy.ChainProof{{Links: links}},
+		MachineKeyID: policy.KeyIDFor(machinePub),
+		NoiseKeyID:   policy.KeyIDFor(noise),
+		MachinePub:   machinePub,
+		NoisePub:     noise,
+		ChainSeq:     next,
+		HeadHash:     head,
+	}, nil
+}
+
+// chainHead finds the chain's next position and head hash from the links Connect returns: the
+// link with the highest chainSeq is the head, and the next link follows it.
+func chainHead(items []struct {
+	PublicKey string            `json:"publicKey"`
+	ChainSeq  uint64            `json:"chainSeq"`
+	Links     []json.RawMessage `json:"links"`
+},
+) (uint64, string, error) {
+	var (
+		found bool
+		top   uint64
+		head  string
+	)
+	for _, item := range items {
+		for _, raw := range item.Links {
+			env, err := policy.DecodeEnvelope(raw)
+			if err != nil {
+				return 0, "", fmt.Errorf("read a chain link: %w", err)
+			}
+			payload, err := policy.DecodeBase64URL(env.Payload)
+			if err != nil {
+				return 0, "", fmt.Errorf("read a chain link: %w", err)
+			}
+			var pos struct {
+				ChainSeq uint64 `json:"chainSeq"`
+			}
+			if err := json.Unmarshal(payload, &pos); err != nil {
+				return 0, "", fmt.Errorf("read a chain link: %w", err)
+			}
+			if !found || pos.ChainSeq > top {
+				found, top, head = true, pos.ChainSeq, policy.HashBase64URL(payload)
+			}
+		}
+	}
+	if !found {
+		return 0, "", errors.New("the device chain has no links to extend")
+	}
+	return top + 1, head, nil
+}
+
+// signGenesis builds machine-policy/1 version 1 for machineID, signed by the device key with its
+// chain proof attached, and the MACHINE device link that puts the machine key and its Noise key into
+// the approver's chain (required: daemon-originated forwards depend on it). The owner is the
+// approving user, fixed here at genesis; it is never taken from the first signer.
+func signGenesis(key *deviceKey, in genesisInputs, machineID, name, kind string, now time.Time) (genesis, machineLink []byte, err error) {
+	doc := policy.MachinePolicy{
+		Type:          "hsulab.machine-policy/1",
+		MachineID:     machineID,
+		MachineKeyID:  in.MachineKeyID,
+		NoiseKeyID:    in.NoiseKeyID,
+		OwnerUserID:   in.Signer.UserID,
+		Version:       1,
+		PrevHash:      "",
+		Kind:          kind,
+		Signers:       []policy.SignerChain{in.Signer},
+		AdminsAllowed: policy.AdminsAllowed{Tunnel: false, SSHAccounts: []string{}},
+		SSH: policy.SSHPolicy{
+			Enabled:      false,
+			PortalCert:   false,
+			AccountMap:   []policy.AccountMap{},
+			SharedServer: policy.SharedServer{Enabled: false, Groups: []string{}},
+		},
+		Services: []policy.Service{},
+		Grants:   []policy.Grant{},
+		IssuedAt: policy.NewTimestamp(now),
+	}
+	env, err := key.Sign(doc)
+	if err != nil {
+		return nil, nil, err
+	}
+	env.Chains = in.Chain
+	genesis, err = env.Canonical()
+	if err != nil {
+		return nil, nil, err
+	}
+	machineLink, err = signMachineLink(key, in, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	return genesis, machineLink, nil
+}
+
+// signMachineLink signs the MACHINE device-link/1 document: the machine's Ed25519 key with its Noise
+// key, chained onto the owner's chain by the CLI device key.
+func signMachineLink(key *deviceKey, in genesisInputs, name string) ([]byte, error) {
+	machineKey, err := policy.NewEd25519Key(in.MachinePub)
+	if err != nil {
+		return nil, err
+	}
+	link := policy.DeviceLink{
+		Type:     policy.TypeDeviceLink,
+		UserID:   in.Signer.UserID,
+		ChainSeq: in.ChainSeq,
+		PrevHash: in.HeadHash,
+		NewKey:   machineKey.Ref(name),
+		NoiseKey: policy.EncodeBase64URL(in.NoisePub),
+		Label:    name,
+		Kind:     policy.KindMachine,
+	}
+	env, err := key.Sign(link)
+	if err != nil {
+		return nil, err
+	}
+	env.Chains = in.Chain
+	return env.Canonical()
+}
+
+// enrollDevice implements method A: Connect creates the enrollment without a token (the machine has no
+// Portal sign-in), the user types the user code in the dashboard, and the machine polls with the poll
+// secret until the enrollment is approved or expires (PROTOCOL.md 12.1, S5 follow-ups).
+//
+// Once Connect approves, the poll response carries the genesis document. The machine pins it only after
+// the local confirmation of the signer-chain words (confirm), through pin.
+func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub, noiseKey string, name, kind string, out io.Writer, show func(url, code string) error, poll time.Duration, confirm func(signerWords string) error, pin genesisPinner) (enrollResult, error) {
+	res := enrollResult{Name: name, Kind: kind, Method: "device-code"}
+	enrollment, err := createEnrollment(ctx, api, name, kind, pub, noiseKey)
+	if err != nil {
+		return res, err
+	}
+	if enrollment.MachineId != (connectapi.Id{}) {
+		res.MachineID = enrollment.MachineId.String()
+	}
+	if enrollment.VerificationUri == nil || enrollment.UserCode == nil || enrollment.PollSecret == nil {
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "device_code_missing", Message: "Connect did not return a user code and poll secret"}
+	}
+	if err := show(*enrollment.VerificationUri, *enrollment.UserCode); err != nil {
+		return res, err
+	}
+	pollSecret := *enrollment.PollSecret
+	parsed := enrollment.Id
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return res, clierr.ErrCanceled
+		case <-ticker.C:
+		}
+		resp, err := api.GetEnrollmentWithResponse(ctx, parsed, &connectapi.GetEnrollmentParams{XEnrollmentSecret: &pollSecret})
+		if err != nil {
+			return res, err
+		}
+		if resp.JSON200 == nil {
+			return res, apiError(resp.StatusCode(), resp.Body)
+		}
+		switch resp.JSON200.Status {
+		case connectapi.EnrollmentStatusAPPROVED:
+			fmt.Fprintln(out, "Enrollment approved in the Portal.")
+			// The poll itself carries the genesis document (method A, with the poll secret).
+			var approved struct {
+				GenesisPolicy    json.RawMessage   `json:"genesisPolicy"`
+				SignerChainWords string            `json:"signerChainWords"`
+				MachineProof     []json.RawMessage `json:"machineProof"`
+			}
+			if err := json.Unmarshal(resp.Body, &approved); err != nil || len(approved.GenesisPolicy) == 0 {
+				return res, &clierr.Error{Exit: clierr.ExitError, Code: "genesis_missing", Message: "approved, but Connect's enrollment response has no genesis document"}
+			}
+			res.SignerWords = approved.SignerChainWords
+			signers, err := genesisSigners(approved.GenesisPolicy)
+			if err != nil {
+				return res, err
+			}
+			if err := confirm(approved.SignerChainWords); err != nil {
+				return res, err
+			}
+			proof, err := decodeProof(approved.MachineProof)
+			if err != nil {
+				return res, err
+			}
+			if err := pin(ctx, signers, approved.GenesisPolicy, proof); err != nil {
+				return res, err
+			}
+			return res, nil
+		case connectapi.EnrollmentStatusEXPIRED:
+			return res, &clierr.Error{Exit: clierr.ExitError, Code: "enrollment_expired", Message: "the enrollment expired before it was approved"}
+		}
+	}
+}
+
+// genesisPinner hands the approved genesis to the local daemon, which pins version 1 and stores the
+// MACHINE proof that lets it originate forwards.
+type genesisPinner func(ctx context.Context, signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) error
+
+// machineProofOf is the chain a daemon presents as its requester identity (PROTOCOL.md 12.1, S6): the
+// owner's device links from the chain root down to the signing key, then the MACHINE link.
+func machineProofOf(in genesisInputs, machineLink []byte) ([]policy.Envelope, error) {
+	link, err := policy.DecodeEnvelope(machineLink)
+	if err != nil {
+		return nil, fmt.Errorf("read the machine link: %w", err)
+	}
+	var proof []policy.Envelope
+	for _, c := range in.Chain {
+		proof = append(proof, c.Links...)
+	}
+	return append(proof, link), nil
+}
+
+// genesisSigners reads the signer chains that a genesis document pins (its signed payload).
+func genesisSigners(raw json.RawMessage) ([]policy.SignerChain, error) {
+	env, err := policy.DecodeEnvelope(raw)
+	if err != nil {
+		return nil, fmt.Errorf("read the genesis document: %w", err)
+	}
+	payload, err := policy.DecodeBase64URL(env.Payload)
+	if err != nil {
+		return nil, fmt.Errorf("read the genesis document: %w", err)
+	}
+	var doc policy.MachinePolicy
+	if err := json.Unmarshal(payload, &doc); err != nil {
+		return nil, fmt.Errorf("read the genesis document: %w", err)
+	}
+	if len(doc.Signers) == 0 {
+		return nil, errors.New("the genesis document pins no signers")
+	}
+	return doc.Signers, nil
+}
+
+// decodeProof reads the MACHINE proof that Connect returns with an approved method A enrollment.
+func decodeProof(raw []json.RawMessage) ([]policy.Envelope, error) {
+	proof := make([]policy.Envelope, 0, len(raw))
+	for _, r := range raw {
+		env, err := policy.DecodeEnvelope(r)
+		if err != nil {
+			return nil, fmt.Errorf("read the machine proof: %w", err)
+		}
+		proof = append(proof, env)
+	}
+	return proof, nil
+}

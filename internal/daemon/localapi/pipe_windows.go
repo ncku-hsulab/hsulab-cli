@@ -1,0 +1,36 @@
+//go:build windows
+
+package localapi
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"time"
+
+	"github.com/Microsoft/go-winio"
+)
+
+// PipeName is the local API named pipe.
+const PipeName = `\\.\pipe\hsulabd`
+
+// ListenPipe creates the named pipe with an SDDL that grants access only to the machine owner's
+// SID and to Administrators (and LocalSystem, the daemon itself). Every other account is denied
+// by the pipe's security descriptor before any connection is accepted.
+func ListenPipe(ownerSID string) (net.Listener, error) {
+	if ownerSID == "" {
+		return nil, fmt.Errorf("owner SID is required for the named pipe")
+	}
+	sddl := "D:P(A;;GA;;;" + ownerSID + ")(A;;GA;;;BA)(A;;GA;;;SY)"
+	return winio.ListenPipe(PipeName, &winio.PipeConfig{SecurityDescriptor: sddl, MessageMode: false})
+}
+
+func dialer(path string) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, _, _ string) (net.Conn, error) {
+		timeout := 3 * time.Second
+		if deadline, ok := ctx.Deadline(); ok {
+			timeout = time.Until(deadline)
+		}
+		return winio.DialPipe(path, &timeout)
+	}
+}

@@ -25,6 +25,8 @@ run = """
 set -eu
 portal="${PORTAL_OPENAPI:-../portal/apps/api/openapi.json}"
 site="${SITE_OPENAPI:-../website/openapi/website-api.json}"
+connect="${CONNECT_OPENAPI:-../hsulab-connect/api/openapi.yaml}"
+cp "$connect" internal/api/connect/openapi.yaml
 go run ./tools/trimspec -in "$portal" -out internal/api/portal/openapi.json \
   -title "HsuLab Portal API (CLI subset)" \
   -path /api/v1/me -path /api/v1/cli -path /api/v1/admin/app-routes \

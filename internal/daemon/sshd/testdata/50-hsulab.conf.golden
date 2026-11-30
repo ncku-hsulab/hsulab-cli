@@ -1,0 +1,4 @@
+# Managed by hsulabd (HsuLab Connect). Removed when Portal-certificate login is turned off.
+TrustedUserCAKeys /etc/hsulab/ssh_ca.pub
+AuthorizedPrincipalsCommand /usr/local/libexec/hsulabd-principals %u %i
+AuthorizedPrincipalsCommandUser nobody

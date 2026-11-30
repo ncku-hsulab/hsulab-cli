@@ -1,0 +1,243 @@
+package sshd
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+// IndexVersion is the layout of the principals index.
+const IndexVersion = 1
+
+// Reason codes printed by the principals helper. They reach the sshd log, never the peer.
+const (
+	ReasonActive         = "active"
+	ReasonDisabled       = "portal_cert_disabled"
+	ReasonUnknownGrant   = "unknown_grant"
+	ReasonDeviceMismatch = "device_mismatch"
+	ReasonExpired        = "expired"
+	ReasonWrongAccount   = "wrong_account"
+	ReasonBadKeyID       = "bad_key_id"
+	ReasonDeviceRevoked  = "device_key_revoked"
+)
+
+// Index is what the principals helper may answer from. The daemon writes it from its verified
+// policy after every change, so revocations and the reduction overlay are already applied: a grant
+// that Authorize refuses is simply absent. The file is world-readable (sshd runs the helper as
+// nobody) and contains only public policy facts.
+type Index struct {
+	Version   int    `json:"version"`
+	MachineID string `json:"machineId"`
+	// Enabled is false when Portal-certificate login is off or reduced; the helper then answers
+	// nothing for every key.
+	Enabled bool         `json:"enabled"`
+	Entries []IndexEntry `json:"entries"`
+	// RevokedDeviceKeys are device key IDs whose certificates are refused in every case, including
+	// the owner's chain entries, which carry no device key of their own.
+	RevokedDeviceKeys []string `json:"revokedDeviceKeys,omitempty"`
+}
+
+// IndexEntry is one grant (or owner chain) that may log in with a certificate, for the accounts
+// that pass Authorize.
+type IndexEntry struct {
+	GrantID string `json:"grantId"`
+	UserID  string `json:"userId"`
+	// DeviceKeyID binds the entry to one device key ("sha256:..."). Empty means any device of the
+	// grantee's chain, as permanent shares allow.
+	DeviceKeyID string   `json:"deviceKeyId,omitempty"`
+	Accounts    []string `json:"accounts"`
+	// ValidBefore is the grant's expiry (RFC 3339, UTC). Empty means no expiry.
+	ValidBefore string `json:"validBefore,omitempty"`
+}
+
+// BuildIndex derives the index from the verified policy at now. It is pure given the policy
+// source, so it is tested with fixtures. Admin and role grants are left out: their membership is
+// not known offline, so they fail closed for certificate logins.
+func BuildIndex(p Policy, now time.Time) (Index, error) {
+	doc, err := p.Policy()
+	if err != nil {
+		return Index{}, err
+	}
+	idx := Index{Version: IndexVersion, MachineID: doc.MachineID}
+	if !doc.SSH.Enabled || !doc.SSH.PortalCert || p.PortalCertDisabled() {
+		return idx, nil
+	}
+	idx.Enabled = true
+	idx.RevokedDeviceKeys = p.RevokedDeviceKeys()
+	revoked := func(keyID string) bool { return keyID != "" && slices.Contains(idx.RevokedDeviceKeys, keyID) }
+	// The owner's chains: any device of the chain, for the accounts the account map gives them.
+	for _, s := range doc.Signers {
+		accounts := mappedAccounts(doc, s.UserID, s.RootKeyID)
+		req := policystore.Requester{UserID: s.UserID, RootKeyID: s.RootKeyID, Owner: true}
+		allowed := allowedAccounts(p, now, req, policystore.GrantOwner, accounts)
+		if len(allowed) > 0 {
+			idx.Entries = append(idx.Entries, IndexEntry{GrantID: policystore.GrantOwner, UserID: s.UserID, Accounts: allowed})
+		}
+	}
+	// Grants to people: only user grantees, because they pin a chain root.
+	for _, g := range doc.Grants {
+		if g.Grantee.Type != "user" || !slices.Contains(g.Permissions, "SSH") || revoked(g.DeviceKey) {
+			continue
+		}
+		accounts := intersect(mappedAccounts(doc, g.Grantee.ID, g.Grantee.ChainRootKeyID), g.SSHAccounts)
+		req := policystore.Requester{UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID}
+		allowed := allowedAccounts(p, now, req, g.ID, accounts)
+		if len(allowed) == 0 {
+			continue
+		}
+		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, Accounts: allowed}
+		if g.ExpiresAt != nil {
+			entry.ValidBefore = g.ExpiresAt.Time.UTC().Format(time.RFC3339)
+		}
+		idx.Entries = append(idx.Entries, entry)
+	}
+	return idx, nil
+}
+
+// mappedAccounts returns the accounts the account map gives one user chain.
+func mappedAccounts(doc policy.MachinePolicy, userID, rootKeyID string) []string {
+	var out []string
+	for _, m := range doc.SSH.AccountMap {
+		if m.Grantee.Type == "user" && m.Grantee.ID == userID && m.Grantee.ChainRootKeyID == rootKeyID {
+			out = append(out, m.Accounts...)
+		}
+	}
+	return uniq(out)
+}
+
+// allowedAccounts keeps the accounts that Authorize accepts for this requester and grant.
+func allowedAccounts(p Policy, now time.Time, req policystore.Requester, grantID string, accounts []string) []string {
+	var out []string
+	for _, acc := range accounts {
+		if d := p.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: acc}); d.Allowed {
+			out = append(out, acc)
+		}
+	}
+	return out
+}
+
+func intersect(a, b []string) []string {
+	var out []string
+	for _, x := range a {
+		if slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func uniq(in []string) []string {
+	var out []string
+	for _, x := range in {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// Decide answers one principals query: keyID is the certificate key ID "userId:grantId:deviceKeyId"
+// and user is the login name. It returns the accounts the certificate may use (the login name when
+// allowed, nothing otherwise) and a stable reason code.
+func Decide(idx Index, keyID, user string, now time.Time) ([]string, string) {
+	if !idx.Enabled {
+		return nil, ReasonDisabled
+	}
+	// The device key ID itself contains a colon ("sha256:…"), so split only twice.
+	parts := strings.SplitN(keyID, ":", 3)
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return nil, ReasonBadKeyID
+	}
+	userID, grantID, deviceKeyID := parts[0], parts[1], parts[2]
+	if slices.Contains(idx.RevokedDeviceKeys, deviceKeyID) {
+		return nil, ReasonDeviceRevoked
+	}
+	code := ReasonUnknownGrant
+	for _, e := range idx.Entries {
+		if e.GrantID != grantID || e.UserID != userID {
+			continue
+		}
+		if e.DeviceKeyID != "" && e.DeviceKeyID != deviceKeyID {
+			code = ReasonDeviceMismatch
+			continue
+		}
+		if e.ValidBefore != "" {
+			until, err := time.Parse(time.RFC3339, e.ValidBefore)
+			if err != nil || !now.Before(until) {
+				code = ReasonExpired
+				continue
+			}
+		}
+		if slices.Contains(e.Accounts, user) {
+			return []string{user}, ReasonActive
+		}
+		code = ReasonWrongAccount
+	}
+	return nil, code
+}
+
+// WriteIndex stores the index atomically with mode 0644 (readable by the helper's user).
+func WriteIndex(path string, idx Index) (bool, error) {
+	data, err := json.MarshalIndent(idx, "", "  ")
+	if err != nil {
+		return false, err
+	}
+	data = append(data, '\n')
+	return writeIfChanged(path, data, 0o644)
+}
+
+// ReadIndex loads an index file.
+func ReadIndex(path string) (Index, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Index{}, err
+	}
+	var idx Index
+	if err := json.Unmarshal(data, &idx); err != nil {
+		return Index{}, fmt.Errorf("principals index: %w", err)
+	}
+	if idx.Version != IndexVersion {
+		return Index{}, errors.New("principals index: unsupported version")
+	}
+	return idx, nil
+}
+
+// writeIfChanged writes data to path through a temporary file and a rename, and reports whether the
+// content changed. Parent directories are created with mode 0755.
+func writeIfChanged(path string, data []byte, mode os.FileMode) (bool, error) {
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+		return false, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // the helper user (nobody) must traverse this directory
+		return false, err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".hsulab-*")
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return false, err
+	}
+	if err := tmp.Close(); err != nil {
+		return false, err
+	}
+	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		return false, err
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return false, err
+	}
+	return true, nil
+}

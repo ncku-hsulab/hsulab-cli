@@ -1,0 +1,7 @@
+package: connect
+generate:
+  models: true
+  client: true
+output: connect.gen.go
+output-options:
+  skip-prune: true

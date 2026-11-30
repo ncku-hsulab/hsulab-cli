@@ -51,6 +51,9 @@ type Request struct {
 	// The resulting sign-in may perform actions that need recent verification for the same
 	// five minutes as a web session.
 	Reverify bool
+	// DeviceLink is a base64url device-link/1 payload for this computer's key, offered on the
+	// browser sign-in page (connect_link, CONNECT-BRIDGE D6). The device-code flow never offers it.
+	DeviceLink string
 }
 
 func (r Request) params() url.Values {
@@ -91,6 +94,9 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 	}
 	for key, values := range request.params() {
 		query[key] = values
+	}
+	if request.DeviceLink != "" {
+		query.Set("connect_link", request.DeviceLink)
 	}
 	authorizeURL := server.AuthorizationEndpoint + "?" + query.Encode()
 

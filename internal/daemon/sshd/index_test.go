@@ -1,0 +1,153 @@
+package sshd
+
+import (
+	"bytes"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+func TestBuildIndexFromVerifiedPolicy(t *testing.T) {
+	w := newWorld(t, sshFixture, grantAlice)
+	idx, err := BuildIndex(w.store, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !idx.Enabled {
+		t.Fatal("index disabled for an enabled machine")
+	}
+	var sawOwner, sawGrant bool
+	for _, e := range idx.Entries {
+		switch e.GrantID {
+		case policystore.GrantOwner:
+			sawOwner = e.UserID == w.owner.userID && len(e.Accounts) == 2
+		case fxGrantID:
+			sawGrant = e.UserID == w.owner.userID && e.DeviceKeyID == "" && len(e.Accounts) == 1 && e.Accounts[0] == "alice"
+		}
+	}
+	if !sawOwner || !sawGrant {
+		t.Fatalf("entries = %+v", idx.Entries)
+	}
+}
+
+func TestBuildIndexDisabledWhenPortalCertIsOffOrReduced(t *testing.T) {
+	off := newWorld(t, func(o owner) policy.SSHPolicy {
+		s := sshOn(o)
+		s.PortalCert = false
+		return s
+	}, grantAlice)
+	if idx, _ := BuildIndex(off.store, time.Now()); idx.Enabled || len(idx.Entries) != 0 {
+		t.Fatalf("portal cert off: %+v", idx)
+	}
+
+	on := newWorld(t, sshFixture, grantAlice)
+	if _, err := on.store.ApplyReductions([]policystore.Reduction{{Seq: 1, Kind: "disable_portal_cert", ServerTime: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	if idx, _ := BuildIndex(on.store, time.Now()); idx.Enabled {
+		t.Fatal("reduced Portal-certificate login still enabled")
+	}
+}
+
+func TestBuildIndexDropsRevokedGrant(t *testing.T) {
+	w := newWorld(t, sshFixture, grantAlice)
+	if _, err := w.store.ApplyRevocations([]policystore.Revocation{{Seq: 1, Kind: "grant", GrantID: fxGrantID}}); err != nil {
+		t.Fatal(err)
+	}
+	idx, _ := BuildIndex(w.store, time.Now())
+	for _, e := range idx.Entries {
+		if e.GrantID == fxGrantID {
+			t.Fatalf("revoked grant still indexed: %+v", e)
+		}
+	}
+}
+
+// synthetic index for the helper's decision table.
+func testIndex(enabled bool) Index {
+	user := "11111111-1111-4111-8111-111111111111"
+	device := "sha256:" + "aa"
+	return Index{Version: IndexVersion, Enabled: enabled, Entries: []IndexEntry{
+		{GrantID: "g-active", UserID: user, Accounts: []string{"alice"}},
+		{GrantID: "g-device", UserID: user, DeviceKeyID: device, Accounts: []string{"alice"}},
+		{GrantID: "g-expired", UserID: user, Accounts: []string{"alice"}, ValidBefore: "2020-01-01T00:00:00Z"},
+		{GrantID: "g-owner", UserID: user, Accounts: []string{"bob"}},
+	}}
+}
+
+func TestDecideIsDeterministic(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	user := "11111111-1111-4111-8111-111111111111"
+	device := "sha256:aa"
+	idx := testIndex(true)
+	cases := []struct {
+		name, key, login, code string
+		idx                    Index
+		accounts               []string
+	}{
+		{"active", user + ":g-active:" + device, "alice", ReasonActive, idx, []string{"alice"}},
+		{"wrong account", user + ":g-active:" + device, "root", ReasonWrongAccount, idx, nil},
+		{"revoked or unknown grant", user + ":g-gone:" + device, "alice", ReasonUnknownGrant, idx, nil},
+		{"other person", "22222222-2222-4222-8222-222222222222:g-active:" + device, "alice", ReasonUnknownGrant, idx, nil},
+		{"device mismatch", user + ":g-device:sha256:bb", "alice", ReasonDeviceMismatch, idx, nil},
+		{"device match", user + ":g-device:" + device, "alice", ReasonActive, idx, []string{"alice"}},
+		{"expired", user + ":g-expired:" + device, "alice", ReasonExpired, idx, nil},
+		{"reduced or off", user + ":g-active:" + device, "alice", ReasonDisabled, testIndex(false), nil},
+		{"bad key id", "nonsense", "alice", ReasonBadKeyID, idx, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			accounts, code := Decide(c.idx, c.key, c.login, now)
+			if code != c.code {
+				t.Fatalf("code = %q, want %q", code, c.code)
+			}
+			if len(accounts) != len(c.accounts) || (len(accounts) == 1 && accounts[0] != c.accounts[0]) {
+				t.Fatalf("accounts = %v, want %v", accounts, c.accounts)
+			}
+		})
+	}
+}
+
+func TestRunPrincipalsPrintsOnlyAllowedAccounts(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ssh_principals.json")
+	if _, err := WriteIndex(path, testIndex(true)); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	RunPrincipals(path, "alice", "11111111-1111-4111-8111-111111111111:g-active:sha256:aa", time.Now(), &out, &errOut)
+	if out.String() != "alice\n" {
+		t.Fatalf("stdout = %q", out.String())
+	}
+	if errOut.String() != "hsulabd-principals: active\n" {
+		t.Fatalf("stderr = %q", errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	RunPrincipals(filepath.Join(dir, "missing.json"), "alice", "x:y:z", time.Now(), &out, &errOut)
+	if out.Len() != 0 || errOut.String() != "hsulabd-principals: index_unavailable\n" {
+		t.Fatalf("missing index: out=%q err=%q", out.String(), errOut.String())
+	}
+}
+
+// A revoked device key is refused even for the owner's chain entry, which carries no device key.
+func TestDecideRefusesRevokedDeviceKey(t *testing.T) {
+	const dev = "sha256:0123456789abcdef"
+	const user = "5a9e2b41-0c7d-4f3e-8b65-1d2c3e4f5a60"
+	idx := Index{
+		Version: IndexVersion, Enabled: true,
+		Entries:           []IndexEntry{{GrantID: policystore.GrantOwner, UserID: user, Accounts: []string{"alice"}}},
+		RevokedDeviceKeys: []string{dev},
+	}
+	keyID := user + ":" + policystore.GrantOwner + ":" + dev
+	if accounts, code := Decide(idx, keyID, "alice", time.Now()); accounts != nil || code != ReasonDeviceRevoked {
+		t.Fatalf("revoked device: accounts=%v code=%s", accounts, code)
+	}
+	idx.RevokedDeviceKeys = nil
+	if accounts, code := Decide(idx, keyID, "alice", time.Now()); len(accounts) != 1 || code != ReasonActive {
+		t.Fatalf("live device refused: accounts=%v code=%s", accounts, code)
+	}
+}

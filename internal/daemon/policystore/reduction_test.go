@@ -1,0 +1,156 @@
+package policystore
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+)
+
+// A reduction denies at once, replays cannot re-add an older one, and only a signed version issued
+// after it clears it.
+func TestReductionOverlayIsMonotonicAndClearedBySignedVersion(t *testing.T) {
+	now := time.Now().UTC()
+	owner := newSigner(t)
+	path := filepath.Join(t.TempDir(), "p.json")
+	st := openStore(t, path, nil)
+	v1 := owner.envelope(t, baseDoc(owner, 1, "", now.Add(-time.Hour)))
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
+		t.Fatal(err)
+	}
+	grant := policy.Grant{ID: g1ID, Grantee: policy.Grantee{Type: "user", ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", ChainRootKeyID: testRoot}, Permissions: []string{"FORWARD"}, SSHAccounts: []string{}}
+	doc2 := baseDoc(owner, 2, headOf(t, v1), now.Add(-time.Hour))
+	doc2.Grants = []policy.Grant{grant}
+	if _, err := st.Accept(owner.envelope(t, doc2), now); err != nil {
+		t.Fatal(err)
+	}
+	who := Requester{UserID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", RootKeyID: testRoot}
+	forward := Target{Service: "db", Port: 5432, GrantID: g1ID}
+	if d := st.Authorize(now, who, KindForward, forward); !d.Allowed {
+		t.Fatalf("baseline refused: %s", d.Reason)
+	}
+
+	serverTime := now
+	seq, err := st.ApplyReductions([]Reduction{{Seq: 1, Kind: "remove_service", Target: "db", ServerTime: serverTime}})
+	if err != nil || seq != 1 {
+		t.Fatalf("apply: seq=%d err=%v", seq, err)
+	}
+	if d := st.Authorize(now, who, KindForward, forward); d.Allowed || d.Reason != "reduced:remove_service" {
+		t.Fatalf("reduced service allowed: %+v", d)
+	}
+	// Replaying seq 1 (or an older one) changes nothing, and the overlay survives a restart.
+	if _, err := st.ApplyReductions([]Reduction{{Seq: 1, Kind: "remove_service", Target: "other", ServerTime: serverTime}}); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openStore(t, path, nil)
+	if d := reopened.Authorize(now, who, KindForward, forward); d.Allowed {
+		t.Fatal("overlay lost on restart")
+	}
+
+	// A version issued before the reduction does not clear it.
+	doc3 := baseDoc(owner, 3, headOf(t, owner.envelope(t, doc2)), now.Add(-time.Minute))
+	doc3.Grants = []policy.Grant{grant}
+	if _, err := reopened.Accept(owner.envelope(t, doc3), now); err != nil {
+		t.Fatal(err)
+	}
+	if d := reopened.Authorize(now, who, KindForward, forward); d.Allowed {
+		t.Fatal("version signed before the reduction cleared it")
+	}
+	// A version issued after it clears it.
+	doc4 := baseDoc(owner, 4, headOf(t, owner.envelope(t, doc3)), now.Add(time.Minute))
+	doc4.Grants = []policy.Grant{grant}
+	if _, err := reopened.Accept(owner.envelope(t, doc4), now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {
+		t.Fatalf("later signed version did not clear the reduction: %s", d.Reason)
+	}
+	// Old sequence numbers stay dead after clearing.
+	if _, err := reopened.ApplyReductions([]Reduction{{Seq: 1, Kind: "remove_service", Target: "db", ServerTime: serverTime}}); err != nil {
+		t.Fatal(err)
+	}
+	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {
+		t.Fatal("replayed reduction re-applied")
+	}
+}
+
+func TestReductionKindsRejectUnknown(t *testing.T) {
+	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
+	if _, err := st.ApplyReductions([]Reduction{{Seq: 1, Kind: "delete_everything"}}); err == nil {
+		t.Fatal("unknown reduction kind accepted")
+	}
+}
+
+// disable_portal_cert turns off Portal-certificate logins only: the SSH tunnel stays open. disable_ssh
+// closes the tunnel. remove_grantee_account targets one grantee's account and nothing else.
+func TestReductionKindsScopeSSHDecisions(t *testing.T) {
+	now := time.Now().UTC()
+	owner := newSigner(t)
+	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
+	v1 := owner.envelope(t, baseDoc(owner, 1, "", now.Add(-time.Hour)))
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, v1, now); err != nil {
+		t.Fatal(err)
+	}
+	bob := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	carol := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	grant := policy.Grant{ID: g1ID, Grantee: policy.Grantee{Type: "user", ID: bob, ChainRootKeyID: testRoot}, Permissions: []string{"SSH"}, SSHAccounts: []string{"alice"}}
+	doc2 := baseDoc(owner, 2, headOf(t, v1), now.Add(-time.Hour))
+	doc2.Grants = []policy.Grant{grant}
+	if _, err := st.Accept(owner.envelope(t, doc2), now); err != nil {
+		t.Fatal(err)
+	}
+	ownerReq := Requester{UserID: owner.userID, RootKeyID: owner.pin.ID, Owner: true}
+	tunnel := Target{GrantID: GrantOwner}
+	bobReq := Requester{UserID: bob, RootKeyID: testRoot}
+	bobAlice := Target{GrantID: g1ID, Account: "alice"}
+	if !st.Authorize(now, ownerReq, KindSSH, tunnel).Allowed || !st.Authorize(now, bobReq, KindSSH, bobAlice).Allowed {
+		t.Fatal("baseline refused")
+	}
+
+	if _, err := st.ApplyReductions([]Reduction{{Seq: 1, Kind: "disable_portal_cert", ServerTime: now}}); err != nil {
+		t.Fatal(err)
+	}
+	if !st.PortalCertDisabled() {
+		t.Fatal("disable_portal_cert not reported")
+	}
+	if d := st.Authorize(now, ownerReq, KindSSH, tunnel); !d.Allowed {
+		t.Fatalf("disable_portal_cert closed the SSH tunnel: %s", d.Reason)
+	}
+
+	// remove_grantee_account for carol leaves bob alone; the right target removes bob's alice.
+	if _, err := st.ApplyReductions([]Reduction{{Seq: 2, Kind: "remove_grantee_account", Target: carol + ":alice", ServerTime: now}}); err != nil {
+		t.Fatal(err)
+	}
+	if d := st.Authorize(now, bobReq, KindSSH, bobAlice); !d.Allowed {
+		t.Fatalf("another grantee's reduction matched bob: %s", d.Reason)
+	}
+	if _, err := st.ApplyReductions([]Reduction{{Seq: 3, Kind: "remove_grantee_account", Target: bob + ":alice", ServerTime: now}}); err != nil {
+		t.Fatal(err)
+	}
+	if d := st.Authorize(now, bobReq, KindSSH, bobAlice); d.Allowed || d.Reason != "reduced:remove_grantee_account" {
+		t.Fatalf("remove_grantee_account not applied: %+v", d)
+	}
+
+	if _, err := st.ApplyReductions([]Reduction{{Seq: 4, Kind: "disable_ssh", ServerTime: now}}); err != nil {
+		t.Fatal(err)
+	}
+	if d := st.Authorize(now, ownerReq, KindSSH, tunnel); d.Allowed || d.Reason != "reduced:disable_ssh" {
+		t.Fatalf("disable_ssh did not close the tunnel: %+v", d)
+	}
+}
+
+func TestReductionTargetShapeIsChecked(t *testing.T) {
+	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
+	for _, bad := range []Reduction{
+		{Seq: 1, Kind: "remove_service"},
+		{Seq: 1, Kind: "unpublish_route", Target: ""},
+		{Seq: 1, Kind: "remove_grantee_account", Target: "just-an-account"},
+		{Seq: 1, Kind: "remove_grantee_account", Target: ":alice"},
+		{Seq: 1, Kind: "disable_ssh", Target: "x"},
+	} {
+		if _, err := st.ApplyReductions([]Reduction{bad}); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+}

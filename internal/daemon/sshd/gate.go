@@ -1,0 +1,108 @@
+package sshd
+
+import (
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/forward"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+// Policy is the verified policy the gate reads. policystore.Store satisfies it.
+type Policy interface {
+	Policy() (policy.MachinePolicy, error)
+	Authorize(now time.Time, req policystore.Requester, kind policystore.Kind, target policystore.Target) policystore.Decision
+	// PortalCertDisabled reports the disable_portal_cert reduction (Portal-certificate logins only).
+	PortalCertDisabled() bool
+	// RevokedDeviceKeys lists the revoked device key IDs (revocation of a chain key).
+	RevokedDeviceKeys() []string
+}
+
+// Gate decides SSH tunnels toward the local sshd (forward.SSHGate). A tunnel is allowed when the
+// requester holds an active grant with SSH permission and at least one account the grant names,
+// or is the owner, or an administrator allowed by policy. The per-login account check happens in
+// sshd through the principals helper; the tunnel itself is not account-specific.
+type Gate struct {
+	Policy Policy
+	// SSHPort is the local sshd port. Zero means 22.
+	SSHPort int
+}
+
+// Port implements forward.SSHGate.
+func (g Gate) Port() int {
+	if g.SSHPort == 0 {
+		return forward.SSHPort
+	}
+	return g.SSHPort
+}
+
+// Allow implements forward.SSHGate. The returned error is a stable reason code, never peer text.
+func (g Gate) Allow(now time.Time, req policystore.Requester, grantID string) error {
+	doc, err := g.Policy.Policy()
+	if err != nil {
+		return errors.New("no_policy")
+	}
+	if !doc.SSH.Enabled {
+		return errors.New("ssh_disabled")
+	}
+	switch grantID {
+	case policystore.GrantOwner:
+		return decide(g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID}), "not_owner")
+	case policystore.GrantAdmin:
+		for _, acc := range doc.AdminsAllowed.SSHAccounts {
+			if d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: acc}); d.Allowed {
+				return nil
+			}
+		}
+		return errors.New("not_admin")
+	case "":
+		return errors.New("grant_required")
+	}
+	grant, ok := findGrant(doc, grantID)
+	if !ok {
+		return errors.New("no_grant")
+	}
+	if len(grant.SSHAccounts) == 0 {
+		return errors.New("no_account")
+	}
+	// The policy names the reason: an overlay reduction wins, otherwise the grant itself is not live
+	// for this requester (revoked, expired, bound to another device, or another person's).
+	reason := "no_grant"
+	for _, acc := range grant.SSHAccounts {
+		d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: acc})
+		if d.Allowed {
+			return nil
+		}
+		if strings.HasPrefix(d.Reason, "reduced:") {
+			return errors.New(d.Reason)
+		}
+		reason = d.Reason
+	}
+	return errors.New(reason)
+}
+
+// decide turns an overlay or grant decision into a refusal. A refusal carries the policy's stable
+// reason code (for example reduced:disable_ssh) when it has one, otherwise fallback.
+func decide(d policystore.Decision, fallback string) error {
+	if d.Allowed {
+		return nil
+	}
+	if d.Reason != "" {
+		return errors.New(d.Reason)
+	}
+	return errors.New(fallback)
+}
+
+func findGrant(doc policy.MachinePolicy, id string) (policy.Grant, bool) {
+	for _, g := range doc.Grants {
+		if g.ID == id {
+			return g, true
+		}
+	}
+	return policy.Grant{}, false
+}
+
+var _ forward.SSHGate = Gate{}

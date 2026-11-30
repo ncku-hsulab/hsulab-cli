@@ -27,9 +27,14 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 * [hsulab auth](hsulab_auth.md)	 - Sign in to the Portal and manage the CLI's credentials
 * [hsulab completion](hsulab_completion.md)	 - Set up shell completion (zsh, bash, fish, PowerShell)
 * [hsulab config](hsulab_config.md)	 - Show or change CLI settings
+* [hsulab connect](hsulab_connect.md)	 - Reach HsuLab machines through local forwards (HsuLab Connect)
+* [hsulab daemon](hsulab_daemon.md)	 - Install and inspect the hsulabd machine service
+* [hsulab device](hsulab_device.md)	 - Add a computer to your signed devices
 * [hsulab expose](hsulab_expose.md)	 - Publish a service on this computer through the lab gateway
+* [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
 * [hsulab route](hsulab_route.md)	 - Manage Portal app routes (gateway hostnames)
 * [hsulab site](hsulab_site.md)	 - Write and manage website content
+* [hsulab ssh](hsulab_ssh.md)	 - SSH to HsuLab machines through HsuLab Connect
 * [hsulab update](hsulab_update.md)	 - Install the latest release of the CLI
 * [hsulab user](hsulab_user.md)	 - Manage Portal accounts and roles (administrators)
 * [hsulab version](hsulab_version.md)	 - Show the CLI version

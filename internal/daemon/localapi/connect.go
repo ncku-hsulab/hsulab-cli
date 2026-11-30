@@ -1,0 +1,137 @@
+package localapi
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+)
+
+// ConnectBackend serves HsuLab Connect forwards (design section 4.5). The daemon implements it
+// when forwarding is running; without it the /v1/connect routes do not exist.
+type ConnectBackend interface {
+	ConnectStatus(ctx context.Context) (ConnectStatus, error)
+	ConnectSetAccess(ctx context.Context, req ConnectAccess) error
+	ConnectSetService(ctx context.Context, req ConnectServiceToggle) error
+	ConnectOpenPort(ctx context.Context, req ConnectPort) error
+	ConnectClosePort(ctx context.Context, req ConnectPort) error
+	// ConnectSSH opens an SSH tunnel to a machine of the access view and returns the spliced
+	// connection (POST /v1/ssh/proxy). The result is a raw byte stream to the machine's sshd.
+	ConnectSSH(ctx context.Context, machine string) (io.ReadWriteCloser, error)
+}
+
+// ConnectSyncBackend is implemented by the daemon's backend: POST /v1/connect/sync asks the relay
+// to resend the owner's AccessView. The CLI no longer pushes its own snapshot.
+type ConnectSyncBackend interface {
+	ConnectSync(ctx context.Context) error
+}
+
+// ConnectStatus is GET /v1/connect/status.
+type ConnectStatus struct {
+	Mounts        []ConnectMount `json:"mounts"`
+	ActiveStreams int            `json:"activeStreams"`
+}
+
+// ConnectMount is one mounted service (Service empty: the owner's any-port access).
+type ConnectMount struct {
+	MachineID string `json:"machineId"`
+	Machine   string `json:"machine"`
+	Service   string `json:"service,omitempty"`
+	Port      int    `json:"port"`
+	Name      string `json:"name"`
+	Address   string `json:"address,omitempty"`
+	// LocalPort is the port the mount listens on here when it differs from Port (`connect on --port`).
+	LocalPort int    `json:"localPort,omitempty"`
+	Enabled   bool   `json:"enabled"`
+	Listening bool   `json:"listening"`
+	Temporary bool   `json:"temporary"`
+	Problem   string `json:"problem,omitempty"`
+}
+
+// ConnectAccess is the body of POST /v1/connect/access: the machines and services this person can
+// reach, as Connect lists them. The daemon has no user token, so the CLI supplies this snapshot.
+type ConnectAccess struct {
+	Machines []ConnectMachine `json:"machines"`
+}
+
+// ConnectMachine is one reachable machine. NoiseKey is the machine's X25519 public key, base64url
+// without padding, when Connect provides it; without it the forward reports target_key_unknown.
+type ConnectMachine struct {
+	ID       string           `json:"id"`
+	Name     string           `json:"name"`
+	NoiseKey string           `json:"noiseKey,omitempty"`
+	Owner    bool             `json:"owner"`
+	Services []ConnectService `json:"services"`
+}
+
+// ConnectService is one published service on a machine.
+type ConnectService struct {
+	Name    string `json:"name"`
+	Port    int    `json:"port"`
+	GrantID string `json:"grantId,omitempty"`
+}
+
+// ConnectServiceToggle is the body of POST /v1/connect/service.
+type ConnectServiceToggle struct {
+	MachineID string `json:"machineId"`
+	Service   string `json:"service"`
+	Enabled   bool   `json:"enabled"`
+	// LocalPort, when set, makes the mount listen on this port here instead of the service's port.
+	// 0 keeps the current setting.
+	LocalPort int `json:"localPort,omitempty"`
+}
+
+// ConnectPort is the body of POST /v1/connect/port (owner any-port, temporary).
+type ConnectPort struct {
+	MachineID string `json:"machineId"`
+	Machine   string `json:"machine"`
+	Port      int    `json:"port"`
+	Minutes   int    `json:"minutes,omitempty"`
+	Close     bool   `json:"close,omitempty"`
+}
+
+// registerConnect adds the /v1/connect routes to mux.
+func registerConnect(mux *http.ServeMux, b ConnectBackend) {
+	mux.HandleFunc("GET /v1/connect/status", func(w http.ResponseWriter, r *http.Request) {
+		st, err := b.ConnectStatus(r.Context())
+		respond(w, st, err)
+	})
+	mux.HandleFunc("POST /v1/connect/access", func(w http.ResponseWriter, r *http.Request) {
+		var req ConnectAccess
+		if !decodeBody(w, r, &req) {
+			return
+		}
+		respond(w, nil, b.ConnectSetAccess(r.Context(), req))
+	})
+	mux.HandleFunc("POST /v1/connect/service", func(w http.ResponseWriter, r *http.Request) {
+		var req ConnectServiceToggle
+		if !decodeBody(w, r, &req) {
+			return
+		}
+		respond(w, nil, b.ConnectSetService(r.Context(), req))
+	})
+	mux.HandleFunc("POST /v1/ssh/proxy", func(w http.ResponseWriter, r *http.Request) {
+		serveSSHProxy(w, r, b)
+	})
+	mux.HandleFunc("POST /v1/connect/port", func(w http.ResponseWriter, r *http.Request) {
+		var req ConnectPort
+		if !decodeBody(w, r, &req) {
+			return
+		}
+		if req.Close {
+			respond(w, nil, b.ConnectClosePort(r.Context(), req))
+			return
+		}
+		respond(w, nil, b.ConnectOpenPort(r.Context(), req))
+	})
+}
+
+// decodeBody reads a JSON body of at most 1 MiB. On failure it writes the error and returns false.
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	body := http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := json.NewDecoder(body).Decode(v); err != nil {
+		writeProblem(w, http.StatusBadRequest, "bad_request", "request body is not valid JSON or is larger than 1 MiB")
+		return false
+	}
+	return true
+}

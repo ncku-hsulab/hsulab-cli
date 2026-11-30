@@ -1,0 +1,716 @@
+package forward
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect/pkg/noise"
+	"github.com/ncku-hsulab/hsulab-connect/pkg/policy"
+	"github.com/ncku-hsulab/hsulab-connect/pkg/transport"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect/proto/gen/hsulab/connect/v1"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+// Suffix is the DNS suffix of local forward names (design section 1, D9).
+const Suffix = "hsulab.internal"
+
+// setupTimeout bounds opening a forward: the stream, the header and the Noise handshake.
+const setupTimeout = 30 * time.Second
+
+// DefaultPortMinutes is how long `hsulab connect port` stays open when no duration is given.
+const DefaultPortMinutes = 60
+
+// MaxPortMinutes caps the temporary any-port access.
+const MaxPortMinutes = 24 * 60
+
+// Self is this device's identity when it opens FORWARD streams: the user, the device key ID the
+// relay and the targets know it by, its X25519 Noise key, and the chain proof that ties that key to
+// the user's device chain (device-link envelopes from the chain root to this device, whose last
+// link carries Noise). A device without a proof cannot open forwards: targets refuse it.
+type Self struct {
+	UserID      string
+	DeviceKeyID string
+	Noise       noise.Keypair
+	Proof       []policy.Envelope
+}
+
+// TargetKeys returns the pinned X25519 Noise key of a machine. The key comes from the machine's
+// signed policy or enrollment document. An error means the key is not known yet, and the forward
+// fails closed.
+type TargetKeys interface {
+	TargetNoiseKey(ctx context.Context, machineID string) ([]byte, error)
+}
+
+// Authorizer is the daemon's verified policy: it proves requesters from their chain proofs, checks
+// target genesis documents, and authorizes streams. policystore.Store satisfies it.
+type Authorizer interface {
+	// VerifyRequester proves a requester from its chain proof and the handshake's static key.
+	VerifyRequester(links []policy.Envelope, noiseStatic []byte) (policystore.Requester, error)
+	// VerifyTarget checks an access entry's genesis policy against the Noise key it carries.
+	VerifyTarget(machineID string, genesis, noiseKey []byte) error
+	// Authorize decides one stream.
+	Authorize(now time.Time, req policystore.Requester, kind policystore.Kind, target policystore.Target) policystore.Decision
+}
+
+// Service is a published service on a machine that this person may reach.
+type Service struct {
+	Name    string
+	Port    int
+	GrantID string
+}
+
+// Machine is a machine this person can reach, as listed by Connect. NoiseKey is the machine's
+// pinned X25519 key; Owner is true for the machines this person owns (any-port access applies).
+type Machine struct {
+	ID    string
+	Name  string
+	Owner bool
+	// GrantID is the access entry's grant: "owner", "admin" or a grant ID. SSH tunnels name it.
+	GrantID  string
+	NoiseKey []byte
+	Services []Service
+}
+
+// Config wires the manager. Zero values pick production defaults where one exists.
+type Config struct {
+	GOOS     string
+	Root     string
+	StateDir string
+	// HostsPath overrides HostsPath(GOOS, Root); tests use it.
+	HostsPath string
+	Self      Self
+	// SelfFunc, when set, supplies this device's identity at the time each stream opens. The daemon
+	// uses it because the owner is learned at genesis, after the manager starts. Nil uses Self.
+	SelfFunc func() Self
+	// MachineID returns this machine's ID, or "" before enrollment. A machine never mounts its own
+	// services: the owner reaches them on 127.0.0.1 (PROTOCOL.md E2E-2 follow-ups).
+	MachineID func() string
+	Keys      TargetKeys
+	Policy    Authorizer
+	Net       Net
+	Log       *slog.Logger
+	Now       func() time.Time
+	// Listen opens a local listener. Nil uses net.Listen.
+	Listen func(ctx context.Context, addr string) (net.Listener, error)
+	// Dial opens a connection to a service on this machine. Nil uses net.Dialer.
+	Dial func(ctx context.Context, addr string) (net.Conn, error)
+	// SSH decides SSH tunnels toward this machine's sshd. Nil refuses SSH streams.
+	SSH SSHGate
+}
+
+// mount is one listener and hosts entry that should exist.
+type mount struct {
+	key       string // machineID/service, or machineID/* for any-port
+	machineID string
+	machine   string // current name
+	service   string // "" for any-port
+	port      int    // the service's port on the machine (the forward target)
+	localPort int    // the port the mount listens on here; equals port unless overridden
+	grantID   string
+	temporary bool
+	expires   time.Time
+	addr      netip.Addr
+}
+
+func (m mount) hostName() string {
+	if m.service == "" {
+		return m.machine + "." + Suffix
+	}
+	return m.service + "." + m.machine + "." + Suffix
+}
+
+// Manager runs the client-side mounts and the target-side responder.
+type Manager struct {
+	cfg   Config
+	state *StateStore
+	hosts HostsFile
+
+	mu        sync.Mutex
+	access    map[string]Machine  // persistent mounts from the last access view
+	accessVer uint64              // version of the last applied access view
+	ports     []mount             // temporary any-port mounts
+	routes    map[string]routeRef // public routes attached by the relay, by route ID
+	listeners map[string]*listener
+	problems  map[string]string // mount key -> problem
+	used      map[netip.Addr]bool
+
+	sessMu sync.Mutex
+	sess   transport.Session
+
+	spMu     sync.Mutex
+	splices  map[*splice]struct{}
+	active   atomic.Int64
+	nowFunc  func() time.Time
+	listenFn func(ctx context.Context, addr string) (net.Listener, error)
+	dialFn   func(ctx context.Context, addr string) (net.Conn, error)
+}
+
+type listener struct {
+	ln   net.Listener
+	addr netip.Addr
+	port int
+	key  string
+}
+
+// NewManager loads the persisted state and returns a manager. It does not touch the system:
+// call Reconcile (or Run) to rebuild the hosts block and listeners.
+func NewManager(cfg Config) (*Manager, error) {
+	if cfg.Log == nil {
+		cfg.Log = slog.Default()
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Net == nil {
+		cfg.Net = NewSystemNet(cfg.GOOS)
+	}
+	hostsPath := cfg.HostsPath
+	if hostsPath == "" {
+		hostsPath = HostsPath(cfg.GOOS, cfg.Root)
+	}
+	st, err := OpenState(stateFile(cfg.StateDir))
+	if err != nil {
+		return nil, err
+	}
+	m := &Manager{
+		cfg:       cfg,
+		state:     st,
+		hosts:     HostsFile{Path: hostsPath, GOOS: cfg.GOOS},
+		access:    map[string]Machine{},
+		listeners: map[string]*listener{},
+		problems:  map[string]string{},
+		used:      map[netip.Addr]bool{},
+		splices:   map[*splice]struct{}{},
+		nowFunc:   cfg.Now,
+		listenFn:  cfg.Listen,
+		dialFn:    cfg.Dial,
+	}
+	if m.listenFn == nil {
+		m.listenFn = func(ctx context.Context, addr string) (net.Listener, error) {
+			return (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+		}
+	}
+	if m.dialFn == nil {
+		m.dialFn = func(ctx context.Context, addr string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", addr)
+		}
+	}
+	return m, nil
+}
+
+// self returns this device's identity for a stream that is opening now.
+func (m *Manager) self() Self {
+	if m.cfg.SelfFunc != nil {
+		return m.cfg.SelfFunc()
+	}
+	return m.cfg.Self
+}
+
+func stateFile(dir string) string { return filepath.Join(dir, "forwards.json") }
+
+// Recover is run at daemon start: it removes leftovers of an interrupted hosts write, then
+// rebuilds the managed block from the persisted state.
+func (m *Manager) Recover(ctx context.Context) error {
+	CleanupTemp(m.hosts.Path)
+	return m.Reconcile(ctx)
+}
+
+// SetAccess replaces the persistent mounts with the machines and services Connect lists for this
+// person. Services that disappear are unmounted; mounts the person turned off stay off.
+func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
+	m.mu.Lock()
+	m.access = map[string]Machine{}
+	for _, mc := range machines {
+		m.access[mc.ID] = mc
+	}
+	m.mu.Unlock()
+	return m.Reconcile(ctx)
+}
+
+// SetService turns one mount on or off (`hsulab connect on|off <svc>.<machine>`). key is
+// "<machineId>/<service>", or "<machineId>/*" for an any-port mount.
+func (m *Manager) SetService(ctx context.Context, key string, enabled bool) error {
+	if err := m.state.Update(func(st *State) {
+		st.Disabled = removeString(st.Disabled, key)
+		if !enabled {
+			st.Disabled = append(st.Disabled, key)
+		}
+	}); err != nil {
+		return err
+	}
+	return m.Reconcile(ctx)
+}
+
+// SetLocalPort records the local listening port of a persistent mount (`hsulab connect on <svc>
+// --port <p>`); SetService then reconciles. The service's own port stays the forward target. Port 0
+// removes the override.
+func (m *Manager) SetLocalPort(key string, port int) error {
+	return m.state.Update(func(st *State) {
+		if st.LocalPorts == nil {
+			st.LocalPorts = map[string]int{}
+		}
+		if port == 0 {
+			delete(st.LocalPorts, key)
+			return
+		}
+		st.LocalPorts[key] = port
+	})
+}
+
+// OpenPort adds a temporary any-port mount for the owner (`hsulab connect port <machine> <port>`).
+// It ends after minutes or when ClosePort runs; Run prunes it.
+func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, port, minutes int) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("port %d is out of range", port)
+	}
+	if minutes <= 0 {
+		minutes = DefaultPortMinutes
+	}
+	if minutes > MaxPortMinutes {
+		return fmt.Errorf("duration above %d minutes", MaxPortMinutes)
+	}
+	m.mu.Lock()
+	m.ports = append(m.ports, mount{
+		key: machineID + "/" + AnyPortService, machineID: machineID, machine: machineName,
+		port: port, temporary: true, expires: m.nowFunc().Add(time.Duration(minutes) * time.Minute),
+	})
+	m.mu.Unlock()
+	return m.Reconcile(ctx)
+}
+
+// ClosePort ends a temporary any-port mount.
+func (m *Manager) ClosePort(ctx context.Context, machineID string, port int) error {
+	m.mu.Lock()
+	kept := m.ports[:0]
+	for _, p := range m.ports {
+		if p.machineID == machineID && p.port == port {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	m.ports = kept
+	m.mu.Unlock()
+	return m.Reconcile(ctx)
+}
+
+// Rename changes the name a machine answers to. Listeners do not move: they are keyed by the
+// stable address, so only the hosts block changes.
+func (m *Manager) Rename(ctx context.Context, machineID, name string) error {
+	m.mu.Lock()
+	if mc, ok := m.access[machineID]; ok {
+		mc.Name = name
+		m.access[machineID] = mc
+	}
+	for i := range m.ports {
+		if m.ports[i].machineID == machineID {
+			m.ports[i].machine = name
+		}
+	}
+	m.mu.Unlock()
+	return m.Reconcile(ctx)
+}
+
+// Run prunes expired temporary ports and rechecks open target-side streams against the current
+// policy every 30 seconds, until ctx ends.
+func (m *Manager) Run(ctx context.Context) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	n := 0
+	for {
+		select {
+		case <-ctx.Done():
+			m.closeAll()
+			return
+		case <-ticker.C:
+		}
+		m.pruneExpired(ctx)
+		n++
+		if n%6 == 0 {
+			m.Recheck()
+		}
+	}
+}
+
+func (m *Manager) pruneExpired(ctx context.Context) {
+	now := m.nowFunc()
+	m.mu.Lock()
+	kept := m.ports[:0]
+	expired := false
+	for _, p := range m.ports {
+		if p.expires.After(now) {
+			kept = append(kept, p)
+		} else {
+			expired = true
+		}
+	}
+	m.ports = kept
+	m.mu.Unlock()
+	if expired {
+		if err := m.Reconcile(ctx); err != nil {
+			m.cfg.Log.Warn("reconcile after expiry failed", "error", err)
+		}
+	}
+}
+
+// desired returns the mounts that should be live, enabled or not, before the disabled filter.
+func (m *Manager) desired() []mount {
+	var out []mount
+	overrides := m.state.Snapshot().LocalPorts
+	for _, mc := range m.access {
+		for _, s := range mc.Services {
+			key := mc.ID + "/" + s.Name
+			local := s.Port
+			if p, ok := overrides[key]; ok && p > 0 {
+				local = p
+			}
+			out = append(out, mount{
+				key: key, machineID: mc.ID, machine: mc.Name,
+				service: s.Name, port: s.Port, localPort: local, grantID: s.GrantID,
+			})
+		}
+	}
+	for _, p := range m.ports {
+		p.localPort = p.port
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].key < out[j].key || (out[i].key == out[j].key && out[i].port < out[j].port)
+	})
+	return out
+}
+
+// Reconcile makes the listeners, loopback aliases and the hosts block match the desired mounts.
+// It is idempotent; errors for one mount are recorded in Status and do not stop the others.
+func (m *Manager) Reconcile(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ss := m.state.Snapshot()
+	disabled := map[string]bool{}
+	for _, k := range ss.Disabled {
+		disabled[k] = true
+	}
+	want := map[string]mount{}
+	var firstErr error
+	problems := map[string]string{}
+
+	var mounts []mount
+	for _, d := range m.desired() {
+		if disabled[d.key] {
+			continue
+		}
+		addr, err := m.state.Address(d.key)
+		if err != nil {
+			problems[d.key] = "address_unavailable"
+			firstErr = errors.Join(firstErr, err)
+			continue
+		}
+		d.addr = addr
+		mounts = append(mounts, d)
+	}
+
+	// Desired listeners, aliases and names.
+	for _, d := range mounts {
+		lkey := listenerKey(d.addr, d.localPort)
+		if _, dup := want[lkey]; dup {
+			continue
+		}
+		want[lkey] = d
+	}
+	usedAddrs := map[netip.Addr]bool{}
+	for _, d := range mounts {
+		usedAddrs[d.addr] = true
+	}
+
+	// Aliases come first so that a listener can bind.
+	for _, d := range mounts {
+		if m.used[d.addr] {
+			continue
+		}
+		if err := m.cfg.Net.AddAlias(ctx, d.addr); err != nil {
+			problems[d.key] = "alias_failed"
+			firstErr = errors.Join(firstErr, err)
+		}
+	}
+
+	// Listeners: open the new ones, close the ones no longer wanted.
+	for lkey, d := range want {
+		if _, ok := m.listeners[lkey]; ok {
+			continue
+		}
+		addr := net.JoinHostPort(d.addr.String(), strconv.Itoa(d.localPort))
+		ln, err := m.listenFn(ctx, addr)
+		if err != nil {
+			problems[d.key] = listenProblem(d.localPort, err)
+			firstErr = errors.Join(firstErr, fmt.Errorf("listen %s: %w", addr, err))
+			continue
+		}
+		l := &listener{ln: ln, addr: d.addr, port: d.localPort, key: d.key}
+		m.listeners[lkey] = l
+		go m.acceptLocal(l, d)
+	}
+	for lkey, l := range m.listeners {
+		if _, ok := want[lkey]; ok {
+			continue
+		}
+		_ = l.ln.Close()
+		delete(m.listeners, lkey)
+	}
+
+	// Hosts: names for every mount with a live listener.
+	var lines []HostLine
+	for lkey, d := range want {
+		if _, ok := m.listeners[lkey]; !ok {
+			continue
+		}
+		lines = append(lines, HostLine{Addr: d.addr.String(), Name: d.hostName()})
+	}
+	changed, eolAdded, err := m.hosts.Update(lines, ss.HostsEOLAdded)
+	if err != nil {
+		firstErr = errors.Join(firstErr, err)
+	} else if eolAdded != ss.HostsEOLAdded {
+		if err := m.state.Update(func(st *State) { st.HostsEOLAdded = eolAdded }); err != nil {
+			firstErr = errors.Join(firstErr, err)
+		}
+	}
+	if changed {
+		if err := m.cfg.Net.FlushDNS(ctx); err != nil {
+			m.cfg.Log.Warn("DNS cache flush failed", "error", err)
+		}
+	}
+
+	// Aliases no longer used are removed after their names are gone.
+	for addr := range m.used {
+		if usedAddrs[addr] {
+			continue
+		}
+		if err := m.cfg.Net.RemoveAlias(ctx, addr); err != nil {
+			firstErr = errors.Join(firstErr, err)
+		}
+	}
+	m.used = usedAddrs
+	m.problems = problems
+	return firstErr
+}
+
+// listenProblem names why a mount could not listen. A port that a local wildcard listener (0.0.0.0 or
+// [::]) already holds is reported as port_in_use_by_local_wildcard: Linux refuses a loopback alias on
+// that port while the wildcard exists, and `hsulab connect on <svc> --port <p>` moves the mount.
+func listenProblem(port int, err error) string {
+	if errors.Is(err, syscall.EADDRINUSE) && wildcardListening(port) {
+		return "port_in_use_by_local_wildcard"
+	}
+	return "listen_failed"
+}
+
+func listenerKey(addr netip.Addr, port int) string {
+	return net.JoinHostPort(addr.String(), strconv.Itoa(port))
+}
+
+// acceptLocal carries each connection accepted on a mount over a FORWARD stream.
+func (m *Manager) acceptLocal(l *listener, d mount) {
+	for {
+		conn, err := l.ln.Accept()
+		if err != nil {
+			return
+		}
+		go m.forwardConn(d, conn)
+	}
+}
+
+// forwardConn opens a FORWARD stream to the machine and splices conn to it.
+func (m *Manager) forwardConn(d mount, local net.Conn) {
+	defer func() { _ = local.Close() }()
+	// Listeners outlive the request that created them, so the setup uses its own bounded context.
+	ctx, cancel := context.WithTimeout(context.Background(), setupTimeout)
+	defer cancel()
+	if len(m.self().Proof) == 0 {
+		m.cfg.Log.Info("forward refused: this device has no chain proof", "mount", d.key)
+		return
+	}
+	sess := m.session()
+	if sess == nil {
+		m.cfg.Log.Info("forward refused: not connected to the relay", "mount", d.key)
+		return
+	}
+	target, err := m.targetKey(ctx, d.machineID)
+	if err != nil {
+		m.cfg.Log.Info("forward refused: target key unknown", "machine", d.machineID)
+		return
+	}
+	stream, err := sess.OpenStream(ctx)
+	if err != nil {
+		m.cfg.Log.Info("forward failed: open stream", "error", err)
+		return
+	}
+	hdr := &controlv1.StreamHeader{
+		Kind:            controlv1.StreamHeader_KIND_FORWARD,
+		Service:         d.service,
+		Port:            uint32(d.port), //nolint:gosec // validated 1..65535
+		Requester:       &controlv1.Requester{UserId: m.self().UserID, DeviceKeyId: m.self().DeviceKeyID},
+		GrantId:         d.grantID,
+		TargetMachineId: d.machineID,
+	}
+	if err := WriteHeader(stream, hdr); err != nil {
+		_ = stream.Close()
+		return
+	}
+	if err := WriteProof(stream, m.self().Proof); err != nil {
+		_ = stream.Close()
+		return
+	}
+	prologue, err := Prologue(hdr)
+	if err != nil {
+		_ = stream.Close()
+		return
+	}
+	conn, err := noise.Initiate(ctx, stream, m.self().Noise, target, prologue)
+	if err != nil {
+		m.cfg.Log.Info("forward refused by target", "mount", d.key, "error", err)
+		_ = stream.Close()
+		return
+	}
+	spliceDuplex(asDuplex(local), conn)
+}
+
+func (m *Manager) session() transport.Session {
+	m.sessMu.Lock()
+	defer m.sessMu.Unlock()
+	return m.sess
+}
+
+// Serve implements the daemon's stream hook: it serves FORWARD streams the relay opens toward this
+// machine for as long as the session lasts, and makes the session available to client mounts.
+func (m *Manager) Serve(ctx context.Context, sess transport.Session) {
+	m.sessMu.Lock()
+	m.sess = sess
+	m.sessMu.Unlock()
+	defer func() {
+		m.sessMu.Lock()
+		if m.sess == sess {
+			m.sess = nil
+		}
+		m.sessMu.Unlock()
+	}()
+	for {
+		st, err := sess.AcceptStream(ctx)
+		if err != nil {
+			return
+		}
+		go m.serveTarget(ctx, st)
+	}
+}
+
+// ActiveStreams counts FORWARD streams currently spliced on this machine (target side). The
+// updater reads it to decide whether an update may install now.
+func (m *Manager) ActiveStreams() int { return int(m.active.Load()) }
+
+// Recheck closes target-side streams that the current policy no longer allows. Called after
+// revocations and policy changes, and periodically.
+func (m *Manager) Recheck() {
+	now := m.nowFunc()
+	m.spMu.Lock()
+	var stale []*splice
+	for sp := range m.splices {
+		if sp.kind == policystore.KindSSH {
+			if !m.recheckSSH(sp) {
+				stale = append(stale, sp)
+			}
+			continue
+		}
+		if sp.kind == policystore.KindHTTPRoute {
+			if d := m.cfg.Policy.Authorize(now, sp.req, policystore.KindHTTPRoute, sp.target); !d.Allowed {
+				stale = append(stale, sp)
+			}
+			continue
+		}
+		d := m.cfg.Policy.Authorize(now, sp.req, policystore.KindForward, sp.target)
+		if !d.Allowed {
+			stale = append(stale, sp)
+		}
+	}
+	m.spMu.Unlock()
+	for _, sp := range stale {
+		m.cfg.Log.Info("closing stream: no longer authorized", "kind", sp.kind, "service", sp.target.Service)
+		sp.kill()
+	}
+}
+
+func (m *Manager) closeAll() {
+	m.mu.Lock()
+	for k, l := range m.listeners {
+		_ = l.ln.Close()
+		delete(m.listeners, k)
+	}
+	m.mu.Unlock()
+	m.spMu.Lock()
+	for sp := range m.splices {
+		sp.kill()
+	}
+	m.spMu.Unlock()
+}
+
+// Status describes every mount for `hsulab connect status`.
+func (m *Manager) Status() localapi.ConnectStatus {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	disabled := map[string]bool{}
+	for _, k := range m.state.Snapshot().Disabled {
+		disabled[k] = true
+	}
+	var out localapi.ConnectStatus
+	out.ActiveStreams = m.ActiveStreams()
+	for _, d := range m.desired() {
+		row := localapi.ConnectMount{
+			MachineID: d.machineID, Machine: d.machine, Service: d.service, Port: d.port,
+			Name: d.hostName(), Enabled: !disabled[d.key], Temporary: d.temporary,
+		}
+		if addr, err := m.state.Address(d.key); err == nil {
+			row.Address = addr.String()
+			_, row.Listening = m.listeners[listenerKey(addr, d.localPort)]
+		}
+		if d.localPort != d.port {
+			row.LocalPort = d.localPort
+		}
+		row.Problem = m.problems[d.key]
+		if row.Problem == "" && !m.hasKey(d.machineID) {
+			row.Problem = "target_key_unknown"
+		}
+		if row.Problem == "" && len(m.self().Proof) == 0 {
+			row.Problem = "requester_unavailable"
+		}
+		out.Mounts = append(out.Mounts, row)
+	}
+	return out
+}
+
+// hasKey reports whether a Noise key is known for the machine (caller holds m.mu).
+func (m *Manager) hasKey(machineID string) bool {
+	if m.cfg.Keys != nil {
+		return true
+	}
+	mc, ok := m.access[machineID]
+	return ok && len(mc.NoiseKey) > 0
+}
+
+func removeString(list []string, s string) []string {
+	out := list[:0]
+	for _, v := range list {
+		if v != s {
+			out = append(out, v)
+		}
+	}
+	return out
+}

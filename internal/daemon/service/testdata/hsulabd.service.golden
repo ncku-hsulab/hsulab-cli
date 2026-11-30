@@ -1,0 +1,14 @@
+# Installed by `hsulab daemon install`; removed by `hsulab daemon uninstall`.
+[Unit]
+Description=HsuLab machine daemon (hsulabd)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/ROOT/usr/local/libexec/hsulabd/hsulab daemon run
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,89 @@
+package forward
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+)
+
+// Manager implements localapi.ConnectBackend: the local API is the only way the CLI changes
+// mounts. Each method converts the request and calls the manager.
+
+// ConnectStatus implements localapi.ConnectBackend.
+func (m *Manager) ConnectStatus(context.Context) (localapi.ConnectStatus, error) {
+	return m.Status(), nil
+}
+
+// ConnectSetAccess implements localapi.ConnectBackend. It is a manual refresh from the CLI and never
+// changes mounts: a CLI snapshot carries no verified Noise keys, so the access view the relay pushes
+// (ApplyAccessView) stays the only authority. The snapshot is still validated, so a malformed
+// refresh is reported to the user.
+func (m *Manager) ConnectSetAccess(_ context.Context, req localapi.ConnectAccess) error {
+	for _, mc := range req.Machines {
+		if mc.ID == "" || mc.Name == "" {
+			return &localapi.Problem{Code: "bad_request", Message: "every machine needs an id and a name"}
+		}
+		for _, s := range mc.Services {
+			if s.Name == "" || s.Port < 1 || s.Port > 65535 {
+				return &localapi.Problem{Code: "bad_request", Message: "every service needs a name and a port between 1 and 65535"}
+			}
+		}
+	}
+	return nil
+}
+
+// ConnectSetService implements localapi.ConnectBackend.
+func (m *Manager) ConnectSetService(ctx context.Context, req localapi.ConnectServiceToggle) error {
+	if req.MachineID == "" {
+		return &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
+	}
+	key := req.MachineID + "/" + req.Service
+	if req.Service == "" {
+		key = req.MachineID + "/" + AnyPortService
+	}
+	if req.LocalPort != 0 {
+		if req.LocalPort < 1 || req.LocalPort > 65535 {
+			return &localapi.Problem{Code: "bad_request", Message: "the local port must be between 1 and 65535"}
+		}
+		if err := m.SetLocalPort(key, req.LocalPort); err != nil {
+			return err
+		}
+	}
+	return m.SetService(ctx, key, req.Enabled)
+}
+
+// ConnectOpenPort implements localapi.ConnectBackend.
+func (m *Manager) ConnectOpenPort(ctx context.Context, req localapi.ConnectPort) error {
+	if req.MachineID == "" || req.Machine == "" {
+		return &localapi.Problem{Code: "bad_request", Message: "machineId and machine are required"}
+	}
+	if err := m.OpenPort(ctx, req.MachineID, req.Machine, req.Port, req.Minutes); err != nil {
+		return &localapi.Problem{Code: "bad_request", Message: err.Error()}
+	}
+	return nil
+}
+
+// ConnectClosePort implements localapi.ConnectBackend.
+func (m *Manager) ConnectClosePort(ctx context.Context, req localapi.ConnectPort) error {
+	return m.ClosePort(ctx, req.MachineID, req.Port)
+}
+
+// errNoKey means the access snapshot carried no Noise key for the machine.
+var errNoKey = errors.New("forward: target Noise key unknown")
+
+// targetKey returns the pinned Noise key of machineID from the access snapshot, unless a
+// TargetKeys source was configured.
+func (m *Manager) targetKey(ctx context.Context, machineID string) ([]byte, error) {
+	if m.cfg.Keys != nil {
+		return m.cfg.Keys.TargetNoiseKey(ctx, machineID)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mc, ok := m.access[machineID]
+	if !ok || len(mc.NoiseKey) == 0 {
+		return nil, fmt.Errorf("%w: %s", errNoKey, machineID)
+	}
+	return append([]byte(nil), mc.NoiseKey...), nil
+}
