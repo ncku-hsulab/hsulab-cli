@@ -445,7 +445,15 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		}
 	}
 
-	// Listeners: open the new ones, close the ones no longer wanted.
+	// Listeners: release the ones no longer wanted first, so a port they held can be bound again in this
+	// pass (the old mount is released before rebinding). Then open the new ones.
+	for lkey, l := range m.listeners {
+		if _, ok := want[lkey]; ok {
+			continue
+		}
+		_ = l.ln.Close()
+		delete(m.listeners, lkey)
+	}
 	for lkey, d := range want {
 		if _, ok := m.listeners[lkey]; ok {
 			continue
@@ -454,19 +462,16 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		ln, err := m.listenFn(ctx, addr)
 		if err != nil {
 			problems[d.key] = listenProblem(d.localPort, err)
-			firstErr = errors.Join(firstErr, fmt.Errorf("listen %s: %w", addr, err))
+			// A port held by a local wildcard listener is a state of the mount (problem), not an error of
+			// the whole view. Other bind failures stay errors.
+			if problems[d.key] != "port_in_use_by_local_wildcard" {
+				firstErr = errors.Join(firstErr, fmt.Errorf("listen %s: %w", addr, err))
+			}
 			continue
 		}
 		l := &listener{ln: ln, addr: d.addr, port: d.localPort, key: d.key}
 		m.listeners[lkey] = l
 		go m.acceptLocal(l, d)
-	}
-	for lkey, l := range m.listeners {
-		if _, ok := want[lkey]; ok {
-			continue
-		}
-		_ = l.ln.Close()
-		delete(m.listeners, lkey)
 	}
 
 	// Hosts: names for every mount with a live listener.

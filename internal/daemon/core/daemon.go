@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"sync"
@@ -512,6 +513,11 @@ func readWelcome(ctx context.Context, ctrl transport.Stream) (*controlv1.Welcome
 	}
 	w := env.GetWelcome()
 	if w == nil {
+		// A relay that is still starting (or shutting down) says Goodbye instead of Welcome. Name the
+		// reason, so the retry loop waits for readiness rather than reporting a broken relay.
+		if g := env.GetGoodbye(); g != nil {
+			return nil, fmt.Errorf("relay not ready: goodbye %s", g.GetReason())
+		}
 		return nil, errors.New("relay did not answer Hello with Welcome")
 	}
 	if ctx.Err() != nil {
