@@ -135,6 +135,10 @@ hsulab api /api/v1/me
 hsulab api --site /api/v1/publications -q type=CONFERENCE_PAPER --jq '.items[].title'
 ```
 
+The endpoints are described in the [Portal API reference](https://portal.hsulab.net/api/docs)
+and the [website API reference](https://hsulab.net/api/v1/docs); their OpenAPI documents are
+`/api/openapi.json` on the Portal and `/api/v1/openapi.json` on the website.
+
 ## AI agents
 
 Coding agents such as Claude Code and Codex can use `hsulab` with your own permissions. Paste
@@ -188,6 +192,8 @@ silences update notices.
 - [Website content](docs/CONTENT.md): the content file format and the rich-text rules
 - [Releasing](docs/RELEASING.md): CI, signed releases and self-update
 - [Agent guide](skills/hsulab/SKILL.md): how coding agents use the CLI (`hsulab agent guide`)
+- API references: [Portal](https://portal.hsulab.net/api/docs) and
+  [website](https://hsulab.net/api/v1/docs), rendered from the servers' OpenAPI documents
 
 ## Development
 
