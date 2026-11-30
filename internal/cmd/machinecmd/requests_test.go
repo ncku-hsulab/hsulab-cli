@@ -95,14 +95,14 @@ func TestRequesterDeviceKeyRefusesWithoutPublicKey(t *testing.T) {
 func TestDecodeRequestExtrasHostAndGrantEnd(t *testing.T) {
 	end := "2026-12-01T10:00:00Z"
 	body := []byte(`{"items":[{"id":"` + uuid.NewString() + `","status":"APPROVED",
-		"requesterHost":{"hostname":"laptop","os":"darwin","sourceIp":"10.70.1.5"},
+		"requesterHost":{"hostname":"laptop","os":"darwin","sourceIp":"192.0.2.5"},
 		"grantEndsAt":"` + end + `","requesterDevice":{"keyId":"sha256:` + strings.Repeat("ab", 32) + `"}}]}`)
 	extras := decodeRequestExtras(body)
 	if len(extras) != 1 {
 		t.Fatalf("extras = %v", extras)
 	}
 	for _, ex := range extras {
-		if ex.Host == nil || ex.Host.Hostname != "laptop" || ex.Host.SourceIP != "10.70.1.5" {
+		if ex.Host == nil || ex.Host.Hostname != "laptop" || ex.Host.SourceIP != "192.0.2.5" {
 			t.Fatalf("host = %+v", ex.Host)
 		}
 	}
