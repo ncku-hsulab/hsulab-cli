@@ -107,17 +107,43 @@ func contains(xs []string, want string) bool {
 	return false
 }
 
-// An empty root is the real system root. Paths must be absolute, never relative to the cwd.
+// An empty root is the real system root. Paths must be absolute, never relative to the cwd. The
+// check follows the layout's own platform, not the host: a Linux layout is absolute by its slash
+// (filepath.IsAbs on Windows would reject it), a Windows layout by its drive letter.
 func TestLayoutForEmptyRootIsAbsolute(t *testing.T) {
-	for _, goos := range []string{"linux", "darwin"} {
+	for _, goos := range []string{"linux", "darwin", "windows"} {
 		l := LayoutFor(goos, "")
-		for name, p := range map[string]string{"binary": l.BinaryPath, "state": l.StateDir, "endpoint": l.Endpoint, "definition": l.DefinitionPath} {
+		for name, p := range map[string]string{"binary": l.BinaryPath, "state": l.StateDir, "definition": l.DefinitionPath} {
 			if p == "" {
 				continue
 			}
-			if !filepath.IsAbs(p) {
+			if !isAbsFor(goos, p) {
 				t.Fatalf("%s: %s path %q is relative", goos, name, p)
 			}
 		}
+	}
+}
+
+// isAbsFor reports whether p is absolute for goos: "/…" on Unix, "X:\…" on Windows.
+func isAbsFor(goos, p string) bool {
+	if goos != "windows" {
+		return strings.HasPrefix(p, "/")
+	}
+	return len(p) >= 3 && p[1] == ':' && p[2] == '\\'
+}
+
+// The Windows install root is the system drive, as ProgramData and Program Files live there. An
+// empty root must never produce a path relative to the current drive.
+func TestWindowsLayoutUsesSystemDrive(t *testing.T) {
+	t.Setenv("SystemDrive", "D:")
+	l := LayoutFor("windows", "")
+	if want := `D:\ProgramData\hsulabd`; l.StateDir != want {
+		t.Fatalf("state dir = %q, want %q", l.StateDir, want)
+	}
+	if want := `D:\Program Files\hsulab\hsulab.exe`; l.BinaryPath != want {
+		t.Fatalf("binary = %q, want %q", l.BinaryPath, want)
+	}
+	if want := `\\.\pipe\hsulabd`; l.Endpoint != want {
+		t.Fatalf("endpoint = %q, want %q", l.Endpoint, want)
 	}
 }

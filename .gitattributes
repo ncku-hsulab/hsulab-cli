@@ -1,0 +1,4 @@
+# Golden and fixture files are compared byte for byte. Without this, a Windows checkout with
+# core.autocrlf=true rewrites their LF line endings to CRLF and the comparisons fail. Some fixtures
+# hold CRLF on purpose (Windows hosts file), so these files must stay exactly as committed.
+**/testdata/** -text

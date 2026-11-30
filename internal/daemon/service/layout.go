@@ -5,6 +5,8 @@
 package service
 
 import (
+	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -35,13 +37,14 @@ type Layout struct {
 	LogPath string
 }
 
-// LayoutFor returns the system layout for goos under root. An empty root means the real system
-// root "/" (a real machine); without this, filepath.Join would write relative paths into the cwd.
+// LayoutFor returns the system layout for goos under root. An empty root is the real system root:
+// "/" on macOS and Linux, and the system drive (C:\ unless SystemDrive says otherwise) on Windows.
+// Without this, paths would be relative and land in the working directory or the current drive.
 func LayoutFor(goos, root string) Layout {
 	if root == "" {
-		root = string(filepath.Separator)
+		root = defaultRoot(goos)
 	}
-	join := func(parts ...string) string { return filepath.Join(append([]string{root}, parts...)...) }
+	join := func(parts ...string) string { return joinFor(goos, append([]string{root}, parts...)...) }
 	switch goos {
 	case "darwin":
 		return Layout{
@@ -68,6 +71,31 @@ func LayoutFor(goos, root string) Layout {
 			Endpoint:       join("var", "run", "hsulabd.sock"),
 		}
 	}
+}
+
+// defaultRoot is the system root for goos when no root is given.
+func defaultRoot(goos string) string {
+	if goos == "windows" {
+		drive := os.Getenv("SystemDrive")
+		if drive == "" {
+			drive = "C:"
+		}
+		return drive + `\`
+	}
+	return "/"
+}
+
+// joinFor joins path elements with the separator of goos, not of the host: a layout for another
+// platform (rendering a Linux unit file on Windows, or a test) must keep that platform's form.
+// Windows paths are returned with backslashes, drive letters included.
+func joinFor(goos string, parts ...string) string {
+	if goos != "windows" {
+		return path.Join(parts...)
+	}
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(p, `\`, "/")
+	}
+	return strings.ReplaceAll(path.Join(parts...), "/", `\`)
 }
 
 // KeyPath is the machine key file inside the state directory (Windows: ACL-restricted).

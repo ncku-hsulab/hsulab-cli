@@ -18,11 +18,17 @@ const PipeName = `\\.\pipe\hsulabd`
 // SID and to Administrators (and LocalSystem, the daemon itself). Every other account is denied
 // by the pipe's security descriptor before any connection is accepted.
 func ListenPipe(ownerSID string) (net.Listener, error) {
+	return listenPipeAt(PipeName, ownerSID)
+}
+
+// listenPipeAt is ListenPipe for any pipe name; tests use a private name so they never touch a
+// running daemon's pipe.
+func listenPipeAt(name, ownerSID string) (net.Listener, error) {
 	if ownerSID == "" {
 		return nil, fmt.Errorf("owner SID is required for the named pipe")
 	}
 	sddl := "D:P(A;;GA;;;" + ownerSID + ")(A;;GA;;;BA)(A;;GA;;;SY)"
-	return winio.ListenPipe(PipeName, &winio.PipeConfig{SecurityDescriptor: sddl, MessageMode: false})
+	return winio.ListenPipe(name, &winio.PipeConfig{SecurityDescriptor: sddl, MessageMode: false})
 }
 
 func dialer(path string) func(ctx context.Context, network, addr string) (net.Conn, error) {

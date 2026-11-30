@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -58,8 +59,13 @@ func TestSetupStatusUninstallRoundTrip(t *testing.T) {
 	if err != nil || !bytes.Equal(got, orig) {
 		t.Fatalf("config after uninstall = %q, %v", got, err)
 	}
-	if info, _ := os.Stat(cfg); info.Mode().Perm() != 0o600 {
-		t.Fatalf("mode changed to %v", info.Mode().Perm())
+	// Setup must not change the mode the user gave the file. Windows reports 0666 for any writable
+	// file whatever its ACL, so the mode can only be compared on Unix; the ssh config's ACL belongs
+	// to the user's profile and Setup does not change it.
+	if runtime.GOOS != "windows" {
+		if info, _ := os.Stat(cfg); info.Mode().Perm() != 0o600 {
+			t.Fatalf("mode changed to %v", info.Mode().Perm())
+		}
 	}
 }
 

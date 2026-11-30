@@ -10,7 +10,10 @@ import (
 
 func TestFileBackendCreatesOnceWith0600(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "machine.key")
-	b := &FileBackend{Path: path, CheckMode: true}
+	// The daemon checks POSIX mode bits on Unix only (cmd/daemoncmd/run.go). Windows reports
+	// 0666 for every writable file whatever the ACL, so the mode check is off there and the key is
+	// restricted by the icacls ACL that daemoncmd applies instead.
+	b := &FileBackend{Path: path, CheckMode: runtime.GOOS != "windows"}
 	id, created, err := Ensure(b)
 	if err != nil || !created {
 		t.Fatalf("first Ensure: created=%v err=%v", created, err)
