@@ -68,3 +68,10 @@ directory with permissions `0600`; `hsulab auth status` shows which store is in 
 
 The settings directory is `$HSULAB_CONFIG_DIR`, else `$XDG_CONFIG_HOME/hsulab`, else
 `~/.config/hsulab` (`%AppData%\hsulab` on Windows).
+
+## Accepted risks
+
+- **MACHINE links are owner-level.** Every enrolled machine is linked into its owner's chain as a MACHINE
+  key, and a MACHINE key has owner-level reach to the same owner's other machines. Root on any enrolled
+  machine can therefore reach the owner's other machines. There is no machine kind and no opt-in, so all
+  machines are managed the same way. Accepted by the user on 2026-12-02.

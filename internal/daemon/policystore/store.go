@@ -44,6 +44,8 @@ type Requester struct {
 	Roles     []string
 	Admin     bool
 	// Owner is true when the requester's chain is one of the signers pinned in the policy.
+	// Root on any enrolled machine can reach the same owner's other machines (MACHINE link = owner-level).
+	// Accepted by the user on 2026-12-02.
 	Owner bool
 }
 
