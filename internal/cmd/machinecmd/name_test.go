@@ -97,14 +97,25 @@ func TestIsNameConflictRecognisesConnectCodes(t *testing.T) {
 func TestChooserInteractiveEnterAcceptsDefault(t *testing.T) {
 	t.Setenv("CI", "")
 	t.Setenv("HSULAB_NO_TTY", "")
-	streams, in, _, errOut := iostreams.Test()
-	streams.SetTTY(true)
-	in.WriteString("\n")
-	got, err := newNameChooser(streams, false, nil).choose(context.Background(), "henrys-macbook-pro")
-	if err != nil || got != "henrys-macbook-pro" {
-		t.Fatalf("got %q, %v", got, err)
+	streams, feed := iostreams.NewFeeder()
+	defer feed.End()
+	type result struct {
+		got string
+		err error
 	}
-	if prompt := errOut.String(); prompt != "機器名稱 (henrys-macbook-pro): " {
+	done := make(chan result, 1)
+	go func() {
+		got, err := newNameChooser(streams, false, nil).choose(context.Background(), "henrys-macbook-pro")
+		done <- result{got, err}
+	}()
+	if err := feed.Answer("機器名稱 (henrys-macbook-pro)", ""); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil || r.got != "henrys-macbook-pro" {
+		t.Fatalf("got %q, %v", r.got, r.err)
+	}
+	if prompt := streams.ErrOut.(interface{ String() string }).String(); prompt != "機器名稱 (henrys-macbook-pro): " {
 		t.Errorf("prompt = %q", prompt)
 	}
 }
@@ -112,16 +123,27 @@ func TestChooserInteractiveEnterAcceptsDefault(t *testing.T) {
 func TestChooserInteractiveTakenNameSuggestsSuffix(t *testing.T) {
 	t.Setenv("CI", "")
 	t.Setenv("HSULAB_NO_TTY", "")
-	streams, in, _, errOut := iostreams.Test()
-	streams.SetTTY(true)
-	// The default is taken, so the prompt offers -2; Enter accepts it.
-	in.WriteString("\n")
+	streams, feed := iostreams.NewFeeder()
+	defer feed.End()
 	listed := func(context.Context) (map[string]bool, error) { return map[string]bool{"gpu1": true}, nil }
-	got, err := newNameChooser(streams, false, listed).choose(context.Background(), "gpu1")
-	if err != nil || got != "gpu1-2" {
-		t.Fatalf("got %q, %v", got, err)
+	type result struct {
+		got string
+		err error
 	}
-	if out := errOut.String(); !strings.Contains(out, "機器名稱 gpu1 已被使用，建議 gpu1-2。") || !strings.Contains(out, "機器名稱 (gpu1-2): ") {
+	done := make(chan result, 1)
+	go func() {
+		got, err := newNameChooser(streams, false, listed).choose(context.Background(), "gpu1")
+		done <- result{got, err}
+	}()
+	// The default is taken, so the prompt offers -2; Enter accepts it.
+	if err := feed.Answer("機器名稱 (gpu1-2)", ""); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil || r.got != "gpu1-2" {
+		t.Fatalf("got %q, %v", r.got, r.err)
+	}
+	if out := streams.ErrOut.(interface{ String() string }).String(); !strings.Contains(out, "機器名稱 gpu1 已被使用，建議 gpu1-2。") || !strings.Contains(out, "機器名稱 (gpu1-2): ") {
 		t.Errorf("output = %q", out)
 	}
 }
@@ -129,15 +151,33 @@ func TestChooserInteractiveTakenNameSuggestsSuffix(t *testing.T) {
 func TestChooserInteractiveRejectsInvalidAndTakenInput(t *testing.T) {
 	t.Setenv("CI", "")
 	t.Setenv("HSULAB_NO_TTY", "")
-	streams, in, _, errOut := iostreams.Test()
-	streams.SetTTY(true)
-	in.WriteString("Bad Name\n-lab\ngpu1\nlab-7\n")
+	streams, feed := iostreams.NewFeeder()
+	defer feed.End()
 	listed := func(context.Context) (map[string]bool, error) { return map[string]bool{"gpu1": true}, nil }
-	got, err := newNameChooser(streams, false, listed).choose(context.Background(), "")
-	if err != nil || got != "lab-7" {
-		t.Fatalf("got %q, %v", got, err)
+	type result struct {
+		got string
+		err error
 	}
-	out := errOut.String()
+	done := make(chan result, 1)
+	go func() {
+		got, err := newNameChooser(streams, false, listed).choose(context.Background(), "")
+		done <- result{got, err}
+	}()
+	for _, line := range []struct{ prompt, answer string }{
+		{"機器名稱:", "Bad Name"},
+		{"機器名稱:", "-lab"},
+		{"機器名稱:", "gpu1"},
+		{"機器名稱 (gpu1-2)", "lab-7"},
+	} {
+		if err := feed.Answer(line.prompt, line.answer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := <-done
+	if r.err != nil || r.got != "lab-7" {
+		t.Fatalf("got %q, %v", r.got, r.err)
+	}
+	out := streams.ErrOut.(interface{ String() string }).String()
 	if strings.Count(out, "只能使用小寫英文字母") != 2 {
 		t.Errorf("expected two invalid-name errors, output = %q", out)
 	}

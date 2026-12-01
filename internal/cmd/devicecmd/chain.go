@@ -194,6 +194,7 @@ func decideRelink(ctx context.Context, streams *iostreams.IOStreams, err error) 
 	if !streams.CanPrompt() {
 		return false, err
 	}
+	cmdutil.Status(streams, "代碼已過期，這台電腦沒有加入。")
 	again, askErr := cmdutil.Ask(ctx, streams, "要重新產生代碼嗎？", true)
 	if askErr != nil {
 		return false, askErr

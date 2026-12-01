@@ -1,10 +1,8 @@
 package application
 
 import (
-	"bufio"
-	"errors"
+	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -70,7 +68,7 @@ it is also removed from the deployment settings.`,
 			}
 			// First-party apps take the stronger step: typing the slug instead of answering y.
 			if len(impact.Warnings) > 0 && !yes {
-				if err := confirmSlug(f, impact.App.Slug); err != nil {
+				if err := confirmSlug(cmd.Context(), f, impact.App.Slug); err != nil {
 					return err
 				}
 			} else if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Delete %s?", impact.App.Slug)); err != nil {
@@ -107,13 +105,14 @@ it is also removed from the deployment settings.`,
 	return cmd
 }
 
-func confirmSlug(f *cmdutil.Factory, slug string) error {
+func confirmSlug(ctx context.Context, f *cmdutil.Factory, slug string) error {
 	if !f.IOStreams.CanPrompt() {
 		return clierr.UsageError("refusing to delete a first-party app without confirmation: review the warnings, then pass --yes")
 	}
-	_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "Type %s to confirm: ", slug)
-	answer, err := bufio.NewReader(f.IOStreams.In).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
+	answer, err := cmdutil.Answer(ctx, f.IOStreams, func() {
+		_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "Type %s to confirm: ", slug)
+	})
+	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(answer) != slug {

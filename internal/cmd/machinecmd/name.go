@@ -196,12 +196,13 @@ func (c *nameChooser) choose(ctx context.Context, def string) (string, error) {
 // ask prompts until the user enters a valid, free name. Enter accepts def.
 func (c *nameChooser) ask(ctx context.Context, def string, taken map[string]bool) (string, error) {
 	for {
-		if def == "" {
-			_, _ = fmt.Fprint(c.streams.ErrOut, "機器名稱: ")
-		} else {
-			_, _ = fmt.Fprintf(c.streams.ErrOut, "機器名稱 (%s): ", def)
-		}
-		input, err := cmdutil.ReadAnswer(ctx, c.streams)
+		input, err := cmdutil.Answer(ctx, c.streams, func() {
+			if def == "" {
+				_, _ = fmt.Fprint(c.streams.ErrOut, "機器名稱: ")
+			} else {
+				_, _ = fmt.Fprintf(c.streams.ErrOut, "機器名稱 (%s): ", def)
+			}
+		})
 		if err != nil {
 			return "", err
 		}

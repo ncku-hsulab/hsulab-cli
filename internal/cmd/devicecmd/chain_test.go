@@ -191,19 +191,37 @@ func TestDecideRelinkAsksOnATerminal(t *testing.T) {
 	timeout := &clierr.Error{Exit: clierr.ExitError, Code: linkTimeoutCode, Message: "10 分鐘內沒有完成核准"}
 	t.Setenv("CI", "")
 	t.Setenv("HSULAB_NO_TTY", "")
-	s, in, _, errOut := iostreams.Test()
-	s.SetTTY(true)
-	in.WriteString("y\n")
-	again, err := decideRelink(context.Background(), s, timeout)
-	if err != nil || !again {
-		t.Fatalf("yes must run the link again: %v, %v", again, err)
+	streams, feed := iostreams.NewFeeder()
+	defer feed.End()
+	type result struct {
+		again bool
+		err   error
 	}
-	if !strings.Contains(errOut.String(), "要重新產生代碼嗎？") {
-		t.Errorf("the question is missing: %q", errOut.String())
+	run := func() chan result {
+		done := make(chan result, 1)
+		go func() {
+			again, err := decideRelink(context.Background(), streams, timeout)
+			done <- result{again, err}
+		}()
+		return done
 	}
-	in.WriteString("n\n")
-	if again, err := decideRelink(context.Background(), s, timeout); again || err == nil {
-		t.Fatalf("no must stop: %v, %v", again, err)
+	done := run()
+	if err := feed.Answer("要重新產生代碼嗎？", "y"); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.err != nil || !r.again {
+		t.Fatalf("yes must run the link again: %v, %v", r.again, r.err)
+	}
+	out := streams.ErrOut.(interface{ String() string }).String()
+	if !strings.Contains(out, "代碼已過期，這台電腦沒有加入。") {
+		t.Errorf("the expiry line must come first: %q", out)
+	}
+	done = run()
+	if err := feed.Answer("要重新產生代碼嗎？", "n"); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.again || r.err == nil {
+		t.Fatalf("no must stop: %v, %v", r.again, r.err)
 	}
 }
 

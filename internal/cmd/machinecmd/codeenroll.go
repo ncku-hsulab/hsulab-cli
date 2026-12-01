@@ -41,12 +41,13 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 	if err != nil {
 		return err
 	}
+	installedByRun := false
 	res, err := enrollWithNames(ctx, namePlan{
 		chooser:  newNameChooser(streams, req.yes, nil),
 		def:      def,
 		explicit: req.name,
 		attempt: func(ctx context.Context, name string) (enrollResult, error) {
-			installed := false
+			// installed is kept across attempts: a daemon this run installed is removed if the run finally fails.
 			if !daemonRunning(ctx) {
 				cmdutil.Status(streams, "正在安裝 hsulabd…")
 				installArgs := []string{"daemon", "install", "--yes"}
@@ -56,19 +57,20 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 				if err := runDaemon(ctx, exe, installArgs...); err != nil {
 					return enrollResult{}, err
 				}
-				installed = true
+				installedByRun = true
 				// The service starts asynchronously: its socket can appear just after install returns.
 				if !waitDaemonReady(ctx, daemonRunning, codeDaemonTries, codeDaemonStep) {
-					return enrollResult{installed: installed}, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_not_ready", Message: "hsulabd 已安裝，但沒有開始執行", Hint: "請執行 hsulab daemon status 查看原因，或執行 hsulab daemon uninstall --purge 後再試一次"}
+					return enrollResult{installed: installedByRun}, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_not_ready", Message: "hsulabd 已安裝，但沒有開始執行", Hint: "請執行 hsulab daemon status 查看原因，或執行 hsulab daemon uninstall --purge 後再試一次"}
 				}
 			}
 			res, err := enrollLocal(ctx, f, name, req.kind, req.joinSecret, req.yes)
-			res.installed = installed
+			res.installed = installedByRun
 			return res, err
 		},
 		rollback: func(ctx context.Context) error {
 			return runDaemon(ctx, exe, "daemon", "uninstall", "--yes", "--purge")
 		},
+		keepInstalledOnNameConflict: true,
 	})
 	if err != nil {
 		return err

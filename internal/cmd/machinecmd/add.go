@@ -232,6 +232,9 @@ type namePlan struct {
 	explicit string // the name from --name, when given
 	attempt  func(ctx context.Context, name string) (enrollResult, error)
 	rollback func(ctx context.Context) error
+	// keepInstalledOnNameConflict keeps what this run installed when the name is taken: the enrollment never
+	// got past the name, so the same daemon (and key) serves the next attempt. Nothing is installed and removed.
+	keepInstalledOnNameConflict bool
 }
 
 // enrollWithNames runs attempts until one enrolls. A name Connect already holds (at enrollment or at
@@ -254,7 +257,8 @@ func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 		if err == nil {
 			return res, nil
 		}
-		if res.installed {
+		keep := plan.keepInstalledOnNameConflict && isNameConflict(err)
+		if res.installed && !keep {
 			if rbErr := plan.rollback(context.WithoutCancel(ctx)); rbErr != nil {
 				return res, &clierr.Error{Exit: clierr.ExitError, Code: "rollback_failed", Message: "無法移除剛安裝的 hsulabd", Hint: "請執行 hsulab daemon uninstall --purge", Err: rbErr}
 			}
@@ -278,6 +282,7 @@ func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 			}
 			explicit = false
 		}
+		// The next question explains the clash and prefills the suggested name (nameChooser.choose).
 		def = base
 		name = ""
 	}

@@ -7,7 +7,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
+	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
 const appID = "6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a12"
@@ -70,16 +72,28 @@ func TestAppDeleteOfAFirstPartyAppNeedsTheSlug(t *testing.T) {
 	t.Setenv("CI", "") // prompting is off under CI
 	env := cmdtest.New(t, portal, nil)
 	env.Factory.IOStreams.SetTTY(true)
-	env.In.WriteString("wrong\n")
-	if err := env.Run(NewCmd, "delete", "route-notebook"); err == nil || err.Code != "canceled" {
+	feed := iostreams.FeedStreams(env.Factory.IOStreams)
+	defer feed.End()
+	run := func() chan *clierr.Error {
+		done := make(chan *clierr.Error, 1)
+		go func() { done <- env.Run(NewCmd, "delete", "route-notebook") }()
+		return done
+	}
+	done := run()
+	if err := feed.Answer("Type route-notebook to confirm:", "wrong"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil || err.Code != "canceled" {
 		t.Fatalf("a wrong slug cancels, got %v", err)
 	}
 	if !strings.Contains(env.ErrOut.String(), "重新部署後會再出現") || portal.deleted {
 		t.Fatalf("warnings first, nothing deleted:\n%s", env.ErrOut)
 	}
-	env.In.Reset()
-	env.In.WriteString("route-notebook\n")
-	if err := env.Run(NewCmd, "delete", "route-notebook"); err != nil || !portal.deleted {
+	done = run()
+	if err := feed.Answer("Type route-notebook to confirm:", "route-notebook"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil || !portal.deleted {
 		t.Fatalf("typing the slug deletes, got %v", err)
 	}
 }

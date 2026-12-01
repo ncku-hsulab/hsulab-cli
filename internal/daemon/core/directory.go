@@ -74,7 +74,12 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 	}
 	snap, err := d.deps.PortalKeys.Verify(p)
 	if errors.Is(err, directory.ErrUntrustedKey) {
-		d.reportDirectoryStatus(false, p.KID)
+		// Until a Portal key set has arrived, a proof simply waits for it: that is not an untrusted key, so nothing is
+		// reported (the relay would log a re-pin warning about a new machine's first proof). Once keys are present and
+		// the proof still fails, the kid is reported as untrusted.
+		if len(d.deps.PortalKeys.Trusted()) > 0 {
+			d.reportDirectoryStatus(false, p.KID)
+		}
 		d.pendingProof = &p
 		return
 	}

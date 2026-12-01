@@ -17,42 +17,92 @@ import (
 // ErrInterrupted is returned when the person presses Ctrl-C at a prompt. Nothing has been changed then.
 var ErrInterrupted = &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消，沒有變更"}
 
-// readers keeps one buffered reader per stream, so that consecutive questions do not lose typed input.
+// inputQueue is the input of one stream: a single pump goroutine reads lines into a queue, so that a read
+// abandoned by Ctrl-C never takes the next prompt's answer. eof is set (before the queue is closed) when the stream ends.
+type inputQueue struct {
+	lines chan string
+	mu    sync.Mutex
+	eof   error
+}
+
 var (
-	readersMu sync.Mutex
-	readers   = map[*iostreams.IOStreams]*bufio.Reader{}
+	queuesMu sync.Mutex
+	queues   = map[*iostreams.IOStreams]*inputQueue{}
 )
 
-// ReadAnswer reads one line from the streams. It returns ErrInterrupted as soon as ctx ends (Ctrl-C), without
-// waiting for Enter: the read itself keeps running in the background and its result is dropped.
-func ReadAnswer(ctx context.Context, streams *iostreams.IOStreams) (string, error) {
-	readersMu.Lock()
-	r, ok := readers[streams]
-	if !ok {
-		r = bufio.NewReader(streams.In)
-		readers[streams] = r
+// queueFor returns the stream's input queue, starting its pump on first use.
+func queueFor(streams *iostreams.IOStreams) *inputQueue {
+	queuesMu.Lock()
+	defer queuesMu.Unlock()
+	if q, ok := queues[streams]; ok {
+		return q
 	}
-	readersMu.Unlock()
-	type result struct {
-		line string
-		err  error
+	q := &inputQueue{lines: make(chan string, 64)}
+	queues[streams] = q
+	go q.pump(streams.In)
+	return q
+}
+
+// StartInput starts reading the stream now, without asking anything. Input written to the stream after this is
+// queued, so a test can model input typed ahead of a question.
+func StartInput(streams *iostreams.IOStreams) { queueFor(streams) }
+
+// pump reads lines until the stream ends.
+func (q *inputQueue) pump(in io.Reader) {
+	br := bufio.NewReader(in)
+	for {
+		line, err := br.ReadString('\n')
+		if line != "" {
+			q.lines <- line
+		}
+		if err != nil {
+			q.mu.Lock()
+			q.eof = err
+			q.mu.Unlock()
+			close(q.lines)
+			return
+		}
 	}
-	done := make(chan result, 1)
-	go func() {
-		line, err := r.ReadString('\n')
-		done <- result{line, err}
-	}()
+}
+
+// flush drops input that arrived before the prompt was asked (a stale line, typed ahead, or left by an earlier
+// prompt), so that the next answer is one the person gives now.
+func (q *inputQueue) flush() {
+	for {
+		select {
+		case _, ok := <-q.lines:
+			if !ok {
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+
+// Answer reads the answer to a prompt. Input that arrived before the prompt is discarded first (a stale line, typed
+// ahead, or left by an earlier prompt), and only then is the prompt printed, so the answer is one given now. It
+// returns ErrInterrupted as soon as ctx ends (Ctrl-C), without waiting for Enter.
+func Answer(ctx context.Context, streams *iostreams.IOStreams, printPrompt func()) (string, error) {
+	q := queueFor(streams)
+	q.flush()
+	if printPrompt != nil {
+		printPrompt()
+	}
 	select {
 	case <-ctx.Done():
 		return "", ErrInterrupted
-	case res := <-done:
-		if res.err != nil && !errors.Is(res.err, io.EOF) {
-			return "", res.err
+	case line, ok := <-q.lines:
+		if !ok {
+			q.mu.Lock()
+			err := q.eof
+			q.mu.Unlock()
+			if err == nil || errors.Is(err, io.EOF) {
+				return "", clierr.ErrCanceled
+			}
+			return "", err
 		}
-		if errors.Is(res.err, io.EOF) && res.line == "" {
-			return "", clierr.ErrCanceled
-		}
-		return strings.TrimSpace(res.line), nil
+		return strings.TrimSpace(line), nil
 	}
 }
 
@@ -65,12 +115,13 @@ func Prompt(ctx context.Context, streams *iostreams.IOStreams, label, def string
 		}
 		return def, nil
 	}
-	if def != "" {
-		_, _ = fmt.Fprintf(streams.ErrOut, "%s (%s): ", label, def)
-	} else {
-		_, _ = fmt.Fprintf(streams.ErrOut, "%s: ", label)
-	}
-	answer, err := ReadAnswer(ctx, streams)
+	answer, err := Answer(ctx, streams, func() {
+		if def != "" {
+			_, _ = fmt.Fprintf(streams.ErrOut, "%s (%s): ", label, def)
+		} else {
+			_, _ = fmt.Fprintf(streams.ErrOut, "%s: ", label)
+		}
+	})
 	if err != nil {
 		return "", err
 	}
@@ -87,16 +138,17 @@ func Select(ctx context.Context, streams *iostreams.IOStreams, question string, 
 		return def, nil
 	}
 	for {
-		_, _ = fmt.Fprintf(streams.ErrOut, "%s\n", question)
-		for i, opt := range options {
-			mark := " "
-			if i == def {
-				mark = "*"
+		answer, err := Answer(ctx, streams, func() {
+			_, _ = fmt.Fprintf(streams.ErrOut, "%s\n", question)
+			for i, opt := range options {
+				mark := " "
+				if i == def {
+					mark = "*"
+				}
+				_, _ = fmt.Fprintf(streams.ErrOut, "  %s %d) %s\n", mark, i+1, opt)
 			}
-			_, _ = fmt.Fprintf(streams.ErrOut, "  %s %d) %s\n", mark, i+1, opt)
-		}
-		_, _ = fmt.Fprint(streams.ErrOut, "請輸入號碼 (Enter 選擇預設): ")
-		answer, err := ReadAnswer(ctx, streams)
+			_, _ = fmt.Fprint(streams.ErrOut, "請輸入號碼 (Enter 選擇預設): ")
+		})
 		if err != nil {
 			return 0, err
 		}
@@ -121,8 +173,9 @@ func Ask(ctx context.Context, streams *iostreams.IOStreams, question string, def
 		hint = "(Y/n)"
 	}
 	for {
-		_, _ = fmt.Fprintf(streams.ErrOut, "%s %s ", question, hint)
-		answer, err := ReadAnswer(ctx, streams)
+		answer, err := Answer(ctx, streams, func() {
+			_, _ = fmt.Fprintf(streams.ErrOut, "%s %s ", question, hint)
+		})
 		if err != nil {
 			return false, err
 		}
@@ -146,8 +199,9 @@ func ConfirmCtx(ctx context.Context, streams *iostreams.IOStreams, yes bool, que
 	if !streams.CanPrompt() {
 		return clierr.UsageError("refusing to continue without confirmation: pass --yes to confirm (%s)", question)
 	}
-	_, _ = fmt.Fprintf(streams.ErrOut, "%s [y/N] ", question)
-	answer, err := ReadAnswer(ctx, streams)
+	answer, err := Answer(ctx, streams, func() {
+		_, _ = fmt.Fprintf(streams.ErrOut, "%s [y/N] ", question)
+	})
 	if err != nil {
 		return err
 	}

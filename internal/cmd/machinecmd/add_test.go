@@ -281,15 +281,29 @@ func TestCheckLocalPrivilegesWithoutATerminalStopsBeforeChanges(t *testing.T) {
 func TestPromptSSHTargetReasksUntilValid(t *testing.T) {
 	t.Setenv("CI", "")
 	t.Setenv("HSULAB_NO_TTY", "")
-	streams, in, _, errOut := iostreams.Test()
-	streams.SetTTY(true)
-	in.WriteString("not a target\nops@gpu1.example.edu\n")
-	got, err := promptSSHTarget(context.Background(), streams)
-	if err != nil || got != "ops@gpu1.example.edu" {
-		t.Fatalf("got %q, %v", got, err)
+	streams, feed := iostreams.NewFeeder()
+	defer feed.End()
+	type result struct {
+		got string
+		err error
 	}
-	if !strings.Contains(errOut.String(), "請輸入 user@host") {
-		t.Errorf("the invalid answer must get a zh-Hant hint: %q", errOut.String())
+	done := make(chan result, 1)
+	go func() {
+		got, err := promptSSHTarget(context.Background(), streams)
+		done <- result{got, err}
+	}()
+	if err := feed.Answer("SSH 目標", "not a target"); err != nil {
+		t.Fatal(err)
+	}
+	if err := feed.Answer("SSH 目標", "ops@gpu1.example.edu"); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil || r.got != "ops@gpu1.example.edu" {
+		t.Fatalf("got %q, %v", r.got, r.err)
+	}
+	if !strings.Contains(streams.ErrOut.(interface{ String() string }).String(), "請輸入 user@host") {
+		t.Errorf("the invalid answer must get a zh-Hant hint")
 	}
 }
 
