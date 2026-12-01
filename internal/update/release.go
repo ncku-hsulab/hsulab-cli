@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"runtime"
 	"strings"
@@ -54,29 +53,21 @@ func ByTag(ctx context.Context, client *http.Client, tag string) (*Release, erro
 }
 
 func fetchRelease(ctx context.Context, client *http.Client, url string) (*Release, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	header := http.Header{"Accept": {"application/vnd.github+json"}, "X-GitHub-Api-Version": {"2022-11-28"}}
+	body, err := getWithRetry(ctx, client, url, "版本資訊", header, 4<<20)
+	var se *statusError
+	if errors.As(err, &se) && se.Status == http.StatusNotFound {
+		return nil, errors.New("GitHub 上還沒有已發布的版本")
+	}
 	if err != nil {
 		return nil, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode == http.StatusNotFound {
-		return nil, errors.New("no published release yet")
-	}
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("query latest release: HTTP %d", res.StatusCode)
 	}
 	release := &Release{}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(release); err != nil {
-		return nil, fmt.Errorf("decode release: %w", err)
+	if err := json.Unmarshal(body, release); err != nil {
+		return nil, fmt.Errorf("讀取版本資訊失敗：%w", err)
 	}
 	if !semver.IsValid(release.Tag) {
-		return nil, fmt.Errorf("latest release tag %q is not a version", release.Tag)
+		return nil, fmt.Errorf("最新版本的標籤 %q 不是版本號", release.Tag)
 	}
 	return release, nil
 }
@@ -113,25 +104,7 @@ func (r *Release) asset(name string) (Asset, error) {
 	return Asset{}, fmt.Errorf("release %s has no %s", r.Tag, name)
 }
 
+// download fetches one release asset through the retrying downloader.
 func download(ctx context.Context, client *http.Client, asset Asset, limit int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download %s: HTTP %d", asset.Name, res.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%s is larger than expected", asset.Name)
-	}
-	return data, nil
+	return getWithRetry(ctx, client, asset.URL, asset.Name, nil, limit)
 }

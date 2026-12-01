@@ -82,9 +82,9 @@ rewritten by the new version.`,
 			if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Update %s from %s to %s?", plan.Executable, plan.Current, plan.Latest)); err != nil {
 				return err
 			}
-			cmdutil.Status(f.IOStreams, "Downloading and verifying %s…", plan.Latest)
+			cmdutil.Status(f.IOStreams, "正在下載並驗證 %s…", plan.Latest)
 			if err := update.Apply(cmd.Context(), f.HTTP(), plan); err != nil {
-				return &clierr.Error{Exit: clierr.ExitError, Code: "update_failed", Message: "update failed: " + err.Error(), Err: err}
+				return &clierr.Error{Exit: clierr.ExitError, Code: "update_failed", Message: "更新失敗：" + err.Error(), Err: err}
 			}
 			completions, err := refreshCompletions(cmd.Context(), plan.Executable)
 			if err != nil {
