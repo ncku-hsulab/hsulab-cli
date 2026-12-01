@@ -38,3 +38,68 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.zip
+
+  # Smoke test of the update path users take: install the PREVIOUS release with install.sh (from this commit, pinned by
+  # HSULAB_VERSION), run `hsulab update --yes` to the tag just published, and check `hsulab version`. Runs on the two
+  # platforms people install on. Prerelease tags are skipped, because `hsulab update` follows releases/latest and
+  # would not reach them.
+  update-smoke:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find the previous release
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ github.ref_name }}
+        run: |
+          set -eu
+          case "$CURRENT" in
+          *-*) echo "prerelease $CURRENT: the update smoke test is skipped"; echo "tag=" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 30 \
+            --json tagName --jq '.[].tagName' | grep -vx "$CURRENT" | head -n 1 || true)
+          if [ -z "$prev" ]; then
+            echo "no previous release: nothing to update from"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          else
+            echo "previous release: $prev"
+            echo "tag=$prev" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install the previous release
+        if: steps.prev.outputs.tag != ''
+        env:
+          HSULAB_VERSION: ${{ steps.prev.outputs.tag }}
+          HSULAB_INSTALL_DIR: ${{ runner.temp }}/hsulab-prev/bin
+          HSULAB_NO_COMPLETION: "1"
+        run: sh install.sh
+      - name: Update to the new release and check the version
+        if: steps.prev.outputs.tag != ''
+        env:
+          HSULAB: ${{ runner.temp }}/hsulab-prev/bin/hsulab
+          EXPECTED: ${{ github.ref_name }}
+        run: |
+          set -eu
+          # The downloader retries transient failures, but a previous release published before that change does not,
+          # and a transient CDN status (HTTP 618 hit v0.1.5 -> v0.1.6) must not fail this test. So the update is
+          # retried as a whole, up to three times. Re-running update is safe: once the new binary is in place, it
+          # reports "up to date".
+          for attempt in 1 2 3; do
+            if "$HSULAB" update --yes; then break; fi
+            if [ "$attempt" = 3 ]; then echo "hsulab update failed three times"; exit 1; fi
+            echo "update attempt $attempt failed; retrying in 20 s"
+            sleep 20
+          done
+          got=$("$HSULAB" version --output json | jq -r .version)
+          if [ "$got" != "$EXPECTED" ]; then
+            echo "expected hsulab $EXPECTED after the update, got $got"
+            exit 1
+          fi
+          echo "hsulab updated to $got"
