@@ -28,7 +28,11 @@ func listenPipeAt(name, ownerSID string) (net.Listener, error) {
 		return nil, fmt.Errorf("owner SID is required for the named pipe")
 	}
 	sddl := "D:P(A;;GA;;;" + ownerSID + ")(A;;GA;;;BA)(A;;GA;;;SY)"
-	return winio.ListenPipe(name, &winio.PipeConfig{SecurityDescriptor: sddl, MessageMode: false})
+	ln, err := winio.ListenPipe(name, &winio.PipeConfig{SecurityDescriptor: sddl, MessageMode: false})
+	if err != nil {
+		return nil, err
+	}
+	return pipeListener{Listener: ln}, nil
 }
 
 func dialer(path string) func(ctx context.Context, network, addr string) (net.Conn, error) {

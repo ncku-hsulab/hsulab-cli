@@ -46,6 +46,11 @@ type peerConn struct {
 	uid int
 }
 
+// peerInfo is the identity verified when the connection was accepted: root is the administrator.
+func (c *peerConn) peerInfo() Peer {
+	return Peer{UID: c.uid, Administrator: c.uid == 0}
+}
+
 // CloseWrite half-closes the connection so the client reads EOF. Embedding net.Conn hides the
 // underlying CloseWrite, so without this the half-close of an SSH splice was silently skipped and
 // `hsulab ssh proxy` (and ssh) waited for a close that never came.

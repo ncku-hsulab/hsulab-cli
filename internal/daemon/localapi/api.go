@@ -92,7 +92,9 @@ func Handler(b Backend) http.Handler {
 		id, err := b.Identity(r.Context())
 		respond(w, id, err)
 	})
-	mux.HandleFunc("POST /v1/genesis", func(w http.ResponseWriter, r *http.Request) {
+	// Machine authority (the signer set, the genesis policy, a reset-lock version, the daemon itself) needs
+	// administrator access on the peer, not only the owner's account. See requireAdministrator.
+	mux.HandleFunc("POST /v1/genesis", requireAdministrator(func(w http.ResponseWriter, r *http.Request) {
 		var req GenesisRequest
 		body := http.MaxBytesReader(w, r.Body, 1<<20)
 		if err := json.NewDecoder(body).Decode(&req); err != nil {
@@ -101,16 +103,16 @@ func Handler(b Backend) http.Handler {
 		}
 		version, err := b.Genesis(r.Context(), req)
 		respond(w, map[string]uint64{"version": version}, err)
-	})
-	mux.HandleFunc("POST /v1/restart", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /v1/restart", requireAdministrator(func(w http.ResponseWriter, r *http.Request) {
 		if err := b.Restart(r.Context()); err != nil {
 			respond(w, nil, err)
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)
-	})
+	}))
 	if rb, ok := b.(ResetLockBackend); ok {
-		mux.HandleFunc("POST /v1/reset-lock", func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("POST /v1/reset-lock", requireAdministrator(func(w http.ResponseWriter, r *http.Request) {
 			var req ResetLockRequest
 			body := http.MaxBytesReader(w, r.Body, 1<<20)
 			if err := json.NewDecoder(body).Decode(&req); err != nil {
@@ -119,7 +121,7 @@ func Handler(b Backend) http.Handler {
 			}
 			out, err := rb.ResetLock(r.Context(), req)
 			respond(w, out, err)
-		})
+		}))
 	}
 	// HsuLab Connect forwards (connect.go): only when the backend runs them.
 	if cb, ok := b.(ConnectBackend); ok {

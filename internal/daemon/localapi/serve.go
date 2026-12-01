@@ -13,6 +13,7 @@ import (
 func Serve(ctx context.Context, l net.Listener, b Backend) error {
 	srv := &http.Server{
 		Handler:           Handler(b),
+		ConnContext:       connContext,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

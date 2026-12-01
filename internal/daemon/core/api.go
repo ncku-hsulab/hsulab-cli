@@ -72,6 +72,9 @@ func (a *API) ResetLock(_ context.Context, req localapi.ResetLockRequest) (json.
 			return nil, &localapi.Problem{Code: "signer_invalid", Message: err.Error()}
 		}
 	}
+	if err := checkResetOwner(a.Settings.Get().OwnerUserID, req.Signers); err != nil {
+		return nil, err
+	}
 	env, err := a.Policy.ResetLockEnvelope(req.Signers, a.Keys.Ed25519Private, a.Now())
 	if err != nil {
 		code := policy.CodeOf(err)
@@ -81,6 +84,21 @@ func (a *API) ResetLock(_ context.Context, req localapi.ResetLockRequest) (json.
 		return nil, &localapi.Problem{Code: code, Message: fmt.Sprintf("reset-lock refused: %v", err)}
 	}
 	return json.RawMessage(env), nil
+}
+
+// checkResetOwner refuses a reset-lock whose new signer chains do not belong to the machine's owner. A reset
+// changes who may sign for the machine, so the chain may only be a new generation of the owner's own user ID:
+// a root on the machine must not be able to hand the machine to another account.
+func checkResetOwner(owner string, signers []policy.SignerChain) *localapi.Problem {
+	if owner == "" {
+		return &localapi.Problem{Code: "owner_unknown", Message: "這台機器還沒有擁有者，無法重設簽署者"}
+	}
+	for _, chain := range signers {
+		if chain.UserID != owner {
+			return &localapi.Problem{Code: "signer_not_owner", Message: "新的簽署者不屬於這台機器的擁有者，已拒絕重設"}
+		}
+	}
+	return nil
 }
 
 // Genesis implements localapi.Backend.
