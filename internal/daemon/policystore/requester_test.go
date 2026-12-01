@@ -160,3 +160,88 @@ func TestVerifyTargetChecksGenesisNoiseKey(t *testing.T) {
 		t.Fatal("genesis of another machine was accepted")
 	}
 }
+
+// chainLink adds a device link signed by an existing chain key (signer), not by the root. It is how a device
+// adds another device, so a later revocation of the signer can make its links a fork.
+func chainLink(t *testing.T, signerPub ed25519.PublicKey, signerPriv ed25519.PrivateKey, userID string, prev policy.Envelope, seq uint64, newPub ed25519.PublicKey, noise []byte) policy.Envelope {
+	t.Helper()
+	raw, err := policy.DecodeBase64URL(prev.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := policy.NewEd25519Key(signerPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := policy.NewEd25519Key(newPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: userID, ChainSeq: seq,
+		PrevHash: policy.HashBase64URL(raw), NewKey: pin.Ref("device"),
+		NoiseKey: encodeRaw(noise), Label: "device",
+	}
+	payload, err := jcs.Marshal(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := policy.SignEd25519(signer, signerPriv, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return policy.NewEnvelope(payload, sig)
+}
+
+// A device key D signs chain link 2 (F, canonical). It is revoked at chain length 3 with the head after F. A fork
+// G that D also signs at position 2 is on another head. Its proof replays without a revoked signature, yet it is
+// not the canonical chain, so the daemon refuses it with revoked_signer_fork (PROTOCOL 12.1a, v0.2.0).
+func TestRevokedSignerForkRefused(t *testing.T) {
+	now := time.Now().UTC()
+	owner := newSigner(t)
+	st := openStore(t, filepath.Join(t.TempDir(), "p.json"), nil)
+	if _, err := st.InstallGenesis([]policy.SignerChain{owner.chain()}, owner.approval(t, baseDoc(owner, 1, "", now)), now); err != nil {
+		t.Fatal(err)
+	}
+	ePub, ePriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eNoise := make([]byte, 32)
+	eNoise[0] = 1
+	e := deviceLink(t, owner, owner.link, 1, ePub, eNoise)
+	eKey, err := policy.NewEd25519Key(ePub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fNoise, gNoise := make([]byte, 32), make([]byte, 32)
+	fNoise[0], gNoise[0] = 2, 3
+	canonical := chainLink(t, ePub, ePriv, owner.userID, e, 2, fPub, fNoise)
+	fork := chainLink(t, ePub, ePriv, owner.userID, e, 2, gPub, gNoise)
+
+	fRaw, err := policy.DecodeBase64URL(canonical.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyRevocations([]Revocation{{
+		Seq: 1, Kind: "device_key", SubjectID: eKey.ID, RevokedAtChainSeq: 3, RevokedAtHeadHash: policy.HashBase64URL(fRaw),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.VerifyRequester([]policy.Envelope{owner.link, e, canonical}, fNoise); err != nil {
+		t.Fatalf("the canonical chain through the revoked key's links was refused: %v", err)
+	}
+	_, err = st.VerifyRequester([]policy.Envelope{owner.link, e, fork}, gNoise)
+	if policy.CodeOf(err) != policy.CodeRevokedSignerFork {
+		t.Fatalf("fork signed by a revoked key: err = %v, want %s", err, policy.CodeRevokedSignerFork)
+	}
+	_ = now
+}

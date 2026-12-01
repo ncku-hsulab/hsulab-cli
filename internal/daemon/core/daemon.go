@@ -464,6 +464,7 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 			items = append(items, policystore.Revocation{
 				Seq: it.Seq, Kind: it.Kind, GrantID: it.GrantId, SubjectID: it.SubjectId,
 				RevokedAtChainSeq: it.RevokedAtChainSeq,
+				RevokedAtHeadHash: it.RevokedAtHeadHash,
 			})
 		}
 		seq, err := d.deps.Policy.ApplyRevocations(items)

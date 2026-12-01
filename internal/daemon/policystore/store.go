@@ -87,6 +87,9 @@ type Revocation struct {
 	SubjectID string
 	// RevokedAtChainSeq is set for device_key items: the chain length at revocation.
 	RevokedAtChainSeq uint64
+	// RevokedAtHeadHash is the canonical chain head at that length (control.proto Revocation field 6). A proof
+	// that carries a link signed by the key must replay through this head (protocol v0.2.0).
+	RevokedAtHeadHash string
 }
 
 // Reduction is one unsigned reduction from the owner, admin or signer (PROTOCOL U1-U4). Kind is
@@ -123,13 +126,14 @@ type persisted struct {
 	Envelope      []byte               `json:"envelope,omitempty"`
 	Revoked       []string             `json:"revokedGrants"`
 	RevokedKeys   []string             `json:"revokedDeviceKeys"`
-	// RevokedKeySeq maps each revoked device key to its revokedAtChainSeq (policy.MachineState).
-	RevokedKeySeq map[string]uint64 `json:"revokedDeviceKeySeq,omitempty"`
-	DisabledUsers []string          `json:"disabledUsers"`
-	Removed       bool              `json:"removed"`
-	RevocationSeq uint64            `json:"revocationSeq"`
-	Reductions    []Reduction       `json:"reductions,omitempty"`
-	ReductionSeq  uint64            `json:"reductionSeq,omitempty"`
+	// RevokedKeySeq maps each revoked device key to its revocation position (policy.MachineState). Files written
+	// before protocol v0.2.0 hold a bare chain length; loadRevokedKeys reads those with an empty head hash.
+	RevokedKeySeq map[string]json.RawMessage `json:"revokedDeviceKeySeq,omitempty"`
+	DisabledUsers []string                   `json:"disabledUsers"`
+	Removed       bool                       `json:"removed"`
+	RevocationSeq uint64                     `json:"revocationSeq"`
+	Reductions    []Reduction                `json:"reductions,omitempty"`
+	ReductionSeq  uint64                     `json:"reductionSeq,omitempty"`
 }
 
 // Store is safe for concurrent use.
@@ -203,15 +207,19 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 		HeadHash:     p.HeadHash,
 		Signers:      slices.Clone(p.Signers),
 		Revoked:      map[string]struct{}{},
-		RevokedKeys:  map[string]uint64{},
+		RevokedKeys:  map[string]policy.RevokedKey{},
 		MachineKey:   machineKey,
 	}
 	for _, id := range p.Revoked {
 		s.state.Revoked[id] = struct{}{}
 	}
+	positions, err := loadRevokedKeys(p.RevokedKeySeq)
+	if err != nil {
+		return nil, fmt.Errorf("decode %s: %w", path, err)
+	}
 	for _, id := range p.RevokedKeys {
 		s.revKeys[id] = struct{}{}
-		s.state.RevokedKeys[id] = p.RevokedKeySeq[id]
+		s.state.RevokedKeys[id] = positions[id]
 	}
 	for _, id := range p.DisabledUsers {
 		s.users[id] = struct{}{}
@@ -419,7 +427,9 @@ func (s *Store) ApplyRevocations(items []Revocation) (uint64, error) {
 			s.state = s.state.WithRevocation(item.GrantID)
 		case "device_key":
 			s.revKeys[item.SubjectID] = struct{}{}
-			s.state = s.state.WithDeviceKeyRevocation(item.SubjectID, item.RevokedAtChainSeq)
+			s.state = s.state.WithDeviceKeyRevocation(item.SubjectID, policy.RevokedKey{
+				ChainSeq: item.RevokedAtChainSeq, HeadHash: item.RevokedAtHeadHash,
+			})
 		case "user_disabled":
 			s.users[item.SubjectID] = struct{}{}
 		case "machine_removed":
@@ -721,6 +731,8 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	}
 	var chain policy.DeviceChain
 	var last policy.DeviceLink
+	signedRevoked := map[string]bool{}
+	canonical := map[string]bool{}
 	for i, link := range links {
 		raw, err := policy.DecodeBase64URL(link.Payload)
 		if err != nil {
@@ -734,8 +746,11 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 			chain = policy.NewDeviceChain(head.UserID)
 		}
 		for _, sig := range link.Signatures {
-			if at, bad := s.state.RevokedKeys[sig.KeyID]; bad && chain.Length >= at {
-				return Requester{}, fmt.Errorf("chain link %d signed by a revoked key", i)
+			if at, bad := s.state.RevokedKeys[sig.KeyID]; bad {
+				if chain.Length >= at.ChainSeq {
+					return Requester{}, fmt.Errorf("chain link %d: %w", i, &policy.Error{Code: policy.CodeSignerRevoked, Detail: "signed by a revoked key"})
+				}
+				signedRevoked[sig.KeyID] = true
 			}
 		}
 		linked, next, err := chain.AcceptLink(link, s.verifier)
@@ -743,6 +758,21 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 			return Requester{}, fmt.Errorf("chain link %d: %w", i, err)
 		}
 		chain, last = next, linked
+		// A revoked key's position is canonical only when the replayed head at its chain length is the head the
+		// revocation recorded (protocol v0.2.0 replayState). Recording it here is what refuses a fork.
+		for id, at := range s.state.RevokedKeys {
+			if at.ChainSeq == chain.Length && chain.HeadHash == at.HeadHash {
+				canonical[id] = true
+			}
+		}
+	}
+	for id := range signedRevoked {
+		if !canonical[id] {
+			return Requester{}, fmt.Errorf("%w", &policy.Error{Code: policy.CodeRevokedSignerFork, Detail: "a link signed by revoked key " + id + " is not on the canonical chain"})
+		}
+	}
+	if chain.HasPendingRoot() {
+		return Requester{}, errors.New("passkey root is not followed by a link it signed")
 	}
 	pinned, err := policy.DecodeBase64URL(last.NoiseKey)
 	if err != nil || !bytes.Equal(pinned, noiseStatic) {
@@ -843,7 +873,7 @@ func (s *Store) saveLocked() error {
 		Envelope:      s.env,
 		Revoked:       sortedKeys(s.state.Revoked),
 		RevokedKeys:   sortedKeys(s.revKeys),
-		RevokedKeySeq: maps.Clone(s.state.RevokedKeys),
+		RevokedKeySeq: revokedKeysJSON(s.state.RevokedKeys),
 		DisabledUsers: sortedKeys(s.users),
 		Removed:       s.removed,
 		RevocationSeq: s.revSeq,
@@ -903,4 +933,36 @@ func checkReductionTarget(r Reduction) error {
 		}
 	}
 	return nil
+}
+
+// loadRevokedKeys reads the stored revocation positions. A bare number is the pre-v0.2.0 form: the chain length
+// without a head hash, which can never be proven canonical, so a fork signed by that key stays refused.
+func loadRevokedKeys(raw map[string]json.RawMessage) (map[string]policy.RevokedKey, error) {
+	out := make(map[string]policy.RevokedKey, len(raw))
+	for id, msg := range raw {
+		var seq uint64
+		if err := json.Unmarshal(msg, &seq); err == nil {
+			out[id] = policy.RevokedKey{ChainSeq: seq}
+			continue
+		}
+		var at policy.RevokedKey
+		if err := json.Unmarshal(msg, &at); err != nil {
+			return nil, fmt.Errorf("revoked key %s: %w", id, err)
+		}
+		out[id] = at
+	}
+	return out, nil
+}
+
+// revokedKeysJSON encodes the revocation positions for the state file.
+func revokedKeysJSON(keys map[string]policy.RevokedKey) map[string]json.RawMessage {
+	out := make(map[string]json.RawMessage, len(keys))
+	for id, at := range keys {
+		raw, err := json.Marshal(at)
+		if err != nil {
+			continue
+		}
+		out[id] = raw
+	}
+	return out
 }
