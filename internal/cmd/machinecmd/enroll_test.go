@@ -22,6 +22,7 @@ import (
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
@@ -160,6 +161,10 @@ func newFixtures(t *testing.T) (*fakeConnect, *httptest.Server, *connectapi.Clie
 	prevFetch := fetchRemoteBinary
 	fetchRemoteBinary = func(context.Context, string, string) ([]byte, error) { return fakeRemoteBinary, nil }
 	t.Cleanup(func() { fetchRemoteBinary = prevFetch })
+	// The fixtures stand in for a release build: a development build never copies to a remote (its own test covers that).
+	prevVersion := build.Version
+	build.Version = "v1.0.0"
+	t.Cleanup(func() { build.Version = prevVersion })
 	t.Setenv("HSULAB_CONFIG_DIR", t.TempDir())
 	t.Setenv("HSULAB_CREDENTIAL_STORE", "file")
 	fc := &fakeConnect{}
@@ -579,8 +584,9 @@ func TestRemoteSameAsRunningReleaseSkipsNetworkAndCopy(t *testing.T) {
 	}
 }
 
-// A development build is never reused for a remote machine: the verified download is used instead.
-func TestDevelopmentRunningBinaryIsNotReused(t *testing.T) {
+// A development build may reuse a remote copy that is byte-identical to it: no bytes are installed that were not
+// already there. Nothing is downloaded or copied.
+func TestDevelopmentBinaryReusedWhenRemoteIsIdentical(t *testing.T) {
 	own := []byte("DEV-BUILD")
 	w := newInstallBinaryWorld(t, sha256Hex(own), fakeRemoteBinary)
 	prevVersion := build.Version
@@ -588,13 +594,44 @@ func TestDevelopmentRunningBinaryIsNotReused(t *testing.T) {
 	t.Cleanup(func() { build.Version = prevVersion })
 	runningBinary = func() (string, error) {
 		p := filepath.Join(t.TempDir(), "hsulab")
-		_ = os.WriteFile(p, own, 0o600)
+		if err := os.WriteFile(p, own, 0o600); err != nil {
+			t.Fatal(err)
+		}
 		return p, nil
 	}
-	// The remote matches the dev build's bytes, but a dev build cannot be fetched either: the install fails closed.
-	w.fetchErr = errors.New("no release")
-	if err := w.run(t); err == nil || w.ranInstall() {
-		t.Fatalf("a development binary was reused or installed: err=%v install=%v", err, w.ranInstall())
+	if err := w.run(t); err != nil {
+		t.Fatalf("identical remote binary refused for a dev build: %v", err)
+	}
+	if w.fetches != 0 || w.ssh.uploaded != nil || !w.ranInstall() {
+		t.Fatalf("fetches=%d uploaded=%v install=%v; want reuse with no download and no copy", w.fetches, w.ssh.uploaded != nil, w.ranInstall())
+	}
+}
+
+// A development build with a different (or missing) remote binary never downloads or copies: a zh-Hant refusal, and
+// nothing is installed.
+func TestDevelopmentBuildNeverCopiesToRemote(t *testing.T) {
+	for name, remote := range map[string]string{"different": sha256Hex([]byte("OTHER")), "missing": ""} {
+		t.Run(name, func(t *testing.T) {
+			w := newInstallBinaryWorld(t, remote, fakeRemoteBinary)
+			prevVersion := build.Version
+			build.Version = "dev"
+			t.Cleanup(func() { build.Version = prevVersion })
+			runningBinary = func() (string, error) {
+				p := filepath.Join(t.TempDir(), "hsulab")
+				if err := os.WriteFile(p, []byte("DEV-BUILD"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return p, nil
+			}
+			err := w.run(t)
+			var ce *clierr.Error
+			if !errors.As(err, &ce) || ce.Code != "dev_build_no_copy" || !strings.Contains(ce.Message, "開發版") {
+				t.Fatalf("err = %v, want the zh-Hant dev_build_no_copy refusal", err)
+			}
+			if w.fetches != 0 || w.ssh.uploaded != nil || w.ranInstall() {
+				t.Fatalf("fetches=%d uploaded=%v install=%v; a dev build must not download, copy or install", w.fetches, w.ssh.uploaded != nil, w.ranInstall())
+			}
+		})
 	}
 }
 

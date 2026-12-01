@@ -75,3 +75,9 @@ The settings directory is `$HSULAB_CONFIG_DIR`, else `$XDG_CONFIG_HOME/hsulab`, 
   key, and a MACHINE key has owner-level reach to the same owner's other machines. Root on any enrolled
   machine can therefore reach the owner's other machines. There is no machine kind and no opt-in, so all
   machines are managed the same way. Accepted by the user on 2026-12-02.
+
+## Known limitations
+
+- **Enrollment-time MachineProof is not refreshed.** A machine's MachineProof is the device-link chain captured when it
+  was enrolled. Revoking the device key that enrolled the machine breaks that machine's daemon-originated forwards
+  until it is re-enrolled. A follow-up will refresh the proof. Planned follow-up.

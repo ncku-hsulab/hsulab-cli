@@ -686,10 +686,17 @@ func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) err
 	if err != nil {
 		return err
 	}
+	// Reusing the remote's copy when it is byte-identical to this running binary installs no new bytes, so it is
+	// allowed for any build, development builds included.
 	if remote != "" && goos == runtime.GOOS && goarch == runtime.GOARCH {
-		if own, ok := runningReleaseHash(); ok && own == remote {
+		if own, ok := runningBinaryHash(); ok && own == remote {
 			return nil
 		}
+	}
+	// A development build never downloads or copies a binary to a remote machine.
+	if !semver.IsValid(build.Version) {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "dev_build_no_copy",
+			Message: "這個 hsulab 是開發版，無法把 hsulab 複製到遠端機器；遠端的 hsulab 與這個版本不同（或尚未安裝）。請改用正式發行版的 hsulab 再安裝"}
 	}
 	bin, err := fetchRemoteBinary(ctx, goos, goarch)
 	if err != nil {
@@ -720,12 +727,8 @@ func remoteBinaryHash(ctx context.Context, ssh sshRunner, target string) (string
 // runningBinary returns this process's executable file name. Tests replace it.
 var runningBinary = os.Executable
 
-// runningReleaseHash is the SHA-256 of this running CLI when it is a release build. A development build is never
-// reused for a remote machine.
-func runningReleaseHash() (string, bool) {
-	if !semver.IsValid(build.Version) {
-		return "", false
-	}
+// runningBinaryHash is the SHA-256 of this running CLI, for any build.
+func runningBinaryHash() (string, bool) {
 	exe, err := runningBinary()
 	if err != nil {
 		return "", false
