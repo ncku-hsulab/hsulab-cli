@@ -51,13 +51,25 @@ func localDaemonArgs(command string) ([]string, error) {
 	return nil, errors.New("本機不支援的步驟")
 }
 
+// sudoPassedEnv is the allowlist of HSULAB_* variables the sudo child receives: the Connect and Portal endpoints,
+// the config directory, the credential store, the update-notifier switch and debug output. Any other variable
+// (an agent's or a test's) is not forwarded into a root process.
+var sudoPassedEnv = map[string]bool{
+	"HSULAB_CONNECT":            true,
+	"HSULAB_PORTAL":             true,
+	"HSULAB_CONFIG_DIR":         true,
+	"HSULAB_CREDENTIAL_STORE":   true,
+	"HSULAB_NO_UPDATE_NOTIFIER": true,
+	"HSULAB_DEBUG":              true,
+}
+
 // hsulabEnv is the environment that decides which Connect, Portal and CA the child uses, and where its config is:
 // every HSULAB_* variable, the resolved config directory, and the certificate bundle variables. sudo resets the
 // environment (env_reset), so the child receives these as explicit assignments.
 func hsulabEnv() []string {
 	var out []string
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "HSULAB_") {
+		if name, _, _ := strings.Cut(kv, "="); sudoPassedEnv[name] {
 			out = append(out, kv)
 		}
 	}
