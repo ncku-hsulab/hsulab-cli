@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
 
 // Manager implements localapi.ConnectBackend: the local API is the only way the CLI changes
@@ -22,12 +23,15 @@ func (m *Manager) ConnectStatus(context.Context) (localapi.ConnectStatus, error)
 // refresh is reported to the user.
 func (m *Manager) ConnectSetAccess(_ context.Context, req localapi.ConnectAccess) error {
 	for _, mc := range req.Machines {
-		if mc.ID == "" || mc.Name == "" {
+		if mc.ID == "" {
 			return &localapi.Problem{Code: "bad_request", Message: "every machine needs an id and a name"}
 		}
+		if err := checkMachineNames(mc.Name, nil); err != nil {
+			return &localapi.Problem{Code: "bad_request", Message: err.Error()}
+		}
 		for _, s := range mc.Services {
-			if s.Name == "" || s.Port < 1 || s.Port > 65535 {
-				return &localapi.Problem{Code: "bad_request", Message: "every service needs a name and a port between 1 and 65535"}
+			if !names.ValidLabel(s.Name) || s.Port < 1 || s.Port > 65535 {
+				return &localapi.Problem{Code: "bad_request", Message: "every service needs a name (letters, digits and hyphens) and a port between 1 and 65535"}
 			}
 		}
 	}
@@ -38,6 +42,9 @@ func (m *Manager) ConnectSetAccess(_ context.Context, req localapi.ConnectAccess
 func (m *Manager) ConnectSetService(ctx context.Context, req localapi.ConnectServiceToggle) error {
 	if req.MachineID == "" {
 		return &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
+	}
+	if req.Service != "" && !names.ValidLabel(req.Service) {
+		return &localapi.Problem{Code: "bad_request", Message: errBadName("service", req.Service).Error()}
 	}
 	key := req.MachineID + "/" + req.Service
 	if req.Service == "" {
@@ -58,6 +65,9 @@ func (m *Manager) ConnectSetService(ctx context.Context, req localapi.ConnectSer
 func (m *Manager) ConnectOpenPort(ctx context.Context, req localapi.ConnectPort) error {
 	if req.MachineID == "" || req.Machine == "" {
 		return &localapi.Problem{Code: "bad_request", Message: "machineId and machine are required"}
+	}
+	if !names.ValidLabel(req.Machine) {
+		return &localapi.Problem{Code: "bad_request", Message: errBadName("machine", req.Machine).Error()}
 	}
 	if err := m.OpenPort(ctx, req.MachineID, req.Machine, req.Port, req.Minutes); err != nil {
 		return &localapi.Problem{Code: "bad_request", Message: err.Error()}

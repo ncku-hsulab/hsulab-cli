@@ -22,6 +22,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
@@ -265,6 +266,10 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 			svc, machineName, ok := strings.Cut(args[0], ".")
 			if !ok || svc == "" || machineName == "" {
 				return clierr.UsageError("name the service as <service>.<machine>, for example jupyter.gpu1")
+			}
+			// Names become hosts-file entries on this machine; only DNS labels are allowed.
+			if !names.ValidLabel(svc) || !names.ValidLabel(machineName) {
+				return clierr.UsageError("the service and machine names may use only letters, digits and hyphens")
 			}
 			a, err := readAccess(cmd.Context(), f)
 			if err != nil {

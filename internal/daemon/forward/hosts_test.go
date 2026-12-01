@@ -199,3 +199,38 @@ func TestHostsPaths(t *testing.T) {
 		t.Fatal("default line endings are wrong")
 	}
 }
+
+// A machine or service name that is not a DNS label never reaches the hosts file. Each hostile name
+// makes EditHosts fail, and the content it was given is not written (the function returns no bytes).
+func TestHostsRefusesInjectedNames(t *testing.T) {
+	base := []byte("127.0.0.1 localhost\n")
+	bad := []string{
+		"gpu1\n127.0.0.1 evil.example.com",
+		"gpu1 127.0.0.1 evil." + Suffix,
+		"gpu1#x." + Suffix,
+		"gpu1\r\n127.0.0.2 evil." + Suffix,
+		"evil.example.com",
+		"-gpu1." + Suffix,
+		"gpu1..x." + Suffix,
+		"UPPER." + Suffix,
+		"x" + "\x00" + "." + Suffix,
+	}
+	for _, name := range bad {
+		out, _, err := EditHosts(base, []HostLine{{Addr: "127.77.0.2", Name: name}}, false, "\n")
+		if err == nil {
+			t.Fatalf("hosts name %q accepted: %q", name, out)
+		}
+		if out != nil {
+			t.Fatalf("hosts name %q produced output %q", name, out)
+		}
+	}
+	// A bad address is refused too: the address is written into the same line.
+	if _, _, err := EditHosts(base, []HostLine{{Addr: "127.0.0.1\n10.0.0.1", Name: "gpu1." + Suffix}}, false, "\n"); err == nil {
+		t.Fatal("hosts address with a newline accepted")
+	}
+	// Valid names still render.
+	out, _, err := EditHosts(base, []HostLine{{Addr: "127.77.0.2", Name: "jupyter.gpu1." + Suffix}}, false, "\n")
+	if err != nil || !bytes.Contains(out, []byte("127.77.0.2 jupyter.gpu1."+Suffix)) {
+		t.Fatalf("valid name not rendered: %q %v", out, err)
+	}
+}

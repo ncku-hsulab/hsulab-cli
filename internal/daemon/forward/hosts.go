@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
 
 // BeginMarker and EndMarker delimit the managed block. The text is fixed: other tools and the
@@ -61,6 +64,12 @@ func EditHosts(content []byte, lines []HostLine, eolAdded bool, defaultEOL strin
 	if err != nil {
 		return nil, eolAdded, err
 	}
+	// Every line is checked before anything is written: one bad name leaves the hosts file untouched.
+	for _, l := range lines {
+		if err := checkHostLine(l); err != nil {
+			return nil, eolAdded, err
+		}
+	}
 	if len(lines) == 0 {
 		// Undo the line ending this tool appended, so uninstall restores the original bytes.
 		if eolAdded && bytes.HasSuffix(base, []byte(eol)) {
@@ -79,7 +88,25 @@ func EditHosts(content []byte, lines []HostLine, eolAdded bool, defaultEOL strin
 	return out, eolAdded, nil
 }
 
-// renderBlock returns the managed block, names sorted for stable output.
+// checkHostLine accepts only an address and a name made of DNS labels under Suffix. Nothing else reaches the
+// hosts file, because the file is root-owned and a newline or '#' in a name would write other entries.
+func checkHostLine(l HostLine) error {
+	addr, err := netip.ParseAddr(l.Addr)
+	if err != nil || !addr.IsLoopback() {
+		return fmt.Errorf("forward: hosts address %q is not a loopback address", l.Addr)
+	}
+	if !strings.HasSuffix(l.Name, "."+Suffix) {
+		return fmt.Errorf("forward: hosts name %q is not under %s", l.Name, Suffix)
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(l.Name, "."+Suffix), ".") {
+		if !names.ValidLabel(label) {
+			return fmt.Errorf("forward: hosts name %q has an invalid label", l.Name)
+		}
+	}
+	return nil
+}
+
+// renderBlock returns the managed block, names sorted for stable output. The lines must have passed checkHostLine.
 func renderBlock(lines []HostLine, eol string) []byte {
 	sorted := append([]HostLine(nil), lines...)
 	sort.Slice(sorted, func(i, j int) bool {

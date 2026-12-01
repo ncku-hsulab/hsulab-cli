@@ -5,7 +5,15 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"math/big"
+	"regexp"
 )
+
+// labelPattern is one DNS label: lowercase letters, digits and interior hyphens, 1 to 63 characters.
+var labelPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// ValidLabel reports whether s is one DNS label. Machine and service names reach the hosts file, so every
+// entry point that accepts one (the relay's access view, the local API, the CLI) checks it with this.
+func ValidLabel(s string) bool { return labelPattern.MatchString(s) }
 
 // words are short, neutral English nouns; all are valid DNS labels and none collide with the
 // Portal's reserved labels.

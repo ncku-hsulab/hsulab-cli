@@ -25,6 +25,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
@@ -888,3 +889,34 @@ func (pipeStreamRW) Read([]byte) (int, error)    { return 0, io.EOF }
 func (pipeStreamRW) Write(p []byte) (int, error) { return len(p), nil }
 func (pipeStreamRW) Close() error                { return nil }
 func (pipeStreamRW) CloseWrite() error           { return nil }
+
+// Names from the relay's access view, the local API and the rename path are checked before they can reach
+// the hosts file: a hostile machine name leaves the hosts file byte-identical.
+func TestHostileNamesNeverReachHostsFile(t *testing.T) {
+	ctx := context.Background()
+	fn, nw := newFakeNet(), newFakeNetwork()
+	m, hosts := newClient(t, Self{}, fn, nw, time.Now)
+	before := hostsText(t, hosts)
+	evil := "gpu1\n127.0.0.1 evil.example.com"
+	if err := m.SetAccess(ctx, []Machine{{ID: fxMachineID, Name: evil, NoiseKey: make([]byte, 32)}}); err == nil {
+		t.Fatal("SetAccess accepted a machine name that is not a DNS label")
+	}
+	if err := m.SetAccess(ctx, []Machine{{
+		ID: fxMachineID, Name: "gpu1", NoiseKey: make([]byte, 32),
+		Services: []Service{{Name: "jupyter x", Port: 8888}},
+	}}); err == nil {
+		t.Fatal("SetAccess accepted a service name with a space")
+	}
+	if err := m.Rename(ctx, fxMachineID, "gpu#1"); err == nil {
+		t.Fatal("Rename accepted a name with #")
+	}
+	if err := m.OpenPort(ctx, fxMachineID, evil, 8080, 5); err == nil {
+		t.Fatal("OpenPort accepted a hostile machine name")
+	}
+	if after := hostsText(t, hosts); after != before {
+		t.Fatalf("hosts file changed:\n%q\n%q", before, after)
+	}
+	if err := m.ConnectSetAccess(ctx, localapi.ConnectAccess{Machines: []localapi.ConnectMachine{{ID: "x", Name: evil}}}); err == nil {
+		t.Fatal("ConnectSetAccess accepted a hostile machine name")
+	}
+}

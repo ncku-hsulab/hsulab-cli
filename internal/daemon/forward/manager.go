@@ -22,6 +22,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
 
 // Suffix is the DNS suffix of local forward names (design section 1, D9).
@@ -248,6 +249,11 @@ func (m *Manager) Recover(ctx context.Context) error {
 // SetAccess replaces the persistent mounts with the machines and services Connect lists for this
 // person. Services that disappear are unmounted; mounts the person turned off stay off.
 func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
+	for _, mc := range machines {
+		if err := checkMachineNames(mc.Name, mc.Services); err != nil {
+			return err
+		}
+	}
 	m.mu.Lock()
 	m.access = map[string]Machine{}
 	for _, mc := range machines {
@@ -291,6 +297,9 @@ func (m *Manager) SetLocalPort(key string, port int) error {
 // OpenPort adds a temporary any-port mount for the owner (`hsulab connect port <machine> <port>`).
 // It ends after minutes or when ClosePort runs; Run prunes it.
 func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, port, minutes int) error {
+	if !names.ValidLabel(machineName) {
+		return errBadName("machine", machineName)
+	}
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("port %d is out of range", port)
 	}
@@ -327,6 +336,9 @@ func (m *Manager) ClosePort(ctx context.Context, machineID string, port int) err
 // Rename changes the name a machine answers to. Listeners do not move: they are keyed by the
 // stable address, so only the hosts block changes.
 func (m *Manager) Rename(ctx context.Context, machineID, name string) error {
+	if !names.ValidLabel(name) {
+		return errBadName("machine", name)
+	}
 	m.mu.Lock()
 	if mc, ok := m.access[machineID]; ok {
 		mc.Name = name

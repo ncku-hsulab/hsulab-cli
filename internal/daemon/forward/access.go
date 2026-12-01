@@ -7,6 +7,7 @@ import (
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
 
 // ApplyAccessView applies the access view the relay pushes on the control stream (PROTOCOL S6). It
@@ -24,7 +25,7 @@ func (m *Manager) ApplyAccessView(ctx context.Context, view *controlv1.AccessVie
 	}
 	machines := make([]Machine, 0, len(view.GetEntries()))
 	for _, e := range view.GetEntries() {
-		if e.GetMachineId() == "" || e.GetMachineName() == "" {
+		if e.GetMachineId() == "" || !names.ValidLabel(e.GetMachineName()) {
 			m.cfg.Log.Warn("access entry refused", "reason", "entry_invalid")
 			continue
 		}
@@ -42,7 +43,7 @@ func (m *Manager) ApplyAccessView(ctx context.Context, view *controlv1.AccessVie
 			NoiseKey: append([]byte(nil), e.GetNoiseKey()...),
 		}
 		for _, s := range e.GetServices() {
-			if s.GetName() == "" || s.GetPort() < 1 || s.GetPort() > 65535 {
+			if !names.ValidLabel(s.GetName()) || s.GetPort() < 1 || s.GetPort() > 65535 {
 				continue
 			}
 			// Per-person mounts (D10): the owner turned this service off, so it is not auto-mounted.
