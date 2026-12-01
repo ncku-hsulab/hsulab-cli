@@ -298,8 +298,10 @@ func hasUsableSignIn(ctx context.Context, f *cmdutil.Factory) (bool, error) {
 	case errors.Is(tokenErr, auth.ErrNoCredentials), errors.Is(tokenErr, auth.ErrSessionEnded):
 		return false, nil
 	case checkCtx.Err() != nil && ctx.Err() == nil:
-		return false, &clierr.Error{Exit: clierr.ExitError, Code: "portal_unreachable",
-			Message: "無法在時限內連到 Portal 確認登入狀態，請檢查網路後再試", Err: tokenErr}
+		return false, &clierr.Error{
+			Exit: clierr.ExitError, Code: "portal_unreachable",
+			Message: "無法在時限內連到 Portal 確認登入狀態，請檢查網路後再試", Err: tokenErr,
+		}
 	}
 	return false, tokenErr
 }

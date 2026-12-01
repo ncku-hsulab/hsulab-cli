@@ -149,7 +149,7 @@ given. Undo is not possible: the account and its files are deleted on the machin
 			}
 			// The signer must chain to the machine's signers (PROTOCOL.md 4.1), so the chain proof travels with
 			// the document, as it does for policy uploads.
-			_, chains, err := chainProof(ctx, api, key)
+			_, chains, err := chainProof(ctx, api)
 			if err != nil {
 				return err
 			}

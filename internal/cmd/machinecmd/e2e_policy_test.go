@@ -86,7 +86,7 @@ func TestE2EUploadPolicy(t *testing.T) {
 	doc.Version = head.Version
 	doc.PrevHash = head.PrevHash
 	doc.IssuedAt = policy.NewTimestamp(time.Now())
-	signer, chains, err := chainProof(ctx, api, key)
+	signer, chains, err := chainProof(ctx, api)
 	if err != nil {
 		t.Fatal(err)
 	}

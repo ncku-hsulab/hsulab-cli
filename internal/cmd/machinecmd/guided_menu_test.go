@@ -22,10 +22,10 @@ func (m *memStore) Load(string) (*auth.Credentials, error) {
 	return m.creds, nil
 }
 func (m *memStore) Save(c *auth.Credentials) error { m.creds = c; return nil }
-func (m *memStore) Delete(string) error             { m.creds = nil; return nil }
-func (m *memStore) Location() string                { return "memory" }
+func (m *memStore) Delete(string) error            { m.creds = nil; return nil }
+func (m *memStore) Location() string               { return "memory" }
 
-// deadNetwork is an HTTP transport that never answers until the request is cancelled, and counts the calls.
+// deadNetwork is an HTTP transport that never answers until the request is canceled, and counts the calls.
 type deadNetwork struct{ calls atomic.Int32 }
 
 func (d *deadNetwork) RoundTrip(r *http.Request) (*http.Response, error) {

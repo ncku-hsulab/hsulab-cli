@@ -9,7 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -97,16 +100,20 @@ type fakeSSH struct {
 	pushed   []byte
 	// uploaded is the binary copied to the machine (remoteUpload's stdin).
 	uploaded []byte
+	// remoteHashOut is what the machine reports for its installed hsulab (remoteHash): "" for none.
+	remoteHashOut string
 }
 
 func (f *fakeSSH) Run(_ context.Context, target, command string, stdin []byte, _ bool) ([]byte, error) {
 	f.commands = append(f.commands, command)
 	switch {
 	case command == remotePlatform:
-		return []byte("Linux\nx86_64\n"), nil
+		return []byte(hostPlatform()), nil
 	case command == remoteUpload:
 		f.uploaded = stdin
 		return nil, nil
+	case command == remoteHash:
+		return []byte(f.remoteHashOut + "\n"), nil
 	case strings.Contains(command, "daemon install"):
 		return nil, nil
 	case strings.Contains(command, "daemon identity"):
@@ -123,6 +130,26 @@ func (f *fakeSSH) Run(_ context.Context, target, command string, stdin []byte, _
 		return []byte(`{"version":1}`), nil
 	}
 	return nil, nil
+}
+
+// pipedToShell matches a pipe into sh or bash (not || or shasum).
+var pipedToShell = regexp.MustCompile(`\|\s*(sh|bash)\b`)
+
+// hostPlatformPair is the GOOS and GOARCH of hostPlatform.
+func hostPlatformPair() (string, string) { return runtime.GOOS, runtime.GOARCH }
+
+// hostPlatform is the `uname -s; uname -m` output of a machine with this test's own platform, so the remote and the
+// running binary are the same platform whichever host runs the tests.
+func hostPlatform() string {
+	goos := map[string]string{"linux": "Linux", "darwin": "Darwin"}[runtime.GOOS]
+	if goos == "" {
+		goos = "Linux"
+	}
+	machine := map[string]string{"amd64": "x86_64", "arm64": "arm64"}[runtime.GOARCH]
+	if machine == "" {
+		machine = "x86_64"
+	}
+	return goos + "\n" + machine + "\n"
 }
 
 // fakeRemoteBinary is the verified binary the tests copy to a remote machine.
@@ -192,8 +219,8 @@ func TestEnrollSSHPushesSignedGenesisAndApproves(t *testing.T) {
 	if pubKey != policy.EncodeBase64URL(machine.Ed25519Public()) {
 		t.Fatal("the enrollment carried a different machine key")
 	}
-	if len(ssh.commands) != 5 {
-		t.Fatalf("remote commands = %d, want platform, upload, install, identity, genesis", len(ssh.commands))
+	if len(ssh.commands) != 6 {
+		t.Fatalf("remote commands = %d, want platform, hash, upload, install, identity, genesis", len(ssh.commands))
 	}
 	_ = core.ErrClockSkew
 }
@@ -425,8 +452,9 @@ func TestRemoteInstallCopiesVerifiedBinaryInOrder(t *testing.T) {
 	if _, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", "", time.Now); err != nil {
 		t.Fatalf("enrollSSH: %v", err)
 	}
-	if gotOS != "linux" || gotArch != "amd64" {
-		t.Fatalf("fetched %s/%s, want linux/amd64", gotOS, gotArch)
+	wantOS, wantArch := hostPlatformPair()
+	if gotOS != wantOS || gotArch != wantArch {
+		t.Fatalf("fetched %s/%s, want %s/%s", gotOS, gotArch, wantOS, wantArch)
 	}
 	if !bytes.Equal(ssh.uploaded, fakeRemoteBinary) {
 		t.Fatalf("uploaded %q, want the verified binary", ssh.uploaded)
@@ -436,20 +464,25 @@ func TestRemoteInstallCopiesVerifiedBinaryInOrder(t *testing.T) {
 		switch {
 		case c == remotePlatform:
 			order = append(order, "platform")
+		case c == remoteHash:
+			order = append(order, "hash")
 		case c == remoteUpload:
 			order = append(order, "upload")
 		case strings.Contains(c, "daemon install"):
 			order = append(order, "install")
 		}
 	}
-	if strings.Join(order, " ") != "platform upload install" {
-		t.Fatalf("steps = %v, want platform upload install", order)
+	if strings.Join(order, " ") != "platform hash upload install" {
+		t.Fatalf("steps = %v, want platform hash upload install", order)
 	}
 	for _, c := range ssh.commands {
-		for _, banned := range []string{"curl", "install.sh", "| sh", "/main/", "raw.githubusercontent"} {
+		for _, banned := range []string{"curl", "install.sh", "/main/", "raw.githubusercontent"} {
 			if strings.Contains(c, banned) {
-				t.Fatalf("remote command %q fetches or pipes code (%s)", c, banned)
+				t.Fatalf("remote command %q fetches code (%s)", c, banned)
 			}
+		}
+		if pipedToShell.MatchString(c) {
+			t.Fatalf("remote command %q pipes into a shell", c)
 		}
 	}
 }
@@ -481,5 +514,129 @@ func TestDevelopmentBuildCannotInstallRemotely(t *testing.T) {
 	_, err := fetchRemoteBinary(context.Background(), "linux", "amd64")
 	if err == nil {
 		t.Fatal("a development build fetched a remote binary")
+	}
+}
+
+// installBinaryWorld is an SSH enrollment whose remote hash, running binary and verified release are chosen by the
+// test. It reports the fetches, the copies and whether the remote install ran.
+type installBinaryWorld struct {
+	ssh      *fakeSSH
+	fetches  int
+	fetchErr error
+}
+
+func newInstallBinaryWorld(t *testing.T, remoteHash string, verified []byte) *installBinaryWorld {
+	t.Helper()
+	_, _, _, _, st, machine := newFixtures(t)
+	w := &installBinaryWorld{ssh: &fakeSSH{t: t, store: st, remoteHashOut: remoteHash, identity: localapi.Identity{
+		MachineKeyID: machine.KeyID(),
+		Ed25519:      policy.EncodeBase64URL(machine.Ed25519Public()),
+		X25519:       policy.EncodeBase64URL(machine.X25519Public()),
+	}}}
+	prevFetch, prevRunning := fetchRemoteBinary, runningBinary
+	fetchRemoteBinary = func(context.Context, string, string) ([]byte, error) {
+		w.fetches++
+		return verified, w.fetchErr
+	}
+	t.Cleanup(func() { fetchRemoteBinary, runningBinary = prevFetch, prevRunning })
+	return w
+}
+
+// installedOn runs only the upload-and-install part of the enrollment.
+func (w *installBinaryWorld) run(t *testing.T) error {
+	t.Helper()
+	return installBinary(context.Background(), w.ssh, "ops@gpu1.example.edu")
+}
+
+func (w *installBinaryWorld) ranInstall() bool {
+	for _, c := range w.ssh.commands {
+		if strings.Contains(c, "daemon install") {
+			return true
+		}
+	}
+	return false
+}
+
+// The remote already has this running release binary: nothing is downloaded or copied.
+func TestRemoteSameAsRunningReleaseSkipsNetworkAndCopy(t *testing.T) {
+	own := []byte("RUNNING-RELEASE")
+	w := newInstallBinaryWorld(t, sha256Hex(own), []byte("UNUSED"))
+	prevVersion := build.Version
+	build.Version = "v9.9.9"
+	t.Cleanup(func() { build.Version = prevVersion })
+	runningBinary = func() (string, error) {
+		p := filepath.Join(t.TempDir(), "hsulab")
+		if err := os.WriteFile(p, own, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p, nil
+	}
+	if err := w.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if w.fetches != 0 || w.ssh.uploaded != nil || !w.ranInstall() {
+		t.Fatalf("fetches=%d uploaded=%v install=%v; want no download, no copy, install", w.fetches, w.ssh.uploaded != nil, w.ranInstall())
+	}
+}
+
+// A development build is never reused for a remote machine: the verified download is used instead.
+func TestDevelopmentRunningBinaryIsNotReused(t *testing.T) {
+	own := []byte("DEV-BUILD")
+	w := newInstallBinaryWorld(t, sha256Hex(own), fakeRemoteBinary)
+	prevVersion := build.Version
+	build.Version = "dev"
+	t.Cleanup(func() { build.Version = prevVersion })
+	runningBinary = func() (string, error) {
+		p := filepath.Join(t.TempDir(), "hsulab")
+		_ = os.WriteFile(p, own, 0o600)
+		return p, nil
+	}
+	// The remote matches the dev build's bytes, but a dev build cannot be fetched either: the install fails closed.
+	w.fetchErr = errors.New("no release")
+	if err := w.run(t); err == nil || w.ranInstall() {
+		t.Fatalf("a development binary was reused or installed: err=%v install=%v", err, w.ranInstall())
+	}
+}
+
+// The remote has the verified release binary already: it is verified (fetched) but not copied again.
+func TestRemoteHasVerifiedBinarySkipsCopy(t *testing.T) {
+	w := newInstallBinaryWorld(t, sha256Hex(fakeRemoteBinary), fakeRemoteBinary)
+	prevVersion := build.Version
+	build.Version = "v9.9.9"
+	t.Cleanup(func() { build.Version = prevVersion })
+	runningBinary = func() (string, error) { return "/nonexistent/hsulab", nil }
+	if err := w.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if w.fetches != 1 || w.ssh.uploaded != nil || !w.ranInstall() {
+		t.Fatalf("fetches=%d uploaded=%v install=%v; want a verified fetch, no copy, install", w.fetches, w.ssh.uploaded != nil, w.ranInstall())
+	}
+}
+
+// A different or missing remote binary gets the verified bytes copied, then installed.
+func TestMissingRemoteBinaryGetsVerifiedCopy(t *testing.T) {
+	w := newInstallBinaryWorld(t, "", fakeRemoteBinary)
+	prevVersion := build.Version
+	build.Version = "v9.9.9"
+	t.Cleanup(func() { build.Version = prevVersion })
+	runningBinary = func() (string, error) { return "/nonexistent/hsulab", nil }
+	if err := w.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(w.ssh.uploaded, fakeRemoteBinary) || !w.ranInstall() {
+		t.Fatalf("uploaded %q install=%v; want the verified bytes copied and installed", w.ssh.uploaded, w.ranInstall())
+	}
+}
+
+// When the verified download fails, nothing is copied and nothing is installed.
+func TestFailedVerificationInstallsNothing(t *testing.T) {
+	w := newInstallBinaryWorld(t, "", nil)
+	w.fetchErr = errors.New("signature does not verify")
+	prevVersion := build.Version
+	build.Version = "v9.9.9"
+	t.Cleanup(func() { build.Version = prevVersion })
+	runningBinary = func() (string, error) { return "/nonexistent/hsulab", nil }
+	if err := w.run(t); err == nil || w.ssh.uploaded != nil || w.ranInstall() {
+		t.Fatalf("unverified bytes went on: err=%v uploaded=%v install=%v", err, w.ssh.uploaded != nil, w.ranInstall())
 	}
 }

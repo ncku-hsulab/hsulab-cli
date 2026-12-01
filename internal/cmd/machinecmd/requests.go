@@ -414,7 +414,7 @@ func signRequestPolicy(ctx context.Context, api *connectapi.ClientWithResponses,
 	doc.Version = head.Version
 	doc.PrevHash = head.PrevHash
 	doc.IssuedAt = policy.NewTimestamp(time.Now())
-	_, chains, err := chainProof(ctx, api, key)
+	_, chains, err := chainProof(ctx, api)
 	if err != nil {
 		return nil, 0, err
 	}

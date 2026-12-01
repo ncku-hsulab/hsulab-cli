@@ -3,6 +3,8 @@ package machinecmd
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -76,6 +79,8 @@ const (
 	remoteInstall = `set -e; sudo "$HOME/.local/bin/hsulab" daemon install --yes`
 	// remotePlatform reports the remote kernel and machine type; it takes no input.
 	remotePlatform = `uname -s; uname -m`
+	// remoteHash prints the SHA-256 of the installed hsulab, or nothing when there is none. It takes no input.
+	remoteHash = `H="$HOME/.local/bin/hsulab"; if [ -f "$H" ]; then (sha256sum "$H" 2>/dev/null || shasum -a 256 "$H") | cut -d ' ' -f 1; fi`
 	// remoteUpload writes the verified binary read from stdin to the install path, replacing any older copy.
 	remoteUpload   = `set -e; mkdir -p "$HOME/.local/bin"; T="$HOME/.local/bin/.hsulab.$$"; cat > "$T"; chmod 0755 "$T"; mv -f "$T" "$HOME/.local/bin/hsulab"`
 	remoteIdentity = `sudo -n "$(command -v hsulab)" daemon identity`
@@ -663,6 +668,11 @@ var fetchRemoteBinary = func(ctx context.Context, goos, goarch string) ([]byte, 
 
 // uploadVerifiedBinary detects the target's platform, fetches the verified binary for it and copies the bytes over
 // ssh into the install path. The copy happens without a terminal: the sudo step that follows needs one.
+//
+// Three cases avoid a copy, and the first needs no network:
+//   - the remote's hsulab is byte-identical to this running release binary: it is reused as it is;
+//   - the verified release binary has the remote's hash: the remote already has it;
+//   - otherwise the verified bytes are copied. Unverified bytes are never installed.
 func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) error {
 	raw, err := ssh.Run(ctx, target, remotePlatform, nil, false)
 	if err != nil {
@@ -672,14 +682,64 @@ func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) err
 	if err != nil {
 		return err
 	}
+	remote, err := remoteBinaryHash(ctx, ssh, target)
+	if err != nil {
+		return err
+	}
+	if remote != "" && goos == runtime.GOOS && goarch == runtime.GOARCH {
+		if own, ok := runningReleaseHash(); ok && own == remote {
+			return nil
+		}
+	}
 	bin, err := fetchRemoteBinary(ctx, goos, goarch)
 	if err != nil {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "remote_binary_unverified", Message: "無法取得經驗證的 hsulab 發行版（" + goos + "/" + goarch + "）", Err: err}
+	}
+	if remote != "" && remote == sha256Hex(bin) {
+		return nil
 	}
 	if _, err := ssh.Run(ctx, target, remoteUpload, bin, false); err != nil {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_upload_failed", Message: "複製 hsulab 到 " + target + " 失敗", Err: err}
 	}
 	return nil
+}
+
+// remoteBinaryHash returns the SHA-256 (lower-case hex) of the hsulab already on target, or "" when there is none.
+func remoteBinaryHash(ctx context.Context, ssh sshRunner, target string) (string, error) {
+	raw, err := ssh.Run(ctx, target, remoteHash, nil, false)
+	if err != nil {
+		return "", &clierr.Error{Exit: clierr.ExitError, Code: "ssh_hash_failed", Message: "讀取 " + target + " 上的 hsulab 失敗", Err: err}
+	}
+	h := strings.ToLower(strings.TrimSpace(string(raw)))
+	if len(h) != sha256.Size*2 || strings.Trim(h, "0123456789abcdef") != "" {
+		return "", nil
+	}
+	return h, nil
+}
+
+// runningBinary returns this process's executable file name. Tests replace it.
+var runningBinary = os.Executable
+
+// runningReleaseHash is the SHA-256 of this running CLI when it is a release build. A development build is never
+// reused for a remote machine.
+func runningReleaseHash() (string, bool) {
+	if !semver.IsValid(build.Version) {
+		return "", false
+	}
+	exe, err := runningBinary()
+	if err != nil {
+		return "", false
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		return "", false
+	}
+	return sha256Hex(data), true
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // parsePlatform maps `uname -s` and `uname -m` output to the GOOS and GOARCH of a release archive.

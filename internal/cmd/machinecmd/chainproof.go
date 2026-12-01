@@ -13,7 +13,7 @@ import (
 
 // chainProof returns the signer chain of the signed-in device key and the links from its root to the key
 // (the same chain proof genesisInputsFor reads, PROTOCOL.md 4.1).
-func chainProof(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey) (policy.SignerChain, []policy.ChainProof, error) {
+func chainProof(ctx context.Context, api *connectapi.ClientWithResponses) (policy.SignerChain, []policy.ChainProof, error) {
 	resp, err := api.ListDeviceKeysWithResponse(ctx)
 	if err != nil {
 		return policy.SignerChain{}, nil, err
