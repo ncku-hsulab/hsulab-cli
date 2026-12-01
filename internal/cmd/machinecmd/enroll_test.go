@@ -18,6 +18,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
+	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
@@ -94,11 +95,18 @@ type fakeSSH struct {
 	store    *policystore.Store
 	commands []string
 	pushed   []byte
+	// uploaded is the binary copied to the machine (remoteUpload's stdin).
+	uploaded []byte
 }
 
 func (f *fakeSSH) Run(_ context.Context, target, command string, stdin []byte, _ bool) ([]byte, error) {
 	f.commands = append(f.commands, command)
 	switch {
+	case command == remotePlatform:
+		return []byte("Linux\nx86_64\n"), nil
+	case command == remoteUpload:
+		f.uploaded = stdin
+		return nil, nil
 	case strings.Contains(command, "daemon install"):
 		return nil, nil
 	case strings.Contains(command, "daemon identity"):
@@ -117,8 +125,14 @@ func (f *fakeSSH) Run(_ context.Context, target, command string, stdin []byte, _
 	return nil, nil
 }
 
+// fakeRemoteBinary is the verified binary the tests copy to a remote machine.
+var fakeRemoteBinary = []byte("VERIFIED-HSULAB")
+
 func newFixtures(t *testing.T) (*fakeConnect, *httptest.Server, *connectapi.ClientWithResponses, *deviceKey, *policystore.Store, keys.Identity) {
 	t.Helper()
+	prevFetch := fetchRemoteBinary
+	fetchRemoteBinary = func(context.Context, string, string) ([]byte, error) { return fakeRemoteBinary, nil }
+	t.Cleanup(func() { fetchRemoteBinary = prevFetch })
 	t.Setenv("HSULAB_CONFIG_DIR", t.TempDir())
 	t.Setenv("HSULAB_CREDENTIAL_STORE", "file")
 	fc := &fakeConnect{}
@@ -178,8 +192,8 @@ func TestEnrollSSHPushesSignedGenesisAndApproves(t *testing.T) {
 	if pubKey != policy.EncodeBase64URL(machine.Ed25519Public()) {
 		t.Fatal("the enrollment carried a different machine key")
 	}
-	if len(ssh.commands) != 3 {
-		t.Fatalf("remote commands = %d, want install, identity, genesis", len(ssh.commands))
+	if len(ssh.commands) != 5 {
+		t.Fatalf("remote commands = %d, want platform, upload, install, identity, genesis", len(ssh.commands))
 	}
 	_ = core.ErrClockSkew
 }
@@ -389,5 +403,83 @@ func TestEnrollThisComputerWithoutAnSSHTarget(t *testing.T) {
 		if strings.Contains(cmd, "hostname") {
 			t.Errorf("this computer must not read a remote host name: %q", cmd)
 		}
+	}
+}
+
+// A remote install copies the verified binary of this exact version for the machine's platform, then installs it
+// with sudo. No script is fetched from a branch, and no shell pipe runs remote code.
+func TestRemoteInstallCopiesVerifiedBinaryInOrder(t *testing.T) {
+	_, _, api, key, st, machine := newFixtures(t)
+	var gotOS, gotArch string
+	prev := fetchRemoteBinary
+	fetchRemoteBinary = func(_ context.Context, goos, goarch string) ([]byte, error) {
+		gotOS, gotArch = goos, goarch
+		return fakeRemoteBinary, nil
+	}
+	t.Cleanup(func() { fetchRemoteBinary = prev })
+	ssh := &fakeSSH{t: t, store: st, identity: localapi.Identity{
+		MachineKeyID: machine.KeyID(),
+		Ed25519:      policy.EncodeBase64URL(machine.Ed25519Public()),
+		X25519:       policy.EncodeBase64URL(machine.X25519Public()),
+	}}
+	if _, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", "", time.Now); err != nil {
+		t.Fatalf("enrollSSH: %v", err)
+	}
+	if gotOS != "linux" || gotArch != "amd64" {
+		t.Fatalf("fetched %s/%s, want linux/amd64", gotOS, gotArch)
+	}
+	if !bytes.Equal(ssh.uploaded, fakeRemoteBinary) {
+		t.Fatalf("uploaded %q, want the verified binary", ssh.uploaded)
+	}
+	var order []string
+	for _, c := range ssh.commands {
+		switch {
+		case c == remotePlatform:
+			order = append(order, "platform")
+		case c == remoteUpload:
+			order = append(order, "upload")
+		case strings.Contains(c, "daemon install"):
+			order = append(order, "install")
+		}
+	}
+	if strings.Join(order, " ") != "platform upload install" {
+		t.Fatalf("steps = %v, want platform upload install", order)
+	}
+	for _, c := range ssh.commands {
+		for _, banned := range []string{"curl", "install.sh", "| sh", "/main/", "raw.githubusercontent"} {
+			if strings.Contains(c, banned) {
+				t.Fatalf("remote command %q fetches or pipes code (%s)", c, banned)
+			}
+		}
+	}
+}
+
+func TestParsePlatform(t *testing.T) {
+	cases := map[string][2]string{
+		"Linux\nx86_64\n": {"linux", "amd64"},
+		"Darwin\narm64\n": {"darwin", "arm64"},
+		"Linux aarch64":   {"linux", "arm64"},
+	}
+	for in, want := range cases {
+		goos, goarch, err := parsePlatform(in)
+		if err != nil || goos != want[0] || goarch != want[1] {
+			t.Errorf("parsePlatform(%q) = %s/%s, %v; want %s/%s", in, goos, goarch, err, want[0], want[1])
+		}
+	}
+	for _, bad := range []string{"", "FreeBSD\namd64", "Linux\nsparc", "Linux"} {
+		if _, _, err := parsePlatform(bad); err == nil {
+			t.Errorf("parsePlatform(%q) accepted", bad)
+		}
+	}
+}
+
+// A development build has no release to take the binary from: the install stops before anything is copied.
+func TestDevelopmentBuildCannotInstallRemotely(t *testing.T) {
+	prevVersion := build.Version
+	build.Version = "dev"
+	t.Cleanup(func() { build.Version = prevVersion })
+	_, err := fetchRemoteBinary(context.Background(), "linux", "amd64")
+	if err == nil {
+		t.Fatal("a development build fetched a remote binary")
 	}
 }

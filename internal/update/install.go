@@ -48,45 +48,80 @@ func Check(ctx context.Context, client *http.Client, current string) (*Plan, err
 // Apply downloads, verifies and installs the planned release in place of the running binary.
 func Apply(ctx context.Context, client *http.Client, plan *Plan) error {
 	release := plan.release
-	archiveAsset, err := release.asset(archiveName(release.Tag))
+	name := archiveName(release.Tag)
+	archive, err := verifiedArchive(ctx, client, release, name)
 	if err != nil {
 		return err
 	}
-	sumsAsset, err := release.asset("checksums.txt")
-	if err != nil {
-		return err
-	}
-	bundleAsset, err := release.asset("checksums.txt.sigstore.json")
-	if err != nil {
-		return fmt.Errorf("release is not signed: %w", err)
-	}
-	checksums, err := download(ctx, client, sumsAsset, 1<<20)
-	if err != nil {
-		return err
-	}
-	bundleJSON, err := download(ctx, client, bundleAsset, 1<<20)
-	if err != nil {
-		return err
-	}
-	if err := verifyChecksums(checksums, bundleJSON); err != nil {
-		return err
-	}
-	want, err := checksumFor(checksums, archiveAsset.Name)
-	if err != nil {
-		return err
-	}
-	archive, err := download(ctx, client, archiveAsset, maxArchive)
-	if err != nil {
-		return err
-	}
-	if err := verifyDigest(archive, want); err != nil {
-		return err
-	}
-	binary, err := extractBinary(archiveAsset.Name, archive)
+	binary, err := extractBinary(name, archive, binaryName())
 	if err != nil {
 		return err
 	}
 	return replaceExecutable(plan.Executable, binary)
+}
+
+// VerifiedBinary returns the hsulab executable of release tag for goos and goarch, verified as an update is:
+// checksums.txt carries a Sigstore signature by the release workflow, and the archive matches its checksum. The
+// bytes are returned, not run: a caller that installs them on another machine takes them from the verified
+// release of that exact version, never from a moving branch.
+func VerifiedBinary(ctx context.Context, client *http.Client, tag, goos, goarch string) ([]byte, error) {
+	release, err := ByTag(ctx, client, tag)
+	if err != nil {
+		return nil, err
+	}
+	name := archiveNameFor(release.Tag, goos, goarch)
+	archive, err := verifiedArchive(ctx, client, release, name)
+	if err != nil {
+		return nil, err
+	}
+	want := "hsulab"
+	if goos == "windows" {
+		want = "hsulab.exe"
+	}
+	return extractBinary(name, archive, want)
+}
+
+// verifySignature checks checksums.txt against its Sigstore bundle. Tests replace it; production uses verifyChecksums.
+var verifySignature = verifyChecksums
+
+// verifiedArchive downloads the named archive of release and returns its bytes once checksums.txt verifies and the
+// archive matches its line in it.
+func verifiedArchive(ctx context.Context, client *http.Client, release *Release, name string) ([]byte, error) {
+	archiveAsset, err := release.asset(name)
+	if err != nil {
+		return nil, err
+	}
+	sumsAsset, err := release.asset("checksums.txt")
+	if err != nil {
+		return nil, err
+	}
+	bundleAsset, err := release.asset("checksums.txt.sigstore.json")
+	if err != nil {
+		return nil, fmt.Errorf("release is not signed: %w", err)
+	}
+	checksums, err := download(ctx, client, sumsAsset, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	bundleJSON, err := download(ctx, client, bundleAsset, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifySignature(checksums, bundleJSON); err != nil {
+		return nil, err
+	}
+	want, err := checksumFor(checksums, archiveAsset.Name)
+	if err != nil {
+		return nil, err
+	}
+	archive, err := download(ctx, client, archiveAsset, maxArchive)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyDigest(archive, want); err != nil {
+		return nil, err
+	}
+	return archive, nil
 }
 
 func binaryName() string {
@@ -96,8 +131,8 @@ func binaryName() string {
 	return "hsulab"
 }
 
-func extractBinary(name string, archive []byte) ([]byte, error) {
-	want := binaryName()
+// extractBinary returns the executable named want from the archive name.
+func extractBinary(name string, archive []byte, want string) ([]byte, error) {
 	if filepath.Ext(name) == ".zip" {
 		reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 		if err != nil {

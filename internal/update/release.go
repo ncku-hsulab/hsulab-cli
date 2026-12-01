@@ -42,7 +42,19 @@ var apiBase = "https://api.github.com"
 
 // Latest returns the newest non-draft, non-prerelease release.
 func Latest(ctx context.Context, client *http.Client) (*Release, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/repos/"+build.Repository+"/releases/latest", nil)
+	return fetchRelease(ctx, client, apiBase+"/repos/"+build.Repository+"/releases/latest")
+}
+
+// ByTag returns the release published under tag, which must be a version (for example v1.2.3).
+func ByTag(ctx context.Context, client *http.Client, tag string) (*Release, error) {
+	if !semver.IsValid(tag) {
+		return nil, fmt.Errorf("release tag %q is not a version", tag)
+	}
+	return fetchRelease(ctx, client, apiBase+"/repos/"+build.Repository+"/releases/tags/"+tag)
+}
+
+func fetchRelease(ctx context.Context, client *http.Client, url string) (*Release, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -80,11 +92,16 @@ func Newer(current, latest string) bool {
 
 // archiveName is the GoReleaser archive for this platform.
 func archiveName(tag string) string {
+	return archiveNameFor(tag, runtime.GOOS, runtime.GOARCH)
+}
+
+// archiveNameFor is the GoReleaser archive of tag for goos and goarch.
+func archiveNameFor(tag, goos, goarch string) string {
 	ext := "tar.gz"
-	if runtime.GOOS == "windows" {
+	if goos == "windows" {
 		ext = "zip"
 	}
-	return fmt.Sprintf("hsulab_%s_%s_%s.%s", strings.TrimPrefix(tag, "v"), runtime.GOOS, runtime.GOARCH, ext)
+	return fmt.Sprintf("hsulab_%s_%s_%s.%s", strings.TrimPrefix(tag, "v"), goos, goarch, ext)
 }
 
 func (r *Release) asset(name string) (Asset, error) {

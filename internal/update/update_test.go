@@ -63,7 +63,7 @@ func TestExtractBinary(t *testing.T) {
 	}
 	_ = tw.Close()
 	_ = gz.Close()
-	if got, err := extractBinary("a.tar.gz", tgz.Bytes()); err != nil || string(got) != "binary" {
+	if got, err := extractBinary("a.tar.gz", tgz.Bytes(), binaryName()); err != nil || string(got) != "binary" {
 		t.Fatalf("tar: %q %v", got, err)
 	}
 	var zipped bytes.Buffer
@@ -71,7 +71,7 @@ func TestExtractBinary(t *testing.T) {
 	w, _ := zw.Create("hsulab_1.0.0_windows_amd64/" + binaryName())
 	_, _ = w.Write([]byte("exe"))
 	_ = zw.Close()
-	if got, err := extractBinary("a.zip", zipped.Bytes()); err != nil || string(got) != "exe" {
+	if got, err := extractBinary("a.zip", zipped.Bytes(), binaryName()); err != nil || string(got) != "exe" {
 		t.Fatalf("zip: %q %v", got, err)
 	}
 }

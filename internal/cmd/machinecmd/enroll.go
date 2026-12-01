@@ -17,9 +17,13 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/wordlist"
 
+	"golang.org/x/mod/semver"
+
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
+	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/update"
 )
 
 // sshTargetPattern accepts user@host or host and nothing that ssh could read as an option.
@@ -67,7 +71,13 @@ func (systemSSH) Run(ctx context.Context, target, command string, stdin []byte, 
 
 // Remote command templates. The CLI never builds them from user input except the validated target.
 const (
-	remoteInstall  = `set -e; H="$(command -v hsulab || true)"; if [ -z "$H" ]; then curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.sh | sh; H="$HOME/.local/bin/hsulab"; fi; sudo "$H" daemon install --yes`
+	// remoteInstall installs the hsulab binary that remoteUpload placed (or that this computer runs). It never
+	// fetches a script: the binary comes from the verified release of the running CLI version (installBinary).
+	remoteInstall = `set -e; sudo "$HOME/.local/bin/hsulab" daemon install --yes`
+	// remotePlatform reports the remote kernel and machine type; it takes no input.
+	remotePlatform = `uname -s; uname -m`
+	// remoteUpload writes the verified binary read from stdin to the install path, replacing any older copy.
+	remoteUpload   = `set -e; mkdir -p "$HOME/.local/bin"; T="$HOME/.local/bin/.hsulab.$$"; cat > "$T"; chmod 0755 "$T"; mv -f "$T" "$HOME/.local/bin/hsulab"`
 	remoteIdentity = `sudo -n "$(command -v hsulab)" daemon identity`
 	remoteGenesis  = `sudo -n "$(command -v hsulab)" daemon genesis --file -`
 	// remoteUninstall rolls back an install of this enrollment, purging the machine key it made.
@@ -107,12 +117,8 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	if target != "" && !sshTargetPattern.MatchString(target) {
 		return res, clierr.UsageError("--ssh must be user@host or host, got %q", target)
 	}
-	install, err := installCommandFor(ssh)
-	if err != nil {
+	if err := installBinary(ctx, ssh, target); err != nil {
 		return res, err
-	}
-	if _, err := ssh.Run(ctx, target, install, nil, true); err != nil {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: "在 " + target + " 安裝 hsulabd 失敗", Err: err}
 	}
 	res.installed = true
 	raw, err := readIdentityWhenReady(ctx, ssh, target)
@@ -626,6 +632,81 @@ func readIdentityWhenReady(ctx context.Context, ssh sshRunner, target string) ([
 type portalInstaller interface{ portalOrigin() string }
 
 // installCommandFor is the install step for ssh: the fixed template, with --portal when the runner names a Portal.
+// installBinary installs hsulab and hsulabd on the target. A remote target gets the binary of this CLI's exact
+// release for its platform, verified against the signed checksums (fetchRemoteBinary), copied over ssh and then
+// installed by sudo. This computer (no target) runs its own executable as the installer.
+func installBinary(ctx context.Context, ssh sshRunner, target string) error {
+	if target != "" {
+		if err := uploadVerifiedBinary(ctx, ssh, target); err != nil {
+			return err
+		}
+	}
+	install, err := installCommandFor(ssh)
+	if err != nil {
+		return err
+	}
+	if _, err := ssh.Run(ctx, target, install, nil, true); err != nil {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: "在 " + target + " 安裝 hsulabd 失敗", Err: err}
+	}
+	return nil
+}
+
+// fetchRemoteBinary returns the verified hsulab executable of this CLI's own release for goos and goarch. It is a
+// variable so tests can supply bytes without a network.
+var fetchRemoteBinary = func(ctx context.Context, goos, goarch string) ([]byte, error) {
+	if !semver.IsValid(build.Version) {
+		return nil, clierr.UsageError("這個 hsulab 不是正式發行版（%s），無法安裝到遠端機器；請使用正式發行版的 hsulab", build.Version)
+	}
+	client := &http.Client{Timeout: 5 * time.Minute}
+	return update.VerifiedBinary(ctx, client, build.Version, goos, goarch)
+}
+
+// uploadVerifiedBinary detects the target's platform, fetches the verified binary for it and copies the bytes over
+// ssh into the install path. The copy happens without a terminal: the sudo step that follows needs one.
+func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) error {
+	raw, err := ssh.Run(ctx, target, remotePlatform, nil, false)
+	if err != nil {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_platform_failed", Message: "讀取 " + target + " 的系統類型失敗", Err: err}
+	}
+	goos, goarch, err := parsePlatform(string(raw))
+	if err != nil {
+		return err
+	}
+	bin, err := fetchRemoteBinary(ctx, goos, goarch)
+	if err != nil {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "remote_binary_unverified", Message: "無法取得經驗證的 hsulab 發行版（" + goos + "/" + goarch + "）", Err: err}
+	}
+	if _, err := ssh.Run(ctx, target, remoteUpload, bin, false); err != nil {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_upload_failed", Message: "複製 hsulab 到 " + target + " 失敗", Err: err}
+	}
+	return nil
+}
+
+// parsePlatform maps `uname -s` and `uname -m` output to the GOOS and GOARCH of a release archive.
+func parsePlatform(out string) (goos, goarch string, err error) {
+	fields := strings.Fields(out)
+	if len(fields) != 2 {
+		return "", "", fmt.Errorf("無法判斷遠端系統類型：%q", strings.TrimSpace(out))
+	}
+	switch fields[0] {
+	case "Linux":
+		goos = "linux"
+	case "Darwin":
+		goos = "darwin"
+	default:
+		return "", "", clierr.UsageError("遠端系統 %s 不支援自動安裝", fields[0])
+	}
+	switch fields[1] {
+	case "x86_64", "amd64":
+		goarch = "amd64"
+	case "arm64", "aarch64":
+		goarch = "arm64"
+	default:
+		return "", "", clierr.UsageError("遠端處理器 %s 不支援自動安裝", fields[1])
+	}
+	return goos, goarch, nil
+}
+
 func installCommandFor(ssh sshRunner) (string, error) {
 	p, ok := ssh.(portalInstaller)
 	if !ok || p.portalOrigin() == "" {
