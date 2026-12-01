@@ -101,6 +101,8 @@ type fakeSSH struct {
 	pushed   []byte
 	// uploaded is the binary copied to the machine (remoteUpload's stdin).
 	uploaded []byte
+	// platform is the `uname -s; uname -m` output of the remote ("" means Linux amd64).
+	platform string
 	// remoteHashOut is what the machine reports for its installed hsulab (remoteHash): "" for none.
 	remoteHashOut string
 }
@@ -109,7 +111,11 @@ func (f *fakeSSH) Run(_ context.Context, target, command string, stdin []byte, _
 	f.commands = append(f.commands, command)
 	switch {
 	case command == remotePlatform:
-		return []byte(hostPlatform()), nil
+		if f.platform != "" {
+			return []byte(f.platform), nil
+		}
+		// The default remote is an explicit Linux amd64 machine, whatever the test host is.
+		return []byte("Linux\nx86_64\n"), nil
 	case command == remoteUpload:
 		f.uploaded = stdin
 		return nil, nil
@@ -136,19 +142,14 @@ func (f *fakeSSH) Run(_ context.Context, target, command string, stdin []byte, _
 // pipedToShell matches a pipe into sh or bash (not || or shasum).
 var pipedToShell = regexp.MustCompile(`\|\s*(sh|bash)\b`)
 
-// hostPlatformPair is the GOOS and GOARCH of hostPlatform.
-func hostPlatformPair() (string, string) { return runtime.GOOS, runtime.GOARCH }
-
-// hostPlatform is the `uname -s; uname -m` output of a machine with this test's own platform, so the remote and the
-// running binary are the same platform whichever host runs the tests.
-func hostPlatform() string {
+// samePlatformRemote is the `uname` output of a POSIX machine with the test host's own GOOS and GOARCH. Same-platform
+// cases need it; a Windows host has no POSIX remote to compare with, so those cases skip there.
+func samePlatformRemote(t *testing.T) string {
+	t.Helper()
 	goos := map[string]string{"linux": "Linux", "darwin": "Darwin"}[runtime.GOOS]
-	if goos == "" {
-		goos = "Linux"
-	}
 	machine := map[string]string{"amd64": "x86_64", "arm64": "arm64"}[runtime.GOARCH]
-	if machine == "" {
-		machine = "x86_64"
+	if goos == "" || machine == "" {
+		t.Skipf("no POSIX remote with this host's platform (%s/%s)", runtime.GOOS, runtime.GOARCH)
 	}
 	return goos + "\n" + machine + "\n"
 }
@@ -457,9 +458,8 @@ func TestRemoteInstallCopiesVerifiedBinaryInOrder(t *testing.T) {
 	if _, err := enrollSSH(context.Background(), ssh, api, key, "ops@gpu1.example.edu", "gpu1", "PERSONAL", "", time.Now); err != nil {
 		t.Fatalf("enrollSSH: %v", err)
 	}
-	wantOS, wantArch := hostPlatformPair()
-	if gotOS != wantOS || gotArch != wantArch {
-		t.Fatalf("fetched %s/%s, want %s/%s", gotOS, gotArch, wantOS, wantArch)
+	if gotOS != "linux" || gotArch != "amd64" {
+		t.Fatalf("fetched %s/%s, want linux/amd64 (the explicit remote platform)", gotOS, gotArch)
 	}
 	if !bytes.Equal(ssh.uploaded, fakeRemoteBinary) {
 		t.Fatalf("uploaded %q, want the verified binary", ssh.uploaded)
@@ -566,6 +566,7 @@ func (w *installBinaryWorld) ranInstall() bool {
 func TestRemoteSameAsRunningReleaseSkipsNetworkAndCopy(t *testing.T) {
 	own := []byte("RUNNING-RELEASE")
 	w := newInstallBinaryWorld(t, sha256Hex(own), []byte("UNUSED"))
+	w.ssh.platform = samePlatformRemote(t)
 	prevVersion := build.Version
 	build.Version = "v9.9.9"
 	t.Cleanup(func() { build.Version = prevVersion })
@@ -589,6 +590,7 @@ func TestRemoteSameAsRunningReleaseSkipsNetworkAndCopy(t *testing.T) {
 func TestDevelopmentBinaryReusedWhenRemoteIsIdentical(t *testing.T) {
 	own := []byte("DEV-BUILD")
 	w := newInstallBinaryWorld(t, sha256Hex(own), fakeRemoteBinary)
+	w.ssh.platform = samePlatformRemote(t)
 	prevVersion := build.Version
 	build.Version = "dev"
 	t.Cleanup(func() { build.Version = prevVersion })

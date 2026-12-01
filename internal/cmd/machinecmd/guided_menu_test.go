@@ -1,8 +1,12 @@
 package machinecmd
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,19 +38,44 @@ func (d *deadNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 	return nil, r.Context().Err()
 }
 
-// With a stored sign-in and a dead network, the guided menu still appears at once: nothing before the first prompt
-// waits for the Portal. The network check happens only after the person chooses.
+// lockedBuffer is a writer the test can read while the menu writes to it.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// With a stored sign-in and a dead network, the guided menu appears within a second: nothing before the first prompt
+// waits for the Portal. The person's answer is sent only after the prompt shows, because the prompt discards input
+// typed before it (cmdutil.Answer). The network is never touched before the choice.
 func TestGuidedMenuDoesNotWaitForPortal(t *testing.T) {
 	t.Setenv("HSULAB_CONFIG_DIR", t.TempDir())
-	t.Setenv("DISPLAY", ":99")
+	t.Setenv("DISPLAY", ":99") // Linux: a display, so a browser sign-in is possible
+	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("SSH_CONNECTION", "")
 	t.Setenv("SSH_TTY", "")
 	t.Setenv("CI", "")
 	dead := &deadNetwork{}
 	store := &memStore{creds: &auth.Credentials{Portal: "https://portal.example.test", RefreshToken: "r"}}
-	streams, in, _, errOut := iostreams.Test()
+	streams, _, _, _ := iostreams.Test()
 	streams.SetTTY(true)
-	in.WriteString("\n") // Enter takes the default: this computer
+	answers, err := answerPipe(streams)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errOut := &lockedBuffer{}
+	streams.ErrOut = errOut
 	f := &cmdutil.Factory{IOStreams: streams, Auth: func() (*auth.Manager, error) {
 		return auth.NewManager("https://portal.example.test", store, &http.Client{Transport: dead})
 	}}
@@ -55,23 +84,37 @@ func TestGuidedMenuDoesNotWaitForPortal(t *testing.T) {
 		choice guidedChoice
 		err    error
 	}
+	start := time.Now()
 	done := make(chan result, 1)
 	go func() {
 		c, err := chooseGuided(context.Background(), f, addRequest{})
 		done <- result{c, err}
 	}()
+	for !strings.Contains(errOut.String(), "要加入哪台") {
+		if time.Since(start) > time.Second {
+			t.Fatal("the guided menu did not appear within a second: it waited on the network")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if dead.calls.Load() != 0 {
+		t.Fatalf("the menu made %d network calls before the choice", dead.calls.Load())
+	}
+	if _, err := answers.Write([]byte("\n")); err != nil { // Enter takes the default: this computer
+		t.Fatal(err)
+	}
 	select {
 	case r := <-done:
 		if r.err != nil || r.choice != guidedThis {
 			t.Fatalf("chooseGuided = %v, %v; want this computer", r.choice, r.err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("the guided menu waited on the network before its first prompt")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the menu did not return after the answer")
 	}
-	if errOut.Len() == 0 {
-		t.Fatal("the menu printed nothing")
-	}
-	if dead.calls.Load() != 0 {
-		t.Fatalf("the menu made %d network calls before the choice", dead.calls.Load())
-	}
+}
+
+// answerPipe connects the streams' input to a pipe the test writes answers into.
+func answerPipe(streams *iostreams.IOStreams) (*io.PipeWriter, error) {
+	r, w := io.Pipe()
+	streams.In = r
+	return w, nil
 }
