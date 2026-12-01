@@ -51,13 +51,20 @@ func (m *Manager) serveHTTPRoute(ctx context.Context, st transport.Stream, hdr *
 		_ = st.Close()
 		return
 	}
-	target := policystore.Target{Service: ref.service, Port: ref.port}
+	// The port comes from the signed policy. A relay that names another port is refused, not obeyed.
+	port, published := m.cfg.Policy.ServicePort(ref.service)
+	if !published || port != ref.port {
+		m.cfg.Log.Warn("route refused", "reason", "route_port_mismatch")
+		_ = st.Close()
+		return
+	}
+	target := policystore.Target{Service: ref.service, Port: port}
 	if d := m.cfg.Policy.Authorize(m.nowFunc(), policystore.Requester{}, policystore.KindHTTPRoute, target); !d.Allowed {
 		m.cfg.Log.Info("route refused", "reason", d.Reason)
 		_ = st.Close()
 		return
 	}
-	local, err := m.dialFn(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(ref.port)))
+	local, err := m.dialFn(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		m.cfg.Log.Info("route service not listening")
 		_ = st.Close()

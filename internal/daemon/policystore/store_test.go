@@ -294,6 +294,8 @@ func TestAuthorizeDecisions(t *testing.T) {
 		{"public route on publicRoute service", who, KindHTTPRoute, Target{Service: "jupyter"}, true},
 		{"public route refused without publicRoute (D12)", who, KindHTTPRoute, Target{Service: "db"}, false},
 		{"public route to unknown service", who, KindHTTPRoute, Target{Service: "nope"}, false},
+		{"public route on the published port", who, KindHTTPRoute, Target{Service: "jupyter", Port: 8888}, true},
+		{"public route on a port the policy does not publish", who, KindHTTPRoute, Target{Service: "jupyter", Port: 8001}, false},
 		{"forward with grant", who, KindForward, Target{Service: "db", Port: 5432, GrantID: g1ID}, true},
 		{"forward to unpublished port", who, KindForward, Target{Service: "db", Port: 1, GrantID: g1ID}, false},
 		{"forward with a grant ID not on the policy", who, KindForward, Target{Service: "db", Port: 5432, GrantID: "aaaaaaaa-9999-4999-8999-999999999999"}, false},

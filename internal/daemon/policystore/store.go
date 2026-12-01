@@ -47,6 +47,18 @@ type Requester struct {
 	Owner bool
 }
 
+// ServicePort returns the port the verified policy publishes for the named service. It is false when no
+// policy is in force or the service is not in it.
+func (s *Store) ServicePort(service string) (int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc == nil {
+		return 0, false
+	}
+	svc, ok := findService(s.doc.Services, service)
+	return svc.Port, ok
+}
+
 // Target is what the stream wants: a published service and port, or an SSH account.
 type Target struct {
 	Service string
@@ -575,6 +587,9 @@ func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target
 		// D12: only services the owner signed as publicRoute accept public traffic.
 		if !hasSvc || !svc.PublicRoute {
 			return deny("public_route_not_allowed")
+		}
+		if target.Port != 0 && target.Port != svc.Port {
+			return deny("route_port_mismatch")
 		}
 		return allow("public_route")
 	case KindForward, KindUDP:

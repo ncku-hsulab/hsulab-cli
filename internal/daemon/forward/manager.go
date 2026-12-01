@@ -63,6 +63,9 @@ type Authorizer interface {
 	VerifyTarget(machineID string, genesis, noiseKey []byte) error
 	// Authorize decides one stream.
 	Authorize(now time.Time, req policystore.Requester, kind policystore.Kind, target policystore.Target) policystore.Decision
+	// ServicePort is the port the verified policy publishes for a service. A public route dials this port,
+	// never the one the relay names (PROTOCOL HTTP_ROUTE; the relay is not trusted for ports).
+	ServicePort(service string) (int, bool)
 }
 
 // Service is a published service on a machine that this person may reach.
