@@ -3,6 +3,7 @@ package authcmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
@@ -190,5 +192,71 @@ func TestPasskeyRootNeedsAPasskeyRoot(t *testing.T) {
 	grant.PasskeyRoot = nil
 	if _, err := verifyPasskeyRootGrant(grant, key, "laptop"); err == nil {
 		t.Fatal("a link without a passkey root is not a passkey root: the pending-link flow handles it")
+	}
+}
+
+// TestFingerprintGolden pins the fingerprint the browser shows. The expected value was computed independently
+// (Python: sha256 of 32 bytes of 0x01, the first 16 hex characters, grouped by four).
+func TestFingerprintGolden(t *testing.T) {
+	pub := make([]byte, 32)
+	for i := range pub {
+		pub[i] = 1
+	}
+	if got := fingerprintFor(pub); got != "72cd 6e84 22c4 07fb" {
+		t.Fatalf("fingerprint %q", got)
+	}
+}
+
+func TestD6FallbackLineNamesTheReasonInOneLine(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"chain exists", &clierr.Error{Code: "chain_exists", Message: "a chain exists"}, "已有簽名裝置"},
+		{"origin", &clierr.Error{Code: "passkey_assertion_failed", Message: "clientData origin does not match"}, "來源不符"},
+		{"key mismatch", errors.New("the link names another public key"), "金鑰不符"},
+		{"link shape", errors.New("the link is not link 1 of a new chain"), "連結格式不符"},
+		{"unknown", errors.New("something else"), "未知原因"},
+	}
+	for _, c := range cases {
+		want := "登入時的簽署沒有成功（" + c.want + "），改用連結頁再確認一次。"
+		if got := d6FallbackLine(c.err); got != want {
+			t.Errorf("%s: got %q, want %q", c.name, got, want)
+		}
+	}
+}
+
+// TestPasskeyRootChainExistsReportsTheCodeForTheFallback drives the real refusal path: Connect answers 409 with
+// its code, the error keeps that code for debug output, and the fallback line uses the short reason.
+func TestPasskeyRootChainExistsReportsTheCodeForTheFallback(t *testing.T) {
+	key := testKey(t)
+	grant := signedLink(t, key, "laptop")
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/device-keys", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"code":"chain_exists","title":"conflict","detail":"the chain already has keys"}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client, err := connectapi.NewClientWithResponses(srv.URL + "/api/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _, _, errOut := iostreams.Test()
+	err = finishPasskeyRoot(context.Background(), s, client, grant, key, "laptop")
+	if err == nil {
+		t.Fatal("a refused root must return an error")
+	}
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || ce.Code != "chain_exists" {
+		t.Fatalf("the raw code must be kept for debug output: %v", err)
+	}
+	if line := d6FallbackLine(err); line != "登入時的簽署沒有成功（已有簽名裝置），改用連結頁再確認一次。" {
+		t.Fatalf("line %q", line)
+	}
+	if errOut.Len() != 0 {
+		t.Errorf("the refusal itself prints nothing: %q", errOut.String())
 	}
 }

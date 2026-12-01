@@ -3,9 +3,12 @@ package authcmd
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
@@ -13,6 +16,7 @@ import (
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
@@ -127,9 +131,53 @@ func publishPasskeyRootGrant(ctx context.Context, client *connectapi.ClientWithR
 		return err
 	}
 	if resp.StatusCode() != 201 {
-		return fmt.Errorf("無法儲存 passkey 根（Connect HTTP %d）", resp.StatusCode())
+		var problem struct {
+			Code   string `json:"code"`
+			Detail string `json:"detail"`
+		}
+		_ = json.Unmarshal(resp.Body, &problem)
+		return &clierr.Error{Exit: clierr.ExitError, Code: problem.Code, Message: problem.Detail, Err: fmt.Errorf("HTTP %d", resp.StatusCode())}
 	}
 	return nil
+}
+
+// fingerprintFor is the fingerprint the browser shows for this computer's key: the first 16 hex characters of
+// keyId (sha256 of the raw 32-byte Ed25519 public key), grouped by four. The approve page renders the same string.
+func fingerprintFor(publicKey []byte) string {
+	sum := sha256.Sum256(publicKey)
+	hexed := hex.EncodeToString(sum[:])[:16]
+	return hexed[0:4] + " " + hexed[4:8] + " " + hexed[8:12] + " " + hexed[12:16]
+}
+
+// d6FallbackLine says, in one line, why the sign-in did not add this computer and what happens next. The raw
+// Connect code is kept for debug output only (HSULAB_DEBUG).
+func d6FallbackLine(err error) string {
+	return "登入時的簽署沒有成功（" + shortReason(err) + "），改用連結頁再確認一次。"
+}
+
+// shortReason maps a refusal to a few words for a person.
+func shortReason(err error) string {
+	var ce *clierr.Error
+	if errors.As(err, &ce) {
+		switch {
+		case ce.Code == "chain_exists":
+			return "已有簽名裝置"
+		case strings.Contains(strings.ToLower(ce.Message), "origin"):
+			return "來源不符"
+		case strings.Contains(ce.Code, "passkey"), strings.Contains(ce.Code, "webauthn"):
+			return "passkey 驗證沒有通過"
+		case strings.Contains(ce.Code, "mismatch"):
+			return "金鑰不符"
+		}
+	}
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "another public key"), strings.Contains(msg, "another noise key"):
+		return "金鑰不符"
+	case strings.Contains(msg, "link 1"), strings.Contains(msg, "passkey root"):
+		return "連結格式不符"
+	}
+	return "未知原因"
 }
 
 // finishPasskeyRoot verifies the sign-in's link and stores it. It reports success on streams; any problem is

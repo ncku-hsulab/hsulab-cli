@@ -184,6 +184,10 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 				linkKey = key
 			}
 		}
+		if linkKey != nil {
+			// The browser shows this fingerprint for the key it will approve; the person compares it before approving.
+			cmdutil.Status(streams, "瀏覽器會顯示這台電腦的金鑰指紋：%s，請確認相同再核准。", fingerprintFor(linkKey.Ed25519Public()))
+		}
 		result, err = auth.BrowserLogin(ctx, f.HTTP(), server, request, func(url string) {
 			if opts.noBrowser || f.Browser(url) != nil {
 				cmdutil.Status(streams, "請打開這個連結登入：\n\n  %s\n", url)
@@ -200,9 +204,14 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		return fmt.Errorf("儲存登入資料: %w", err)
 	}
 	if linkKey != nil && result.Token.DeviceLink != nil {
-		// Portal approved link 1 with a passkey. A failure here is quiet: the pending-link flow below still runs.
+		// Portal approved link 1 with a passkey. When that does not store, say why in one line before the link page.
 		if client, err := connectapi.NewAuthorizedClient(f.HTTP(), connectapi.NewTokens(f.Portal)); err == nil {
-			_ = finishPasskeyRoot(ctx, streams, client, result.Token.DeviceLink, linkKey, deviceName)
+			if err := finishPasskeyRoot(ctx, streams, client, result.Token.DeviceLink, linkKey, deviceName); err != nil {
+				cmdutil.Status(streams, "%s", d6FallbackLine(err))
+				if os.Getenv("HSULAB_DEBUG") != "" {
+					cmdutil.Status(streams, "debug: %v", err)
+				}
+			}
 		}
 	}
 	// The ID token carries only the subject; the Portal reports the account itself. This is
