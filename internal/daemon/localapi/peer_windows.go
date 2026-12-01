@@ -3,23 +3,15 @@
 package localapi
 
 import (
-	"errors"
 	"fmt"
 	"net"
-	"runtime"
 
 	"golang.org/x/sys/windows"
 )
 
-var (
-	advapi32                 = windows.NewLazySystemDLL("advapi32.dll")
-	procImpersonateNamedPipe = advapi32.NewProc("ImpersonateNamedPipeClient")
-	procRevertToSelf         = advapi32.NewProc("RevertToSelf")
-)
-
-// pipeListener checks each accepted pipe connection's client token before the connection is returned.
-// The pipe's security descriptor already admits only the owner and Administrators; this records which
-// of the two the client is, so the API can tell an elevated administrator from the owner's ordinary token.
+// pipeListener records the identity of each accepted pipe connection. The pipe's security descriptor already
+// admits only the owner and Administrators; this records which of the two the client is, so the API can tell an
+// elevated administrator from the owner's ordinary token.
 type pipeListener struct {
 	net.Listener
 }
@@ -40,50 +32,46 @@ func (c *pipeConn) CloseWrite() error {
 	return c.Close()
 }
 
+// Accept never closes a connection over its identity. The pipe ACL already decides who may connect; if the
+// identity cannot be read, the connection stays open with no administrator standing, so machine-authority calls
+// are refused and everything else works as before.
 func (l pipeListener) Accept() (net.Conn, error) {
-	for {
-		c, err := l.Listener.Accept()
-		if err != nil {
-			return nil, err
-		}
-		p, err := pipePeerOf(c)
-		if err != nil {
-			_ = c.Close()
-			continue
-		}
-		return &pipeConn{Conn: c, peer: p}, nil
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
 	}
+	p, _ := pipePeerOf(c)
+	return &pipeConn{Conn: c, peer: p}, nil
 }
 
-// pipePeerOf reads the identity of the client on a named pipe by impersonating it for the duration of the
-// query. The thread stays locked to this goroutine while it impersonates; a failed RevertToSelf leaves the
-// thread locked, so the runtime ends it instead of reusing a thread that still holds the client's token.
+// pipePeerOf reads the identity of the process at the other end of a named pipe. It reads the client's process
+// token, not a thread impersonation: clients dial with anonymous impersonation (go-winio's default), and a thread
+// that impersonates an anonymous client cannot be queried for its token.
 func pipePeerOf(c net.Conn) (Peer, error) {
 	f, ok := c.(interface{ Fd() uintptr })
 	if !ok {
-		return Peer{}, errors.New("pipe handle is not available")
+		return Peer{}, fmt.Errorf("pipe handle is not available")
 	}
-	runtime.LockOSThread()
-	r, _, err := procImpersonateNamedPipe.Call(f.Fd())
-	if r == 0 {
-		runtime.UnlockOSThread()
-		return Peer{}, fmt.Errorf("impersonate pipe client: %w", err)
+	var pid uint32
+	if err := windows.GetNamedPipeClientProcessId(windows.Handle(f.Fd()), &pid); err != nil {
+		return Peer{}, fmt.Errorf("client process: %w", err)
 	}
-	defer func() {
-		if rr, _, _ := procRevertToSelf.Call(); rr != 0 {
-			runtime.UnlockOSThread()
-		}
-	}()
-	return currentThreadPeer()
-}
-
-// currentThreadPeer reads the token of the thread that is impersonating a client.
-func currentThreadPeer() (Peer, error) {
+	proc, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return Peer{}, fmt.Errorf("open client process: %w", err)
+	}
+	defer func() { _ = windows.CloseHandle(proc) }()
 	var tok windows.Token
-	if err := windows.OpenThreadToken(windows.CurrentThread(), windows.TOKEN_QUERY, false, &tok); err != nil {
-		return Peer{}, fmt.Errorf("open client token: %w", err)
+	if err := windows.OpenProcessToken(proc, windows.TOKEN_QUERY, &tok); err != nil {
+		return Peer{}, fmt.Errorf("client token: %w", err)
 	}
 	defer func() { _ = tok.Close() }()
+	return tokenPeer(tok)
+}
+
+// tokenPeer describes a primary token: its user SID and whether Administrators is enabled in it (an elevated
+// administrator; an unelevated one has that group as deny-only, and IsMember reports false).
+func tokenPeer(tok windows.Token) (Peer, error) {
 	user, err := tok.GetTokenUser()
 	if err != nil {
 		return Peer{}, fmt.Errorf("client token user: %w", err)
