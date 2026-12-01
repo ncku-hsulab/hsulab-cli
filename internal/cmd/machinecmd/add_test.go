@@ -5,10 +5,12 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
@@ -307,10 +309,20 @@ func TestPromptSSHTargetReasksUntilValid(t *testing.T) {
 	}
 }
 
-func runtimeEuidRoot() bool { return os.Geteuid() == 0 }
+// runtimeEuidRoot reports whether the test already has the rights these paths ask for: root on Unix, an
+// elevated process on Windows (CI runners are elevated).
+func runtimeEuidRoot() bool {
+	if runtime.GOOS == "windows" {
+		return daemoncmd.Elevated()
+	}
+	return os.Geteuid() == 0
+}
 
 func TestCodeEnrollmentReexecsItselfUnderSudoWhenNotRoot(t *testing.T) {
 	t.Setenv("HSULAB_CONNECT", "http://connect-api:8080/api/v1")
+	if runtime.GOOS == "windows" {
+		t.Skip("sudo re-exec is Unix-only; Windows asks for an elevated terminal")
+	}
 	if runtimeEuidRoot() {
 		t.Skip("running as root: the sudo re-exec is not taken")
 	}
