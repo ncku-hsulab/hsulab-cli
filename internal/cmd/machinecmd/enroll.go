@@ -76,17 +76,22 @@ func (systemSSH) Run(ctx context.Context, target, command string, stdin []byte, 
 const (
 	// remoteInstall installs the hsulab binary that remoteUpload placed (or that this computer runs). It never
 	// fetches a script: the binary comes from the verified release of the running CLI version (installBinary).
-	remoteInstall = `set -e; sudo "$HOME/.local/bin/hsulab" daemon install --yes`
+	remoteInstall = `set -e; ` + remoteBin + `sudo "$H" daemon install --yes`
 	// remotePlatform reports the remote kernel and machine type; it takes no input.
 	remotePlatform = `uname -s; uname -m`
-	// remoteHash prints the SHA-256 of the installed hsulab, or nothing when there is none. It takes no input.
-	remoteHash = `H="$HOME/.local/bin/hsulab"; if [ -f "$H" ]; then (sha256sum "$H" 2>/dev/null || shasum -a 256 "$H") | cut -d ' ' -f 1; fi`
+	// remoteHash prints the SHA-256 of the hsulab the remote would run (remoteBin), or nothing when there is
+	// none. It takes no input. A copy already on PATH (for example /usr/local/bin) counts, not only ~/.local/bin.
+	remoteHash = remoteBin + `if [ -n "$H" ] && [ -f "$H" ]; then (sha256sum "$H" 2>/dev/null || shasum -a 256 "$H") | cut -d ' ' -f 1; fi`
 	// remoteUpload writes the verified binary read from stdin to the install path, replacing any older copy.
 	remoteUpload   = `set -e; mkdir -p "$HOME/.local/bin"; T="$HOME/.local/bin/.hsulab.$$"; cat > "$T"; chmod 0755 "$T"; mv -f "$T" "$HOME/.local/bin/hsulab"`
-	remoteIdentity = `sudo -n "$(command -v hsulab)" daemon identity`
-	remoteGenesis  = `sudo -n "$(command -v hsulab)" daemon genesis --file -`
+	remoteIdentity = remoteBin + `sudo -n "$H" daemon identity`
+	remoteGenesis  = remoteBin + `sudo -n "$H" daemon genesis --file -`
 	// remoteUninstall rolls back an install of this enrollment, purging the machine key it made.
-	remoteUninstall = `sudo -n "$(command -v hsulab)" daemon uninstall --yes --purge`
+	remoteUninstall = remoteBin + `sudo -n "$H" daemon uninstall --yes --purge`
+	// remoteBin sets H to the hsulab every remote step uses: the uploaded ~/.local/bin copy when present,
+	// otherwise the one on PATH. Non-interactive ssh shells often lack ~/.local/bin on PATH, so all steps
+	// resolve it the same way instead of relying on command -v alone.
+	remoteBin = `H="$HOME/.local/bin/hsulab"; [ -x "$H" ] || H="$(command -v hsulab || true)"; `
 )
 
 // enrollResult is printed after a successful enrollment.
