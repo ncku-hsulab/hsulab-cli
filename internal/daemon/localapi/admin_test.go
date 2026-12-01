@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,7 +30,7 @@ func (b *resetBackend) Genesis(ctx context.Context, req GenesisRequest) (uint64,
 // do sends one request to the handler as a connection whose peer is p (nil: no peer identity at all).
 func do(t *testing.T, h http.Handler, method, path string, body string, p *Peer) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+	req := httptest.NewRequestWithContext(context.Background(), method, path, bytes.NewBufferString(body))
 	if p != nil {
 		req = req.WithContext(WithPeer(req.Context(), *p))
 	}
@@ -94,8 +95,8 @@ func TestOwnerAccountGets403OnResetLockOverSocket(t *testing.T) {
 	defer cancel()
 	var out struct{}
 	err := client.Post(ctx, "reset-lock", []byte(`{"signers":[]}`), &out)
-	p, ok := err.(*Problem)
-	if !ok || p.Code != "forbidden_not_administrator" {
+	var p *Problem
+	if !errors.As(err, &p) || p.Code != "forbidden_not_administrator" {
 		t.Fatalf("owner reset-lock error = %v, want forbidden_not_administrator", err)
 	}
 }

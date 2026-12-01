@@ -14,6 +14,7 @@ so the same port works for every service.
   hsulab connect on  jupyter.gpu1     mount it again
   hsulab connect port gpu1 5432       owner: open any port of gpu1 for a while
   hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect
+  hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key
 
 ### Options
 
@@ -37,4 +38,5 @@ so the same port works for every service.
 * [hsulab connect port](hsulab_connect_port.md)	 - Owner: open any port of a machine for a while
 * [hsulab connect status](hsulab_connect_status.md)	 - Show what is mounted on this computer
 * [hsulab connect sync](hsulab_connect_sync.md)	 - Refresh the mounts from HsuLab Connect now
+* [hsulab connect trust](hsulab_connect_trust.md)	 - Trust a machine's new encryption key after you reinstalled it
 

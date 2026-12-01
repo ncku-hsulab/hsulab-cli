@@ -368,6 +368,9 @@ Connect. Machines are enrolled by a person, not by you.
 - `hsulab connect port <machine> <port> [--for 1h]` opens any port of a machine the person owns,
   for a while. It is owner-only and temporary. Ask the person first, and close it with
   `--close` when they are done.
+- `hsulab connect trust <machine>` confirms a machine's changed encryption key. hsulabd stops
+  connecting to a machine whose key changed (`connect status` shows the alert) until the person
+  confirms it. Run it only when the person says they reinstalled or reset that machine. Ask first.
 
 A forward reaches only what the machine's signed policy publishes. A "target_key_unknown" problem
 in `status` means the machine's key is not available to this computer yet; report it, do not work
