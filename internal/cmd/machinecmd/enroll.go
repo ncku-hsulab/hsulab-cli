@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -54,7 +55,10 @@ func (systemSSH) Run(ctx context.Context, target, command string, stdin []byte, 
 	if tty {
 		cmd.Stdin = nil
 	}
-	cmd.Stderr = nil
+	// Debug output: the remote command's own error text (it is hidden otherwise).
+	if os.Getenv("HSULAB_DEBUG") != "" {
+		cmd.Stderr = os.Stderr
+	}
 	if err := cmd.Run(); err != nil {
 		return out.Bytes(), fmt.Errorf("ssh %s 失敗: %w", target, err)
 	}
