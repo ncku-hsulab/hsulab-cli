@@ -695,8 +695,10 @@ func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) err
 	}
 	// A development build never downloads or copies a binary to a remote machine.
 	if !semver.IsValid(build.Version) {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "dev_build_no_copy",
-			Message: "這個 hsulab 是開發版，無法把 hsulab 複製到遠端機器；遠端的 hsulab 與這個版本不同（或尚未安裝）。請改用正式發行版的 hsulab 再安裝"}
+		return &clierr.Error{
+			Exit: clierr.ExitError, Code: "dev_build_no_copy",
+			Message: "這個 hsulab 是開發版，無法把 hsulab 複製到遠端機器；遠端的 hsulab 與這個版本不同（或尚未安裝）。請改用正式發行版的 hsulab 再安裝",
+		}
 	}
 	bin, err := fetchRemoteBinary(ctx, goos, goarch)
 	if err != nil {
