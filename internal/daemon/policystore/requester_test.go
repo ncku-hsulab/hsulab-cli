@@ -160,3 +160,68 @@ func TestVerifyTargetChecksGenesisNoiseKey(t *testing.T) {
 		t.Fatal("genesis of another machine was accepted")
 	}
 }
+
+// machineLink adds a MACHINE device link under the owner's root: the machine's Ed25519 key is never a signer, it
+// only names a key and its Noise key (PROTOCOL 12.1a). A LAB machine's key is linked this way into an admin's chain.
+func machineLink(t *testing.T, owner signer, prev policy.Envelope, seq uint64, machine ed25519.PublicKey, noise []byte) policy.Envelope {
+	t.Helper()
+	raw, err := policy.DecodeBase64URL(prev.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := policy.NewEd25519Key(machine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: owner.userID, ChainSeq: seq,
+		PrevHash: policy.HashBase64URL(raw), NewKey: pin.Ref("machine"),
+		NoiseKey: encodeRaw(noise), Label: "machine", Kind: policy.KindMachine,
+	}
+	payload, err := jcs.Marshal(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := policy.SignEd25519(owner.pin, owner.priv, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return policy.NewEnvelope(payload, sig)
+}
+
+// A MACHINE key (a LAB machine's key, linked into its administrator's chain) proves its chain, but it is not the
+// owner: it gets no owner-level forward, even when its chain is the owner's, and no admin standing.
+func TestMachineLinkRequesterGetsNoOwnerPower(t *testing.T) {
+	f := newProofFixture(t)
+	machinePub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machineNoise := make([]byte, 32)
+	if _, err := rand.Read(machineNoise); err != nil {
+		t.Fatal(err)
+	}
+	link := machineLink(t, f.owner, f.owner.link, 1, machinePub, machineNoise)
+	req, err := f.st.VerifyRequester([]policy.Envelope{f.owner.link, link}, machineNoise)
+	if err != nil {
+		t.Fatalf("valid MACHINE proof refused: %v", err)
+	}
+	if req.LinkKind != policy.KindMachine {
+		t.Fatalf("LinkKind = %q, want MACHINE", req.LinkKind)
+	}
+	if req.Owner || req.Admin || len(req.Roles) != 0 {
+		t.Fatalf("MACHINE requester has owner/admin standing: %+v", req)
+	}
+	if d := f.st.Authorize(f.now, req, KindForward, Target{Service: "db", Port: 5432, GrantID: GrantOwner}); d.Allowed {
+		t.Fatalf("MACHINE requester got an owner tunnel (%s)", d.Reason)
+	}
+	if d := f.st.Authorize(f.now, req, KindForward, Target{Service: "db", Port: 5432}); d.Allowed {
+		t.Fatalf("MACHINE requester got an ownerRequest tunnel (%s)", d.Reason)
+	}
+	// A user device of the same chain still is the owner.
+	dev := deviceLink(t, f.owner, f.owner.link, 1, f.device, f.noise)
+	devReq, err := f.st.VerifyRequester([]policy.Envelope{f.owner.link, dev}, f.noise)
+	if err != nil || !devReq.Owner || devReq.LinkKind != "" {
+		t.Fatalf("user device requester = %+v, %v", devReq, err)
+	}
+}

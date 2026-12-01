@@ -43,8 +43,13 @@ type Requester struct {
 	RootKeyID string
 	Roles     []string
 	Admin     bool
-	// Owner is true when the requester's chain is one of the signers pinned in the policy.
+	// Owner is true when the requester's chain is one of the signers pinned in the policy. A MACHINE
+	// requester is never the owner.
 	Owner bool
+	// LinkKind is the kind of the requester's last chain link: policy.KindMachine for a machine key (a
+	// LAB machine's key is linked into its administrator's chain), "" for a user device. A MACHINE
+	// requester has no owner, admin or role standing and matches no user grant.
+	LinkKind string
 }
 
 // ServicePort returns the port the verified policy publishes for the named service. It is false when no
@@ -654,6 +659,9 @@ func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target
 // matchGrant returns the grant with exactly this ID when it is live for req: not revoked, active
 // at now, carrying perm, bound to req's device key if it has one, and granted to req.
 func (s *Store) matchGrant(now time.Time, req Requester, perm, id string) (policy.Grant, bool) {
+	if req.LinkKind == policy.KindMachine {
+		return policy.Grant{}, false
+	}
 	for _, g := range s.doc.Grants {
 		if g.ID != id {
 			continue
@@ -747,13 +755,16 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 		return Requester{}, errors.New("device noise key does not match the handshake")
 	}
 	root := chain.Keys[0].ID
-	owner := false
+	req := Requester{UserID: chain.UserID, DeviceKeyID: last.NewKey.KeyID, RootKeyID: root, LinkKind: last.Kind}
+	if last.Kind == policy.KindMachine {
+		// A machine key is not a signer and not a person: it keeps the chain user ID for the record only.
+		return req, nil
+	}
 	for _, sc := range s.state.Signers {
 		if sc.UserID == chain.UserID && sc.RootKeyID == root {
-			owner = true
+			req.Owner = true
 		}
 	}
-	req := Requester{UserID: chain.UserID, DeviceKeyID: last.NewKey.KeyID, RootKeyID: root, Owner: owner}
 	if s.dir != nil {
 		if roles, admin, ok := s.dir.Member(req.UserID); ok {
 			req.Roles, req.Admin = roles, admin
