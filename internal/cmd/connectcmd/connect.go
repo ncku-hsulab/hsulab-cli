@@ -375,6 +375,9 @@ restarts. The machine's policy must allow any-port access for its owner.`,
 			if err != nil || port < 1 || port > 65535 {
 				return clierr.UsageError("port must be a number between 1 and 65535")
 			}
+			if !names.ValidLabel(args[0]) {
+				return clierr.UsageError("the machine name may use only letters, digits and hyphens")
+			}
 			a, err := readAccess(cmd.Context(), f)
 			if err != nil {
 				return err
