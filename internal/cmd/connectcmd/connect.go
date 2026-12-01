@@ -49,10 +49,11 @@ so the same port works for every service.
   hsulab connect off jupyter.gpu1     stop mounting one service on this computer
   hsulab connect on  jupyter.gpu1     mount it again
   hsulab connect port gpu1 5432       owner: open any port of gpu1 for a while
-  hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect`,
+  hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect
+  hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key`,
 	}
 	cmd.AddCommand(newListCmd(f), newStatusCmd(f), newToggleCmd(f, true), newToggleCmd(f, false),
-		newPortCmd(f), newSyncCmd(f))
+		newPortCmd(f), newSyncCmd(f), newTrustCmd(f))
 	return cmd
 }
 
@@ -240,9 +241,56 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 					t.Row(m.Name, strconv.Itoa(m.Port), strconv.Itoa(local), m.Address, yesNo(m.Enabled), yesNo(m.Listening), m.Problem)
 				}
 				t.Field("active streams", strconv.Itoa(st.ActiveStreams))
+				for _, alert := range st.Alerts {
+					t.Field("alert", alert)
+				}
 			})
 		},
 	}
+}
+
+// newTrustCmd builds `connect trust <machine>`: the person confirms a machine's changed Noise key, which hsulabd
+// refused until now (a reinstall or reset, or someone impersonating the machine).
+func newTrustCmd(f *cmdutil.Factory) *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:   "trust <machine>",
+		Short: "Trust a machine's new encryption key after you reinstalled it",
+		Long: `hsulabd stops connecting to a machine whose encryption key changed, because that can also mean
+someone is impersonating it. Run this only when you reinstalled or reset that machine yourself.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+			if !names.ValidLabel(name) {
+				return clierr.UsageError("the machine name may use only letters, digits and hyphens")
+			}
+			a, err := readAccess(cmd.Context(), f)
+			if err != nil {
+				return err
+			}
+			m, ok := a.machineByName(name)
+			if !ok {
+				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: fmt.Sprintf("no machine named %q is reachable", name)}
+			}
+			question := "信任 " + name + " 的新加密金鑰嗎？只有在你確認是你本人重新安裝或重設了這台機器時才應信任。"
+			if err := cmdutil.Confirm(f.IOStreams, yes, question); err != nil {
+				return err
+			}
+			if err := daemon().Post(cmd.Context(), "connect/trust", mustJSON(localapi.ConnectTrust{MachineID: m.id}), nil); err != nil {
+				return daemonError(err)
+			}
+			printer, err := f.Printer()
+			if err != nil {
+				return err
+			}
+			return printer.Print(map[string]string{"name": name, "trusted": "true"}, func(t *output.Table) {
+				t.Field("name", name)
+				t.Field("trusted", "yes")
+			})
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	return cmd
 }
 
 // newToggleCmd builds `connect on|off <service>.<machine>`.

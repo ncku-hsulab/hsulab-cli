@@ -791,7 +791,43 @@ func (s *Store) VerifyTarget(machineID string, genesis, noiseKey []byte) error {
 	if ap.Genesis.NoiseKeyID != policy.KeyIDFor(noiseKey) {
 		return errors.New("noise key does not match the genesis noiseKeyId")
 	}
+	// A genesis that names the local owner must be signed by a chain root this daemon pinned for that owner. A
+	// self-consistent genesis that merely claims the owner's user ID (signed by someone else's chain) is refused.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ownsLocally(ap.Genesis.OwnerUserID) && !s.pinnedSignerIn(ap.Genesis.Signers, ap.Genesis.OwnerUserID) {
+		return ErrGenesisOwnerMismatch
+	}
 	return nil
+}
+
+// ErrGenesisOwnerMismatch means a machine's genesis claims the local owner but is not signed by a chain root that
+// the local policy pins for that owner.
+var ErrGenesisOwnerMismatch = errors.New("genesis names the local owner but is not signed by the owner's pinned chain")
+
+// ownsLocally reports whether userID is a signer the local policy pins (the owner of this person's machines).
+func (s *Store) ownsLocally(userID string) bool {
+	for _, sc := range s.state.Signers {
+		if sc.UserID == userID {
+			return true
+		}
+	}
+	return false
+}
+
+// pinnedSignerIn reports whether the genesis signer set includes a chain the local policy pins for userID.
+func (s *Store) pinnedSignerIn(signers []policy.SignerChain, userID string) bool {
+	for _, sc := range signers {
+		if sc.UserID != userID {
+			continue
+		}
+		for _, pin := range s.state.Signers {
+			if pin.UserID == userID && pin.RootKeyID == sc.RootKeyID {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func findService(services []policy.Service, name string) (policy.Service, bool) {

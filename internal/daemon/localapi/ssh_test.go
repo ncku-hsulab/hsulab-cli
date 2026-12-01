@@ -25,6 +25,7 @@ func (b *sshBackend) ConnectSetService(context.Context, ConnectServiceToggle) er
 	return nil
 }
 func (b *sshBackend) ConnectOpenPort(context.Context, ConnectPort) error  { return nil }
+func (b *sshBackend) ConnectTrust(context.Context, ConnectTrust) error    { return nil }
 func (b *sshBackend) ConnectClosePort(context.Context, ConnectPort) error { return nil }
 
 type refusedErr struct{}

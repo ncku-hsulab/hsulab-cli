@@ -28,6 +28,14 @@ func (a *API) ConnectSetAccess(ctx context.Context, req localapi.ConnectAccess) 
 	return a.Connect.ConnectSetAccess(ctx, req)
 }
 
+// ConnectTrust implements localapi.ConnectBackend.
+func (a *API) ConnectTrust(ctx context.Context, req localapi.ConnectTrust) error {
+	if a.Connect == nil {
+		return errConnectUnavailable
+	}
+	return a.Connect.ConnectTrust(ctx, req)
+}
+
 // ConnectSetService implements localapi.ConnectBackend.
 func (a *API) ConnectSetService(ctx context.Context, req localapi.ConnectServiceToggle) error {
 	if a.Connect == nil {

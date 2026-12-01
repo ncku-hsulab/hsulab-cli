@@ -1,7 +1,9 @@
 package forward
 
 import (
+	"bytes"
 	"context"
+	"errors"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
@@ -36,6 +38,10 @@ func (m *Manager) ApplyAccessView(ctx context.Context, view *controlv1.AccessVie
 			m.cfg.Log.Warn("access entry refused", "machine", e.GetMachineId(), "reason", policy.CodeOf(err))
 			continue
 		}
+		if err := m.trustTargetKey(e.GetMachineId(), e.GetMachineName(), e.GetNoiseKey()); err != nil {
+			m.cfg.Log.Warn("access entry refused", "machine", e.GetMachineId(), "reason", "target_key_changed")
+			continue
+		}
 		mc := Machine{
 			ID: e.GetMachineId(), Name: e.GetMachineName(),
 			Owner:    e.GetGrantId() == policystore.GrantOwner,
@@ -56,6 +62,36 @@ func (m *Manager) ApplyAccessView(ctx context.Context, view *controlv1.AccessVie
 	}
 	m.mu.Lock()
 	m.accessVer = view.GetVersion()
+	m.lastView = view
 	m.mu.Unlock()
 	return m.SetAccess(ctx, machines)
+}
+
+// errTargetKeyChanged refuses an entry whose machine presents a Noise key other than the pinned one.
+var errTargetKeyChanged = errors.New("forward: the machine's Noise key changed since it was trusted")
+
+// trustTargetKey pins a machine's Noise key the first time it is seen (trust on first use) and refuses a later
+// key that differs. The changed key waits, unused, until the person confirms it with `hsulab connect trust`.
+func (m *Manager) trustTargetKey(machineID, machineName string, key []byte) error {
+	pinned, ok := m.state.PinnedTargetKey(machineID)
+	if !ok {
+		return m.state.PinTargetKey(machineID, key)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if bytes.Equal(pinned, key) {
+		delete(m.pendingKeys, machineID)
+		delete(m.keyAlerts, machineID)
+		return nil
+	}
+	m.pendingKeys[machineID] = append([]byte(nil), key...)
+	m.keyAlerts[machineID] = keyChangedMessage(machineName)
+	return errTargetKeyChanged
+}
+
+// keyChangedMessage is what the person sees when a machine's key changed: why the connection stopped and how to
+// trust the new key on purpose.
+func keyChangedMessage(machineName string) string {
+	return "機器 " + machineName + " 的加密金鑰與先前信任的不同。這可能是重新安裝或重設，也可能有人冒充這台機器，因此已停止連線。" +
+		"若確認是你本人重新安裝了這台機器，請執行：hsulab connect trust " + machineName
 }

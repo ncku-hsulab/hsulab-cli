@@ -80,6 +80,32 @@ func (m *Manager) ConnectClosePort(ctx context.Context, req localapi.ConnectPort
 	return m.ClosePort(ctx, req.MachineID, req.Port)
 }
 
+// ConnectTrust implements localapi.ConnectBackend: the person confirmed a machine's changed Noise key. The waiting
+// key is pinned and the last access view is applied again, so the machine's mounts come back.
+func (m *Manager) ConnectTrust(ctx context.Context, req localapi.ConnectTrust) error {
+	if req.MachineID == "" {
+		return &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
+	}
+	m.mu.Lock()
+	key, ok := m.pendingKeys[req.MachineID]
+	view := m.lastView
+	m.mu.Unlock()
+	if !ok {
+		return &localapi.Problem{Code: "no_changed_key", Message: "這台機器沒有等待確認的新金鑰，不需要信任"}
+	}
+	if err := m.state.PinTargetKey(req.MachineID, key); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	delete(m.pendingKeys, req.MachineID)
+	delete(m.keyAlerts, req.MachineID)
+	m.mu.Unlock()
+	if view != nil {
+		return m.ApplyAccessView(ctx, view)
+	}
+	return nil
+}
+
 // errNoKey means the access snapshot carried no Noise key for the machine.
 var errNoKey = errors.New("forward: target Noise key unknown")
 

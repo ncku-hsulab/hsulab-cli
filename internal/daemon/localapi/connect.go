@@ -18,6 +18,13 @@ type ConnectBackend interface {
 	// ConnectSSH opens an SSH tunnel to a machine of the access view and returns the spliced
 	// connection (POST /v1/ssh/proxy). The result is a raw byte stream to the machine's sshd.
 	ConnectSSH(ctx context.Context, machine string) (io.ReadWriteCloser, error)
+	// ConnectTrust pins a machine's changed Noise key after the person confirmed it (POST /v1/connect/trust).
+	ConnectTrust(ctx context.Context, req ConnectTrust) error
+}
+
+// ConnectTrust is the body of POST /v1/connect/trust: the machine whose changed key the person confirmed.
+type ConnectTrust struct {
+	MachineID string `json:"machineId"`
 }
 
 // ConnectSyncBackend is implemented by the daemon's backend: POST /v1/connect/sync asks the relay
@@ -30,6 +37,8 @@ type ConnectSyncBackend interface {
 type ConnectStatus struct {
 	Mounts        []ConnectMount `json:"mounts"`
 	ActiveStreams int            `json:"activeStreams"`
+	// Alerts are messages the person must act on, such as a machine whose Noise key changed.
+	Alerts []string `json:"alerts,omitempty"`
 }
 
 // ConnectMount is one mounted service (Service empty: the owner's any-port access).
@@ -112,6 +121,13 @@ func registerConnect(mux *http.ServeMux, b ConnectBackend) {
 	})
 	mux.HandleFunc("POST /v1/ssh/proxy", func(w http.ResponseWriter, r *http.Request) {
 		serveSSHProxy(w, r, b)
+	})
+	mux.HandleFunc("POST /v1/connect/trust", func(w http.ResponseWriter, r *http.Request) {
+		var req ConnectTrust
+		if !decodeBody(w, r, &req) {
+			return
+		}
+		respond(w, nil, b.ConnectTrust(r.Context(), req))
 	})
 	mux.HandleFunc("POST /v1/connect/port", func(w http.ResponseWriter, r *http.Request) {
 		var req ConnectPort

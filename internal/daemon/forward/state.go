@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // Pool is the loopback range the client side allocates from (design section 4.5).
@@ -56,6 +58,9 @@ type State struct {
 	// HostsEOLAdded records that the managed hosts block was appended after a line that had no
 	// line ending, so removing the block can restore the file byte for byte.
 	HostsEOLAdded bool `json:"hostsEolAdded,omitempty"`
+	// TargetKeys pins each machine's Noise key by machine ID, on first use (trust on first use). A later key for the
+	// same machine is refused until the person confirms it (`hsulab connect trust`). Values are base64url.
+	TargetKeys map[string]string `json:"targetKeys,omitempty"`
 }
 
 // ErrPoolExhausted means every address in the pool is allocated.
@@ -161,7 +166,38 @@ func cloneState(st State) State {
 			out.LocalPorts[k] = v
 		}
 	}
+	if st.TargetKeys != nil {
+		out.TargetKeys = make(map[string]string, len(st.TargetKeys))
+		for k, v := range st.TargetKeys {
+			out.TargetKeys[k] = v
+		}
+	}
 	return out
+}
+
+// PinnedTargetKey returns the Noise key pinned for machineID, if any.
+func (s *StateStore) PinnedTargetKey(machineID string) ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	enc, ok := s.st.TargetKeys[machineID]
+	if !ok {
+		return nil, false
+	}
+	raw, err := policy.DecodeBase64URL(enc)
+	if err != nil {
+		return nil, false
+	}
+	return raw, true
+}
+
+// PinTargetKey pins key as machineID's Noise key and saves it.
+func (s *StateStore) PinTargetKey(machineID string, key []byte) error {
+	return s.Update(func(st *State) {
+		if st.TargetKeys == nil {
+			st.TargetKeys = map[string]string{}
+		}
+		st.TargetKeys[machineID] = policy.EncodeBase64URL(key)
+	})
 }
 
 // writeAtomic writes v as JSON to path through a temporary file in the same directory.

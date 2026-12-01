@@ -143,8 +143,13 @@ type Manager struct {
 	hosts HostsFile
 
 	mu        sync.Mutex
-	access    map[string]Machine  // persistent mounts from the last access view
-	accessVer uint64              // version of the last applied access view
+	access    map[string]Machine    // persistent mounts from the last access view
+	accessVer uint64                // version of the last applied access view
+	lastView  *controlv1.AccessView // the last view applied, re-applied when a changed key is confirmed
+	// pendingKeys holds a machine's new Noise key that differs from the pinned one; it is not used until confirmed.
+	pendingKeys map[string][]byte
+	// keyAlerts holds the zh-Hant message for each machine whose key changed, shown by `connect status`.
+	keyAlerts map[string]string
 	ports     []mount             // temporary any-port mounts
 	routes    map[string]routeRef // public routes attached by the relay, by route ID
 	listeners map[string]*listener
@@ -204,17 +209,19 @@ func NewManager(cfg Config) (*Manager, error) {
 		return nil, err
 	}
 	m := &Manager{
-		cfg:       cfg,
-		state:     st,
-		hosts:     HostsFile{Path: hostsPath, GOOS: cfg.GOOS},
-		access:    map[string]Machine{},
-		listeners: map[string]*listener{},
-		problems:  map[string]string{},
-		used:      map[netip.Addr]bool{},
-		splices:   map[*splice]struct{}{},
-		nowFunc:   cfg.Now,
-		listenFn:  cfg.Listen,
-		dialFn:    cfg.Dial,
+		cfg:         cfg,
+		state:       st,
+		hosts:       HostsFile{Path: hostsPath, GOOS: cfg.GOOS},
+		access:      map[string]Machine{},
+		pendingKeys: map[string][]byte{},
+		keyAlerts:   map[string]string{},
+		listeners:   map[string]*listener{},
+		problems:    map[string]string{},
+		used:        map[netip.Addr]bool{},
+		splices:     map[*splice]struct{}{},
+		nowFunc:     cfg.Now,
+		listenFn:    cfg.Listen,
+		dialFn:      cfg.Dial,
 	}
 	if m.listenFn == nil {
 		m.listenFn = func(ctx context.Context, addr string) (net.Listener, error) {
@@ -701,11 +708,16 @@ func (m *Manager) closeAll() {
 func (m *Manager) Status() localapi.ConnectStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var alerts []string
+	for _, id := range sortedMapKeys(m.keyAlerts) {
+		alerts = append(alerts, m.keyAlerts[id])
+	}
 	disabled := map[string]bool{}
 	for _, k := range m.state.Snapshot().Disabled {
 		disabled[k] = true
 	}
 	var out localapi.ConnectStatus
+	out.Alerts = alerts
 	out.ActiveStreams = m.ActiveStreams()
 	for _, d := range m.desired() {
 		row := localapi.ConnectMount{
@@ -748,4 +760,14 @@ func removeString(list []string, s string) []string {
 		}
 	}
 	return out
+}
+
+// sortedMapKeys returns the keys of m in order, so status output is stable.
+func sortedMapKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
