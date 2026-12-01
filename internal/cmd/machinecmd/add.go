@@ -89,11 +89,13 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 		}
 		return guidedSSH, nil
 	}
-	usable, err := authcmd.SignedIn(ctx, f)
+	// The menu is decided from the local store only. Asking the Portal here would hold the first prompt behind a
+	// network call; an expired sign-in is handled after the choice, by EnsureSignedIn.
+	stored, err := authcmd.HasStoredSignIn(f)
 	if err != nil {
 		return 0, err
 	}
-	if !usable {
+	if !stored {
 		choice, err := cmdutil.Select(ctx, streams, "這台電腦需要登入 Portal 帳號。", []string{"用瀏覽器登入", "在另一台裝置核准（顯示代碼）"}, 0)
 		if err != nil {
 			return 0, err

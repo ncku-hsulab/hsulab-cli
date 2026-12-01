@@ -289,12 +289,17 @@ func hasUsableSignIn(ctx context.Context, f *cmdutil.Factory) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, tokenErr := manager.Token(ctx, creds.Server.PortalResource, "")
+	checkCtx, cancel := context.WithTimeout(ctx, signInCheckTimeout)
+	defer cancel()
+	_, tokenErr := manager.Token(checkCtx, creds.Server.PortalResource, "")
 	switch {
 	case tokenErr == nil:
 		return true, nil
 	case errors.Is(tokenErr, auth.ErrNoCredentials), errors.Is(tokenErr, auth.ErrSessionEnded):
 		return false, nil
+	case checkCtx.Err() != nil && ctx.Err() == nil:
+		return false, &clierr.Error{Exit: clierr.ExitError, Code: "portal_unreachable",
+			Message: "無法在時限內連到 Portal 確認登入狀態，請檢查網路後再試", Err: tokenErr}
 	}
 	return false, tokenErr
 }
@@ -519,3 +524,22 @@ func BrowserUnavailable() bool { return isHeadless() }
 
 // SignedIn reports whether a stored sign-in still gets tokens from the Portal.
 func SignedIn(ctx context.Context, f *cmdutil.Factory) (bool, error) { return hasUsableSignIn(ctx, f) }
+
+// HasStoredSignIn reports whether credentials are stored for the Portal. It reads only the local store, so a
+// menu can be shown at once; whether the sign-in still works is checked (with a deadline) afterwards.
+func HasStoredSignIn(f *cmdutil.Factory) (bool, error) {
+	manager, err := f.Auth()
+	if err != nil {
+		return false, err
+	}
+	if _, err := manager.Credentials(); errors.Is(err, auth.ErrNoCredentials) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// signInCheckTimeout bounds the Portal call that checks a stored sign-in. A dead network must not hold the person
+// at a blank screen.
+const signInCheckTimeout = 15 * time.Second
