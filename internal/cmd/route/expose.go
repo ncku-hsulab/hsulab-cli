@@ -103,13 +103,13 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 		Args: func(_ *cobra.Command, args []string) error {
 			switch {
 			case opts.test && len(args) > 0:
-				return clierr.UsageError("--test starts its own server; do not pass a port")
+				return clierr.UsageError("%s", msg.T("test_no_port"))
 			case opts.test:
 				return nil
 			case len(args) == 0:
 				return exposeUsage()
 			case len(args) > 1:
-				return clierr.UsageError("expose takes one port, got %d arguments (see `hsulab expose --help`)", len(args))
+				return clierr.UsageError("%s", msg.T("one_port", len(args)))
 			}
 			return nil
 		},
@@ -120,8 +120,8 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 				if err != nil || port < 1 || port > 65535 {
 					return &clierr.Error{
 						Exit: clierr.ExitUsage, Code: "usage",
-						Message: fmt.Sprintf("%q is not a port (a number between 1 and 65535) or a subcommand", args[0]),
-						Hint:    "subcommands are `list` and `stop <name>`; see `hsulab expose --help`",
+						Message: msg.T("not_a_port", args[0]),
+						Hint:    msg.T("hint_subcommands"),
 					}
 				}
 				opts.port = port
@@ -176,11 +176,11 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	if opts.test {
 		switch {
 		case opts.service:
-			return clierr.UsageError("--test is temporary only; it cannot be combined with --service")
+			return clierr.UsageError("%s", msg.T("test_with_service"))
 		case opts.host != "":
-			return clierr.UsageError("--test runs on this computer; it cannot be combined with --host")
+			return clierr.UsageError("%s", msg.T("test_with_host"))
 		case opts.protocol != "http":
-			return clierr.UsageError("--test serves plain http to the gateway; drop --protocol")
+			return clierr.UsageError("%s", msg.T("test_with_protocol"))
 		}
 	}
 	scheme, websocket, err := parseProtocol(opts.protocol)
@@ -197,7 +197,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		return err
 	}
 	if !overview.Configured {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "gateway_not_configured", Message: "the Portal has no gateway configured for app routes"}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "gateway_not_configured", Message: msg.T("no_gateway")}
 	}
 	input := portal.AppRouteInput{Enabled: !opts.disabled}
 	if err := opts.access.apply(&input); err != nil {
@@ -206,12 +206,19 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	if *input.Ingress == portal.AppRouteInputIngressWAN && !overview.WanConfigured && !opts.ingressSet {
 		internal := portal.AppRouteInputIngressINTERNAL
 		input.Ingress = &internal
-		cmdutil.Status(f.IOStreams, "note: this Portal has no public (WAN) entrypoint, so the route is internal: lab network or VPN only")
+		cmdutil.Status(f.IOStreams, "%s", msg.T("note_no_wan"))
 	}
 	if *input.Ingress == portal.AppRouteInputIngressWAN && !overview.WanConfigured {
 		return &clierr.Error{
 			Exit: clierr.ExitInvalid, Code: "wan_ingress_not_configured",
-			Message: "WAN ingress is not enabled on this Portal", Hint: "use --ingress internal, or ask an administrator",
+			Message: msg.T("wan_not_enabled"), Hint: msg.T("hint_wan_not_enabled"),
+		}
+	}
+
+	suffix := routeSuffix(overview, string(*input.Ingress))
+	if opts.subdomain != "" {
+		if opts.subdomain, err = labelFromSubdomain(opts.subdomain, suffix); err != nil {
+			return err
 		}
 	}
 
@@ -255,7 +262,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	input.Upstream = portal.AppRouteUpstream{Host: candidate.Address.String(), Port: opts.port, Scheme: scheme, Insecure: opts.insecure}
 	created, err := createWithLabel(ctx, svc, &input, opts)
 	if err != nil {
-		return err
+		return withHostnameHint(err, suffix)
 	}
 	result := exposeResult{Route: *created, URL: routeURL(*created), Lease: string(lease), Checks: checks, Network: &candidate, Gateway: overview.Gateways}
 	if opts.noPublish {
@@ -273,14 +280,14 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		if err != nil {
 			// Nothing would keep the route alive or remove it later: take it back.
 			_ = svc.remove(context.WithoutCancel(ctx), target.routeID, false)
-			return &clierr.Error{Exit: clierr.ExitError, Code: "agent_install_failed", Message: "could not install the background agent: " + err.Error(), Err: err}
+			return &clierr.Error{Exit: clierr.ExitError, Code: "agent_install_failed", Message: msg.T("agent_install_failed", err), Err: err}
 		}
 		result.Agent = unit
 		if err := saveRecord(exposeRecord{
 			RouteID: target.routeID, Hostname: created.Hostname, URL: result.URL, Kind: kindService,
 			Upstream: target.address(), Device: device, CreatedAt: time.Now().UTC(), Agent: unit,
 		}); err != nil {
-			cmdutil.Status(f.IOStreams, "warning: could not record the exposure locally: %v", err)
+			cmdutil.Status(f.IOStreams, "%s", msg.T("record_failed", err))
 		}
 	}
 
@@ -289,33 +296,33 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		return err
 	}
 	if err := printer.Print(result, func(t *output.Table) {
-		t.Field("URL", result.URL)
-		t.Field("Upstream", fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
-		t.Field("Works on", reachableFrom(created.Ingress))
-		t.Field("Access", describeAccess(*created))
+		t.Field(msg.T("label_url"), result.URL)
+		t.Field(msg.T("label_upstream"), fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
+		t.Field(msg.T("label_works_on"), reachableFrom(created.Ingress))
+		t.Field(msg.T("label_access"), describeAccess(*created))
 		switch {
 		case result.Published.Done:
-			t.Field("Published", fmt.Sprintf("gateway configuration v%d", result.Published.Version))
+			t.Field(msg.T("label_published"), msg.T("published_version", result.Published.Version))
 		default:
-			t.Field("Published", "no — "+result.Published.Reason)
+			t.Field(msg.T("label_published"), msg.T("published_no", result.Published.Reason))
 		}
 		if result.Agent != nil {
-			t.Field("Kind", "permanent (background agent "+result.Agent.Manager+" "+result.Agent.Name+")")
-			t.Field("Agent file", result.Agent.Path)
-			t.Field("Stop", "hsulab expose stop "+created.HostnameLabel)
+			t.Field(msg.T("label_kind"), msg.T("kind_permanent", result.Agent.Manager, result.Agent.Name))
+			t.Field(msg.T("label_agent_file"), result.Agent.Path)
+			t.Field(msg.T("label_stop"), "hsulab expose stop "+created.HostnameLabel)
 		} else {
-			t.Field("Kind", "temporary (deleted ~2 minutes after this computer stops reporting)")
-			t.Field("Stop", "Ctrl-C, or `hsulab expose stop "+created.HostnameLabel+"` from another terminal")
+			t.Field(msg.T("label_kind"), msg.T("kind_temporary"))
+			t.Field(msg.T("label_stop"), msg.T("stop_temporary", created.HostnameLabel))
 		}
 		if test != nil {
-			t.Field("Test page", result.URL+"/  (JSON: "+result.URL+"/api/whoami)")
+			t.Field(msg.T("label_test_page"), result.URL+"/  (JSON: "+result.URL+"/api/whoami)")
 		}
-		t.Field("Route ID", created.Id.String())
+		t.Field(msg.T("label_route_id"), created.Id.String())
 	}); err != nil {
 		return err
 	}
 	if opts.service {
-		cmdutil.Status(f.IOStreams, "The agent keeps %s and removes itself if the route is deleted on the web. Stop it with `hsulab expose stop %s`.", result.URL, created.HostnameLabel)
+		cmdutil.Status(f.IOStreams, "%s", msg.T("agent_keeps", result.URL, created.HostnameLabel))
 		return nil
 	}
 	return runTemporary(ctx, f, svc, target, checks.LocalListening, opts.host == "")
@@ -332,7 +339,7 @@ func parseProtocol(protocol string) (portal.AppRouteUpstreamScheme, bool, error)
 	case "wss":
 		return portal.AppRouteUpstreamSchemeHttps, true, nil
 	}
-	return "", false, clierr.UsageError("--protocol must be http, https, ws or wss")
+	return "", false, clierr.UsageError("%s", msg.T("bad_protocol"))
 }
 
 // chooseUpstream picks the address the gateway should connect to and explains failures.
@@ -349,13 +356,13 @@ func chooseUpstream(overview *portal.AppRoutesOverview, host string) (netcheck.C
 	if host != "" {
 		ip, err := netip.ParseAddr(host)
 		if err != nil {
-			return netcheck.Candidate{}, clierr.UsageError("--host must be an IP address (the Portal does not accept host names)")
+			return netcheck.Candidate{}, clierr.UsageError("%s", msg.T("host_not_ip"))
 		}
 		c := netcheck.Classify("", ip.Unmap(), networks, overview.AllowAnyUpstream)
 		if !c.Approved {
 			return c, &clierr.Error{
 				Exit: clierr.ExitInvalid, Code: "network_not_approved",
-				Message: fmt.Sprintf("%s is not inside a network approved for upstreams", ip),
+				Message: msg.T("host_not_approved", ip), Hint: approvedHint(approvedList),
 				Details: map[string]any{"approvedNetworks": approvedList},
 			}
 		}
@@ -372,8 +379,7 @@ func chooseUpstream(overview *portal.AppRoutesOverview, host string) (netcheck.C
 		}
 		return netcheck.Candidate{}, &clierr.Error{
 			Exit: clierr.ExitInvalid, Code: "not_reachable_network",
-			Message: "this machine has no address inside a network the gateway may forward to",
-			Hint:    "run this on a machine in an approved network (or connect its VPN), pass --host, or ask an administrator to approve the network",
+			Message: msg.T("no_reachable_address"), Hint: noReachableHint(approvedList),
 			Details: map[string]any{"localAddresses": local, "approvedNetworks": approvedList},
 		}
 	}
@@ -391,7 +397,7 @@ func checkReachable(ctx context.Context, f *cmdutil.Factory, svc service, c netc
 			checks.LoopbackOnly = netcheck.ListeningLoopbackOnly(ctx, c.Address, opts.port)
 			checks.ProbeSkipped = "nothing listens yet"
 			if checks.LoopbackOnly {
-				cmdutil.Status(f.IOStreams, "warning: port %d only listens on 127.0.0.1, so the gateway cannot reach it; bind the service to 0.0.0.0 or %s", opts.port, c.Address)
+				cmdutil.Status(f.IOStreams, "%s", msg.T("loopback_only_warning", opts.port, c.Address))
 			}
 			return nil
 		}
@@ -399,18 +405,18 @@ func checkReachable(ctx context.Context, f *cmdutil.Factory, svc service, c netc
 	if !anyOnline(ctx, svc) {
 		return &clierr.Error{
 			Exit: clierr.ExitError, Code: "no_gateway_online",
-			Message: "no gateway agent is online to check the connection",
-			Hint:    "ask an administrator to check the gateway, or pass --skip-probe to create the route anyway",
+			Message: msg.T("no_gateway_online"),
+			Hint:    msg.T("hint_no_gateway_online"),
 		}
 	}
-	cmdutil.Status(f.IOStreams, "Asking the gateway to connect to %s:%d…", c.Address, opts.port)
+	cmdutil.Status(f.IOStreams, "%s", msg.T("probing", c.Address, opts.port))
 	probe, err := svc.probe(ctx, portal.GatewayProbeInput{
 		Host: c.Address.String(), Port: opts.port, Scheme: portal.GatewayProbeInputScheme(scheme),
 		Insecure: &opts.insecure, Path: &opts.path, Websocket: &websocket,
 	}, 10*time.Second)
 	if errors.Is(err, errProbeUnsupported) {
 		checks.ProbeSkipped = "the Portal does not support gateway probes yet"
-		cmdutil.Status(f.IOStreams, "warning: %s; only the local check ran", checks.ProbeSkipped)
+		cmdutil.Status(f.IOStreams, "%s", msg.T("probe_unsupported_warning"))
 		return nil
 	}
 	if err != nil {
@@ -420,8 +426,8 @@ func checkReachable(ctx context.Context, f *cmdutil.Factory, svc service, c netc
 	if !reachable(probe, websocket) {
 		return &clierr.Error{
 			Exit: clierr.ExitInvalid, Code: "gateway_cannot_reach",
-			Message: fmt.Sprintf("the gateway could not reach %s:%d%s", c.Address, opts.port, wsNote(websocket)),
-			Hint:    probeHint(probe) + "; --skip-probe creates the route anyway",
+			Message: msg.T("gateway_cannot_reach", c.Address, opts.port, wsNote(websocket)),
+			Hint:    msg.T("hint_probe", probeHint(probe)),
 			Details: probe,
 		}
 	}
@@ -430,7 +436,7 @@ func checkReachable(ctx context.Context, f *cmdutil.Factory, svc service, c netc
 
 func wsNote(websocket bool) string {
 	if websocket {
-		return " with a WebSocket upgrade"
+		return msg.T("with_websocket")
 	}
 	return ""
 }
@@ -490,21 +496,29 @@ func publishAfterChange(ctx context.Context, svc service) *publishOutcome {
 func exposeUsage() error {
 	return &clierr.Error{
 		Exit: clierr.ExitUsage, Code: "usage",
-		Message: "which local port should be exposed?",
-		Hint: `for example:
-  hsulab expose 8080             temporary, until Ctrl-C
-  hsulab expose 8080 --service   permanent, kept by a background agent
-  hsulab expose --test           a built-in "who am I" page
-  hsulab expose list             what this computer exposes
-  hsulab expose stop <name>      delete one
-see ` + "`hsulab expose --help`" + ` for access, network and naming options`,
+		Message: msg.T("which_port"),
+		Hint:    msg.T("hint_expose_usage"),
 	}
+}
+
+func approvedHint(approved []string) string {
+	if len(approved) == 0 {
+		return msg.T("hint_none_approved")
+	}
+	return msg.T("hint_approved", strings.Join(approved, ", "))
+}
+
+func noReachableHint(approved []string) string {
+	if len(approved) == 0 {
+		return msg.T("hint_no_reachable_any")
+	}
+	return msg.T("hint_no_reachable", strings.Join(approved, ", "))
 }
 
 // reachableFrom says where an ingress's URL works.
 func reachableFrom(ingress portal.AppRouteIngress) string {
 	if ingress == portal.AppRouteIngressWAN {
-		return "公開網路 (public internet)"
+		return msg.T("reach_wan")
 	}
-	return "僅實驗室網路／VPN (lab network or VPN only)"
+	return msg.T("reach_internal")
 }

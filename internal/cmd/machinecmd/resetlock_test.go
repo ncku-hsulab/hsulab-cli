@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
+
 	"github.com/google/uuid"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -92,6 +94,7 @@ func (c *lockConnect) handler(t *testing.T, chainServer http.Handler) http.Handl
 // The reset-lock asks the machine to sign, uploads the MACHINE link first and the signed version second,
 // and shows the words before anything is sent.
 func TestPinToChainLinksThenUploadsSignedVersion(t *testing.T) {
+	defer i18n.Set(i18n.English)()
 	fc, _, _, key, _, machine := newFixtures(t)
 	signed := []byte(`{"payload":"e30","signatures":[]}`)
 	lock := &fakeLock{id: localapi.Identity{

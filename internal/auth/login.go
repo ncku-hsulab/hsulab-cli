@@ -67,12 +67,16 @@ func (r Request) params() url.Values {
 	return params
 }
 
+// ErrLoopbackUnavailable means no local port could be opened for the browser's redirect, which
+// security software or a policy can forbid; the device-code sign-in needs no port.
+var ErrLoopbackUnavailable = errors.New("cannot open a local port for the browser sign-in")
+
 // BrowserLogin runs Authorization Code + PKCE with a loopback redirect (RFC 8252). open is
 // called with the authorization URL; the caller also prints it in case no browser starts.
 func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig, request Request, open func(string)) (*LoginResult, error) {
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
-		return nil, fmt.Errorf("start local callback listener: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrLoopbackUnavailable, err)
 	}
 	defer func() { _ = listener.Close() }()
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", listener.Addr().(*net.TCPAddr).Port)
@@ -117,7 +121,7 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 	handleCallback := func(ctx context.Context, q url.Values) (callback, callbackKind, string) {
 		switch {
 		case q.Get("state") != state:
-			return callback{err: errors.New("sign-in response did not match this request (state mismatch)")}, callbackFailed, "這個回應不屬於目前的登入。"
+			return callback{err: errors.New("sign-in response did not match this request (state mismatch)")}, callbackFailed, msg.T("page_state_mismatch")
 		case q.Get("error") != "":
 			oe := &OAuthError{Code: q.Get("error"), Description: q.Get("error_description")}
 			if oe.Code == "access_denied" {
@@ -125,7 +129,7 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 			}
 			return callback{err: oe}, callbackFailed, oe.Error()
 		case q.Get("code") == "":
-			return callback{err: errors.New("sign-in response has no authorization code")}, callbackFailed, "回應中沒有授權碼。"
+			return callback{err: errors.New("sign-in response has no authorization code")}, callbackFailed, msg.T("page_no_code")
 		}
 		token, err := postForm(ctx, client, server.TokenEndpoint, url.Values{
 			"grant_type":    {"authorization_code"},

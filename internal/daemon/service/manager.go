@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
 // Backend is the platform's service manager.
@@ -84,7 +86,7 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 		return ErrNotElevated
 	}
 	err := m.Backend.Uninstall(ctx)
-	if rerr := os.Remove(m.Layout.BinaryPath); rerr != nil && !os.IsNotExist(rerr) {
+	if rerr := fsutil.Remove(m.Layout.BinaryPath); rerr != nil {
 		err = errors.Join(err, rerr)
 	}
 	return err
@@ -117,5 +119,5 @@ func copyBinary(src, dst string) error {
 	if err := os.Chmod(name, 0o755); err != nil { //nolint:gosec // an executable must be world-executable
 		return err
 	}
-	return os.Rename(name, dst)
+	return fsutil.Rename(name, dst)
 }

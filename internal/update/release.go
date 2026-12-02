@@ -54,20 +54,20 @@ func ByTag(ctx context.Context, client *http.Client, tag string) (*Release, erro
 
 func fetchRelease(ctx context.Context, client *http.Client, url string) (*Release, error) {
 	header := http.Header{"Accept": {"application/vnd.github+json"}, "X-GitHub-Api-Version": {"2022-11-28"}}
-	body, err := getWithRetry(ctx, client, url, "版本資訊", header, 4<<20)
+	body, err := getWithRetry(ctx, client, url, msg.T("release_info"), header, 4<<20)
 	var se *statusError
 	if errors.As(err, &se) && se.Status == http.StatusNotFound {
-		return nil, errors.New("GitHub 上還沒有已發布的版本")
+		return nil, errors.New(msg.T("no_release"))
 	}
 	if err != nil {
 		return nil, err
 	}
 	release := &Release{}
 	if err := json.Unmarshal(body, release); err != nil {
-		return nil, fmt.Errorf("讀取版本資訊失敗：%w", err)
+		return nil, fmt.Errorf(msg.T("release_info_failed"), err)
 	}
 	if !semver.IsValid(release.Tag) {
-		return nil, fmt.Errorf("最新版本的標籤 %q 不是版本號", release.Tag)
+		return nil, errors.New(msg.T("tag_not_version", release.Tag))
 	}
 	return release, nil
 }

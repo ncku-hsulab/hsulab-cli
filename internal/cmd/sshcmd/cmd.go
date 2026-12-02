@@ -152,7 +152,7 @@ func newCertCmd(f *cmdutil.Factory) *cobra.Command {
 		Args:   cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !ensure {
-				return &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: "use --ensure"}
+				return &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: msg.T("use_ensure")}
 			}
 			env, err := productionEnv(f)
 			if err != nil {

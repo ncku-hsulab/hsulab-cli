@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -72,13 +71,13 @@ func (s service) removeRoute(ctx context.Context, id string, deleteSSO bool) (*r
 func gatewayRemoval(d *routeDeleted) string {
 	switch {
 	case d.Legacy:
-		return "this Portal publishes deletions separately: run `hsulab route publish`"
+		return msg.T("removal_legacy")
 	case d.RemovalPending:
-		return "being removed (the Portal retries within 30 seconds)"
+		return msg.T("removal_pending")
 	case d.GatewayVersion != nil:
-		return fmt.Sprintf("已從閘道移除 — removed in gateway configuration v%d", *d.GatewayVersion)
+		return msg.T("gateway_removed", *d.GatewayVersion)
 	}
-	return "was never published, nothing to remove"
+	return msg.T("removal_never_published")
 }
 
 func (s service) publish(ctx context.Context, expected *int) (*portal.PublishedGatewayConfig, error) {
@@ -163,22 +162,22 @@ func reachable(p *portal.GatewayProbe, websocket bool) bool {
 // hint explains the most informative failure among the gateways' results.
 func probeHint(p *portal.GatewayProbe) string {
 	if len(p.Results) == 0 {
-		return "no gateway answered in time"
+		return msg.T("probe_no_answer")
 	}
 	r := p.Results[0]
 	switch {
 	case r.Tcp == "refused":
-		return "the connection was refused: is the service listening on this address, not only on 127.0.0.1?"
+		return msg.T("probe_refused")
 	case r.Tcp == "timeout" || r.Tcp == "unreachable":
-		return "the gateway cannot reach this address: check the host firewall and that the machine is on the lab network or VPN"
+		return msg.T("probe_unreachable")
 	case r.Tcp == "error":
-		return "the gateway declined to connect (the address is blocked for gateways, e.g. the gateway's own host)"
+		return msg.T("probe_blocked")
 	case r.Tls != nil && *r.Tls == "invalid":
-		return "the upstream TLS certificate is not trusted: fix it or pass --insecure"
+		return msg.T("probe_tls")
 	case r.Websocket != nil && *r.Websocket != "ok":
-		return "the service did not accept the WebSocket upgrade on the probe path; check --probe-path"
+		return msg.T("probe_websocket")
 	}
-	return "check the service and the host firewall"
+	return msg.T("probe_generic")
 }
 
 // anyOnline reports whether a gateway agent can run probes.

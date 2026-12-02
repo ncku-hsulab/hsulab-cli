@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -94,23 +93,23 @@ func (e *routeGoneError) Unwrap() error { return e.err }
 func (e *routeGoneError) describe() string {
 	switch e.reason {
 	case "lease_expired":
-		return "the route's lease expired (this computer did not report for about two minutes) and the Portal deleted it"
+		return msg.T("gone_lease_expired")
 	case "not_leased":
-		return "the route is no longer kept alive by this computer (its lease was removed)"
+		return msg.T("gone_not_leased")
 	case "not_found":
-		return "the route no longer exists (deleted on the web, or no longer yours)"
+		return msg.T("gone_not_found")
 	}
-	return "the route was deleted on the web"
+	return msg.T("gone_deleted")
 }
 
 // asCLIError is how a running exposure reports that its route is gone.
 func (e *routeGoneError) asCLIError() *clierr.Error {
 	if e.reason == "not_leased" {
-		return &clierr.Error{Exit: clierr.ExitConflict, Code: "lease_revoked", Message: e.describe() + "; stopping", Err: e}
+		return &clierr.Error{Exit: clierr.ExitConflict, Code: "lease_revoked", Message: msg.T("stopping", e.describe()), Err: e}
 	}
 	return &clierr.Error{
-		Exit: clierr.ExitNotFound, Code: "route_deleted", Message: e.describe() + "; stopping",
-		Hint: "run `hsulab expose` again to create a new route", Err: e,
+		Exit: clierr.ExitNotFound, Code: "route_deleted", Message: msg.T("stopping", e.describe()),
+		Hint: msg.T("hint_expose_again"), Err: e,
 	}
 }
 
@@ -131,13 +130,13 @@ func (w *portWatch) check(ctx context.Context) {
 	w.up = &up
 	switch {
 	case up:
-		w.say("Service is up on %s.", w.target.address())
+		w.say("%s", msg.T("service_up", w.target.address()))
 	case w.local && netcheck.ListeningLoopbackOnly(ctx, w.target.host, w.target.port):
-		w.say("Port %d only listens on 127.0.0.1; bind it to 0.0.0.0 or %s so the gateway can reach it. Waiting…", w.target.port, w.target.host)
+		w.say("%s", msg.T("loopback_only_waiting", w.target.port, w.target.host))
 	case first:
-		w.say("Waiting for %s… (nothing listens yet; the route is ready)", w.target.address())
+		w.say("%s", msg.T("waiting_for", w.target.address()))
 	default:
-		w.say("Service on %s stopped answering; waiting…", w.target.address())
+		w.say("%s", msg.T("service_stopped", w.target.address()))
 	}
 }
 
@@ -153,7 +152,7 @@ func runTemporary(ctx context.Context, f *cmdutil.Factory, svc service, target e
 		Kind: kindTemporary, Upstream: target.address(), Device: deviceName(), PID: os.Getpid(), CreatedAt: time.Now().UTC(),
 	}
 	if err := saveRecord(record); err != nil {
-		say("warning: could not record the exposure locally: %v", err)
+		say("%s", msg.T("record_failed", err))
 	}
 	defer func() { _ = removeRecord(target.routeID) }()
 
@@ -161,9 +160,9 @@ func runTemporary(ctx context.Context, f *cmdutil.Factory, svc service, target e
 	if listening {
 		up := true
 		watch.up = &up
-		say("Forwarding https://%s → %s. Press Ctrl-C to stop and delete the route.", target.hostname, target.address())
+		say("%s", msg.T("forwarding", target.hostname, target.address()))
 	} else {
-		say("Route https://%s is ready. Press Ctrl-C to stop and delete the route.", target.hostname)
+		say("%s", msg.T("route_ready", target.hostname))
 		watch.check(ctx)
 	}
 
@@ -183,18 +182,18 @@ func runTemporary(ctx context.Context, f *cmdutil.Factory, svc service, target e
 			var gone *routeGoneError
 			switch {
 			case errors.As(err, &gone):
-				say("%s.", capitalize(gone.describe()))
+				say("%s", msg.T("sentence", capitalize(gone.describe())))
 				return gone.asCLIError()
 			case ctx.Err() != nil:
 				return stopTemporary(ctx, svc, target, say)
 			case err != nil:
 				// Keep trying: the route stays until the lease runs out, so a short outage is harmless.
 				if !failing {
-					say("warning: could not reach the Portal (%v); retrying. The route is deleted if this lasts about two minutes.", clierr.AsError(err).Error())
+					say("%s", msg.T("portal_unreachable_retrying", clierr.AsError(err).Error()))
 				}
 				failing = true
 			case failing:
-				say("Reconnected to the Portal.")
+				say("%s", msg.T("reconnected"))
 				failing = false
 			}
 		}
@@ -205,21 +204,21 @@ func runTemporary(ctx context.Context, f *cmdutil.Factory, svc service, target e
 func stopTemporary(ctx context.Context, svc service, target exposeTarget, say func(string, ...any)) error {
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 	defer cancel()
-	say("Stopping: deleting https://%s…", target.hostname)
+	say("%s", msg.T("stopping_deleting", target.hostname))
 	deleted, err := svc.removeRoute(cleanup, target.routeID, false)
 	switch {
 	case err == nil:
-		say("Deleted https://%s; gateway: %s.", target.hostname, gatewayRemoval(deleted))
+		say("%s", msg.T("deleted_gateway", target.hostname, gatewayRemoval(deleted)))
 		return nil
 	case api.IsCode(err, "not_found"):
-		say("Deleted https://%s.", target.hostname)
+		say("%s", msg.T("deleted", target.hostname))
 		return nil
 	}
 	e := clierr.AsError(err)
 	return &clierr.Error{
 		Exit: e.Exit, Code: "route_delete_failed",
-		Message: fmt.Sprintf("could not delete https://%s: %s", target.hostname, e.Error()),
-		Hint:    "the Portal deletes it about two minutes after the last heartbeat, or run `hsulab route delete " + target.routeID + "`",
+		Message: msg.T("delete_failed", target.hostname, e.Error()),
+		Hint:    msg.T("hint_delete_failed", target.routeID),
 		Err:     err,
 	}
 }

@@ -76,7 +76,8 @@ irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.ps1 | 
 - With JSON output an error is one line on stderr:
   `{"error":{"code":"…","message":"…","hint":"…","details":…,"exitCode":N}}`. `code` is stable
   (often the server's own code, such as `content_rejected` or `recent_login_required`); follow
-  `hint` when present.
+  `hint` when present. `message` and `hint` follow the user's locale (English or 繁體中文); branch
+  on `code` and the exit status, never on message text. Set `HSULAB_LANG=en` for English text.
 
 | Exit | Meaning | What to do |
 | --- | --- | --- |
@@ -224,7 +225,9 @@ configuration unless `--no-publish`. Defaults: public internet (`--ingress wan`)
 required (`--access sso`). Ask before exposing anything, and suggest `--ingress internal` when the
 user only needs it on the lab network; also ask before `--access public`, path `--rule`s or
 `--listed`. Do not use `--skip-probe` to hide a failing check; report it. Bare `hsulab expose`
-(no port) prints examples and exits 2.
+(no port) prints examples and exits 2. `--subdomain` takes a name (`notebook`); a full hostname is
+accepted only under the Portal's route domain, anything else exits 2 with `invalid_hostname` before
+a request is sent, and the hint names the domain.
 
 - **Temporary (default)** stays in the foreground until Ctrl-C, which deletes the route. Run it in
   the background of your session (and stop it with Ctrl-C or `hsulab expose stop <name>`), not

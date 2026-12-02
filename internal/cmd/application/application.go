@@ -4,7 +4,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -47,7 +46,7 @@ func (s service) find(ctx context.Context, ref string) (*portal.AdminApplication
 			return &apps[i], nil
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: fmt.Sprintf("no application %q that you can manage", ref)}
+	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref)}
 }
 
 // NewCmd returns `hsulab app`.
@@ -94,7 +93,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(apps, func(t *output.Table) {
-				t.Header("SLUG", "NAME", "TYPE", "ENABLED", "ROLES", "ID")
+				t.Header(msg.T("col_slug"), msg.T("col_name"), msg.T("col_type"), msg.T("col_enabled"), msg.T("col_roles"), "ID")
 				for _, a := range apps {
 					t.Row(a.Slug, a.Name, string(a.Type), strconv.FormatBool(a.Enabled), strings.Join(a.Roles, ","), a.Id.String())
 				}
@@ -124,14 +123,14 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(a, func(t *output.Table) {
-				t.Field("Name", a.Name)
-				t.Field("Slug", a.Slug)
-				t.Field("Type", string(a.Type))
-				t.Field("URL", a.Url)
-				t.Field("Enabled", strconv.FormatBool(a.Enabled))
-				t.Field("Access roles", strings.Join(a.Roles, ", "))
-				t.Field("Directory roles", strings.Join(a.DirectoryRoles, ", "))
-				t.Field("Category", a.Category)
+				t.Field(msg.T("label_name"), a.Name)
+				t.Field(msg.T("label_slug"), a.Slug)
+				t.Field(msg.T("label_type"), string(a.Type))
+				t.Field(msg.T("label_url"), a.Url)
+				t.Field(msg.T("label_enabled"), strconv.FormatBool(a.Enabled))
+				t.Field(msg.T("label_access_roles"), strings.Join(a.Roles, ", "))
+				t.Field(msg.T("label_directory_roles"), strings.Join(a.DirectoryRoles, ", "))
+				t.Field(msg.T("label_category"), a.Category)
 				if a.OidcClientId != nil {
 					t.Field("OIDC client ID", *a.OidcClientId)
 				}
@@ -161,7 +160,7 @@ with ` + "`hsulab app sso set-oidc`" + ` or ` + "`set-saml`" + `.`,
 			switch appType {
 			case portal.CreateApplicationTypeBOOKMARK, portal.CreateApplicationTypeOIDC, portal.CreateApplicationTypeSAML, portal.CreateApplicationTypeFORWARDAUTH:
 			default:
-				return clierr.UsageError("--type must be bookmark, oidc, saml or forward-auth")
+				return clierr.UsageError("%s", msg.T("bad_type"))
 			}
 			input := portal.CreateApplication{
 				Slug: opts.slug, Name: opts.name, Category: opts.category, Type: appType, Url: opts.url,
@@ -193,7 +192,7 @@ with ` + "`hsulab app sso set-oidc`" + ` or ` + "`set-saml`" + `.`,
 				return err
 			}
 			return printer.Print(created, func(t *output.Table) {
-				t.Field("Created", created.Name+" ("+created.Slug+")")
+				t.Field(msg.T("label_created"), created.Name+" ("+created.Slug+")")
 				t.Field("ID", created.Id.String())
 			})
 		},
@@ -265,7 +264,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				}
 			}
 			if len(patch) == 0 {
-				return clierr.UsageError("nothing to change; pass at least one flag")
+				return clierr.UsageError("%s", msg.T("nothing_to_change"))
 			}
 			updated := &portal.AdminApplication{}
 			if err := svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPatch, Path: appsPath + "/" + a.Id.String(), Body: patch}, updated); err != nil {
@@ -275,7 +274,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printer.Print(updated, func(t *output.Table) { t.Field("Updated", updated.Name) })
+			return printer.Print(updated, func(t *output.Table) { t.Field(msg.T("label_updated"), updated.Name) })
 		},
 	}
 	flags := cmd.Flags()
@@ -315,7 +314,7 @@ func newToggleCmd(f *cmdutil.Factory, action string) *cobra.Command {
 				return err
 			}
 			return printer.Print(map[string]any{"id": a.Id, "enabled": action == "enable"}, func(t *output.Table) {
-				t.Field(strings.ToUpper(action[:1])+action[1:]+"d", a.Name)
+				t.Field(msg.T("toggle_"+action), a.Name)
 			})
 		},
 	}

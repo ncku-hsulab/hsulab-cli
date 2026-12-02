@@ -53,13 +53,13 @@ Deletions need expectedPosts, the number of posts you saw in the category or ser
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !contains(taxonomyActions, args[0]) {
-				return clierr.UsageError("action must be one of %s", strings.Join(taxonomyActions, ", "))
+				return clierr.UsageError("%s", msg.T("bad_action", strings.Join(taxonomyActions, ", ")))
 			}
 			body := map[string]any{"action": args[0]}
 			for _, pair := range fields {
 				key, value, ok := strings.Cut(pair, "=")
 				if !ok {
-					return clierr.UsageError("-F %q must be key=value", pair)
+					return clierr.UsageError("%s", msg.T("field_key_value", pair))
 				}
 				var parsed any
 				if json.Unmarshal([]byte(value), &parsed) != nil {

@@ -48,7 +48,7 @@ func localDaemonArgs(command string) ([]string, error) {
 	case remoteUninstall:
 		return []string{"daemon", "uninstall", "--yes", "--purge"}, nil
 	}
-	return nil, errors.New("本機不支援的步驟")
+	return nil, errors.New(msg.T("unsupported_local_step"))
 }
 
 // sudoPassedEnv is the allowlist of HSULAB_* variables the sudo child receives: the Connect and Portal endpoints,
@@ -109,7 +109,7 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 	}
 	if isInstallCommand(command) && !l.announced {
 		l.announced = true
-		cmdutil.Status(l.streams, "安裝 hsulabd 需要系統管理員權限，系統會要求輸入 sudo 密碼。")
+		cmdutil.Status(l.streams, "%s", msg.T("install_sudo_needed"))
 	}
 	cmd := sudoCommand(ctx, sudoArgs(l.exe, args, hsulabEnv())...)
 	if stdin != nil {
@@ -125,7 +125,7 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 	if runErr != nil {
 		return out.Bytes(), &clierr.Error{
 			Exit: clierr.ExitForbidden, Code: "sudo_failed",
-			Message: "系統管理員步驟沒有完成: " + strings.TrimSpace(lastLine(errOut.String())),
+			Message: msg.T("sudo_failed_detail", strings.TrimSpace(lastLine(errOut.String()))),
 			Err:     runErr,
 		}
 	}
@@ -145,4 +145,4 @@ func lastLine(s string) string {
 }
 
 // errCanceled is returned when the person cancels with Ctrl-C while a privileged step runs.
-var errCanceled = &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消"}
+var errCanceled = &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: msg.T("canceled")}

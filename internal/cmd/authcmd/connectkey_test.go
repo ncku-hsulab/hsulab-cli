@@ -150,7 +150,7 @@ func TestPasskeyRootSuccessPostsTheRootAndSaysSo(t *testing.T) {
 	if body.PasskeyRoot.CredentialID != "Y3JlZA" || body.Link.Payload != grant.Payload || len(body.Link.Signatures) != 1 {
 		t.Fatalf("body %s", got[0])
 	}
-	if !strings.Contains(errOut.String(), signedDeviceMessage) {
+	if !strings.Contains(errOut.String(), msg.T("passkey_device_added")) {
 		t.Errorf("status %q does not carry the success message", errOut.String())
 	}
 }

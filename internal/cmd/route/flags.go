@@ -52,7 +52,7 @@ func parseAccess(value string) (portal.AppRouteInputAccess, error) {
 	case "roles", "sso-roles", "sso_roles":
 		return portal.AppRouteInputAccessSSOROLES, nil
 	}
-	return "", clierr.UsageError("--access must be public, sso or roles, not %q", value)
+	return "", clierr.UsageError("%s", msg.T("bad_access", value))
 }
 
 func parseIngress(value string) (portal.AppRouteInputIngress, error) {
@@ -62,7 +62,7 @@ func parseIngress(value string) (portal.AppRouteInputIngress, error) {
 	case "wan":
 		return portal.AppRouteInputIngressWAN, nil
 	}
-	return "", clierr.UsageError("--ingress must be internal or wan, not %q", value)
+	return "", clierr.UsageError("%s", msg.T("bad_ingress", value))
 }
 
 // parseRules turns "PREFIX[:METHODS]=MODE" flags into rules.
@@ -71,11 +71,11 @@ func parseRules(values []string) ([]portal.AppRouteRule, error) {
 	for _, value := range values {
 		target, mode, ok := strings.Cut(value, "=")
 		if !ok {
-			return nil, clierr.UsageError("--rule %q must be PREFIX[:METHODS]=MODE", value)
+			return nil, clierr.UsageError("%s", msg.T("bad_rule", value))
 		}
 		prefix, methodList, _ := strings.Cut(target, ":")
 		if !strings.HasPrefix(prefix, "/") {
-			return nil, clierr.UsageError("--rule %q: the prefix must start with /", value)
+			return nil, clierr.UsageError("%s", msg.T("bad_rule_prefix", value))
 		}
 		rule := portal.AppRouteRule{Prefix: prefix, Methods: []portal.AppRouteRuleMethods{}}
 		switch strings.ToLower(strings.ReplaceAll(mode, "_", "-")) {
@@ -88,13 +88,13 @@ func parseRules(values []string) ([]portal.AppRouteRule, error) {
 		case "token":
 			rule.Mode = portal.AppRouteRuleModeTOKEN
 		default:
-			return nil, clierr.UsageError("--rule %q: MODE must be public, sso, sso-or-token or token", value)
+			return nil, clierr.UsageError("%s", msg.T("bad_rule_mode", value))
 		}
 		if methodList != "" {
 			for _, method := range strings.Split(methodList, ",") {
 				m := portal.AppRouteRuleMethods(strings.ToUpper(strings.TrimSpace(method)))
 				if !slices.Contains(knownMethods, m) {
-					return nil, clierr.UsageError("--rule %q: unknown method %q", value, method)
+					return nil, clierr.UsageError("%s", msg.T("bad_rule_method", value, method))
 				}
 				rule.Methods = append(rule.Methods, m)
 			}
@@ -117,10 +117,10 @@ func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 		return err
 	}
 	if access == portal.AppRouteInputAccessSSOROLES && len(a.roles) == 0 {
-		return clierr.UsageError("--access roles needs at least one --role")
+		return clierr.UsageError("%s", msg.T("roles_need_role"))
 	}
 	if access != portal.AppRouteInputAccessSSOROLES && len(a.roles) > 0 {
-		return clierr.UsageError("--role only applies with --access roles")
+		return clierr.UsageError("%s", msg.T("role_needs_roles"))
 	}
 	ingress, err := parseIngress(a.ingress)
 	if err != nil {
@@ -205,11 +205,11 @@ func nonNil(values []string) []string {
 func describeAccess(r portal.AppRoute) string {
 	switch r.Access {
 	case "PUBLIC":
-		return "public"
+		return msg.T("access_public")
 	case "SSO":
-		return "any account"
+		return msg.T("access_any_account")
 	default:
-		return "roles: " + strings.Join(r.AccessRoles, ",")
+		return msg.T("access_roles", strings.Join(r.AccessRoles, ","))
 	}
 }
 

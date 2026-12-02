@@ -27,14 +27,14 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 				"os": runtime.GOOS, "arch": runtime.GOARCH, "go": runtime.Version(),
 			}
 			return printer.Print(info, func(t *output.Table) {
-				t.Field("Version", build.Version)
+				t.Field(msg.T("label_version"), build.Version)
 				if build.Commit != "" {
-					t.Field("Commit", build.Commit)
+					t.Field(msg.T("label_commit"), build.Commit)
 				}
 				if build.Date != "" {
-					t.Field("Built", build.Date)
+					t.Field(msg.T("label_built"), build.Date)
 				}
-				t.Field("Platform", runtime.GOOS+"/"+runtime.GOARCH)
+				t.Field(msg.T("label_platform"), runtime.GOOS+"/"+runtime.GOARCH)
 			})
 		},
 	}

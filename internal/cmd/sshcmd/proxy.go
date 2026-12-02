@@ -42,16 +42,16 @@ type ProxyDeps struct {
 // account the person is mapped to, the shared-server confirmation runs first.
 func Proxy(ctx context.Context, d ProxyDeps, host, port, account string) error {
 	if port != "22" {
-		return &clierr.Error{Exit: clierr.ExitInvalid, Code: "ssh_port_unsupported", Message: "HsuLab machines serve SSH on port 22"}
+		return &clierr.Error{Exit: clierr.ExitInvalid, Code: "ssh_port_unsupported", Message: msg.T("port_22")}
 	}
 	name, ok := MachineName(host)
 	if !ok {
-		return &clierr.Error{Exit: clierr.ExitInvalid, Code: "ssh_host_invalid", Message: "the host must be <machine>.ssh.hsulab.internal"}
+		return &clierr.Error{Exit: clierr.ExitInvalid, Code: "ssh_host_invalid", Message: msg.T("bad_host")}
 	}
 	// ssh checks the host key after the transport is up, so the verified keys can be written here.
 	// A failure is reported, not hidden: without a pinned key ssh refuses the host, as it should.
 	if err := d.trustHost(ctx, host, name); err != nil && d.Stderr != nil {
-		_, _ = fmt.Fprintln(d.Stderr, "hsulab ssh: host keys not updated:", err)
+		_, _ = fmt.Fprintln(d.Stderr, msg.T("host_keys_not_updated", err))
 	}
 	if account != "" {
 		if err := d.ensureAccount(ctx, name, account); err != nil {
@@ -118,14 +118,14 @@ func (d ProxyDeps) trustHost(ctx context.Context, host, name string) error {
 // direct opens the tunnel without the daemon.
 func (d ProxyDeps) direct(ctx context.Context, name string) error {
 	if d.Remote == nil || d.Device == nil || d.Dialer == nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: "hsulabd is not running and no direct path is configured"}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
 	}
 	m, err := d.Remote.Resolve(ctx, name)
 	if err != nil {
 		return err
 	}
 	if m.GrantID == "" {
-		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "grant_unknown", Message: "no access to " + name}
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "grant_unknown", Message: msg.T("no_access", name)}
 	}
 	dev, err := d.Device()
 	if err != nil {
@@ -141,18 +141,18 @@ func (d ProxyDeps) direct(ctx context.Context, name string) error {
 	}
 	sess, err := d.Dialer.Dial(ctx, d.Relay, transport.DialOptions{TLSConfig: tlsConf})
 	if err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: "the HsuLab relay could not be reached", Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_unreachable"), Err: err}
 	}
 	defer func() { _ = sess.Close() }()
 	if err := relayHello(ctx, sess); err != nil {
 		debugf("hsulab ssh proxy: relay hello: %v", err)
-		return &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: "the HsuLab relay did not admit this computer", Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_refused"), Err: err}
 	}
 	self := forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}
 	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, m.NoiseKey)
 	if err != nil {
 		debugf("hsulab ssh proxy: direct tunnel: %v", err)
-		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "tunnel_refused", Message: fmt.Sprintf("the tunnel to %s was refused", name), Err: err}
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "tunnel_refused", Message: msg.T("tunnel_refused", name), Err: err}
 	}
 	defer func() { _ = conn.Close() }()
 	splice(ctx, d.Stdin, d.Stdout, conn, conn, func() { _ = conn.CloseWrite() }, func() { _ = conn.Close() })

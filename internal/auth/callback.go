@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"html/template"
 	"io"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 )
 
 // callbackPage is the page the browser shows at the CLI's loopback callback: calm, branded,
@@ -35,6 +37,8 @@ type callbackView struct {
 	Detail string
 	Glyph  string
 	Done   bool
+	// Lang is the page's language tag.
+	Lang string
 }
 
 // renderCallback writes the page for one callback result. command is the CLI command that
@@ -43,11 +47,12 @@ func renderCallback(w io.Writer, kind callbackKind, command, detail string) erro
 	var view callbackView
 	switch kind {
 	case callbackSignedIn:
-		view = callbackView{Title: "已登入 HsuLab CLI", Message: "可以關閉這個分頁，回到終端機。", Glyph: "M7.5 12.4l3 3 6-6.3", Done: true}
+		view = callbackView{Title: msg.T("page_signed_in"), Message: msg.T("page_signed_in_note"), Glyph: "M7.5 12.4l3 3 6-6.3", Done: true}
 	case callbackDenied:
-		view = callbackView{Title: "已取消登入", Message: "這次登入在 Portal 被拒絕了。可以關閉這個分頁。", Glyph: "M9 9l6 6M15 9l-6 6"}
+		view = callbackView{Title: msg.T("page_denied"), Message: msg.T("page_denied_note"), Glyph: "M9 9l6 6M15 9l-6 6"}
 	default:
-		view = callbackView{Title: "登入未完成", Message: "請在終端機重新執行 ", Command: command, Detail: detail, Glyph: "M8.5 12h7"}
+		view = callbackView{Title: msg.T("page_failed"), Message: msg.T("page_failed_note"), Command: command, Detail: detail, Glyph: "M8.5 12h7"}
 	}
+	view.Lang = i18n.Current().String()
 	return callbackTemplate.Execute(w, view)
 }

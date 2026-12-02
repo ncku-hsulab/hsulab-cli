@@ -178,7 +178,7 @@ an external URL. Images without alt text are warnings: drafts may omit it, publi
 				return err
 			}
 			if !ok {
-				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "content_rejected", Message: "the content does not meet the website's rich-text rules"}
+				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "content_rejected", Message: msg.T("richtext_rejected")}
 			}
 			return nil
 		},

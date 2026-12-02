@@ -68,7 +68,7 @@ be revoked there. It has the same permissions as your account in the web interfa
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if opts.device && opts.web {
-				return clierr.UsageError("--device and --web cannot be combined")
+				return clierr.UsageError("%s", msg.T("device_and_web"))
 			}
 			return runLogin(cmd.Context(), f, opts, false)
 		},
@@ -98,7 +98,7 @@ A person has to approve in the browser; coding agents should ask their user to r
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if opts.device && opts.web {
-				return clierr.UsageError("--device and --web cannot be combined")
+				return clierr.UsageError("%s", msg.T("device_and_web"))
 			}
 			return runLogin(cmd.Context(), f, opts, true)
 		},
@@ -153,7 +153,7 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	if opts.device || (!opts.web && noDisplay) {
 		code, err := auth.StartDevice(ctx, f.HTTP(), server, request)
 		if err != nil {
-			return fmt.Errorf("開始裝置登入: %w", err)
+			return fmt.Errorf("%s: %w", msg.T("start_device_login"), err)
 		}
 		link := code.VerificationURIComplete
 		if link == "" {
@@ -163,11 +163,9 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		// With a local browser (--device on a desktop), open the link with the code filled in;
 		// the Portal shows the code large so it can be compared with the one printed here.
 		if !opts.noBrowser && !noDisplay && code.VerificationURIComplete != "" && f.Browser(code.VerificationURIComplete) == nil {
-			cmdutil.Status(streams, "已開啟瀏覽器。請確認頁面顯示這個代碼，然後核准 %q：\n\n  %s\n\n如果沒有出現，請打開 %s（%d 分鐘內有效）\n等待核准中…",
-				deviceName, code.UserCode, link, minutes)
+			cmdutil.Status(streams, "%s", msg.T("device_code_opened", deviceName, code.UserCode, link, minutes))
 		} else {
-			cmdutil.Status(streams, "請在任一裝置打開這個連結，並核准 %q：\n\n  %s\n\n代碼: %s（%d 分鐘內有效）\n等待核准中…",
-				deviceName, link, code.UserCode, minutes)
+			cmdutil.Status(streams, "%s", msg.T("device_code_manual", deviceName, link, code.UserCode, minutes))
 		}
 		result, err = auth.PollDevice(ctx, f.HTTP(), server, code)
 		if err != nil {
@@ -186,22 +184,22 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		}
 		if linkKey != nil {
 			// The browser shows this fingerprint for the key it will approve; the person compares it before approving.
-			cmdutil.Status(streams, "瀏覽器會顯示這台電腦的金鑰指紋：%s，請確認相同再核准。", fingerprintFor(linkKey.Ed25519Public()))
+			cmdutil.Status(streams, "%s", msg.T("key_fingerprint", fingerprintFor(linkKey.Ed25519Public())))
 		}
 		result, err = auth.BrowserLogin(ctx, f.HTTP(), server, request, func(url string) {
 			if opts.noBrowser || f.Browser(url) != nil {
-				cmdutil.Status(streams, "請打開這個連結登入：\n\n  %s\n", url)
+				cmdutil.Status(streams, "%s", msg.T("open_link", url))
 			} else {
-				cmdutil.Status(streams, "已開啟瀏覽器。如果沒有出現，請打開：\n\n  %s\n", url)
+				cmdutil.Status(streams, "%s", msg.T("browser_opened", url))
 			}
-			cmdutil.Status(streams, "等待登入中…")
+			cmdutil.Status(streams, "%s", msg.T("waiting_sign_in"))
 		})
 		if err != nil {
-			return loginError(err)
+			return browserLoginError(err)
 		}
 	}
 	if err := manager.Save(ctx, server, result, deviceName); err != nil {
-		return fmt.Errorf("儲存登入資料: %w", err)
+		return fmt.Errorf("%s: %w", msg.T("save_credentials"), err)
 	}
 	if linkKey != nil && result.Token.DeviceLink != nil {
 		// Portal approved link 1 with a passkey. When that does not store, say why in one line before the link page.
@@ -218,7 +216,7 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	// also the first authenticated call, so it proves the new sign-in works.
 	identity, err := currentAccount(ctx, f)
 	if err != nil {
-		return fmt.Errorf("已登入，但 Portal 不接受新的登入資料: %w", err)
+		return fmt.Errorf(msg.T("portal_rejects_login"), err)
 	}
 	if err := manager.SetIdentity(identity); err != nil {
 		return err
@@ -228,7 +226,7 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	if !opts.skipChain {
 		if err := devicecmd.EnsureChain(ctx, f, DeviceSession(f), deviceName, opts.noBrowser); err != nil {
 			// The sign-in worked. `machine add` and `device` commands try the same step again.
-			cmdutil.Status(streams, "注意：這台電腦還沒有加入你的裝置鏈（%v）。之後執行 hsulab machine add 時會再試一次。", err)
+			cmdutil.Status(streams, "%s", msg.T("chain_later", err))
 		}
 	}
 	result.Identity = identity
@@ -300,7 +298,7 @@ func hasUsableSignIn(ctx context.Context, f *cmdutil.Factory) (bool, error) {
 	case checkCtx.Err() != nil && ctx.Err() == nil:
 		return false, &clierr.Error{
 			Exit: clierr.ExitError, Code: "portal_unreachable",
-			Message: "無法在時限內連到 Portal 確認登入狀態，請檢查網路後再試", Err: tokenErr,
+			Message: msg.T("portal_unreachable"), Err: tokenErr,
 		}
 	}
 	return false, tokenErr
@@ -311,7 +309,7 @@ func ensureSignedInWith(streams *iostreams.IOStreams, usable bool, login func() 
 	if usable {
 		return nil
 	}
-	cmdutil.Status(streams, "尚未登入，正在開啟瀏覽器登入。")
+	cmdutil.Status(streams, "%s", msg.T("not_signed_in_opening"))
 	return login()
 }
 
@@ -326,16 +324,28 @@ func ReverifyInline(ctx context.Context, f *cmdutil.Factory) error {
 	return runLogin(ctx, f, &loginOptions{web: true, skipChain: true}, true)
 }
 
+// browserLoginError is loginError for the browser sign-in, which also fails when no local port can be opened
+// for the redirect (security software or a policy); the device-code sign-in needs none.
+func browserLoginError(err error) error {
+	if errors.Is(err, auth.ErrLoopbackUnavailable) {
+		return &clierr.Error{
+			Exit: clierr.ExitError, Code: "loopback_unavailable",
+			Message: msg.T("loopback_unavailable"), Hint: msg.T("loopback_hint"), Err: err,
+		}
+	}
+	return loginError(err)
+}
+
 func loginError(err error) error {
 	var oe *auth.OAuthError
 	if errors.As(err, &oe) {
 		switch oe.Code {
 		case "access_denied":
-			return &clierr.Error{Exit: clierr.ExitAuth, Code: "access_denied", Message: "登入被拒絕"}
+			return &clierr.Error{Exit: clierr.ExitAuth, Code: "access_denied", Message: msg.T("login_denied")}
 		case "expired_token":
-			return &clierr.Error{Exit: clierr.ExitAuth, Code: "expired_token", Message: "登入代碼已過期", Hint: "請執行 hsulab auth login --device 再試一次"}
+			return &clierr.Error{Exit: clierr.ExitAuth, Code: "expired_token", Message: msg.T("login_code_expired"), Hint: msg.T("login_code_hint")}
 		}
-		return &clierr.Error{Exit: clierr.ExitAuth, Code: oe.Code, Message: "登入失敗: " + oe.Error(), Err: err}
+		return &clierr.Error{Exit: clierr.ExitAuth, Code: oe.Code, Message: msg.T("login_failed", oe.Error()), Err: err}
 	}
 	return err
 }
@@ -502,11 +512,11 @@ Prefer ` + "`hsulab api`" + `, which refreshes tokens automatically. Treat the o
 			case "portal":
 			case "website":
 				if creds.Server.WebsiteResource == "" {
-					return clierr.UsageError("this Portal does not advertise a website API")
+					return clierr.UsageError("%s", msg.T("no_website_api"))
 				}
 				target = creds.Server.WebsiteResource
 			default:
-				return clierr.UsageError("--resource must be portal or website")
+				return clierr.UsageError("%s", msg.T("bad_resource"))
 			}
 			token, err := manager.Token(cmd.Context(), target, "")
 			if err != nil {

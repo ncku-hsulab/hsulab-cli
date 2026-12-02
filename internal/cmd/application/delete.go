@@ -50,18 +50,18 @@ it is also removed from the deployment settings.`,
 				return err
 			}
 			removed, kept := describeDeletion(impact)
-			cmdutil.Status(f.IOStreams, "Deleting %s (%s) removes:", impact.App.Name, impact.App.Slug)
+			cmdutil.Status(f.IOStreams, "%s", msg.T("deleting_removes", impact.App.Name, impact.App.Slug))
 			for _, line := range removed {
 				cmdutil.Status(f.IOStreams, "  - %s", line)
 			}
 			if len(kept) > 0 {
-				cmdutil.Status(f.IOStreams, "Kept:")
+				cmdutil.Status(f.IOStreams, "%s", msg.T("kept"))
 				for _, line := range kept {
 					cmdutil.Status(f.IOStreams, "  - %s", line)
 				}
 			}
 			if len(impact.Warnings) > 0 {
-				cmdutil.Status(f.IOStreams, "Warning, this is a first-party app:")
+				cmdutil.Status(f.IOStreams, "%s", msg.T("first_party_warning"))
 				for _, line := range impact.Warnings {
 					cmdutil.Status(f.IOStreams, "  ! %s", line)
 				}
@@ -71,7 +71,7 @@ it is also removed from the deployment settings.`,
 				if err := confirmSlug(cmd.Context(), f, impact.App.Slug); err != nil {
 					return err
 				}
-			} else if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Delete %s?", impact.App.Slug)); err != nil {
+			} else if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_delete", impact.App.Slug)); err != nil {
 				return err
 			}
 			deleted := &portal.AppDeleted{}
@@ -87,15 +87,15 @@ it is also removed from the deployment settings.`,
 				"gatewayVersion": deleted.GatewayVersion, "removalPending": deleted.RemovalPending,
 			}
 			return printer.Print(result, func(t *output.Table) {
-				t.Field("Deleted", impact.App.Name+" ("+impact.App.Slug+")")
+				t.Field(msg.T("label_deleted"), impact.App.Name+" ("+impact.App.Slug+")")
 				if impact.Route != nil {
 					switch {
 					case deleted.RemovalPending:
-						t.Field("Gateway", impact.Route.Hostname+" is being removed (the Portal retries within 30 seconds)")
+						t.Field("Gateway", msg.T("gateway_removing", impact.Route.Hostname))
 					case deleted.GatewayVersion != nil:
-						t.Field("Gateway", fmt.Sprintf("已從閘道移除 — %s removed in configuration v%d", impact.Route.Hostname, *deleted.GatewayVersion))
+						t.Field("Gateway", msg.T("gateway_removed", impact.Route.Hostname, *deleted.GatewayVersion))
 					default:
-						t.Field("Gateway", impact.Route.Hostname+" was never published")
+						t.Field("Gateway", msg.T("gateway_unpublished", impact.Route.Hostname))
 					}
 				}
 			})
@@ -107,10 +107,10 @@ it is also removed from the deployment settings.`,
 
 func confirmSlug(ctx context.Context, f *cmdutil.Factory, slug string) error {
 	if !f.IOStreams.CanPrompt() {
-		return clierr.UsageError("refusing to delete a first-party app without confirmation: review the warnings, then pass --yes")
+		return clierr.UsageError("%s", msg.T("first_party_needs_yes"))
 	}
 	answer, err := cmdutil.Answer(ctx, f.IOStreams, func() {
-		_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "Type %s to confirm: ", slug)
+		_, _ = fmt.Fprint(f.IOStreams.ErrOut, msg.T("type_to_confirm", slug))
 	})
 	if err != nil {
 		return err
@@ -123,36 +123,36 @@ func confirmSlug(ctx context.Context, f *cmdutil.Factory, slug string) error {
 
 // describeDeletion turns the Portal's impact preview into lines for people.
 func describeDeletion(d *portal.AppDeletion) (removed, kept []string) {
-	removed = append(removed, fmt.Sprintf("the %s entry %q", strings.ToLower(string(d.App.Type)), d.App.Name))
+	removed = append(removed, msg.T("del_entry", strings.ToLower(string(d.App.Type)), d.App.Name))
 	if d.Route != nil {
-		state := "never published"
+		state := msg.T("del_never_published")
 		if d.Route.Served {
-			state = "stops working immediately"
+			state = msg.T("del_stops_now")
 		}
-		removed = append(removed, "its route "+d.Route.Hostname+" ("+state+")")
+		removed = append(removed, msg.T("del_route", d.Route.Hostname, state))
 	}
 	if d.Sso != nil {
-		removed = append(removed, string(d.Sso.Protocol)+" settings and credentials: services can no longer sign people in with it")
+		removed = append(removed, msg.T("del_sso", string(d.Sso.Protocol)))
 	}
 	count := func(n int, one, many string) {
 		if n == 1 {
-			removed = append(removed, "1 "+one)
+			removed = append(removed, msg.T(one))
 		} else if n > 1 {
-			removed = append(removed, fmt.Sprintf("%d %s", n, many))
+			removed = append(removed, msg.T(many, n))
 		}
 	}
-	count(d.Links, "extra link", "extra links")
-	count(d.AccessRoles, "access role grant", "access role grants")
-	count(d.DirectoryRoles, "directory role", "directory roles")
-	count(d.Preferences, "personal preference (pinned or hidden)", "personal preferences (pinned or hidden)")
+	count(d.Links, "del_link", "del_links")
+	count(d.AccessRoles, "del_access_role", "del_access_roles")
+	count(d.DirectoryRoles, "del_directory_role", "del_directory_roles")
+	count(d.Preferences, "del_preference", "del_preferences")
 	if d.Icon {
-		removed = append(removed, "its icon")
+		removed = append(removed, msg.T("del_icon"))
 	}
 	if d.LinkedSignIn != nil {
-		kept = append(kept, fmt.Sprintf("sign-in app %q (%s) becomes its own entry; settings and credentials unchanged", d.LinkedSignIn.Name, d.LinkedSignIn.Slug))
+		kept = append(kept, msg.T("kept_sign_in", d.LinkedSignIn.Name, d.LinkedSignIn.Slug))
 	}
 	if d.SignInFor != nil {
-		kept = append(kept, "route "+d.SignInFor.Hostname+" stays, without this sign-in app")
+		kept = append(kept, msg.T("kept_route", d.SignInFor.Hostname))
 	}
 	return removed, kept
 }

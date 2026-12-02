@@ -42,6 +42,8 @@ internal/whoami/       the `expose --test` page: identity headers, X-HsuLab-Iden
 internal/update/       release lookup, Sigstore verification, binary replacement
 internal/output/       JSON/YAML/table printing and jq
 internal/config/       settings file
+internal/fsutil/       atomic writes and renames that wait out Windows file locks
+internal/i18n/         message language (locale, HSULAB_LANG), per-package catalogs, Windows UTF-8 console
 internal/cmdtest/      test harness: commands against fake servers
 skills/                Agent Skills shipped with the CLI (embedded by agentcmd)
 tools/                 trimspec (contract vendoring), gendocs (command reference)
@@ -127,5 +129,7 @@ the new binary, which rewrites only the scripts that are installed. The install 
    `internal/cmd/root`). Keep the feature's API calls in the same package.
 4. Destructive commands confirm with `cmdutil.Confirm` and accept `--yes`; use the server's
    impact preview and version or impact keys where it offers them.
-5. Test the behavior with `internal/cmdtest` against a fake server: the requests sent, the output
+5. Put the command's human messages (errors, hints, status lines, prompts) in the package's
+   `messages.go` catalog in English and 繁體中文; codes, flags and JSON stay English.
+6. Test the behavior with `internal/cmdtest` against a fake server: the requests sent, the output
    and the exit status. Run `mise run check`, which also regenerates `docs/commands`.

@@ -28,9 +28,6 @@ const connectKeyMax = 512
 // deviceLabelMax is the longest label a device link may carry (Portal: 1 to 80 printable characters).
 const deviceLabelMax = 80
 
-// signedDeviceMessage is printed when Connect stored this computer's key under the passkey root.
-const signedDeviceMessage = "已用你的 passkey 建立簽名裝置，並加入這台電腦。"
-
 // connectKeyFor encodes the connect_key parameter for a new CLI key: base64url, unpadded, of the canonical JSON
 // {"label","noiseKey","publicKey"}. publicKey is the raw Ed25519 key and noiseKey the X25519 key, 32 bytes each.
 func connectKeyFor(publicKey, noiseKey []byte, label string) (string, error) {
@@ -152,7 +149,7 @@ func fingerprintFor(publicKey []byte) string {
 // d6FallbackLine says, in one line, why the sign-in did not add this computer and what happens next. The raw
 // Connect code is kept for debug output only (HSULAB_DEBUG).
 func d6FallbackLine(err error) string {
-	return "登入時的簽署沒有成功（" + shortReason(err) + "），改用連結頁再確認一次。"
+	return msg.T("d6_fallback", shortReason(err))
 }
 
 // shortReason maps a refusal to a few words for a person.
@@ -161,23 +158,23 @@ func shortReason(err error) string {
 	if errors.As(err, &ce) {
 		switch {
 		case ce.Code == "chain_exists":
-			return "已有簽名裝置"
+			return msg.T("reason_chain_exists")
 		case strings.Contains(strings.ToLower(ce.Message), "origin"):
-			return "來源不符"
+			return msg.T("reason_origin")
 		case strings.Contains(ce.Code, "passkey"), strings.Contains(ce.Code, "webauthn"):
-			return "passkey 驗證沒有通過"
+			return msg.T("reason_passkey")
 		case strings.Contains(ce.Code, "mismatch"):
-			return "金鑰不符"
+			return msg.T("reason_key_mismatch")
 		}
 	}
-	msg := err.Error()
+	text := err.Error()
 	switch {
-	case strings.Contains(msg, "another public key"), strings.Contains(msg, "another noise key"):
-		return "金鑰不符"
-	case strings.Contains(msg, "link 1"), strings.Contains(msg, "passkey root"):
-		return "連結格式不符"
+	case strings.Contains(text, "another public key"), strings.Contains(text, "another noise key"):
+		return msg.T("reason_key_mismatch")
+	case strings.Contains(text, "link 1"), strings.Contains(text, "passkey root"):
+		return msg.T("reason_link_shape")
 	}
-	return "未知原因"
+	return msg.T("reason_unknown")
 }
 
 // finishPasskeyRoot verifies the sign-in's link and stores it. It reports success on streams; any problem is
@@ -190,6 +187,6 @@ func finishPasskeyRoot(ctx context.Context, streams *iostreams.IOStreams, client
 	if err := publishPasskeyRootGrant(ctx, client, grant, sig); err != nil {
 		return err
 	}
-	cmdutil.Status(streams, signedDeviceMessage)
+	cmdutil.Status(streams, "%s", msg.T("passkey_device_added"))
 	return nil
 }

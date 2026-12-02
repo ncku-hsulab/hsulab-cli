@@ -25,7 +25,7 @@ func ReadInput(streams *iostreams.IOStreams, value string) ([]byte, error) {
 	case strings.HasPrefix(value, "@"):
 		data, err := os.ReadFile(value[1:])
 		if err != nil {
-			return nil, clierr.UsageError("read %s: %v", value[1:], err)
+			return nil, clierr.UsageError("%s", msg.T("read_file", value[1:], err))
 		}
 		return data, nil
 	}

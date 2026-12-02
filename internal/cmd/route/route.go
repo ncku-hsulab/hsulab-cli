@@ -52,18 +52,32 @@ func portalService(f *cmdutil.Factory) (service, error) {
 
 // find resolves a route by ID, hostname or hostname label.
 func find(ctx context.Context, svc service, ref string) (*portal.AppRoute, error) {
+	r, _, err := findWithOverview(ctx, svc, ref)
+	return r, err
+}
+
+// ingressAfter is the ingress a route has once patch is applied.
+func ingressAfter(r *portal.AppRoute, patch map[string]any) string {
+	if v, ok := patch["ingress"]; ok {
+		return fmt.Sprint(v)
+	}
+	return string(r.Ingress)
+}
+
+// findWithOverview is find that also returns the overview it searched (suffixes, roles).
+func findWithOverview(ctx context.Context, svc service, ref string) (*portal.AppRoute, *portal.AppRoutesOverview, error) {
 	overview, err := svc.overview(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ref = strings.ToLower(ref)
 	for i := range overview.Routes {
 		r := &overview.Routes[i]
 		if r.Id.String() == ref || r.Hostname == ref || r.HostnameLabel == ref {
-			return r, nil
+			return r, overview, nil
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: fmt.Sprintf("no route %q that you can manage", ref)}
+	return nil, nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_route", ref)}
 }
 
 func newListCmd(f *cmdutil.Factory) *cobra.Command {
@@ -86,14 +100,14 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(overview, func(t *output.Table) {
-				t.Header("HOSTNAME", "UPSTREAM", "ACCESS", "INGRESS", "ENABLED", "ID")
+				t.Header(msg.T("col_hostname"), msg.T("col_upstream"), msg.T("col_access"), msg.T("col_ingress"), msg.T("col_enabled"), "ID")
 				for _, r := range overview.Routes {
 					t.Row(r.Hostname, fmt.Sprintf("%s://%s:%d", r.Upstream.Scheme, r.Upstream.Host, r.Upstream.Port),
 						describeAccess(r), strings.ToLower(string(r.Ingress)), strconv.FormatBool(r.Enabled), r.Id.String())
 				}
 				if len(overview.Changes) > 0 {
 					t.Row("", "", "", "", "", "")
-					t.Row(fmt.Sprintf("%d unpublished change(s); run `hsulab route publish`", len(overview.Changes)), "", "", "", "", "")
+					t.Row(msg.T("unpublished_changes", len(overview.Changes)), "", "", "", "", "")
 				}
 			})
 		},
@@ -119,18 +133,18 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(r, func(t *output.Table) {
-				t.Field("Name", r.Name)
-				t.Field("URL", routeURL(*r))
-				t.Field("Upstream", fmt.Sprintf("%s://%s:%d", r.Upstream.Scheme, r.Upstream.Host, r.Upstream.Port))
-				t.Field("Access", describeAccess(*r))
-				t.Field("Ingress", strings.ToLower(string(r.Ingress)))
-				t.Field("Enabled", strconv.FormatBool(r.Enabled))
-				t.Field("Listed", strconv.FormatBool(r.Listed))
+				t.Field(msg.T("label_name"), r.Name)
+				t.Field(msg.T("label_url"), routeURL(*r))
+				t.Field(msg.T("label_upstream"), fmt.Sprintf("%s://%s:%d", r.Upstream.Scheme, r.Upstream.Host, r.Upstream.Port))
+				t.Field(msg.T("label_access"), describeAccess(*r))
+				t.Field(msg.T("label_ingress"), strings.ToLower(string(r.Ingress)))
+				t.Field(msg.T("label_enabled"), strconv.FormatBool(r.Enabled))
+				t.Field(msg.T("label_listed"), strconv.FormatBool(r.Listed))
 				if len(r.SourceAllowlist) > 0 {
-					t.Field("Allowed sources", strings.Join(r.SourceAllowlist, ", "))
+					t.Field(msg.T("label_allowed_sources"), strings.Join(r.SourceAllowlist, ", "))
 				}
 				for _, rule := range r.Rules {
-					methods := "all methods"
+					methods := msg.T("all_methods")
 					if len(rule.Methods) > 0 {
 						parts := make([]string, len(rule.Methods))
 						for i, m := range rule.Methods {
@@ -138,9 +152,9 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 						}
 						methods = strings.Join(parts, ",")
 					}
-					t.Field("Rule", fmt.Sprintf("%s (%s) → %s", rule.Prefix, methods, strings.ToLower(string(rule.Mode))))
+					t.Field(msg.T("label_rule"), fmt.Sprintf("%s (%s) → %s", rule.Prefix, methods, strings.ToLower(string(rule.Mode))))
 				}
-				t.Field("Revision", strconv.Itoa(r.Revision))
+				t.Field(msg.T("label_revision"), strconv.Itoa(r.Revision))
 				t.Field("ID", r.Id.String())
 			})
 		},
@@ -173,7 +187,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			r, err := find(cmd.Context(), svc, args[0])
+			r, overview, err := findWithOverview(cmd.Context(), svc, args[0])
 			if err != nil {
 				return err
 			}
@@ -183,10 +197,14 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				patch["name"] = opts.name
 			}
 			if flags.Changed("subdomain") {
-				patch["hostnameLabel"] = strings.ToLower(opts.label)
+				label, err := labelFromSubdomain(opts.label, routeSuffix(overview, ingressAfter(r, patch)))
+				if err != nil {
+					return err
+				}
+				patch["hostnameLabel"] = label
 			}
 			if opts.enable && opts.disable {
-				return clierr.UsageError("--enable and --disable cannot be combined")
+				return clierr.UsageError("%s", msg.T("enable_disable"))
 			}
 			if opts.enable || opts.disable {
 				patch["enabled"] = opts.enable
@@ -196,11 +214,11 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				if flags.Changed("upstream") {
 					host, port, err := net.SplitHostPort(opts.upstream)
 					if err != nil {
-						return clierr.UsageError("--upstream must be IP:PORT")
+						return clierr.UsageError("%s", msg.T("upstream_ip_port"))
 					}
 					upstream.Host = host
 					if upstream.Port, err = strconv.Atoi(port); err != nil {
-						return clierr.UsageError("--upstream port must be a number")
+						return clierr.UsageError("%s", msg.T("upstream_port_number"))
 					}
 				}
 				if flags.Changed("protocol") {
@@ -219,11 +237,11 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			if len(patch) == 1 {
-				return clierr.UsageError("nothing to change; pass at least one flag")
+				return clierr.UsageError("%s", msg.T("nothing_to_change"))
 			}
 			updated, err := svc.update(cmd.Context(), r.Id.String(), patch)
 			if err != nil {
-				return err
+				return withHostnameHint(err, routeSuffix(overview, ingressAfter(r, patch)))
 			}
 			return printChange(f, cmd.Context(), svc, updated, opts.publish)
 		},
@@ -253,15 +271,15 @@ func printChange(f *cmdutil.Factory, ctx context.Context, svc service, r *portal
 		return err
 	}
 	return printer.Print(result, func(t *output.Table) {
-		t.Field("Updated", r.Hostname)
-		t.Field("Revision", strconv.Itoa(r.Revision))
+		t.Field(msg.T("label_updated"), r.Hostname)
+		t.Field(msg.T("label_revision"), strconv.Itoa(r.Revision))
 		switch {
 		case outcome == nil:
-			t.Field("Published", "no — run `hsulab route publish`")
+			t.Field(msg.T("label_published"), msg.T("published_run_publish"))
 		case outcome.Done:
-			t.Field("Published", fmt.Sprintf("gateway configuration v%d", outcome.Version))
+			t.Field(msg.T("label_published"), msg.T("published_version", outcome.Version))
 		default:
-			t.Field("Published", "no — "+outcome.Reason)
+			t.Field(msg.T("label_published"), msg.T("published_no", outcome.Reason))
 		}
 	})
 }
@@ -290,11 +308,11 @@ also stops the local process or background agent.`,
 			if err != nil {
 				return err
 			}
-			impact := fmt.Sprintf("Delete route %s (→ %s:%d)", r.Hostname, r.Upstream.Host, r.Upstream.Port)
+			question := msg.T("confirm_delete", r.Hostname, r.Upstream.Host, r.Upstream.Port)
 			if deleteSSO {
-				impact += " and its linked single sign-on application"
+				question = msg.T("confirm_delete_sso", r.Hostname, r.Upstream.Host, r.Upstream.Port)
 			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, impact+"?"); err != nil {
+			if err := cmdutil.Confirm(f.IOStreams, yes, question); err != nil {
 				return err
 			}
 			deleted, err := svc.removeRoute(cmd.Context(), r.Id.String(), deleteSSO)
@@ -310,8 +328,8 @@ also stops the local process or background agent.`,
 				return err
 			}
 			return printer.Print(result, func(t *output.Table) {
-				t.Field("Deleted", r.Hostname)
-				t.Field("Gateway", gatewayRemoval(deleted))
+				t.Field(msg.T("label_deleted"), r.Hostname)
+				t.Field(msg.T("label_gateway"), gatewayRemoval(deleted))
 			})
 		},
 	}
@@ -346,14 +364,14 @@ publish only when all pending changes are their own.`,
 					return err
 				}
 				return printer.Print(map[string]any{"published": false, "reason": "no pending changes"}, func(t *output.Table) {
-					t.Field("Published", "nothing to publish")
+					t.Field(msg.T("label_published"), msg.T("nothing_to_publish"))
 				})
 			}
 			summary := make([]string, 0, len(overview.Changes))
 			for _, c := range overview.Changes {
 				summary = append(summary, fmt.Sprintf("  %s %s", strings.ToLower(string(c.Kind)), c.Hostname))
 			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, "Publish these changes?\n"+strings.Join(summary, "\n")+"\n"); err != nil {
+			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_publish", strings.Join(summary, "\n"))); err != nil {
 				return err
 			}
 			var expected *int
@@ -369,7 +387,7 @@ publish only when all pending changes are their own.`,
 				return err
 			}
 			return printer.Print(published, func(t *output.Table) {
-				t.Field("Published", fmt.Sprintf("gateway configuration v%d (%d routes)", published.Version, published.Routes))
+				t.Field(msg.T("label_published"), msg.T("published_version_routes", published.Version, published.Routes))
 			})
 		},
 	}
@@ -387,11 +405,11 @@ func newProbeCmd(f *cmdutil.Factory) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host, portText, err := net.SplitHostPort(args[0])
 			if err != nil {
-				return clierr.UsageError("target must be IP:PORT")
+				return clierr.UsageError("%s", msg.T("target_ip_port"))
 			}
 			port, err := strconv.Atoi(portText)
 			if err != nil {
-				return clierr.UsageError("port must be a number")
+				return clierr.UsageError("%s", msg.T("port_number"))
 			}
 			svc, err := portalService(f)
 			if err != nil {
@@ -409,7 +427,7 @@ func newProbeCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			if err := printer.Print(probe, func(t *output.Table) {
-				t.Header("GATEWAY", "TCP", "HTTP", "TLS", "WEBSOCKET", "LATENCY")
+				t.Header(msg.T("col_gateway"), "TCP", "HTTP", "TLS", "WEBSOCKET", msg.T("col_latency"))
 				for _, r := range probe.Results {
 					httpStatus, tls, ws, latency := "-", "-", "-", "-"
 					if r.Http != nil {
@@ -430,7 +448,7 @@ func newProbeCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			if !reachable(probe, websocket) {
-				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "gateway_cannot_reach", Message: "no gateway could reach " + args[0]}
+				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "gateway_cannot_reach", Message: msg.T("no_gateway_reached", args[0])}
 			}
 			return nil
 		},
@@ -465,7 +483,7 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(map[string]any{"networks": overview.Networks, "allowAnyUpstream": overview.AllowAnyUpstream}, func(t *output.Table) {
-				t.Header("CIDR", "LABEL", "ROUTES", "ID")
+				t.Header("CIDR", msg.T("col_label"), msg.T("col_routes"), "ID")
 				for _, n := range overview.Networks {
 					t.Row(n.Cidr, n.Label, strconv.Itoa(n.Routes), n.Id.String())
 				}
@@ -488,7 +506,7 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printer.Print(network, func(t *output.Table) { t.Field("Approved", network.Cidr+" ("+network.Label+")") })
+			return printer.Print(network, func(t *output.Table) { t.Field(msg.T("label_approved"), network.Cidr+" ("+network.Label+")") })
 		},
 	})
 	var yes bool
@@ -507,7 +525,7 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			for _, n := range overview.Networks {
 				if n.Id.String() == args[0] || n.Cidr == args[0] {
-					if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Withdraw approval for %s (%s)?", n.Cidr, n.Label)); err != nil {
+					if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_withdraw", n.Cidr, n.Label)); err != nil {
 						return err
 					}
 					if err := svc.removeNetwork(cmd.Context(), n.Id.String()); err != nil {
@@ -517,10 +535,10 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 					if err != nil {
 						return err
 					}
-					return printer.Print(map[string]any{"removed": n.Id}, func(t *output.Table) { t.Field("Removed", n.Cidr) })
+					return printer.Print(map[string]any{"removed": n.Id}, func(t *output.Table) { t.Field(msg.T("label_removed"), n.Cidr) })
 				}
 			}
-			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: "no approved network " + args[0]}
+			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_network", args[0])}
 		},
 	}
 	remove.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
@@ -551,7 +569,7 @@ func newSSOCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(map[string]any{"route": r.Id, "applicationId": args[1], "linked": true}, func(t *output.Table) {
-				t.Field("Linked", r.Hostname+" → "+args[1])
+				t.Field(msg.T("label_linked"), r.Hostname+" → "+args[1])
 			})
 		},
 	}, &cobra.Command{
@@ -574,7 +592,7 @@ func newSSOCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printer.Print(map[string]any{"route": r.Id, "linked": false}, func(t *output.Table) { t.Field("Unlinked", r.Hostname) })
+			return printer.Print(map[string]any{"route": r.Id, "linked": false}, func(t *output.Table) { t.Field(msg.T("label_unlinked"), r.Hostname) })
 		},
 	})
 	return cmd

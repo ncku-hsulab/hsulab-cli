@@ -129,7 +129,7 @@ func (r connectRemote) HostKeys(ctx context.Context, machineID string) ([]byte, 
 		Envelope json.RawMessage `json:"envelope"`
 	}
 	if err := json.Unmarshal(res.Body, &doc); err != nil || len(doc.Envelope) == 0 || string(doc.Envelope) == "null" {
-		return nil, &clierr.Error{Exit: clierr.ExitError, Code: "host_keys_unsigned", Message: "Connect did not return the signed host keys of this machine"}
+		return nil, &clierr.Error{Exit: clierr.ExitError, Code: "host_keys_unsigned", Message: msg.T("host_keys_unsigned")}
 	}
 	return doc.Envelope, nil
 }

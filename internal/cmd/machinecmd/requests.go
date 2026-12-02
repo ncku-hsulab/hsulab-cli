@@ -113,7 +113,7 @@ func newRequestsListCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(rows, func(t *output.Table) {
-				t.Header("ID", "MACHINE", "REQUESTER", "PERMISSIONS", "ACCOUNTS", "UNTIL", "STATUS")
+				t.Header("ID", msg.T("col_machine"), msg.T("col_requester"), msg.T("col_permissions"), msg.T("col_accounts"), msg.T("col_until"), msg.T("col_status"))
 				for _, r := range rows {
 					t.Row(r.ID, r.Machine, r.Requester, strings.Join(r.Permissions, ","), strings.Join(r.Accounts, ","), r.Until, r.Status)
 				}
@@ -188,17 +188,17 @@ func requestUntil(r requestItem, now time.Time) string {
 			return r.GrantEndsAt.Local().Format("2006-01-02 15:04")
 		}
 		if r.DurationSec == nil {
-			return "永久"
+			return msg.T("permanent")
 		}
 		return "—"
 	}
 	return untilText(r.DurationSec, now)
 }
 
-// untilText describes the grant's end: a fixed time for a timed request, 「永久」 for a permanent one.
+// untilText describes the grant's end: a fixed time for a timed request, "permanent" for a permanent one.
 func untilText(durationSec *int, now time.Time) string {
 	if durationSec == nil {
-		return "永久"
+		return msg.T("permanent")
 	}
 	return now.Add(time.Duration(*durationSec) * time.Second).Local().Format("2006-01-02 15:04")
 }
@@ -214,7 +214,7 @@ func findIncomingRequest(ctx context.Context, f *cmdutil.Factory, id string) (re
 			return it, nil
 		}
 	}
-	return requestItem{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "request_not_found", Message: fmt.Sprintf("access request %s is not one you can decide", id)}
+	return requestItem{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "request_not_found", Message: msg.T("request_not_yours", id)}
 }
 
 func newRequestsApproveCmd(f *cmdutil.Factory) *cobra.Command {
@@ -234,14 +234,14 @@ add exactly the requested grant.`,
 				return err
 			}
 			if req.Status != connectapi.AccessRequestStatusPENDING {
-				return clierr.UsageError("request %s is %s, not pending", args[0], string(req.Status))
+				return clierr.UsageError("%s", msg.T("request_not_pending", args[0], string(req.Status)))
 			}
 			deviceKeyID, deviceWords, err := requesterDeviceKey(req)
 			if err != nil {
 				return err
 			}
 			if req.RequesterChainRootKeyId == nil {
-				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_chain_missing", Message: "the requester has no device chain yet, so the grant cannot pin a root"}
+				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_chain_missing", Message: msg.T("requester_no_chain")}
 			}
 			key, err := enrollmentKey(f)
 			if err != nil {
@@ -258,7 +258,7 @@ add exactly the requested grant.`,
 			}
 			review := requestReview(req, grant, words, deviceWords)
 			_, _ = fmt.Fprintln(f.IOStreams.ErrOut, review)
-			if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Approve %s for %s?", ptrText(req.RequesterName), ptrText(req.MachineName))); err != nil {
+			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_approve", ptrText(req.RequesterName), ptrText(req.MachineName))); err != nil {
 				return err
 			}
 			canon, version, err := signRequestPolicy(ctx, api, key, req.AccessRequest, grant)
@@ -298,22 +298,22 @@ add exactly the requested grant.`,
 func requesterDeviceKey(req requestItem) (string, []string, error) {
 	dev := req.RequesterDevice
 	if dev == nil || dev.KeyId == "" {
-		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_unknown", Message: "the request names no device key; ask the requester to request again"}
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_unknown", Message: msg.T("requester_device_unknown")}
 	}
 	if dev.PublicKey == "" {
-		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_unavailable", Message: "the server sent no device public key for this request, so the grant cannot be bound to the device"}
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_unavailable", Message: msg.T("requester_key_unavailable")}
 	}
 	raw, err := policy.DecodeBase64URL(dev.PublicKey)
 	if err != nil || len(raw) != ed25519.PublicKeySize {
-		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_invalid", Message: "the requester's device public key is not an Ed25519 key"}
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_invalid", Message: msg.T("requester_key_invalid")}
 	}
 	keyID := policy.KeyIDFor(raw)
 	if keyID != dev.KeyId {
-		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_mismatch", Message: "the requester's device key does not match the key ID the request names"}
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_key_mismatch", Message: msg.T("requester_key_mismatch")}
 	}
 	words := wordlist.Fingerprint(raw)
 	if dev.Words != strings.Join(words, " ") {
-		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_words_mismatch", Message: "the requester's device words do not match its public key"}
+		return "", nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "requester_device_words_mismatch", Message: msg.T("requester_words_mismatch")}
 	}
 	return keyID, words, nil
 }
@@ -354,33 +354,33 @@ func requestReview(req requestItem, grant policy.Grant, words string, deviceWord
 	if accounts == "" {
 		accounts = "—"
 	}
-	until := "永久"
+	until := msg.T("permanent")
 	if grant.ExpiresAt != nil {
 		until = grant.ExpiresAt.Time.Local().Format("2006-01-02 15:04")
 	}
 	lines := []string{
-		"存取請求：",
-		"  誰：        " + ptrText(req.RequesterName),
-		"  機器：      " + ptrText(req.MachineName),
-		"  裝置詞彙：  " + strings.Join(deviceWords, " "),
+		msg.T("review_title"),
+		msg.T("review_who") + ptrText(req.RequesterName),
+		msg.T("review_machine") + ptrText(req.MachineName),
+		msg.T("review_device_words") + strings.Join(deviceWords, " "),
 	}
 	if req.RequesterDevice != nil && req.RequesterDevice.Label != "" {
-		lines = append(lines[:3], append([]string{"  裝置：      " + req.RequesterDevice.Label}, lines[3:]...)...)
+		lines = append(lines[:3], append([]string{msg.T("review_device") + req.RequesterDevice.Label}, lines[3:]...)...)
 	}
 	if h := req.extra.Host; h != nil {
 		host := strings.TrimSpace(h.Hostname + " " + h.OS)
 		if host != "" {
-			lines = append(lines, "  主機：      "+host)
+			lines = append(lines, msg.T("review_host")+host)
 		}
 		if h.SourceIP != "" {
-			lines = append(lines, "  來源 IP：   "+h.SourceIP)
+			lines = append(lines, msg.T("review_source_ip")+h.SourceIP)
 		}
 	}
 	return strings.Join(append(lines,
-		"  權限：      "+strings.Join(grant.Permissions, ", "),
-		"  帳號：      "+accounts,
-		"  有效至：    "+until,
-		"  授予詞彙：  "+words,
+		msg.T("review_permissions")+strings.Join(grant.Permissions, ", "),
+		msg.T("review_accounts")+accounts,
+		msg.T("review_until")+until,
+		msg.T("review_grant_words")+words,
 	), "\n")
 }
 
@@ -443,9 +443,9 @@ func newRequestsDenyCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			if req.Status != connectapi.AccessRequestStatusPENDING {
-				return clierr.UsageError("request %s is %s, not pending", args[0], string(req.Status))
+				return clierr.UsageError("%s", msg.T("request_not_pending", args[0], string(req.Status)))
 			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Deny the request from %s for %s?", ptrText(req.RequesterName), ptrText(req.MachineName))); err != nil {
+			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_deny", ptrText(req.RequesterName), ptrText(req.MachineName))); err != nil {
 				return err
 			}
 			api, err := newConnect(f)

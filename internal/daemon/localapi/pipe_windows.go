@@ -4,7 +4,7 @@ package localapi
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"net"
 	"time"
 
@@ -25,7 +25,7 @@ func ListenPipe(ownerSID string) (net.Listener, error) {
 // running daemon's pipe.
 func listenPipeAt(name, ownerSID string) (net.Listener, error) {
 	if ownerSID == "" {
-		return nil, fmt.Errorf("owner SID is required for the named pipe")
+		return nil, errors.New("owner SID is required for the named pipe")
 	}
 	sddl := "D:P(A;;GA;;;" + ownerSID + ")(A;;GA;;;BA)(A;;GA;;;SY)"
 	ln, err := winio.ListenPipe(name, &winio.PipeConfig{SecurityDescriptor: sddl, MessageMode: false})

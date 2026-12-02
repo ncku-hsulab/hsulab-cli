@@ -66,8 +66,8 @@ func (f *Factory) Site() (*api.Client, error) {
 		return nil, &clierr.Error{
 			Exit:    clierr.ExitError,
 			Code:    "website_api_unavailable",
-			Message: "this Portal does not advertise a website API",
-			Hint:    "sign in again with `hsulab auth login` after the website API is deployed",
+			Message: msg.T("no_website_api"),
+			Hint:    msg.T("hint_no_website_api"),
 		}
 	}
 	return &api.Client{
@@ -103,8 +103,8 @@ func tokenSource(manager *auth.Manager, resource string) api.TokenSource {
 			return "", &clierr.Error{
 				Exit:    clierr.ExitAuth,
 				Code:    "session_ended",
-				Message: "the Portal ended this CLI sign-in (revoked, expired or account disabled)",
-				Hint:    "run `hsulab auth login`",
+				Message: msg.T("session_ended"),
+				Hint:    msg.T("hint_login"),
 			}
 		}
 		return token, err

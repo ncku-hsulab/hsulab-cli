@@ -15,7 +15,7 @@ import (
 )
 
 // ErrInterrupted is returned when the person presses Ctrl-C at a prompt. Nothing has been changed then.
-var ErrInterrupted = &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消，沒有變更"}
+var ErrInterrupted = &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: msg.T("canceled_no_change")}
 
 // inputQueue is the input of one stream: a single pump goroutine reads lines into a queue, so that a read
 // abandoned by Ctrl-C never takes the next prompt's answer. eof is set (before the queue is closed) when the stream ends.
@@ -111,7 +111,7 @@ func Answer(ctx context.Context, streams *iostreams.IOStreams, printPrompt func(
 func Prompt(ctx context.Context, streams *iostreams.IOStreams, label, def string) (string, error) {
 	if !streams.CanPrompt() {
 		if def == "" {
-			return "", clierr.UsageError("需要輸入 %s", label)
+			return "", clierr.UsageError("%s", msg.T("input_required", label))
 		}
 		return def, nil
 	}
@@ -147,7 +147,7 @@ func Select(ctx context.Context, streams *iostreams.IOStreams, question string, 
 				}
 				_, _ = fmt.Fprintf(streams.ErrOut, "  %s %d) %s\n", mark, i+1, opt)
 			}
-			_, _ = fmt.Fprint(streams.ErrOut, "請輸入號碼 (Enter 選擇預設): ")
+			_, _ = fmt.Fprint(streams.ErrOut, msg.T("select_prompt"))
 		})
 		if err != nil {
 			return 0, err
@@ -159,7 +159,7 @@ func Select(ctx context.Context, streams *iostreams.IOStreams, question string, 
 		if convErr == nil && n >= 1 && n <= len(options) {
 			return n - 1, nil
 		}
-		_, _ = fmt.Fprintf(streams.ErrOut, "請輸入 1 到 %d 之間的號碼。\n", len(options))
+		_, _ = fmt.Fprintln(streams.ErrOut, msg.T("select_out_of_range", len(options)))
 	}
 }
 
@@ -187,7 +187,7 @@ func Ask(ctx context.Context, streams *iostreams.IOStreams, question string, def
 		case "n", "no", "否":
 			return false, nil
 		}
-		_, _ = fmt.Fprintln(streams.ErrOut, "請輸入 y 或 n。")
+		_, _ = fmt.Fprintln(streams.ErrOut, msg.T("yes_or_no"))
 	}
 }
 
@@ -197,7 +197,7 @@ func ConfirmCtx(ctx context.Context, streams *iostreams.IOStreams, yes bool, que
 		return nil
 	}
 	if !streams.CanPrompt() {
-		return clierr.UsageError("refusing to continue without confirmation: pass --yes to confirm (%s)", question)
+		return clierr.UsageError("%s", msg.T("confirm_needs_yes", question))
 	}
 	answer, err := Answer(ctx, streams, func() {
 		_, _ = fmt.Fprintf(streams.ErrOut, "%s [y/N] ", question)
@@ -206,7 +206,7 @@ func ConfirmCtx(ctx context.Context, streams *iostreams.IOStreams, yes bool, que
 		return err
 	}
 	switch strings.ToLower(answer) {
-	case "y", "yes":
+	case "y", "yes", "是":
 		return nil
 	}
 	return clierr.ErrCanceled

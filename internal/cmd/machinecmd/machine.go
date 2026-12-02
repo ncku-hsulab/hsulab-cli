@@ -63,7 +63,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			items := resp.JSON200.Items
 			return printer.Print(items, func(t *output.Table) {
-				t.Header("NAME", "KIND", "ONLINE", "OS", "VERSION", "POLICY")
+				t.Header(msg.T("col_name"), msg.T("col_kind"), msg.T("col_online"), "OS", msg.T("col_version"), msg.T("col_policy"))
 				for _, m := range items {
 					t.Row(m.Name, string(m.Kind), yesNo(m.Online), deref(m.Os), deref(m.DaemonVersion), strconv.Itoa(m.PolicyVersion))
 				}
@@ -101,13 +101,13 @@ func newShowCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			m := resp.JSON200
 			return printer.Print(m, func(t *output.Table) {
-				t.Field("Name", m.Name)
-				t.Field("Kind", string(m.Kind))
-				t.Field("Online", yesNo(m.Online))
-				t.Field("Version", deref(m.DaemonVersion))
-				t.Field("Policy", strconv.Itoa(m.PolicyVersion))
-				t.Field("Services", strconv.Itoa(len(m.Services)))
-				t.Field("Grants", strconv.Itoa(len(m.Grants)))
+				t.Field(msg.T("label_name"), m.Name)
+				t.Field(msg.T("label_kind"), string(m.Kind))
+				t.Field(msg.T("label_online"), yesNo(m.Online))
+				t.Field(msg.T("label_version"), deref(m.DaemonVersion))
+				t.Field(msg.T("label_policy"), strconv.Itoa(m.PolicyVersion))
+				t.Field(msg.T("label_services"), strconv.Itoa(len(m.Services)))
+				t.Field(msg.T("label_grants"), strconv.Itoa(len(m.Grants)))
 			})
 		},
 	}
@@ -139,9 +139,8 @@ by this command; hsulabd removes them only through a signed instruction.`,
 			if preview.JSON200 == nil {
 				return apiError(preview.StatusCode(), preview.Body)
 			}
-			fmt.Fprintf(f.IOStreams.ErrOut, "Removing %s will revoke %d grants, delete %d routes and keep %d local accounts.\n",
-				args[0], len(preview.JSON200.Grants), len(preview.JSON200.Routes), len(preview.JSON200.LocalAccounts))
-			if err := cmdutil.Confirm(f.IOStreams, yes, "Remove "+args[0]+"?"); err != nil {
+			fmt.Fprintln(f.IOStreams.ErrOut, msg.T("remove_impact", args[0], len(preview.JSON200.Grants), len(preview.JSON200.Routes), len(preview.JSON200.LocalAccounts)))
+			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_remove", args[0])); err != nil {
 				return err
 			}
 			body, err := json.Marshal(connectapi.DeleteMachineRequest{ConfirmName: args[0]})
@@ -159,7 +158,7 @@ by this command; hsulabd removes them only through a signed instruction.`,
 			if err != nil {
 				return err
 			}
-			return printer.Print(map[string]any{"removed": true, "machine": args[0]}, func(t *output.Table) { t.Field("Result", "removed "+args[0]) })
+			return printer.Print(map[string]any{"removed": true, "machine": args[0]}, func(t *output.Table) { t.Field(msg.T("label_result"), msg.T("removed", args[0])) })
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
@@ -175,8 +174,8 @@ func newRenameCmd() *cobra.Command {
 			return &clierr.Error{
 				Exit:    clierr.ExitError,
 				Code:    "rename_unavailable",
-				Message: "Connect's API has no rename operation yet",
-				Hint:    "a contract change is needed in hsulab-connect/api/openapi.yaml",
+				Message: msg.T("rename_unavailable"),
+				Hint:    msg.T("hint_rename_unavailable"),
 			}
 		},
 	}
@@ -194,10 +193,10 @@ that join with a token start with no grants.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if count < 1 || count > 1000 {
-				return clierr.UsageError("--count must be between 1 and 1000")
+				return clierr.UsageError("%s", msg.T("bad_count"))
 			}
 			if expires <= 0 || expires > 7*24*time.Hour {
-				return clierr.UsageError("--expires must be above zero and at most 168h")
+				return clierr.UsageError("%s", msg.T("bad_expires"))
 			}
 			key, err := enrollmentKey(f)
 			if err != nil {
@@ -248,8 +247,8 @@ that join with a token start with no grants.`,
 			}
 			return printer.Print(map[string]any{"token": token, "maxUses": count, "expiresAt": doc.ExpiresAt, "id": resp.JSON201.Id},
 				func(t *output.Table) {
-					t.Field("Token", token+"   (shown once)")
-					t.Field("Uses", fmt.Sprintf("up to %d", count))
+					t.Field(msg.T("label_token"), msg.T("shown_once", token))
+					t.Field(msg.T("label_uses"), msg.T("up_to", count))
 				})
 		},
 	}
@@ -275,14 +274,14 @@ func resolveMachine(ctx contextT, api *connectapi.ClientWithResponses, ref strin
 			return m.Id, nil
 		}
 	}
-	return connectapi.Id{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: "no machine named " + ref}
+	return connectapi.Id{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("no_machine", ref)}
 }
 
 func yesNo(b bool) string {
 	if b {
-		return "yes"
+		return msg.T("yes")
 	}
-	return "no"
+	return msg.T("no")
 }
 
 func deref(s *string) string {

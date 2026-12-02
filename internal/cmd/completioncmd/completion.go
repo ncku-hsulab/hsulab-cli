@@ -20,6 +20,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
@@ -79,7 +80,7 @@ func generate(root *cobra.Command, shell string, w io.Writer) error {
 	case "powershell":
 		return root.GenPowerShellCompletionWithDesc(w)
 	}
-	return clierr.UsageError("unknown shell %q (use %s)", shell, strings.Join(Shells, ", "))
+	return clierr.UsageError("%s", msg.T("unknown_shell", shell, strings.Join(Shells, ", ")))
 }
 
 // shellStatus is what is installed for one shell.
@@ -119,16 +120,22 @@ func Install(env *Env, root *cobra.Command, shell string) (shellStatus, error) {
 	if err != nil {
 		return shellStatus{}, err
 	}
+	if shell == "powershell" {
+		if err := env.checkPowerShellPolicy(); err != nil {
+			return shellStatus{}, err
+		}
+	}
 	var script bytes.Buffer
 	if err := generate(root, shell, &script); err != nil {
 		return shellStatus{}, err
 	}
+	block := rcBlock(shell, paths.script)
 	if err := writeFile(paths.script, script.Bytes()); err != nil {
-		return shellStatus{}, err
+		return shellStatus{}, env.blocked(err, paths.script, strings.TrimSpace(block))
 	}
 	if paths.rc != "" {
-		if err := setBlock(paths.rc, rcBlock(shell, paths.script)); err != nil {
-			return shellStatus{}, err
+		if err := setBlock(paths.rc, block); err != nil {
+			return shellStatus{}, env.blocked(err, paths.rc, blockBody(block))
 		}
 	}
 	return statusOf(env, shell)
@@ -200,12 +207,18 @@ shell's rc file; running it again updates both. Open a new shell to use it.`,
 					if auto {
 						return nil
 					}
-					return clierr.UsageError("could not tell your shell from $SHELL; pass --shell (%s)", strings.Join(Shells, ", "))
+					return clierr.UsageError("%s", msg.T("unknown_shell_env", strings.Join(Shells, ", ")))
 				}
 			}
 			status, err := Install(env, cmd.Root(), shell)
+			var sb *ScriptsBlockedError
+			if auto && errors.As(err, &sb) {
+				// The install script goes on; one line says how to turn completion on later.
+				cmdutil.Status(f.IOStreams, "%s %s", sb.Error(), msg.T("hint_scripts_blocked"))
+				return nil
+			}
 			if err != nil {
-				return err
+				return installError(err)
 			}
 			if auto {
 				// One line for install scripts.
@@ -213,7 +226,7 @@ shell's rc file; running it again updates both. Open a new shell to use it.`,
 				if status.RCFile != "" {
 					where = status.RCFile
 				}
-				cmdutil.Status(f.IOStreams, "Shell completion for %s set up in %s (undo: hsulab completion uninstall --shell %s).", shell, where, shell)
+				cmdutil.Status(f.IOStreams, "%s", msg.T("set_up", shell, where, shell))
 				return nil
 			}
 			printer, err := f.Printer()
@@ -221,12 +234,12 @@ shell's rc file; running it again updates both. Open a new shell to use it.`,
 				return err
 			}
 			return printer.Print(status, func(t *output.Table) {
-				t.Field("Shell", status.Shell)
-				t.Field("Script", status.Script)
+				t.Field(msg.T("label_shell"), status.Shell)
+				t.Field(msg.T("label_script"), status.Script)
 				if status.RCFile != "" {
-					t.Field("Added to", status.RCFile)
+					t.Field(msg.T("label_added_to"), status.RCFile)
 				}
-				t.Field("Next", "open a new shell; undo with `hsulab completion uninstall --shell "+shell+"`")
+				t.Field(msg.T("label_next"), msg.T("next_open_shell", shell))
 			})
 		},
 	}
@@ -261,11 +274,11 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			result := map[string]any{"detectedShell": env.DetectShell(), "shells": statuses}
 			return printer.Print(result, func(t *output.Table) {
-				t.Header("SHELL", "INSTALLED", "SCRIPT", "RC BLOCK")
+				t.Header(msg.T("col_shell"), msg.T("col_installed"), msg.T("col_script"), msg.T("col_rc_block"))
 				for _, s := range statuses {
-					block := "not needed"
+					block := msg.T("block_not_needed")
 					if s.RCFile != "" {
-						block = "missing in " + s.RCFile
+						block = msg.T("block_missing", s.RCFile)
 						if s.BlockPresent {
 							block = s.RCFile
 						}
@@ -298,12 +311,12 @@ Defaults to the detected shell; --all removes it from every shell.`,
 			shells := []string{shell}
 			switch {
 			case all && shell != "":
-				return clierr.UsageError("use either --shell or --all")
+				return clierr.UsageError("%s", msg.T("shell_or_all"))
 			case all:
 				shells = Shells
 			case shell == "":
 				if shells[0] = env.DetectShell(); shells[0] == "" {
-					return clierr.UsageError("could not tell your shell from $SHELL; pass --shell or --all")
+					return clierr.UsageError("%s", msg.T("unknown_shell_env_all"))
 				}
 			}
 			removed := make([]shellStatus, 0, len(shells))
@@ -319,7 +332,7 @@ Defaults to the detected shell; --all removes it from every shell.`,
 				return err
 			}
 			return printer.Print(map[string]any{"shells": removed}, func(t *output.Table) {
-				t.Header("SHELL", "REMOVED")
+				t.Header(msg.T("col_shell"), msg.T("col_removed"))
 				for _, s := range removed {
 					t.Row(s.Shell, yesNo(!s.ScriptPresent && !s.BlockPresent))
 				}
@@ -352,7 +365,7 @@ func newRefreshCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(map[string]any{"refreshed": refreshed}, func(t *output.Table) {
-				t.Field("Refreshed", strings.Join(refreshed, ", "))
+				t.Field(msg.T("label_refreshed"), strings.Join(refreshed, ", "))
 			})
 		},
 	}
@@ -360,9 +373,9 @@ func newRefreshCmd(f *cmdutil.Factory) *cobra.Command {
 
 func yesNo(b bool) string {
 	if b {
-		return "yes"
+		return msg.T("yes")
 	}
-	return "no"
+	return msg.T("no")
 }
 
 // ── paths and the rc block ──
@@ -379,6 +392,9 @@ type Env struct {
 	// derived) when empty.
 	PowerShellProfile string
 	lookupProfile     func() string
+	// PowerShellPolicy is the execution policy new PowerShell windows get; asked when empty.
+	PowerShellPolicy string
+	lookupPolicy     func() string
 }
 
 // CurrentEnv reads the environment.
@@ -405,11 +421,101 @@ func CurrentEnv() (*Env, error) {
 		env.ZDotDir = home
 	}
 	env.lookupProfile = lookupPowerShellProfile
+	env.lookupPolicy = lookupPowerShellPolicy
 	return env, nil
 }
 
-// lookupPowerShellProfile is replaced in tests.
-var lookupPowerShellProfile = askPowerShellProfile
+// lookupPowerShellProfile and lookupPowerShellPolicy are replaced in tests.
+var (
+	lookupPowerShellProfile = askPowerShellProfile
+	lookupPowerShellPolicy  = askPowerShellPolicy
+)
+
+// askPowerShellPolicy asks PowerShell for the execution policy a new window will have; "" when
+// no PowerShell answers. A -ExecutionPolicy given to the PowerShell that runs hsulab (install.ps1
+// is often started with Bypass) reaches child processes as PSExecutionPolicyPreference, so it is
+// removed: only the policy of the user's future windows decides whether the profile loads.
+func askPowerShellPolicy() string {
+	for _, name := range []string{"pwsh", "powershell"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		cmd := exec.CommandContext(ctx, path, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Get-ExecutionPolicy") //nolint:gosec // fixed command line
+		for _, kv := range os.Environ() {
+			if !strings.HasPrefix(strings.ToUpper(kv), "PSEXECUTIONPOLICYPREFERENCE=") {
+				cmd.Env = append(cmd.Env, kv)
+			}
+		}
+		out, err := cmd.Output()
+		cancel()
+		if policy := strings.TrimSpace(string(out)); err == nil && policy != "" {
+			return policy
+		}
+	}
+	return ""
+}
+
+// ScriptsBlockedError means PowerShell's execution policy would refuse to load the profile, so
+// adding completion there would only print a red error in every new window.
+type ScriptsBlockedError struct{ Policy string }
+
+func (e *ScriptsBlockedError) Error() string {
+	return msg.T("scripts_blocked", e.Policy)
+}
+
+// checkPowerShellPolicy refuses Restricted (the default on Windows clients) and AllSigned (the
+// script hsulab writes is not signed). RemoteSigned, Unrestricted and Bypass load local scripts.
+func (e *Env) checkPowerShellPolicy() error {
+	if e.GOOS != "windows" {
+		return nil
+	}
+	if e.PowerShellPolicy == "" && e.lookupPolicy != nil {
+		e.PowerShellPolicy = e.lookupPolicy()
+	}
+	switch strings.ToLower(e.PowerShellPolicy) {
+	case "restricted", "allsigned":
+		return &ScriptsBlockedError{Policy: e.PowerShellPolicy}
+	}
+	return nil
+}
+
+// WriteBlockedError means the rc file or script could not be written, typically Windows'
+// Controlled folder access protecting Documents, where the PowerShell profile lives.
+type WriteBlockedError struct {
+	Path, Line string
+	GOOS       string
+	Err        error
+}
+
+func (e *WriteBlockedError) Error() string { return msg.T("write_blocked", e.Path) }
+func (e *WriteBlockedError) Unwrap() error { return e.Err }
+
+// blocked wraps a permission failure writing path; line is what the user can add by hand.
+func (e *Env) blocked(err error, path, line string) error {
+	if err == nil || !fsutil.IsPermission(err) {
+		return err
+	}
+	return &WriteBlockedError{Path: path, Line: line, GOOS: e.GOOS, Err: err}
+}
+
+// installError turns the two known refusals into one line and what to do about it.
+func installError(err error) error {
+	var sb *ScriptsBlockedError
+	if errors.As(err, &sb) {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "powershell_scripts_blocked", Message: sb.Error(), Hint: msg.T("hint_scripts_blocked"), Err: err}
+	}
+	var wb *WriteBlockedError
+	if errors.As(err, &wb) {
+		hint := msg.T("hint_write_blocked", wb.Line)
+		if wb.GOOS == "windows" {
+			hint = msg.T("hint_write_blocked_windows", wb.Line)
+		}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "completion_not_writable", Message: wb.Error(), Hint: hint, Err: err}
+	}
+	return err
+}
 
 // askPowerShellProfile asks PowerShell for $PROFILE, which accounts for redirected Documents
 // folders; "" when no PowerShell is installed.
@@ -477,7 +583,7 @@ func (e *Env) paths(shell string) (shellPaths, error) {
 		}
 		return shellPaths{script: filepath.Join(own, "hsulab.ps1"), rc: profile, ownDir: true}, nil
 	}
-	return shellPaths{}, clierr.UsageError("unknown shell %q (use %s)", shell, strings.Join(Shells, ", "))
+	return shellPaths{}, clierr.UsageError("%s", msg.T("unknown_shell", shell, strings.Join(Shells, ", ")))
 }
 
 // rcBlock is the marked block that loads the script.
@@ -497,6 +603,13 @@ fi`, shQuote(filepath.Dir(script)))
 		body = fmt.Sprintf(`if (Test-Path -LiteralPath %[1]s) { . %[1]s }`, psQuote(script))
 	}
 	return blockStart + "\n" + body + "\n" + blockEnd + "\n"
+}
+
+// blockBody is the block without its markers: the line(s) a user adds by hand.
+func blockBody(block string) string {
+	body := strings.TrimPrefix(block, blockStart+"\n")
+	body = strings.TrimSuffix(body, blockEnd+"\n")
+	return strings.TrimSpace(body)
 }
 
 func hasBlock(data []byte) bool {

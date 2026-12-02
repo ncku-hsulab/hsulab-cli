@@ -51,7 +51,7 @@ A different existing file is kept unless --force is given; run this again after
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if dir != "" && cmd.Flags().Changed("target") {
-				return clierr.UsageError("--dir and --target cannot be combined")
+				return clierr.UsageError("%s", msg.T("dir_with_target"))
 			}
 			root, err := skillsDir(dir, target)
 			if err != nil {
@@ -66,9 +66,9 @@ A different existing file is kept unless --force is given; run this again after
 				return err
 			}
 			return printer.Print(result, func(t *output.Table) {
-				t.Field("Skill", result.Dir)
+				t.Field(msg.T("label_skill"), result.Dir)
 				for _, file := range result.Files {
-					t.Field(strings.ToUpper(file.Status[:1])+file.Status[1:], file.Path)
+					t.Field(fileStatus(file.Status), file.Path)
 				}
 			})
 		},
@@ -87,11 +87,11 @@ func skillsDir(dir, target string) (string, error) {
 	}
 	rel, ok := targets[target]
 	if !ok {
-		return "", clierr.UsageError("unknown --target %q (use claude or codex)", target)
+		return "", clierr.UsageError("%s", msg.T("unknown_target", target))
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", clierr.UsageError("cannot find the home directory (%v); pass --dir", err)
+		return "", clierr.UsageError("%s", msg.T("no_home", err))
 	}
 	return filepath.Join(home, rel), nil
 }
@@ -150,8 +150,8 @@ func install(src fs.FS, dest string, force bool) (*installResult, error) {
 		return nil, &clierr.Error{
 			Exit:    clierr.ExitConflict,
 			Code:    "skill_exists",
-			Message: "a different version of the skill is already installed: " + strings.Join(conflicts, ", "),
-			Hint:    "pass --force to replace it with this version's skill",
+			Message: msg.T("skill_exists", strings.Join(conflicts, ", ")),
+			Hint:    msg.T("hint_force"),
 			Details: map[string]any{"files": conflicts},
 		}
 	}

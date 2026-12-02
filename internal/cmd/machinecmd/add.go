@@ -2,7 +2,6 @@ package machinecmd
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -19,12 +18,6 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
-
-// nameRuleMessage is shown when a machine name breaks the DNS-label rule.
-const nameRuleMessage = "機器名稱只能使用小寫英文字母、數字與連字號（-），不能以連字號開頭或結尾，長度為 1 到 40 個字元"
-
-// sshTargetHint is shown when the SSH target is not user@host.
-const sshTargetHint = "請輸入 user@host，例如 ops@gpu1.example.edu"
 
 // addRequest holds the flags of `machine add`.
 type addRequest struct {
@@ -80,7 +73,7 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 		return guidedThis, nil
 	}
 	if headless {
-		choice, err := cmdutil.Select(ctx, streams, "要加入哪台？", []string{"在另一台裝置核准（顯示代碼）", "另一台（透過 SSH）"}, 0)
+		choice, err := cmdutil.Select(ctx, streams, msg.T("which_machine"), []string{msg.T("opt_code_elsewhere"), msg.T("opt_other_ssh")}, 0)
 		if err != nil {
 			return 0, err
 		}
@@ -96,7 +89,7 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 		return 0, err
 	}
 	if !stored {
-		choice, err := cmdutil.Select(ctx, streams, "這台電腦需要登入 Portal 帳號。", []string{"用瀏覽器登入", "在另一台裝置核准（顯示代碼）"}, 0)
+		choice, err := cmdutil.Select(ctx, streams, msg.T("needs_portal_sign_in"), []string{msg.T("opt_browser_sign_in"), msg.T("opt_code_elsewhere")}, 0)
 		if err != nil {
 			return 0, err
 		}
@@ -104,7 +97,7 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 			return guidedCode, nil
 		}
 	}
-	choice, err := cmdutil.Select(ctx, streams, "要加入哪台？", []string{"這台電腦", "另一台（透過 SSH）"}, 0)
+	choice, err := cmdutil.Select(ctx, streams, msg.T("which_machine"), []string{msg.T("opt_this_computer"), msg.T("opt_other_ssh")}, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -119,10 +112,10 @@ func chooseGuided(ctx context.Context, f *cmdutil.Factory, req addRequest) (guid
 func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	streams := f.IOStreams
 	if req.joinSecret != "" && req.kind != "LAB" {
-		return clierr.UsageError("--join-secret 只用於 LAB 機器，請加上 --kind LAB")
+		return clierr.UsageError("%s", msg.T("join_secret_lab_only"))
 	}
 	if req.name != "" && !validMachineName(req.name) {
-		return clierr.UsageError("%s", nameRuleMessage)
+		return clierr.UsageError("%s", msg.T("name_rule"))
 	}
 	if req.code {
 		return runCodeEnrollment(ctx, f, req)
@@ -190,9 +183,9 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	chooser := newNameChooser(streams, req.yes, listedMachineNames(api))
 	label := localDeviceLabel()
 	if req.target != "" {
-		cmdutil.Status(streams, "將透過 SSH 在 %s 安裝 hsulabd、產生機器金鑰，並用你的裝置金鑰簽署加入。\n安裝時遠端的 sudo 可能會要求輸入密碼。", req.target)
+		cmdutil.Status(streams, "%s", msg.T("plan_ssh", req.target))
 	} else {
-		cmdutil.Status(streams, "將在這台電腦安裝 hsulabd、產生機器金鑰，並用你的裝置金鑰簽署加入。\n安裝需要系統管理員權限，系統會要求輸入 sudo 密碼。")
+		cmdutil.Status(streams, "%s", msg.T("plan_local"))
 	}
 	if err := devicecmd.EnsureChain(ctx, f, authcmd.DeviceSession(f), label, false); err != nil {
 		return err
@@ -210,12 +203,12 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	if err != nil {
 		return err
 	}
-	cmdutil.Status(streams, "已加入 %s", res.Name)
+	cmdutil.Status(streams, "%s", msg.T("added", res.Name))
 	printer, err := f.Printer()
 	if err != nil {
 		return err
 	}
-	cmdutil.Status(streams, "下一步：執行 hsulab machine list 查看這台機器。")
+	cmdutil.Status(streams, "%s", msg.T("next_machine_list"))
 	return printer.Print(res, func(t *output.Table) {
 		t.Field("Machine", res.Name+" ("+res.MachineID+")")
 		if res.MachineWords != "" {
@@ -262,7 +255,7 @@ func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 		keep := plan.keepInstalledOnNameConflict && isNameConflict(err)
 		if res.installed && !keep {
 			if rbErr := plan.rollback(context.WithoutCancel(ctx)); rbErr != nil {
-				return res, &clierr.Error{Exit: clierr.ExitError, Code: "rollback_failed", Message: "無法移除剛安裝的 hsulabd", Hint: "請執行 hsulab daemon uninstall --purge", Err: rbErr}
+				return res, &clierr.Error{Exit: clierr.ExitError, Code: "rollback_failed", Message: msg.T("rollback_failed"), Hint: msg.T("rollback_hint"), Err: rbErr}
 			}
 		}
 		if ctx.Err() != nil {
@@ -270,17 +263,17 @@ func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 		}
 		if !isNameConflict(err) {
 			if res.installed {
-				cmdutil.Status(plan.chooser.streams, "加入失敗，已移除剛安裝的 hsulabd，沒有變更。")
+				cmdutil.Status(plan.chooser.streams, "%s", msg.T("failed_rolled_back"))
 			}
 			return res, err
 		}
 		if attempt >= maxNameAttempts {
-			return res, &clierr.Error{Exit: clierr.ExitConflict, Code: "name_taken", Message: "找不到可用的機器名稱，請用 --name 指定一個", Err: err}
+			return res, &clierr.Error{Exit: clierr.ExitConflict, Code: "name_taken", Message: msg.T("no_free_name"), Err: err}
 		}
 		plan.chooser.reject(name)
 		if explicit {
 			if !plan.chooser.interactive {
-				return res, &clierr.Error{Exit: clierr.ExitConflict, Code: "name_taken", Message: fmt.Sprintf("機器名稱 %s 已被使用，可改用 --name %s-2", name, name), Err: err}
+				return res, &clierr.Error{Exit: clierr.ExitConflict, Code: "name_taken", Message: msg.T("name_taken_try", name, name), Err: err}
 			}
 			explicit = false
 		}
@@ -294,24 +287,24 @@ func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 // removed again by then.
 func canceledError(streams *iostreams.IOStreams, installed bool) error {
 	if installed {
-		cmdutil.Status(streams, "已取消，已移除剛安裝的 hsulabd，沒有變更。")
+		cmdutil.Status(streams, "%s", msg.T("canceled_rolled_back"))
 	} else {
-		cmdutil.Status(streams, "已取消，沒有變更。")
+		cmdutil.Status(streams, "%s", msg.T("canceled_no_change"))
 	}
-	return &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消"}
+	return &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: msg.T("canceled")}
 }
 
 // promptSSHTarget asks for user@host until the answer is a valid SSH target.
 func promptSSHTarget(ctx context.Context, streams *iostreams.IOStreams) (string, error) {
 	for {
-		answer, err := cmdutil.Prompt(ctx, streams, "SSH 目標 (user@host)", "")
+		answer, err := cmdutil.Prompt(ctx, streams, msg.T("ssh_target_prompt"), "")
 		if err != nil {
 			return "", err
 		}
 		if sshTargetPattern.MatchString(answer) {
 			return answer, nil
 		}
-		cmdutil.Status(streams, sshTargetHint)
+		cmdutil.Status(streams, "%s", msg.T("ssh_target_hint"))
 	}
 }
 
@@ -323,19 +316,19 @@ func checkLocalPrivileges(streams *iostreams.IOStreams) error {
 		if daemoncmd.Elevated() {
 			return nil
 		}
-		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: "在這台 Windows 電腦加入需要系統管理員權限", Hint: "請用「以系統管理員身分執行」開啟 PowerShell 後再執行 hsulab machine add，或改用 --ssh user@host"}
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("windows_needs_admin"), Hint: msg.T("windows_admin_or_ssh", "hsulab machine add")}
 	}
 	if os.Geteuid() == 0 || streams.CanPrompt() {
 		return nil
 	}
-	return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: "非互動模式加入這台電腦需要系統管理員權限", Hint: "請在終端機執行 hsulab machine add，或加上 --ssh user@host"}
+	return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("noninteractive_admin"), Hint: msg.T("noninteractive_hint")}
 }
 
 // localDeviceLabel names this computer in the person's device list.
 func localDeviceLabel() string {
 	host, _ := os.Hostname()
 	if host == "" {
-		return "這台電腦"
+		return msg.T("this_computer")
 	}
 	return host
 }

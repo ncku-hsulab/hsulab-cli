@@ -43,10 +43,12 @@ func (h *scmHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, stat
 			case svc.Stop, svc.Shutdown:
 				status <- svc.Status{State: svc.StopPending}
 				cancel()
-				<-errc
+				err := <-errc // the run ends after cancel; its error is the cancellation
+				_ = err
 				return false, 0
 			}
-		case <-errc:
+		case err := <-errc:
+			_ = err
 			// A restart or removal ends the run; the SCM restarts the service on failure.
 			return false, 1
 		}

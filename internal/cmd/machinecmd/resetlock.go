@@ -76,7 +76,7 @@ var resetLockSudo = func(ctx context.Context, request []byte) (json.RawMessage, 
 	cmd.Stdout = &out
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return nil, &clierr.Error{Exit: clierr.ExitForbidden, Code: "reset_lock_sign_failed", Message: "signing the machine version with sudo did not succeed", Err: err}
+		return nil, &clierr.Error{Exit: clierr.ExitForbidden, Code: "reset_lock_sign_failed", Message: msg.T("reset_sign_failed"), Err: err}
 	}
 	return out.Bytes(), nil
 }
@@ -116,7 +116,7 @@ func runResetLock(ctx context.Context, f *cmdutil.Factory, d lockDaemon, yes boo
 		return err
 	}
 	if st.MachineID == "" {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "machine_not_enrolled", Message: "this machine has no policy yet; enroll it first"}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "machine_not_enrolled", Message: msg.T("not_enrolled")}
 	}
 	machineID, err := parseID(st.MachineID)
 	if err != nil {
@@ -145,7 +145,7 @@ func runResetLock(ctx context.Context, f *cmdutil.Factory, d lockDaemon, yes boo
 		return err
 	}
 	return printer.Print(map[string]string{"machine": st.MachineID, "machineName": res.MachineName, "signers": signerList(res.Signers)}, func(t *output.Table) {
-		t.Field("reset-lock", "sent to HsuLab Connect for "+res.MachineName+"; the machine takes the new version through the relay")
+		t.Field("reset-lock", msg.T("reset_sent", res.MachineName))
 	})
 }
 
@@ -185,8 +185,7 @@ func pinToChain(ctx context.Context, r pinRequest) (resetResult, error) {
 	if err != nil {
 		return resetResult{}, err
 	}
-	question := fmt.Sprintf("Machine words: %s\nNew signer-chain words: %s\nSigners: %s -> %s (grants and services are kept)\nSign the new version and link this machine to your new chain?",
-		words, signerWords([]policy.SignerChain{in.Signer}), signerList(old), signerList([]policy.SignerChain{in.Signer}))
+	question := msg.T("confirm_reset", words, signerWords([]policy.SignerChain{in.Signer}), signerList(old), signerList([]policy.SignerChain{in.Signer}))
 	if err := r.Confirm(question); err != nil {
 		return resetResult{}, err
 	}
@@ -221,8 +220,8 @@ func pinToChain(ctx context.Context, r pinRequest) (resetResult, error) {
 func checkRecentSignIn(token string, now time.Time) error {
 	refused := &clierr.Error{
 		Exit: clierr.ExitForbidden, Code: "recent_verification_required",
-		Message: "the chain reset needs a sign-in made in the last five minutes",
-		Hint:    "run hsulab auth login, then run sudo hsulab machine reset-lock again",
+		Message: msg.T("reset_needs_recent"),
+		Hint:    msg.T("hint_reset_needs_recent"),
 	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {

@@ -45,12 +45,7 @@ func openTerminalIf(interactive bool) *os.File {
 // promptAccountCreation asks on the terminal before the target creates a missing account the person
 // is mapped to. It explains the fixed operations and how to undo them, and accepts only y or yes.
 func promptAccountCreation(tty io.ReadWriter, machine, account string) (bool, error) {
-	_, err := fmt.Fprintf(tty,
-		"hsulab: the account %q does not exist on %s, and your access maps to it.\n"+
-			"Creating it runs fixed operations on that machine: useradd (creating the account and its home\n"+
-			"directory) and the group changes the account map lists. Undo later with:\n"+
-			"  hsulab machine accounts remove %s %s\n"+
-			"Create the account? [y/N] ", account, machine, machine, account)
+	_, err := fmt.Fprint(tty, msg.T("account_prompt", account, machine, machine, account))
 	if err != nil {
 		return false, err
 	}
@@ -58,7 +53,8 @@ func promptAccountCreation(tty io.ReadWriter, machine, account string) (bool, er
 	if err != nil && !errors.Is(err, io.EOF) {
 		return false, err
 	}
-	return strings.EqualFold(strings.TrimSpace(answer), "y") || strings.EqualFold(strings.TrimSpace(answer), "yes"), nil
+	a := strings.TrimSpace(answer)
+	return strings.EqualFold(a, "y") || strings.EqualFold(a, "yes") || a == "是", nil
 }
 
 // needsAccount reports whether a login to account on m should first ask for its creation: the
@@ -93,7 +89,7 @@ func requestAccountCreation(ctx context.Context, stderr io.Writer, remote Accoun
 			return err
 		}
 		if !ok {
-			return &clierr.Error{Exit: clierr.ExitForbidden, Code: "account_creation_declined", Message: fmt.Sprintf("account %q was not created on %s", account, m.Name)}
+			return &clierr.Error{Exit: clierr.ExitForbidden, Code: "account_creation_declined", Message: msg.T("account_declined", account, m.Name)}
 		}
 	}
 	pending := tty == nil
@@ -102,8 +98,7 @@ func requestAccountCreation(ctx context.Context, stderr io.Writer, remote Accoun
 		return err
 	}
 	if pending && stderr != nil {
-		_, _ = fmt.Fprintf(stderr, "hsulab: approve creating account %q on %s here: %s\n",
-			account, m.Name, AccountConfirmURL(origin, m.Name, id))
+		_, _ = fmt.Fprintln(stderr, msg.T("account_approve_here", account, m.Name, AccountConfirmURL(origin, m.Name, id)))
 	}
 	return waitAccountCreation(ctx, remote, m, id, account)
 }
@@ -123,10 +118,10 @@ func waitAccountCreation(ctx context.Context, remote AccountRemote, m Machine, i
 			if code == "" {
 				code = "account_creation_" + strings.ToLower(status)
 			}
-			return &clierr.Error{Exit: clierr.ExitForbidden, Code: code, Message: fmt.Sprintf("account %q on %s was not created", account, m.Name)}
+			return &clierr.Error{Exit: clierr.ExitForbidden, Code: code, Message: msg.T("account_not_created", account, m.Name)}
 		}
 		if time.Now().After(deadline) {
-			return &clierr.Error{Exit: clierr.ExitError, Code: "account_creation_timeout", Message: fmt.Sprintf("account %q on %s is still being created; try the login again", account, m.Name)}
+			return &clierr.Error{Exit: clierr.ExitError, Code: "account_creation_timeout", Message: msg.T("account_pending", account, m.Name)}
 		}
 		select {
 		case <-ctx.Done():

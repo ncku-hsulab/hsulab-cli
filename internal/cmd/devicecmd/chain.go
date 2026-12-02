@@ -85,15 +85,15 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 		return nil
 	case chainLink:
 		if len(keys) == 0 {
-			cmdutil.Status(streams, "你的帳號有 passkey，裝置鏈必須由 passkey 開始。正在開啟瀏覽器，請用 passkey 確認這台電腦。")
+			cmdutil.Status(streams, "%s", msg.T("chain_link_passkey"))
 		} else {
-			cmdutil.Status(streams, "這台電腦還不在你的裝置鏈中。正在開啟瀏覽器，請用 passkey 或其他已加入的裝置確認。")
+			cmdutil.Status(streams, "%s", msg.T("chain_link_other"))
 		}
 		return env.link(ctx)
 	}
 	err = env.firstUse(ctx)
 	if isRefusal(err, "recent_verification_required") {
-		cmdutil.Status(streams, "剛才的登入不夠新，無法開始裝置鏈。正在重新登入一次。")
+		cmdutil.Status(streams, "%s", msg.T("chain_relogin"))
 		if err := env.login(ctx); err != nil {
 			return err
 		}
@@ -109,7 +109,7 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 	if err != nil {
 		return explainFirstUseError(err)
 	}
-	cmdutil.Status(streams, "已用這台電腦開始你的裝置鏈，Connect 已記錄。")
+	cmdutil.Status(streams, "%s", msg.T("chain_started"))
 	return nil
 }
 
@@ -152,7 +152,7 @@ func (c *liveChain) chainKeys(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	if list.JSON200 == nil {
-		return nil, fmt.Errorf("無法讀取裝置鏈（Connect HTTP %d）", list.StatusCode())
+		return nil, errors.New(msg.T("chain_unreadable", list.StatusCode()))
 	}
 	keys := make([]string, 0, len(list.JSON200.Items))
 	for _, item := range list.JSON200.Items {
@@ -164,7 +164,7 @@ func (c *liveChain) chainKeys(ctx context.Context) ([]string, error) {
 func (c *liveChain) hasPasskey(ctx context.Context) (bool, error) {
 	passkeys, err := listPasskeys(ctx, c.f)
 	if err != nil {
-		return false, fmt.Errorf("讀取你的 passkey: %w", err)
+		return false, fmt.Errorf("%s: %w", msg.T("read_passkeys"), err)
 	}
 	return len(passkeys) > 0, nil
 }
@@ -194,13 +194,13 @@ func decideRelink(ctx context.Context, streams *iostreams.IOStreams, err error) 
 	if !streams.CanPrompt() {
 		return false, err
 	}
-	cmdutil.Status(streams, "代碼已過期，這台電腦沒有加入。")
-	again, askErr := cmdutil.Ask(ctx, streams, "要重新產生代碼嗎？", true)
+	cmdutil.Status(streams, "%s", msg.T("code_expired_status"))
+	again, askErr := cmdutil.Ask(ctx, streams, msg.T("new_code_question"), true)
 	if askErr != nil {
 		return false, askErr
 	}
 	if !again {
-		return false, &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消，這台電腦沒有加入你的裝置鏈"}
+		return false, &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: msg.T("canceled_not_linked")}
 	}
 	return true, nil
 }
@@ -208,7 +208,7 @@ func decideRelink(ctx context.Context, streams *iostreams.IOStreams, err error) 
 func (c *liveChain) firstUse(ctx context.Context) error {
 	key, err := devicekey.Load(c.portal)
 	if err != nil {
-		return fmt.Errorf("準備這台電腦的金鑰: %w", err)
+		return fmt.Errorf("%s: %w", msg.T("prepare_key"), err)
 	}
 	return registerChainRoot(ctx, c.f, key, c.label)
 }
@@ -244,7 +244,7 @@ type rootRefused struct {
 	Code string
 }
 
-func (e *rootRefused) Error() string { return "Connect 拒絕開始裝置鏈（" + e.Code + "）" }
+func (e *rootRefused) Error() string { return msg.T("root_refused", e.Code) }
 
 func isRefusal(err error, code string) bool {
 	var refused *rootRefused
@@ -263,7 +263,7 @@ func registerChainRoot(ctx context.Context, f *cmdutil.Factory, key *devicekey.K
 		return err
 	}
 	if list.JSON200 == nil {
-		return fmt.Errorf("無法讀取裝置鏈（Connect HTTP %d）", list.StatusCode())
+		return errors.New(msg.T("chain_unreadable", list.StatusCode()))
 	}
 	pinned, err := key.Pinned()
 	if err != nil {
@@ -311,13 +311,13 @@ func registerChainRoot(ctx context.Context, f *cmdutil.Factory, key *devicekey.K
 	return &rootRefused{Code: problem.Code}
 }
 
-// explainFirstUseError turns a refused first link into a zh-Hant error with the next step.
+// explainFirstUseError turns a refused first link into an error with the next step.
 func explainFirstUseError(err error) error {
 	if isRefusal(err, "recent_verification_required") {
-		return &clierr.Error{Exit: clierr.ExitAuth, Code: "recent_verification_required", Message: "登入不夠新，無法開始裝置鏈", Hint: "執行 hsulab auth login 後再試一次", Err: err}
+		return &clierr.Error{Exit: clierr.ExitAuth, Code: "recent_verification_required", Message: msg.T("recent_login_needed"), Hint: msg.T("recent_login_hint"), Err: err}
 	}
 	if isRefusal(err, "passkey_root_required") {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "passkey_root_required", Message: "你的帳號有 passkey，裝置鏈必須由 passkey 開始", Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "passkey_root_required", Message: msg.T("passkey_root"), Err: err}
 	}
-	return &clierr.Error{Exit: clierr.ExitError, Code: "chain_failed", Message: "無法開始你的裝置鏈: " + err.Error(), Err: err}
+	return &clierr.Error{Exit: clierr.ExitError, Code: "chain_failed", Message: msg.T("chain_failed", err.Error()), Err: err}
 }

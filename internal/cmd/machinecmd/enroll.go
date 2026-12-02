@@ -67,7 +67,7 @@ func (systemSSH) Run(ctx context.Context, target, command string, stdin []byte, 
 		cmd.Stderr = os.Stderr
 	}
 	if err := cmd.Run(); err != nil {
-		return out.Bytes(), fmt.Errorf("ssh %s 失敗: %w", target, err)
+		return out.Bytes(), fmt.Errorf(msg.T("ssh_failed"), target, err)
 	}
 	return out.Bytes(), nil
 }
@@ -125,7 +125,7 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	res := enrollResult{Name: name, Kind: kind, Method: "ssh"}
 	// The local runner enrolls this computer, which has no SSH target: only a real target is checked.
 	if target != "" && !sshTargetPattern.MatchString(target) {
-		return res, clierr.UsageError("--ssh must be user@host or host, got %q", target)
+		return res, clierr.UsageError("%s", msg.T("ssh_target_form", target))
 	}
 	if err := installBinary(ctx, ssh, target); err != nil {
 		return res, err
@@ -133,7 +133,7 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	res.installed = true
 	raw, err := readIdentityWhenReady(ctx, ssh, target)
 	if err != nil {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_identity_failed", Message: "讀取 " + target + " 的機器金鑰失敗", Err: err}
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_identity_failed", Message: msg.T("ssh_identity_failed", target), Err: err}
 	}
 	var id localapi.Identity
 	if err := json.Unmarshal(raw, &id); err != nil {
@@ -148,11 +148,11 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 		return res, err
 	}
 	if enrollment.MachineId == (connectapi.Id{}) {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "machine_id_not_reserved", Message: "Connect 沒有為這次加入保留機器 ID"}
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "machine_id_not_reserved", Message: msg.T("machine_id_not_reserved")}
 	}
 	res.MachineID = enrollment.MachineId.String()
 	if enrollment.DeviceCode == nil {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "device_code_missing", Message: "Connect 沒有回傳裝置代碼"}
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "device_code_missing", Message: msg.T("device_code_missing")}
 	}
 	inputs, err := genesisInputsFor(ctx, api, key, id)
 	if err != nil {
@@ -171,7 +171,7 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 		return res, err
 	}
 	if _, err := ssh.Run(ctx, target, remoteGenesis, push, false); err != nil {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_genesis_failed", Message: "把簽署鏈送到 " + target + " 失敗", Err: err}
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_genesis_failed", Message: msg.T("ssh_genesis_failed", target), Err: err}
 	}
 	signerWords, err := approveEnrollment(ctx, api, enrollment.Id.String(), *enrollment.DeviceCode, approval)
 	if err != nil {
@@ -297,7 +297,7 @@ func genesisInputsFor(ctx context.Context, api *connectapi.ClientWithResponses, 
 	if !signing {
 		return genesisInputs{}, &clierr.Error{
 			Exit: clierr.ExitError, Code: "device_key_not_registered",
-			Message: "this CLI key is not in your device chain on Connect; sign in with `hsulab auth login` (browser) on this computer, or approve this device from one that is already a signing device",
+			Message: msg.T("cli_key_not_in_chain"),
 		}
 	}
 	machinePub, err := policy.DecodeBase64URL(id.Ed25519)
@@ -519,7 +519,7 @@ func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub,
 		res.MachineID = enrollment.MachineId.String()
 	}
 	if enrollment.VerificationUri == nil || enrollment.UserCode == nil || enrollment.PollSecret == nil {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "device_code_missing", Message: "Connect 沒有回傳代碼與輪詢密鑰"}
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "device_code_missing", Message: msg.T("code_and_secret_missing")}
 	}
 	if err := show(*enrollment.VerificationUri, *enrollment.UserCode); err != nil {
 		return res, err
@@ -543,7 +543,7 @@ func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub,
 		}
 		switch resp.JSON200.Status {
 		case connectapi.EnrollmentStatusAPPROVED:
-			fmt.Fprintln(out, "已在 Portal 核准。")
+			fmt.Fprintln(out, msg.T("approved_in_portal"))
 			// The poll itself carries the genesis document (method A, with the poll secret).
 			var approved struct {
 				Approval         json.RawMessage   `json:"approval"`
@@ -551,7 +551,7 @@ func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub,
 				MachineProof     []json.RawMessage `json:"machineProof"`
 			}
 			if err := json.Unmarshal(resp.Body, &approved); err != nil || len(approved.Approval) == 0 {
-				return res, &clierr.Error{Exit: clierr.ExitError, Code: "genesis_missing", Message: "已核准，但 Connect 的回應沒有核准文件"}
+				return res, &clierr.Error{Exit: clierr.ExitError, Code: "genesis_missing", Message: msg.T("genesis_missing")}
 			}
 			res.SignerWords = approved.SignerChainWords
 			signers, err := genesisSigners(approved.Approval)
@@ -570,7 +570,7 @@ func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub,
 			}
 			return res, nil
 		case connectapi.EnrollmentStatusEXPIRED:
-			return res, &clierr.Error{Exit: clierr.ExitError, Code: "enrollment_expired", Message: "加入請求在核准前已過期，這台機器沒有加入"}
+			return res, &clierr.Error{Exit: clierr.ExitError, Code: "enrollment_expired", Message: msg.T("enrollment_expired")}
 		}
 	}
 }
@@ -656,7 +656,7 @@ func installBinary(ctx context.Context, ssh sshRunner, target string) error {
 		return err
 	}
 	if _, err := ssh.Run(ctx, target, install, nil, true); err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: "在 " + target + " 安裝 hsulabd 失敗", Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: msg.T("ssh_install_failed", target), Err: err}
 	}
 	return nil
 }
@@ -665,7 +665,7 @@ func installBinary(ctx context.Context, ssh sshRunner, target string) error {
 // variable so tests can supply bytes without a network.
 var fetchRemoteBinary = func(ctx context.Context, goos, goarch string) ([]byte, error) {
 	if !semver.IsValid(build.Version) {
-		return nil, clierr.UsageError("這個 hsulab 不是正式發行版（%s），無法安裝到遠端機器；請使用正式發行版的 hsulab", build.Version)
+		return nil, clierr.UsageError("%s", msg.T("not_release_build", build.Version))
 	}
 	client := &http.Client{Timeout: 5 * time.Minute}
 	return update.VerifiedBinary(ctx, client, build.Version, goos, goarch)
@@ -681,7 +681,7 @@ var fetchRemoteBinary = func(ctx context.Context, goos, goarch string) ([]byte, 
 func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) error {
 	raw, err := ssh.Run(ctx, target, remotePlatform, nil, false)
 	if err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_platform_failed", Message: "讀取 " + target + " 的系統類型失敗", Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_platform_failed", Message: msg.T("ssh_platform_failed", target), Err: err}
 	}
 	goos, goarch, err := parsePlatform(string(raw))
 	if err != nil {
@@ -702,18 +702,18 @@ func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) err
 	if !semver.IsValid(build.Version) {
 		return &clierr.Error{
 			Exit: clierr.ExitError, Code: "dev_build_no_copy",
-			Message: "這個 hsulab 是開發版，無法把 hsulab 複製到遠端機器；遠端的 hsulab 與這個版本不同（或尚未安裝）。請改用正式發行版的 hsulab 再安裝",
+			Message: msg.T("dev_build_no_copy"),
 		}
 	}
 	bin, err := fetchRemoteBinary(ctx, goos, goarch)
 	if err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "remote_binary_unverified", Message: "無法取得經驗證的 hsulab 發行版（" + goos + "/" + goarch + "）", Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "remote_binary_unverified", Message: msg.T("remote_binary_unverified", goos, goarch), Err: err}
 	}
 	if remote != "" && remote == sha256Hex(bin) {
 		return nil
 	}
 	if _, err := ssh.Run(ctx, target, remoteUpload, bin, false); err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_upload_failed", Message: "複製 hsulab 到 " + target + " 失敗", Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_upload_failed", Message: msg.T("ssh_upload_failed", target), Err: err}
 	}
 	return nil
 }
@@ -722,7 +722,7 @@ func uploadVerifiedBinary(ctx context.Context, ssh sshRunner, target string) err
 func remoteBinaryHash(ctx context.Context, ssh sshRunner, target string) (string, error) {
 	raw, err := ssh.Run(ctx, target, remoteHash, nil, false)
 	if err != nil {
-		return "", &clierr.Error{Exit: clierr.ExitError, Code: "ssh_hash_failed", Message: "讀取 " + target + " 上的 hsulab 失敗", Err: err}
+		return "", &clierr.Error{Exit: clierr.ExitError, Code: "ssh_hash_failed", Message: msg.T("ssh_hash_failed", target), Err: err}
 	}
 	h := strings.ToLower(strings.TrimSpace(string(raw)))
 	if len(h) != sha256.Size*2 || strings.Trim(h, "0123456789abcdef") != "" {
@@ -756,7 +756,7 @@ func sha256Hex(data []byte) string {
 func parsePlatform(out string) (goos, goarch string, err error) {
 	fields := strings.Fields(out)
 	if len(fields) != 2 {
-		return "", "", fmt.Errorf("無法判斷遠端系統類型：%q", strings.TrimSpace(out))
+		return "", "", errors.New(msg.T("remote_platform_unknown", strings.TrimSpace(out)))
 	}
 	switch fields[0] {
 	case "Linux":
@@ -764,7 +764,7 @@ func parsePlatform(out string) (goos, goarch string, err error) {
 	case "Darwin":
 		goos = "darwin"
 	default:
-		return "", "", clierr.UsageError("遠端系統 %s 不支援自動安裝", fields[0])
+		return "", "", clierr.UsageError("%s", msg.T("remote_os_unsupported", fields[0]))
 	}
 	switch fields[1] {
 	case "x86_64", "amd64":
@@ -772,7 +772,7 @@ func parsePlatform(out string) (goos, goarch string, err error) {
 	case "arm64", "aarch64":
 		goarch = "arm64"
 	default:
-		return "", "", clierr.UsageError("遠端處理器 %s 不支援自動安裝", fields[1])
+		return "", "", clierr.UsageError("%s", msg.T("remote_arch_unsupported", fields[1]))
 	}
 	return goos, goarch, nil
 }
@@ -792,7 +792,7 @@ var portalOriginPattern = regexp.MustCompile(`^https?://[A-Za-z0-9.:\[\]-]+$`)
 // remoteInstallFor is remoteInstall with --portal, for a Portal origin that the remote daemon must trust.
 func remoteInstallFor(origin string) (string, error) {
 	if !portalOriginPattern.MatchString(origin) {
-		return "", clierr.UsageError("the Portal origin %q cannot be passed to a remote machine", origin)
+		return "", clierr.UsageError("%s", msg.T("portal_origin_remote", origin))
 	}
 	return remoteInstall + " --portal '" + origin + "'", nil
 }

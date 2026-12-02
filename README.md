@@ -175,7 +175,7 @@ approve in the Portal.
 | `-o json`, `-o yaml`, `-o table` | Output format. JSON is the default when stdout is not a terminal. |
 | `--jq <expr>` | Filter JSON output with a jq expression. |
 | `--yes` | Confirm destructive actions; required when there is no terminal. |
-| Errors | Printed to stderr; as `{"error": {"code", "message", "hint", "details", "exitCode"}}` for programs. |
+| Errors | Printed to stderr as one line and a hint; as `{"error": {"code", "message", "hint", "details", "exitCode"}}` for programs. `HSULAB_DEBUG=1` also prints the details on a terminal. |
 
 Exit statuses: `0` success, `1` error, `2` usage, `3` not signed in, `4` forbidden, `5` conflict
 (re-read and retry), `6` invalid input, `7` not found, `8` rate limited, `130` canceled.
@@ -183,6 +183,12 @@ Exit statuses: `0` success, `1` error, `2` usage, `3` not signed in, `4` forbidd
 Environment: `HSULAB_PORTAL` selects a Portal, `HSULAB_CONFIG_DIR` the settings directory,
 `HSULAB_CREDENTIAL_STORE=file` forces the file credential store, `HSULAB_NO_UPDATE_NOTIFIER=1`
 silences update notices.
+
+Language: messages follow the system locale — `HSULAB_LANG`, then `LC_ALL`, `LC_MESSAGES`, `LANG`,
+then the Windows display language. Any `zh*` locale shows 繁體中文, everything else English
+(`HSULAB_LANG=en` or `HSULAB_LANG=zh-Hant` to choose). Commands, flags, error codes and JSON/YAML
+output are the same in both. Messages from the Portal and the website are shown as the server
+wrote them. On Windows the console is switched to UTF-8 while hsulab runs.
 
 ## Documentation
 

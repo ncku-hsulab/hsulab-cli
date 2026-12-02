@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -140,6 +141,14 @@ func daemon() *localapi.Client {
 	return localapi.NewClient(localapi.Endpoint)
 }
 
+// daemonInstallHint says how to start hsulabd on this platform.
+func daemonInstallHint() string {
+	if runtime.GOOS == "windows" {
+		return msg.T("daemon_install_win")
+	}
+	return msg.T("daemon_install_unix")
+}
+
 // daemonError turns a local API failure into a CLI error with a stable code.
 func daemonError(err error) error {
 	var p *localapi.Problem
@@ -148,7 +157,7 @@ func daemonError(err error) error {
 	}
 	return &clierr.Error{
 		Exit: clierr.ExitError, Code: "daemon_unavailable",
-		Message: "hsulabd is not running", Hint: "start it with `sudo hsulab daemon install`",
+		Message: msg.T("daemon_not_running"), Hint: daemonInstallHint(),
 		Err: err,
 	}
 }
@@ -262,7 +271,7 @@ someone is impersonating it. Run this only when you reinstalled or reset that ma
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 			if !names.ValidLabel(name) {
-				return clierr.UsageError("the machine name may use only letters, digits and hyphens")
+				return clierr.UsageError("%s", msg.T("bad_machine_name"))
 			}
 			a, err := readAccess(cmd.Context(), f)
 			if err != nil {
@@ -270,9 +279,9 @@ someone is impersonating it. Run this only when you reinstalled or reset that ma
 			}
 			m, ok := a.machineByName(name)
 			if !ok {
-				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: fmt.Sprintf("no machine named %q is reachable", name)}
+				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("machine_not_found", name)}
 			}
-			question := "信任 " + name + " 的新加密金鑰嗎？只有在你確認是你本人重新安裝或重設了這台機器時才應信任。"
+			question := msg.T("trust_question", name)
 			if err := cmdutil.Confirm(f.IOStreams, yes, question); err != nil {
 				return err
 			}
@@ -306,18 +315,18 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if localPort != 0 && !enable {
-				return clierr.UsageError("--port applies to connect on only")
+				return clierr.UsageError("%s", msg.T("port_on_only"))
 			}
 			if localPort < 0 || localPort > 65535 {
-				return clierr.UsageError("--port must be between 1 and 65535")
+				return clierr.UsageError("%s", msg.T("port_range"))
 			}
 			svc, machineName, ok := strings.Cut(args[0], ".")
 			if !ok || svc == "" || machineName == "" {
-				return clierr.UsageError("name the service as <service>.<machine>, for example jupyter.gpu1")
+				return clierr.UsageError("%s", msg.T("service_form"))
 			}
 			// Names become hosts-file entries on this machine; only DNS labels are allowed.
 			if !names.ValidLabel(svc) || !names.ValidLabel(machineName) {
-				return clierr.UsageError("the service and machine names may use only letters, digits and hyphens")
+				return clierr.UsageError("%s", msg.T("bad_service_names"))
 			}
 			a, err := readAccess(cmd.Context(), f)
 			if err != nil {
@@ -325,7 +334,7 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 			}
 			m, ok := a.machineByName(machineName)
 			if !ok {
-				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: fmt.Sprintf("no machine named %q is reachable", machineName)}
+				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("machine_not_found", machineName)}
 			}
 			note, err := toggleMount(cmd.Context(), f, m.id, svc, enable)
 			if err != nil {
@@ -373,10 +382,10 @@ restarts. The machine's policy must allow any-port access for its owner.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			port, err := strconv.Atoi(args[1])
 			if err != nil || port < 1 || port > 65535 {
-				return clierr.UsageError("port must be a number between 1 and 65535")
+				return clierr.UsageError("%s", msg.T("port_number"))
 			}
 			if !names.ValidLabel(args[0]) {
-				return clierr.UsageError("the machine name may use only letters, digits and hyphens")
+				return clierr.UsageError("%s", msg.T("bad_machine_name"))
 			}
 			a, err := readAccess(cmd.Context(), f)
 			if err != nil {
@@ -384,14 +393,14 @@ restarts. The machine's policy must allow any-port access for its owner.`,
 			}
 			m, ok := a.machineByName(args[0])
 			if !ok || !m.owner {
-				return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_owner", Message: "any-port access is for the owner of the machine"}
+				return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_owner", Message: msg.T("any_port_owner_only")}
 			}
 			minutes := int(duration / time.Minute)
 			if duration <= 0 {
 				minutes = defaultPortMinutes
 			}
 			if minutes > maxPortMinutes {
-				return clierr.UsageError("--for is at most 24h")
+				return clierr.UsageError("%s", msg.T("for_at_most_24h"))
 			}
 			body := localapi.ConnectPort{MachineID: m.id, Machine: m.name, Port: port, Minutes: minutes, Close: closing}
 			if err := daemon().Post(cmd.Context(), "connect/port", mustJSON(body), nil); err != nil {
@@ -436,12 +445,12 @@ func apiError(status int, body []byte) error {
 	if code == "" {
 		code = fmt.Sprintf("http_%d", status)
 	}
-	msg := problem.Detail
-	if msg == "" {
-		msg = problem.Title
+	text := problem.Detail
+	if text == "" {
+		text = problem.Title
 	}
-	if msg == "" {
-		msg = http.StatusText(status)
+	if text == "" {
+		text = http.StatusText(status)
 	}
 	exit := clierr.ExitError
 	switch status {
@@ -452,5 +461,5 @@ func apiError(status int, body []byte) error {
 	case http.StatusNotFound:
 		exit = clierr.ExitNotFound
 	}
-	return &clierr.Error{Exit: exit, Code: code, Message: msg}
+	return &clierr.Error{Exit: exit, Code: code, Message: text}
 }

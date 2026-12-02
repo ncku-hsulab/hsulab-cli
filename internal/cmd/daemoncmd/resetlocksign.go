@@ -45,7 +45,7 @@ func newResetLockSignCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			if !h.Elevated() {
-				return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: "reset-lock-sign needs administrator rights (run with sudo)"}
+				return elevationError(h.GOOS, "hsulab daemon reset-lock-sign")
 			}
 			return runResetLockSign(cmd.Context(), socketSigner{c: localapi.NewClient(layoutFor(h).Endpoint)}, f.IOStreams.In, cmd.OutOrStdout())
 		},
@@ -60,7 +60,7 @@ func runResetLockSign(ctx context.Context, signer lockSigner, in io.Reader, out 
 	}
 	var req localapi.ResetLockRequest
 	if err := json.Unmarshal(data, &req); err != nil {
-		return clierr.UsageError("reset-lock request: %v", err)
+		return clierr.UsageError("%s", msg.T("bad_reset_lock", err))
 	}
 	signed, err := signer.ResetLock(ctx, req)
 	if err != nil {

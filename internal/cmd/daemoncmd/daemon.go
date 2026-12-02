@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -64,13 +65,16 @@ until you run ` + "`hsulab machine add`" + `.`,
 				if portal != "" {
 					args = append(args, "--portal", portal)
 				}
+				if h.GOOS == "windows" {
+					return elevationError(h.GOOS, "hsulab "+strings.Join(args, " "))
+				}
 				if err := sudoReexec(f.IOStreams.ErrOut, args); err != nil {
-					return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: "installing the service needs administrator rights: " + err.Error()}
+					return elevatedRunError(err, h.GOOS, args)
 				}
 				return nil
 			}
-			cmdutil.Status(f.IOStreams, "This will:\n  - copy hsulab to %s\n  - create %s (owner only) and record %s as the owner\n  - register and start the hsulabd service\nIt does not enroll the machine.", layout.BinaryPath, layout.StateDir, h.Owner.Account)
-			if err := cmdutil.Confirm(f.IOStreams, yes, "Install hsulabd?"); err != nil {
+			cmdutil.Status(f.IOStreams, "%s", msg.T("install_plan", layout.BinaryPath, layout.StateDir, h.Owner.Account))
+			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_install")); err != nil {
 				return err
 			}
 			exe, err := os.Executable()
@@ -100,9 +104,9 @@ until you run ` + "`hsulab machine add`" + `.`,
 				return errors.Join(err, lerr)
 			}
 			if err != nil {
-				return &clierr.Error{Exit: clierr.ExitError, Code: "install_failed", Message: "install failed: " + err.Error(), Err: err}
+				return &clierr.Error{Exit: clierr.ExitError, Code: "install_failed", Message: msg.T("install_failed", err), Err: err}
 			}
-			return printResult(f, map[string]any{"installed": true, "binary": layout.BinaryPath, "stateDir": layout.StateDir, "owner": h.Owner.Account}, "Installed hsulabd, owner "+h.Owner.Account)
+			return printResult(f, map[string]any{"installed": true, "binary": layout.BinaryPath, "stateDir": layout.StateDir, "owner": h.Owner.Account}, msg.T("installed", h.Owner.Account))
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
@@ -133,11 +137,17 @@ ledger entries). Local accounts the daemon created are never deleted by this com
 				if purge {
 					args = append(args, "--purge")
 				}
-				return sudoReexec(f.IOStreams.ErrOut, args)
+				if h.GOOS == "windows" {
+					return elevationError(h.GOOS, "hsulab "+strings.Join(args, " "))
+				}
+				if err := sudoReexec(f.IOStreams.ErrOut, args); err != nil {
+					return elevatedRunError(err, h.GOOS, args)
+				}
+				return nil
 			}
-			question := "Stop and remove hsulabd?"
+			question := msg.T("confirm_uninstall")
 			if purge {
-				question = "Stop hsulabd and delete its machine key, policy and ledger? This cannot be undone."
+				question = msg.T("confirm_purge")
 			}
 			if err := cmdutil.Confirm(f.IOStreams, yes, question); err != nil {
 				return err
@@ -158,7 +168,7 @@ ledger entries). Local accounts the daemon created are never deleted by this com
 			} else if err := dropUninstalled(ledger, layout); err != nil {
 				return err
 			}
-			return printResult(f, map[string]any{"uninstalled": true, "purged": purge}, "Uninstalled hsulabd")
+			return printResult(f, map[string]any{"uninstalled": true, "purged": purge}, msg.T("uninstalled"))
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
@@ -182,9 +192,9 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 			if err := client.Get(cmd.Context(), "status", &st); err != nil {
 				installed := fileExists(layout.BinaryPath)
 				return printResult(f, map[string]any{"running": false, "installed": installed, "reason": err.Error()},
-					map[bool]string{true: "hsulabd is installed but not running", false: "hsulabd is not installed"}[installed])
+					map[bool]string{true: msg.T("installed_not_running"), false: msg.T("not_installed")}[installed])
 			}
-			return printResult(f, st, "hsulabd "+st.DaemonVersion+", connected "+boolText(st.Connected))
+			return printResult(f, st, msg.T("status_line", st.DaemonVersion, boolText(st.Connected)))
 		},
 	}
 }
@@ -202,9 +212,9 @@ func newIdentityCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			var id localapi.Identity
 			if err := localapi.NewClient(layoutFor(h).Endpoint).Get(cmd.Context(), "identity", &id); err != nil {
-				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "daemon_not_running", Message: "hsulabd is not running: " + err.Error(), Hint: "run `sudo hsulab daemon install`"}
+				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "daemon_not_running", Message: msg.T("not_running"), Hint: installHint(h.GOOS), Err: err}
 			}
-			return printResult(f, id, "machine key "+id.MachineKeyID)
+			return printResult(f, id, msg.T("machine_key", id.MachineKeyID))
 		},
 	}
 }
@@ -223,7 +233,7 @@ It works once per machine. ` + "`hsulab machine add --ssh`" + ` calls it over SS
 				return err
 			}
 			if !h.Elevated() {
-				return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: "genesis needs administrator rights (run with sudo)"}
+				return elevationError(h.GOOS, "hsulab daemon genesis")
 			}
 			var data []byte
 			if file == "" || file == "-" {
@@ -236,7 +246,7 @@ It works once per machine. ` + "`hsulab machine add --ssh`" + ` calls it over SS
 			}
 			var req localapi.GenesisRequest
 			if err := json.Unmarshal(data, &req); err != nil {
-				return clierr.UsageError("read genesis request: %v", err)
+				return clierr.UsageError("%s", msg.T("bad_genesis", err))
 			}
 			body, err := core.GenesisJSON(req.Signers, req.Envelope, req.MachineProof)
 			if err != nil {
@@ -246,7 +256,7 @@ It works once per machine. ` + "`hsulab machine add --ssh`" + ` calls it over SS
 			if err := localapi.NewClient(layoutFor(h).Endpoint).Post(cmd.Context(), "genesis", body, &out); err != nil {
 				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "genesis_rejected", Message: err.Error()}
 			}
-			return printResult(f, out, "accepted policy version "+uintText(out["version"]))
+			return printResult(f, out, msg.T("policy_accepted", uintText(out["version"])))
 		},
 	}
 	cmd.Flags().StringVar(&file, "file", "-", "JSON request file, or - for stdin")
@@ -259,7 +269,7 @@ func printResult(f *cmdutil.Factory, value any, summary string) error {
 	if err != nil {
 		return err
 	}
-	return printer.Print(value, func(t *output.Table) { t.Field("Result", summary) })
+	return printer.Print(value, func(t *output.Table) { t.Field(msg.T("label_result"), summary) })
 }
 
 func fileExists(path string) bool {
@@ -269,9 +279,9 @@ func fileExists(path string) bool {
 
 func boolText(b bool) string {
 	if b {
-		return "yes"
+		return msg.T("yes")
 	}
-	return "no"
+	return msg.T("no")
 }
 
 func uintText(v uint64) string { return strconv.FormatUint(v, 10) }

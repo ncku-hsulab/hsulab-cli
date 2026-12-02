@@ -35,7 +35,7 @@ func startTestServer(f *cmdutil.Factory, addr netip.Addr) (*testServer, error) {
 	t.http = &http.Server{Handler: t.server, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := t.http.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			cmdutil.Status(f.IOStreams, "warning: the test server stopped: %v", err)
+			cmdutil.Status(f.IOStreams, "%s", msg.T("test_server_stopped", err))
 		}
 	}()
 	return t, nil

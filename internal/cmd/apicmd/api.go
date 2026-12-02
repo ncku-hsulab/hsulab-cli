@@ -71,13 +71,13 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options, path string) err
 	}
 	parsed, err := url.Parse(path)
 	if err != nil || parsed.Host != "" || parsed.Scheme != "" {
-		return clierr.UsageError("path must be a path on the API origin, not a full URL")
+		return clierr.UsageError("%s", msg.T("path_not_url"))
 	}
 	query := parsed.Query()
 	for _, pair := range opts.query {
 		key, value, ok := strings.Cut(pair, "=")
 		if !ok {
-			return clierr.UsageError("--query %q must be key=value", pair)
+			return clierr.UsageError("%s", msg.T("key_value", "--query", pair))
 		}
 		query.Add(key, value)
 	}
@@ -96,7 +96,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options, path string) err
 	switch {
 	case opts.input != "":
 		if len(fields) > 0 {
-			return clierr.UsageError("--input cannot be combined with fields")
+			return clierr.UsageError("%s", msg.T("input_with_fields"))
 		}
 		value := opts.input
 		if value != "-" {
@@ -148,7 +148,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options, path string) err
 				code = c
 			}
 		}
-		return &clierr.Error{Exit: exitFor(res.Status), Code: code, Message: fmt.Sprintf("%s %s returned HTTP %d (%s)", method, parsed.Path, res.Status, code)}
+		return &clierr.Error{Exit: exitFor(res.Status), Code: code, Message: msg.T("http_status", method, parsed.Path, res.Status, code)}
 	}
 	if !isJSON {
 		_, err := f.IOStreams.Out.Write(res.Body)
@@ -184,7 +184,7 @@ func buildFields(f *cmdutil.Factory, opts *options) (map[string]any, error) {
 	for _, pair := range opts.raw {
 		key, value, ok := strings.Cut(pair, "=")
 		if !ok {
-			return nil, clierr.UsageError("-f %q must be key=value", pair)
+			return nil, clierr.UsageError("%s", msg.T("key_value", "-f", pair))
 		}
 		if err := setPath(fields, key, value); err != nil {
 			return nil, err
@@ -193,11 +193,11 @@ func buildFields(f *cmdutil.Factory, opts *options) (map[string]any, error) {
 	for _, pair := range opts.typed {
 		key, value, ok := strings.Cut(pair, "=")
 		if !ok {
-			return nil, clierr.UsageError("-F %q must be key=value", pair)
+			return nil, clierr.UsageError("%s", msg.T("key_value", "-F", pair))
 		}
 		parsed, err := parseTyped(f, value)
 		if err != nil {
-			return nil, clierr.UsageError("-F %s: %v", key, err)
+			return nil, clierr.UsageError("%s", msg.T("field_read", key, err))
 		}
 		if err := setPath(fields, key, parsed); err != nil {
 			return nil, err
@@ -227,7 +227,7 @@ func setPath(fields map[string]any, key string, value any) error {
 	current := fields
 	for i, part := range parts {
 		if part == "" {
-			return clierr.UsageError("invalid field name %q", key)
+			return clierr.UsageError("%s", msg.T("bad_field_name", key))
 		}
 		if i == len(parts)-1 {
 			current[part] = value

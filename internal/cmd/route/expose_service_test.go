@@ -3,6 +3,7 @@ package route
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/netip"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 )
 
 // recorder stands in for launchctl, systemctl and schtasks.
@@ -229,7 +231,7 @@ func TestAgentDefinitions(t *testing.T) {
 			t.Errorf("task XML lacks %q:\n%s", want, xmlText)
 		}
 	}
-	if task.Name != `\hsulab\expose-lab-gpu` {
+	if task.Name != `hsulab-expose-lab-gpu` {
 		t.Errorf("task name %s", task.Name)
 	}
 
@@ -258,5 +260,28 @@ func TestAgentBackoff(t *testing.T) {
 	}
 	if got := agentBackoff(errAuth, 30); got.Minutes() != 30 {
 		t.Errorf("sign-in backoff limit: %s", got)
+	}
+}
+
+// Task Scheduler refusing a standard user ends in one line that says what to do, and nothing is left behind.
+func TestWindowsAgentAccessDenied(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	win, _ := fakeHost(t, "windows")
+	win.run = func(_ context.Context, name string, args ...string) error {
+		return errors.New(name + " " + strings.Join(args, " ") + ": exit status 1: ERROR: Access is denied.")
+	}
+	target := exposeTarget{routeID: fakeRouteID, hostname: "notebook.int.hsulab.net", host: netip.MustParseAddr("10.1.2.3"), port: 8888}
+	_, err := win.install(context.Background(), target)
+	e := clierr.AsError(err)
+	if e.Code != "agent_not_permitted" || !strings.Contains(e.Hint, "hsulab expose 8888") || strings.Contains(e.Message, "exit status") {
+		t.Fatalf("got %+v", e)
+	}
+	if _, statErr := os.Stat(win.unitFor(target.hostname).Path); !os.IsNotExist(statErr) {
+		t.Fatalf("task definition left behind: %v", statErr)
+	}
+	for _, text := range []string{"錯誤: 存取被拒。", "错误: 拒绝访问。"} {
+		if !accessDenied(errors.New(text)) {
+			t.Errorf("not recognized: %s", text)
+		}
 	}
 }

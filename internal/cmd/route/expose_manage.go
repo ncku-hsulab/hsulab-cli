@@ -55,7 +55,7 @@ Portal's view (last seen, or that the route is gone).`,
 				return err
 			}
 			return printer.Print(map[string]any{"exposures": views}, func(t *output.Table) {
-				t.Header("NAME", "KIND", "URL", "UPSTREAM", "STATUS")
+				t.Header(msg.T("col_name"), msg.T("col_kind"), "URL", msg.T("col_upstream"), msg.T("col_status"))
 				for _, v := range views {
 					t.Row(agentLabel(v.Hostname), v.Kind, v.URL, v.Upstream, exposureStatus(v))
 				}
@@ -92,11 +92,11 @@ func attachPortalState(ctx context.Context, f *cmdutil.Factory, views []exposure
 func exposureStatus(v exposureView) string {
 	switch {
 	case v.RouteFound != nil && !*v.RouteFound:
-		return "route gone"
+		return msg.T("status_route_gone")
 	case v.Kind == kindTemporary:
-		return fmt.Sprintf("running (pid %d)", v.PID)
+		return msg.T("status_running", v.PID)
 	case v.Lease != nil && v.Lease.LastSeenAt != nil:
-		return "last seen " + v.Lease.LastSeenAt.Local().Format("2006-01-02 15:04")
+		return msg.T("status_last_seen", v.Lease.LastSeenAt.Local().Format("2006-01-02 15:04"))
 	}
 	return "installed"
 }
@@ -115,11 +115,11 @@ a service's background agent is stopped and uninstalled. Asks first unless --yes
 			if err != nil {
 				return err
 			}
-			what := "Delete " + record.URL
+			question := msg.T("confirm_stop", record.URL)
 			if record.Kind == kindService {
-				what += " and uninstall its background agent"
+				question = msg.T("confirm_stop_service", record.URL)
 			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, what+"?"); err != nil {
+			if err := cmdutil.Confirm(f.IOStreams, yes, question); err != nil {
 				return err
 			}
 			if err := stopExposure(cmd.Context(), f, record); err != nil {
@@ -131,8 +131,8 @@ a service's background agent is stopped and uninstalled. Asks first unless --yes
 			}
 			result := map[string]any{"stopped": true, "routeId": record.RouteID, "hostname": record.Hostname, "kind": record.Kind}
 			return printer.Print(result, func(t *output.Table) {
-				t.Field("Stopped", record.URL)
-				t.Field("Kind", record.Kind)
+				t.Field(msg.T("label_stopped"), record.URL)
+				t.Field(msg.T("label_kind"), record.Kind)
 			})
 		},
 	}
@@ -153,8 +153,8 @@ func findRecord(name string) (*exposeRecord, error) {
 	}
 	return nil, &clierr.Error{
 		Exit: clierr.ExitNotFound, Code: "not_found",
-		Message: fmt.Sprintf("this computer has no exposure %q", name),
-		Hint:    "see `hsulab expose list`; routes made elsewhere are deleted with `hsulab route delete`",
+		Message: msg.T("no_exposure", name),
+		Hint:    msg.T("hint_no_exposure"),
 	}
 }
 
@@ -178,7 +178,7 @@ func stopExposure(ctx context.Context, f *cmdutil.Factory, r *exposeRecord) erro
 			return err
 		}
 		if err := host.uninstall(ctx, r.Agent, false); err != nil {
-			return &clierr.Error{Exit: clierr.ExitError, Code: "agent_uninstall_failed", Message: "the route is deleted, but the agent could not be removed: " + err.Error(), Err: err}
+			return &clierr.Error{Exit: clierr.ExitError, Code: "agent_uninstall_failed", Message: msg.T("agent_uninstall_failed", err), Err: err}
 		}
 	}
 	return removeRecord(r.RouteID)
@@ -250,7 +250,7 @@ func runAgent(ctx context.Context, f *cmdutil.Factory, target exposeTarget, log 
 	say := func(format string, args ...any) {
 		_, _ = fmt.Fprintf(log, "%s %s\n", time.Now().Format(time.RFC3339), fmt.Sprintf(format, args...))
 	}
-	say("Agent for https://%s (route %s) started.", target.hostname, target.routeID)
+	say("%s", msg.T("agent_started", target.hostname, target.routeID))
 	watch := &portWatch{target: target, local: true, say: say}
 	watch.check(ctx)
 
@@ -265,7 +265,7 @@ func runAgent(ctx context.Context, f *cmdutil.Factory, target exposeTarget, log 
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				say("Agent stopping (the route stays).")
+				say("%s", msg.T("agent_stopping"))
 				return nil
 			case <-ports.C:
 				watch.check(ctx)
@@ -277,7 +277,7 @@ func runAgent(ctx context.Context, f *cmdutil.Factory, target exposeTarget, log 
 		var gone *routeGoneError
 		switch {
 		case errors.As(err, &gone):
-			say("%s; removing this agent.", capitalize(gone.describe()))
+			say("%s", msg.T("agent_removing", capitalize(gone.describe())))
 			return uninstallSelf(ctx, target, say)
 		case ctx.Err() != nil:
 			continue
@@ -286,13 +286,13 @@ func runAgent(ctx context.Context, f *cmdutil.Factory, target exposeTarget, log 
 			wait = agentBackoff(err, failures)
 			e := clierr.AsError(err)
 			if e.Exit == clierr.ExitAuth {
-				say("The CLI sign-in on this computer is missing, expired or revoked (%s); run `hsulab auth login`. Retrying in %s.", e.Code, wait)
+				say("%s", msg.T("agent_signin_problem", e.Code, wait))
 			} else {
-				say("Could not report to the Portal (%s); retrying in %s.", e.Error(), wait)
+				say("%s", msg.T("agent_report_failed", e.Error(), wait))
 			}
 		default:
 			if failures > 0 {
-				say("Reporting to the Portal again.")
+				say("%s", msg.T("agent_reporting_again"))
 			}
 			failures, wait = 0, serviceHeartbeat
 		}
@@ -335,9 +335,9 @@ func uninstallSelf(ctx context.Context, target exposeTarget, say func(string, ..
 	}
 	_ = removeRecord(target.routeID)
 	if err := host.uninstall(context.WithoutCancel(ctx), unit, true); err != nil {
-		say("Could not remove %s: %v", unit.Path, err)
+		say("%s", msg.T("agent_remove_failed", unit.Path, err))
 		return err
 	}
-	say("Removed %s %s.", unit.Manager, unit.Name)
+	say("%s", msg.T("agent_removed", unit.Manager, unit.Name))
 	return nil
 }

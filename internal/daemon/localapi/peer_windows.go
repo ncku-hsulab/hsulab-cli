@@ -3,6 +3,7 @@
 package localapi
 
 import (
+	"errors"
 	"fmt"
 	"net"
 
@@ -50,7 +51,7 @@ func (l pipeListener) Accept() (net.Conn, error) {
 func pipePeerOf(c net.Conn) (Peer, error) {
 	f, ok := c.(interface{ Fd() uintptr })
 	if !ok {
-		return Peer{}, fmt.Errorf("pipe handle is not available")
+		return Peer{}, errors.New("pipe handle is not available")
 	}
 	var pid uint32
 	if err := windows.GetNamedPipeClientProcessId(windows.Handle(f.Fd()), &pid); err != nil {

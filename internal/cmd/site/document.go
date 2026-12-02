@@ -44,10 +44,10 @@ func ParseDocument(data []byte, name string) (*Document, error) {
 	if strings.HasPrefix(text, "---\n") {
 		end := strings.Index(text[4:], "\n---")
 		if end < 0 {
-			return nil, clierr.UsageError("%s: front matter starts with --- but never ends", name)
+			return nil, clierr.UsageError("%s", msg.T("front_matter_unclosed", name))
 		}
 		if err := yaml.Unmarshal([]byte(text[4:4+end]), &doc.Fields); err != nil {
-			return nil, clierr.UsageError("%s: front matter: %v", name, err)
+			return nil, clierr.UsageError("%s", msg.T("front_matter_bad", name, err))
 		}
 		rest := text[4+end+4:]
 		doc.Body = strings.TrimPrefix(rest, "\n")
@@ -105,7 +105,7 @@ func (d *Document) StoredBody() (string, string, error) {
 	case "plain", "text":
 		return strings.TrimSpace(d.Body), "PLAIN", nil
 	}
-	return "", "", clierr.UsageError("format must be markdown, html or plain, not %q", d.Format)
+	return "", "", clierr.UsageError("%s", msg.T("bad_format", d.Format))
 }
 
 // APIFields returns the front matter without CLI-only keys.

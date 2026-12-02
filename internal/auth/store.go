@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/zalando/go-keyring"
@@ -80,7 +82,7 @@ func NewStore() (Store, error) {
 		file.reason = "no system keychain available"
 		return file, nil
 	}
-	return &keyringStore{fallback: file}, nil
+	return &keyringStore{kr: systemKeyring{}, fallback: file}, nil
 }
 
 func keyringAvailable() bool {
@@ -89,18 +91,67 @@ func keyringAvailable() bool {
 	return err == nil || errors.Is(err, keyring.ErrNotFound)
 }
 
-type keyringStore struct{ fallback *fileStore }
+// keyringAPI is the part of the system keychain the store uses; tests substitute a fake.
+type keyringAPI interface {
+	Get(service, user string) (string, error)
+	Set(service, user, secret string) error
+	Delete(service, user string) error
+}
+
+type systemKeyring struct{}
+
+func (systemKeyring) Get(service, user string) (string, error) { return keyring.Get(service, user) }
+func (systemKeyring) Set(service, user, secret string) error {
+	return keyring.Set(service, user, secret)
+}
+
+func (systemKeyring) Delete(service, user string) error { return keyring.Delete(service, user) }
+
+// Windows Credential Manager holds at most 2560 bytes per credential, less than a set of
+// credentials with two access tokens. Larger values are split over numbered items
+// ("<portal>#1", "<portal>#2", ...) and the main item records how many there are.
+const (
+	chunkSize   = 2048
+	chunkPrefix = "hsulab-chunks:"
+)
+
+type keyringStore struct {
+	kr       keyringAPI
+	fallback *fileStore
+}
 
 func (s *keyringStore) Location() string { return "system keychain" }
 
+func chunkName(portal string, i int) string { return portal + "#" + strconv.Itoa(i) }
+
+// chunks reports how many numbered items a stored main value refers to (0 when it is whole).
+func chunks(main string) int {
+	n, err := strconv.Atoi(strings.TrimPrefix(main, chunkPrefix))
+	if !strings.HasPrefix(main, chunkPrefix) || err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
 func (s *keyringStore) Load(portal string) (*Credentials, error) {
-	secret, err := keyring.Get(keyringService, portal)
+	secret, err := s.kr.Get(keyringService, portal)
 	if errors.Is(err, keyring.ErrNotFound) {
 		// Credentials written while the keychain was unavailable.
 		return s.fallback.Load(portal)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read keychain: %w", err)
+	}
+	if n := chunks(secret); n > 0 {
+		var b strings.Builder
+		for i := 1; i <= n; i++ {
+			part, err := s.kr.Get(keyringService, chunkName(portal, i))
+			if err != nil {
+				return nil, fmt.Errorf("read keychain: part %d of %d: %w", i, n, err)
+			}
+			b.WriteString(part)
+		}
+		secret = b.String()
 	}
 	creds := &Credentials{}
 	if err := json.Unmarshal([]byte(secret), creds); err != nil {
@@ -114,15 +165,38 @@ func (s *keyringStore) Save(creds *Credentials) error {
 	if err != nil {
 		return err
 	}
-	if err := keyring.Set(keyringService, creds.Portal, string(data)); err != nil {
+	previous := 0
+	if old, err := s.kr.Get(keyringService, creds.Portal); err == nil {
+		previous = chunks(old)
+	}
+	secret := string(data)
+	parts := 0
+	if len(secret) > chunkSize {
+		for start := 0; start < len(secret); start += chunkSize {
+			parts++
+			if err := s.kr.Set(keyringService, chunkName(creds.Portal, parts), secret[start:min(start+chunkSize, len(secret))]); err != nil {
+				return fmt.Errorf("write keychain: %w", err)
+			}
+		}
+		secret = chunkPrefix + strconv.Itoa(parts)
+	}
+	if err := s.kr.Set(keyringService, creds.Portal, secret); err != nil {
 		return fmt.Errorf("write keychain: %w", err)
+	}
+	for i := parts + 1; i <= previous; i++ {
+		_ = s.kr.Delete(keyringService, chunkName(creds.Portal, i))
 	}
 	// Never leave an older plaintext copy behind once the keychain holds the credentials.
 	return s.fallback.Delete(creds.Portal)
 }
 
 func (s *keyringStore) Delete(portal string) error {
-	err := keyring.Delete(keyringService, portal)
+	if old, err := s.kr.Get(keyringService, portal); err == nil {
+		for i := 1; i <= chunks(old); i++ {
+			_ = s.kr.Delete(keyringService, chunkName(portal, i))
+		}
+	}
+	err := s.kr.Delete(keyringService, portal)
 	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return fmt.Errorf("delete keychain item: %w", err)
 	}

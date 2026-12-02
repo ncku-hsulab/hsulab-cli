@@ -16,6 +16,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 )
 
 // fakeSite serves the website endpoints the image flow uses and records what it receives.
@@ -159,6 +160,7 @@ func TestMediaUploadPrintsURLAndSnippets(t *testing.T) {
 }
 
 func TestMediaUploadRefusesLocallyAndMapsServerErrors(t *testing.T) {
+	defer i18n.Set(i18n.English)()
 	env, fake, dir := setup(t)
 	svg := filepath.Join(dir, "logo.svg")
 	writeText(t, svg, `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>`)
@@ -189,6 +191,7 @@ func TestMediaUploadRefusesLocallyAndMapsServerErrors(t *testing.T) {
 }
 
 func TestCreateUploadsLocalImagesOnceAndRewrites(t *testing.T) {
+	defer i18n.Set(i18n.English)()
 	env, fake, dir := setup(t)
 	if err := os.Mkdir(filepath.Join(dir, "img"), 0o700); err != nil {
 		t.Fatal(err)
@@ -240,6 +243,7 @@ func TestCreateRefusesExternalImagesBeforeUploading(t *testing.T) {
 }
 
 func TestPublishNamesImagesWithoutAlt(t *testing.T) {
+	defer i18n.Set(i18n.English)()
 	env, fake, dir := setup(t)
 	fake.altMissing = true
 	post := filepath.Join(dir, "post.md")

@@ -75,9 +75,9 @@ func TestExposeDefaultsToTheInternet(t *testing.T) {
 		if err := run.wait(t); err != nil {
 			t.Fatal(err)
 		}
-		want, works := "WAN", "公開網路"
+		want, works := "WAN", "public internet"
 		if !wan {
-			want, works = "INTERNAL", "僅實驗室網路／VPN"
+			want, works = "INTERNAL", "lab network or VPN only"
 			if !strings.Contains(run.stderr.String(), "no public (WAN) entrypoint") {
 				t.Errorf("the fallback must be explained:\n%s", run.stderr)
 			}
@@ -88,7 +88,7 @@ func TestExposeDefaultsToTheInternet(t *testing.T) {
 		if out := env.Out.String(); !strings.Contains(out, works) || !strings.Contains(out, "Ctrl-C") {
 			t.Errorf("the table must say where the URL works and how to stop:\n%s", out)
 		}
-		if !strings.Contains(run.stderr.String(), "已從閘道移除") {
+		if !strings.Contains(run.stderr.String(), "removed from the gateway") {
 			t.Errorf("stopping must report the gateway removal:\n%s", run.stderr)
 		}
 	}
@@ -169,7 +169,7 @@ func TestRouteDeleteReportsTheGatewayRemoval(t *testing.T) {
 	if err := env.Run(NewCmd, "delete", "notebook", "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	if out := env.Out.String(); !strings.Contains(out, "已從閘道移除") || !strings.Contains(out, "v6") || strings.Contains(out, "route publish") {
+	if out := env.Out.String(); !strings.Contains(out, "removed from the gateway") || !strings.Contains(out, "v6") || strings.Contains(out, "route publish") {
 		t.Fatalf("output:\n%s", out)
 	}
 }

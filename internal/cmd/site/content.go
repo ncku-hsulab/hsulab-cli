@@ -23,7 +23,7 @@ func contentPath(kind, id string) string {
 
 func checkKind(kind string) error {
 	if !contains(contentKinds, kind) {
-		return clierr.UsageError("kind must be blog, news or page, not %q", kind)
+		return clierr.UsageError("%s", msg.T("bad_kind", kind))
 	}
 	return nil
 }
@@ -204,7 +204,7 @@ func exportItem(f *cmdutil.Factory, item map[string]any, path string) error {
 	if err := writeFile(path, data); err != nil {
 		return err
 	}
-	cmdutil.Status(f.IOStreams, "Wrote %s", path)
+	cmdutil.Status(f.IOStreams, "%s", msg.T("wrote", path))
 	return nil
 }
 
@@ -262,14 +262,14 @@ func rejectedError(problems []richtext.Problem, field string) error {
 		}
 		location := ""
 		if p.Path != "" {
-			location = " at " + p.Path
+			location = msg.T("at_path", p.Path)
 		}
 		lines = append(lines, fmt.Sprintf("  %s %s%s: %s", p.Kind, p.Name, location, p.Message))
 	}
 	return &clierr.Error{
 		Exit: clierr.ExitInvalid, Code: "content_rejected",
-		Message: fmt.Sprintf("%s has %d problem(s) the website would refuse:\n%s", where, len(problems), strings.Join(lines, "\n")),
-		Hint:    "run `hsulab site validate` for details", Details: problems,
+		Message: msg.T("content_problems", where, len(problems), strings.Join(lines, "\n")),
+		Hint:    msg.T("hint_validate"), Details: problems,
 	}
 }
 
@@ -307,7 +307,7 @@ func newContentCreateCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			payload := doc.APIFields()
 			if unknown := unknownKeys(payload, contentCreateFields); len(unknown) > 0 {
-				return clierr.UsageError("unknown front-matter keys for %s: %s", kind, strings.Join(unknown, ", "))
+				return clierr.UsageError("%s", msg.T("unknown_keys_for", kind, strings.Join(unknown, ", ")))
 			}
 			body, format, err := prepareBody(cmd.Context(), f, doc, up)
 			if err != nil {
@@ -346,7 +346,7 @@ since, the website refuses it (exit 5) instead of overwriting their work. kind a
 from the arguments or from the file's front matter (as written by get --export).`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 && len(args) != 2 {
-				return clierr.UsageError("pass both <kind> and <id>, or neither")
+				return clierr.UsageError("%s", msg.T("kind_and_id"))
 			}
 			return nil
 		},
@@ -360,7 +360,7 @@ from the arguments or from the file's front matter (as written by get --export).
 				kind, id = args[0], args[1]
 			}
 			if id == "" {
-				return clierr.UsageError("no id: pass <kind> <id> or export the item first")
+				return clierr.UsageError("%s", msg.T("no_id_item"))
 			}
 			current, err := getContent(cmd.Context(), f, kind, id)
 			if err != nil {
@@ -374,7 +374,7 @@ from the arguments or from the file's front matter (as written by get --export).
 			payload := keepWritable(current, contentUpdateFields)
 			changes := doc.APIFields()
 			if unknown := unknownKeys(changes, contentUpdateFields); len(unknown) > 0 {
-				return clierr.UsageError("unknown front-matter keys: %s", strings.Join(unknown, ", "))
+				return clierr.UsageError("%s", msg.T("unknown_keys", strings.Join(unknown, ", ")))
 			}
 			for key, value := range changes {
 				payload[key] = value
@@ -482,9 +482,9 @@ func confirmImpact(f *cmdutil.Factory, yes bool, impact map[string]any) error {
 			}
 		}
 	}
-	question := fmt.Sprintf("Delete %q?", str(impact, "title"))
+	question := msg.T("confirm_delete", str(impact, "title"))
 	if len(lines) > 0 {
-		question = fmt.Sprintf("Delete %q together with:\n%s\n", str(impact, "title"), strings.Join(lines, "\n"))
+		question = msg.T("confirm_delete_with", str(impact, "title"), strings.Join(lines, "\n"))
 	}
 	return cmdutil.Confirm(f.IOStreams, yes, question)
 }

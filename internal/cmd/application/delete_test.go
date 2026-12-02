@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
@@ -43,6 +45,7 @@ func (p *fakeApps) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestAppDeleteShowsTheImpactThenDeletes(t *testing.T) {
+	defer i18n.Set(i18n.English)()
 	portal := &fakeApps{warnings: "[]"}
 	env := cmdtest.New(t, portal, nil)
 	if err := env.Run(NewCmd, "delete", "route-notebook"); err == nil || err.Code != "usage" {
@@ -61,13 +64,14 @@ func TestAppDeleteShowsTheImpactThenDeletes(t *testing.T) {
 	if err := env.Run(NewCmd, "delete", "route-notebook", "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	if !portal.deleted || !strings.Contains(env.Out.String(), "已從閘道移除") || !strings.Contains(env.Out.String(), "v12") {
+	if !portal.deleted || !strings.Contains(env.Out.String(), "removed in configuration") || !strings.Contains(env.Out.String(), "v12") {
 		t.Fatalf("output:\n%s", env.Out)
 	}
 }
 
 // First-party apps are deletable, after the warnings and typing the slug.
 func TestAppDeleteOfAFirstPartyAppNeedsTheSlug(t *testing.T) {
+	defer i18n.Set(i18n.English)()
 	portal := &fakeApps{warnings: `["此應用由部署設定建立，重新部署後會再出現；要永久移除，請一併從部署設定刪除 OIDC_CLIENTS_JSON 的 x。"]`}
 	t.Setenv("CI", "") // prompting is off under CI
 	env := cmdtest.New(t, portal, nil)

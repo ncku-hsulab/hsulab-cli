@@ -61,7 +61,9 @@ should ask their user to run it. Changes to your own sign-in methods remain web-
 ## Credential storage
 
 Credentials live in the operating system's keychain (macOS Keychain, Windows Credential Manager,
-Secret Service on Linux) under the service `hsulab-cli`, one item per Portal. Where no keychain is
+Secret Service on Linux) under the service `hsulab-cli`, one item per Portal. Windows Credential
+Manager holds at most 2560 bytes per item, so credentials larger than 2 KiB are split over
+numbered items (`<portal>#1`, `<portal>#2`, …) and the main item records how many there are. Where no keychain is
 available, typically on headless servers, they are stored in `credentials.json` in the settings
 directory with permissions `0600`; `hsulab auth status` shows which store is in use.
 `HSULAB_CREDENTIAL_STORE=file` forces the file store.

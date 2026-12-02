@@ -178,17 +178,17 @@ func (c *nameChooser) choose(ctx context.Context, def string) (string, error) {
 	}
 	if c.interactive {
 		if clash != "" {
-			_, _ = fmt.Fprintf(c.streams.ErrOut, "機器名稱 %s 已被使用，建議 %s。\n", clash, def)
+			_, _ = fmt.Fprintln(c.streams.ErrOut, msg.T("name_taken_suggest", clash, def))
 		}
 		return c.ask(ctx, def, taken)
 	}
 	if def == "" {
-		return "", clierr.UsageError("無法從電腦名稱或主機名稱產生機器名稱，請用 --name 指定，例如 --name gpu1")
+		return "", clierr.UsageError("%s", msg.T("name_underivable"))
 	}
 	if clash != "" {
-		cmdutil.Status(c.streams, "使用機器名稱 %s（%s 已被使用；可用 --name 指定）", def, clash)
+		cmdutil.Status(c.streams, "%s", msg.T("using_name_clash", def, clash))
 	} else {
-		cmdutil.Status(c.streams, "使用機器名稱 %s（可用 --name 指定）", def)
+		cmdutil.Status(c.streams, "%s", msg.T("using_name", def))
 	}
 	return def, nil
 }
@@ -198,9 +198,9 @@ func (c *nameChooser) ask(ctx context.Context, def string, taken map[string]bool
 	for {
 		input, err := cmdutil.Answer(ctx, c.streams, func() {
 			if def == "" {
-				_, _ = fmt.Fprint(c.streams.ErrOut, "機器名稱: ")
+				_, _ = fmt.Fprint(c.streams.ErrOut, msg.T("name_prompt"))
 			} else {
-				_, _ = fmt.Fprintf(c.streams.ErrOut, "機器名稱 (%s): ", def)
+				_, _ = fmt.Fprint(c.streams.ErrOut, msg.T("name_prompt_default", def))
 			}
 		})
 		if err != nil {
@@ -211,12 +211,12 @@ func (c *nameChooser) ask(ctx context.Context, def string, taken map[string]bool
 		}
 		switch {
 		case input == "":
-			_, _ = fmt.Fprintln(c.streams.ErrOut, "請輸入機器名稱。")
+			_, _ = fmt.Fprintln(c.streams.ErrOut, msg.T("name_required"))
 		case !validMachineName(input):
-			_, _ = fmt.Fprintln(c.streams.ErrOut, "機器名稱只能使用小寫英文字母、數字與連字號（-），不能以連字號開頭或結尾，長度為 1 到 40 個字元。")
+			_, _ = fmt.Fprintln(c.streams.ErrOut, msg.T("name_rule_line"))
 		case taken[input]:
 			def = freeName(input, taken)
-			_, _ = fmt.Fprintf(c.streams.ErrOut, "機器名稱 %s 已被使用，建議 %s。\n", input, def)
+			_, _ = fmt.Fprintln(c.streams.ErrOut, msg.T("name_taken_suggest", input, def))
 		default:
 			return input, nil
 		}
@@ -255,14 +255,14 @@ func chooseSSHName(ctx context.Context, ssh sshRunner, api *connectapi.ClientWit
 // remoteHostname reads the host name of the target over SSH.
 func remoteHostname(ctx context.Context, ssh sshRunner, target string) (string, error) {
 	if !sshTargetPattern.MatchString(target) {
-		return "", clierr.UsageError("--ssh must be user@host or host, got %q", target)
+		return "", clierr.UsageError("%s", msg.T("ssh_target_form", target))
 	}
 	out, err := ssh.Run(ctx, target, "hostname", nil, false)
 	if err != nil {
 		return "", &clierr.Error{
 			Exit: clierr.ExitError, Code: "ssh_hostname_failed",
-			Message: "讀取 " + target + " 的主機名稱失敗",
-			Hint:    "請用 --name 指定機器名稱", Err: err,
+			Message: msg.T("read_hostname_failed", target),
+			Hint:    msg.T("name_flag_hint"), Err: err,
 		}
 	}
 	return strings.TrimSpace(string(out)), nil

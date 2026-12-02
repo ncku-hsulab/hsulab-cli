@@ -3,6 +3,7 @@ package machinecmd
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/mdp/qrterminal/v3"
@@ -24,22 +25,22 @@ func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind, joinSecret string
 	}
 	var id localapi.Identity
 	if err := localapi.NewClient(localapi.Endpoint).Get(ctx, "identity", &id); err != nil {
-		return enrollResult{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "daemon_not_running", Message: "hsulabd 沒有在這台電腦上執行: " + err.Error(), Hint: "請用 sudo hsulab machine add --code 安裝並加入"}
+		return enrollResult{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "daemon_not_running", Message: msg.T("daemon_not_running", err.Error()), Hint: daemonNotRunningHint()}
 	}
 	words, err := machineWords(id.Ed25519)
 	if err != nil {
 		return enrollResult{}, err
 	}
 	show := func(url, code string) error {
-		fmt.Fprintf(f.IOStreams.ErrOut, "請在已登入的電腦打開這個連結，或掃描 QR code：\n%s\n裝置代碼: %s\n", url, code)
-		fmt.Fprintf(f.IOStreams.ErrOut, "機器金鑰: %s\n機器六個字: %s\n核准前請先與核准頁面的六個字核對。\n", id.MachineKeyID, words)
+		fmt.Fprint(f.IOStreams.ErrOut, msg.T("code_open_link", url, code))
+		fmt.Fprint(f.IOStreams.ErrOut, msg.T("code_machine_words", id.MachineKeyID, words))
 		qrterminal.GenerateHalfBlock(url, qrterminal.L, f.IOStreams.ErrOut)
 		return nil
 	}
 	// The daemon pins version 1 only after this local confirmation (PROTOCOL.md 12.1, S5 follow-ups).
 	confirm := func(signerWords string) error {
-		fmt.Fprintf(f.IOStreams.ErrOut, "簽署鏈的六個字: %s\n", signerWords)
-		return cmdutil.Confirm(f.IOStreams, yes, "簽署鏈的六個字與核准頁面一致嗎？")
+		fmt.Fprint(f.IOStreams.ErrOut, msg.T("signer_words", signerWords))
+		return cmdutil.Confirm(f.IOStreams, yes, msg.T("signer_words_question"))
 	}
 	pin := func(ctx contextT, signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) error {
 		body, err := core.GenesisJSON(signers, envelope, machineProof)
@@ -53,4 +54,12 @@ func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind, joinSecret string
 		return nil
 	}
 	return enrollDevice(ctx, api, id.Ed25519, id.X25519, name, kind, joinSecret, f.IOStreams.ErrOut, show, 3*time.Second, confirm, pin)
+}
+
+// daemonNotRunningHint says how to install hsulabd and enroll with a code on this platform.
+func daemonNotRunningHint() string {
+	if runtime.GOOS == "windows" {
+		return msg.T("daemon_not_running_hint_windows")
+	}
+	return msg.T("daemon_not_running_hint")
 }

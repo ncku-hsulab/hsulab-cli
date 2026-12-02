@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 )
 
 // agentUnit is the background agent installed for one `expose --service` route.
@@ -77,7 +79,7 @@ var currentAgentHost = func() (*agentHost, error) {
 		}
 	}
 	if !slices.Contains([]string{"darwin", "linux", "windows"}, h.goos) {
-		return nil, fmt.Errorf("background agents are supported on macOS, Linux and Windows, not %s", h.goos)
+		return nil, errors.New(msg.T("agent_unsupported", h.goos))
 	}
 	return h, nil
 }
@@ -119,7 +121,9 @@ func (h *agentHost) unitFor(hostname string) *agentUnit {
 			base = filepath.Join(h.home, "AppData", "Local")
 		}
 		return &agentUnit{
-			Manager: "schtasks", Name: `\hsulab\expose-` + label,
+			// In the root folder: a standard user may create tasks there, but creating a
+			// folder such as \hsulab needs administrator rights.
+			Manager: "schtasks", Name: `hsulab-expose-` + label,
 			Path: filepath.Join(base, "hsulab", "agents", "expose-"+label+".xml"),
 			Log:  filepath.Join(base, "hsulab", "logs", "expose-"+label+".log"),
 		}
@@ -264,7 +268,7 @@ func (h *agentHost) install(ctx context.Context, t exposeTarget) (*agentUnit, er
 		return nil, err
 	}
 	if _, err := os.Stat(unit.Path); err == nil {
-		return nil, fmt.Errorf("%s already exists; run `hsulab expose stop %s` first", unit.Path, agentLabel(t.hostname))
+		return nil, errors.New(msg.T("agent_exists", unit.Path, agentLabel(t.hostname)))
 	}
 	if err := os.MkdirAll(filepath.Dir(unit.Path), 0o700); err != nil {
 		return nil, err
@@ -279,6 +283,12 @@ func (h *agentHost) install(ctx context.Context, t exposeTarget) (*agentUnit, er
 	}
 	if err := h.load(ctx, unit); err != nil {
 		_ = os.Remove(unit.Path)
+		if unit.Manager == "schtasks" && accessDenied(err) {
+			return nil, &clierr.Error{
+				Exit: clierr.ExitForbidden, Code: "agent_not_permitted",
+				Message: msg.T("task_access_denied", unit.Name), Hint: msg.T("hint_task_access_denied", t.port), Err: err,
+			}
+		}
 		return nil, err
 	}
 	return unit, nil
@@ -334,6 +344,18 @@ func (h *agentHost) uninstall(ctx context.Context, unit *agentUnit, self bool) e
 		return fmt.Errorf("unknown service manager %q", unit.Manager)
 	}
 	return errors.Join(problems...)
+}
+
+// accessDenied recognizes Windows' access-denied text in a tool's output, in the languages the
+// lab's computers use (schtasks localizes it and exits 1 for every failure).
+func accessDenied(err error) bool {
+	text := strings.ToLower(err.Error())
+	for _, s := range []string{"access is denied", "存取被拒", "拒絕存取", "拒绝访问"} {
+		if strings.Contains(text, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func xmlText(s string) string {

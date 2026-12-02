@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -68,18 +67,18 @@ func newSSOGetCmd(f *cmdutil.Factory) *cobra.Command {
 						t.Field(name, *value)
 					}
 				}
-				t.Field("Application", a.Name)
-				t.Field("Source", string(sso.Source))
-				t.Field("Available", strconv.FormatBool(sso.Available))
+				t.Field(msg.T("label_application"), a.Name)
+				t.Field(msg.T("label_source"), string(sso.Source))
+				t.Field(msg.T("label_available"), strconv.FormatBool(sso.Available))
 				t.Field("Issuer", sso.Issuer)
 				field("Discovery URL", sso.DiscoveryUrl)
 				field("Client ID", sso.ClientId)
-				t.Field("Has secret", strconv.FormatBool(sso.HasSecret))
+				t.Field(msg.T("label_has_secret"), strconv.FormatBool(sso.HasSecret))
 				field("Entity ID", sso.EntityId)
 				field("SSO URL", sso.SsoUrl)
 				field("Metadata URL", sso.MetadataUrl)
-				field("Certificate expires", sso.CertificateExpiresAt)
-				t.Field("Version", strconv.Itoa(sso.Version))
+				field(msg.T("label_cert_expires"), sso.CertificateExpiresAt)
+				t.Field(msg.T("label_version"), strconv.Itoa(sso.Version))
 			})
 		},
 	}
@@ -182,7 +181,7 @@ func saveSSO(ctx context.Context, f *cmdutil.Factory, ref string, settings porta
 		return err
 	}
 	return printer.Print(saved, func(t *output.Table) {
-		t.Field("Saved", a.Name)
+		t.Field(msg.T("label_saved"), a.Name)
 		if saved.ClientId != nil {
 			t.Field("Client ID", *saved.ClientId)
 		}
@@ -192,7 +191,7 @@ func saveSSO(ctx context.Context, f *cmdutil.Factory, ref string, settings porta
 		if saved.MetadataUrl != nil {
 			t.Field("IdP metadata", *saved.MetadataUrl)
 		}
-		t.Field("Version", strconv.Itoa(saved.Version))
+		t.Field(msg.T("label_version"), strconv.Itoa(saved.Version))
 	})
 }
 
@@ -216,7 +215,7 @@ func newSecretCmd(f *cmdutil.Factory, action, short string) *cobra.Command {
 				return err
 			}
 			if action != "secret" || current.HasSecret {
-				question := fmt.Sprintf("%s credentials of %s? Existing integrations stop working until updated.", strings.ToUpper(action[:1])+action[1:], a.Name)
+				question := msg.T("confirm_credentials_"+action, a.Name)
 				if err := cmdutil.Confirm(f.IOStreams, yes, question); err != nil {
 					return err
 				}
@@ -233,8 +232,8 @@ func newSecretCmd(f *cmdutil.Factory, action, short string) *cobra.Command {
 					return err
 				}
 				return printer.Print(secret, func(t *output.Table) {
-					t.Field("Client secret", secret.Secret)
-					t.Field("Note", "shown once; store it in the application's secret store now")
+					t.Field(msg.T("label_client_secret"), secret.Secret)
+					t.Field(msg.T("label_note"), msg.T("secret_shown_once"))
 				})
 			}
 			updated := &portal.ApplicationSso{}
@@ -242,8 +241,8 @@ func newSecretCmd(f *cmdutil.Factory, action, short string) *cobra.Command {
 				return err
 			}
 			return printer.Print(updated, func(t *output.Table) {
-				t.Field("Done", action+" "+a.Name)
-				t.Field("Version", strconv.Itoa(updated.Version))
+				t.Field(msg.T("label_done"), action+" "+a.Name)
+				t.Field(msg.T("label_version"), strconv.Itoa(updated.Version))
 			})
 		},
 	}

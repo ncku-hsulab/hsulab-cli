@@ -41,7 +41,7 @@ jobs:
 
   # Smoke test of the update path users take: install the PREVIOUS release with install.sh (from this commit, pinned by
   # HSULAB_VERSION), run `hsulab update --yes` to the tag just published, and check `hsulab version`. Runs on the two
-  # platforms people install on. Prerelease tags are skipped, because `hsulab update` follows releases/latest and
+  # Unix platforms (Windows: update-smoke-windows below). Prerelease tags are skipped, because `hsulab update` follows releases/latest and
   # would not reach them.
   update-smoke:
     needs: release
@@ -103,3 +103,57 @@ jobs:
             exit 1
           fi
           echo "hsulab updated to $got"
+
+  # The same update path on Windows, installed with install.ps1. `hsulab update` there replaces the running
+  # hsulab.exe (renamed aside, since Windows locks a running image), which only a real Windows runner exercises.
+  update-smoke-windows:
+    needs: release
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find the previous release
+        id: prev
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ github.ref_name }}
+        run: |
+          set -eu
+          case "$CURRENT" in
+          *-*) echo "prerelease $CURRENT: the update smoke test is skipped"; echo "tag=" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 30 \
+            --json tagName --jq '.[].tagName' | grep -vx "$CURRENT" | head -n 1 || true)
+          echo "previous release: ${prev:-none}"
+          echo "tag=$prev" >> "$GITHUB_OUTPUT"
+      - name: Install the previous release
+        if: steps.prev.outputs.tag != ''
+        shell: pwsh
+        env:
+          HSULAB_VERSION: ${{ steps.prev.outputs.tag }}
+          HSULAB_INSTALL_DIR: ${{ runner.temp }}\hsulab-prev
+          HSULAB_NO_COMPLETION: "1"
+        run: ./install.ps1
+      - name: Update to the new release and check the version
+        if: steps.prev.outputs.tag != ''
+        shell: pwsh
+        env:
+          HSULAB: ${{ runner.temp }}\hsulab-prev\hsulab.exe
+          EXPECTED: ${{ github.ref_name }}
+        run: |
+          # Retried as a whole, as on the other platforms: a release before the retrying downloader may hit a
+          # transient CDN error, and once the new binary is in place a re-run reports "up to date".
+          for ($attempt = 1; ; $attempt++) {
+            & $env:HSULAB update --yes
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -ge 3) { throw 'hsulab update failed three times' }
+            Write-Host "update attempt $attempt failed; retrying in 20 s"
+            Start-Sleep -Seconds 20
+          }
+          $got = (& $env:HSULAB version --output json | ConvertFrom-Json).version
+          if ($got -ne $env:EXPECTED) { throw "expected hsulab $env:EXPECTED after the update, got $got" }
+          Write-Host "hsulab updated to $got"
+          # The update moved the old binary aside instead of failing on the locked image.
+          Get-ChildItem (Split-Path $env:HSULAB) | Format-Table Name, Length

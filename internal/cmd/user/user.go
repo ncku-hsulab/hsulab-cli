@@ -5,7 +5,6 @@ package user
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -46,7 +45,7 @@ func (s service) resolve(ctx context.Context, ref string) (*portal.User, error) 
 			return u, nil
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: fmt.Sprintf("no account %q", ref)}
+	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_account", ref)}
 }
 
 func looksLikeUUID(s string) bool {
@@ -67,7 +66,7 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 }
 
 func printUsers(t *output.Table, users []portal.User) {
-	t.Header("USERNAME", "NAME", "EMAIL", "STATUS", "ROLES", "ID")
+	t.Header(msg.T("col_username"), msg.T("col_name"), msg.T("col_email"), msg.T("col_status"), msg.T("col_roles"), "ID")
 	for _, u := range users {
 		t.Row(u.Username, u.DisplayName, string(u.Email), string(u.Status), strings.Join(u.Roles, ","), u.Id.String())
 	}
@@ -133,13 +132,13 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(u, func(t *output.Table) {
-				t.Field("Username", u.Username)
-				t.Field("Name", u.DisplayName)
-				t.Field("Email", string(u.Email))
-				t.Field("Status", string(u.Status))
-				t.Field("Roles", strings.Join(u.Roles, ", "))
+				t.Field(msg.T("label_username"), u.Username)
+				t.Field(msg.T("label_name"), u.DisplayName)
+				t.Field(msg.T("label_email"), string(u.Email))
+				t.Field(msg.T("label_status"), string(u.Status))
+				t.Field(msg.T("label_roles"), strings.Join(u.Roles, ", "))
 				if u.NasTier != nil {
-					t.Field("NAS access", string(*u.NasTier))
+					t.Field(msg.T("label_nas"), string(*u.NasTier))
 				}
 				t.Field("ID", u.Id.String())
 			})
@@ -156,7 +155,7 @@ func nasTier(value string) (any, error) {
 	case "admin":
 		return "ADMIN", nil
 	}
-	return nil, clierr.UsageError("--nas must be none, member or admin")
+	return nil, clierr.UsageError("%s", msg.T("bad_nas"))
 }
 
 func newCreateCmd(f *cmdutil.Factory) *cobra.Command {
@@ -188,8 +187,8 @@ the person verifies it and registers a passkey or other sign-in method.`,
 				return err
 			}
 			return printer.Print(created, func(t *output.Table) {
-				t.Field("Created", created.Username)
-				t.Field("Invitation", string(created.Invitation))
+				t.Field(msg.T("label_created"), created.Username)
+				t.Field(msg.T("label_invitation"), string(created.Invitation))
 				t.Field("ID", created.Id.String())
 			})
 		},
@@ -253,7 +252,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				body["nasTier"], body["expectedNasTier"] = tier, current
 			}
 			if len(body) == 0 {
-				return clierr.UsageError("nothing to change; pass --role, --add-role, --remove-role or --nas")
+				return clierr.UsageError("%s", msg.T("nothing_to_change"))
 			}
 			return patchUser(cmd.Context(), f, svc, u, body)
 		},
@@ -294,7 +293,7 @@ func newStatusCmd(f *cmdutil.Factory, verb, status string) *cobra.Command {
 				return err
 			}
 			if verb == "disable" {
-				if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Disable %s (%s)? Their sessions and app access end immediately.", u.Username, u.Email)); err != nil {
+				if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_disable", u.Username, u.Email)); err != nil {
 					return err
 				}
 			}
@@ -326,7 +325,7 @@ func newInviteCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printer.Print(map[string]any{"id": u.Id, "invited": true}, func(t *output.Table) { t.Field("Invitation sent", string(u.Email)) })
+			return printer.Print(map[string]any{"id": u.Id, "invited": true}, func(t *output.Table) { t.Field(msg.T("label_invitation_sent"), string(u.Email)) })
 		},
 	}
 }
@@ -354,11 +353,11 @@ func newSecurityCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			return printer.Print(security, func(t *output.Table) {
-				t.Field("Passkeys", strconv.Itoa(security.Passkeys))
-				t.Field("Authenticator app", strconv.FormatBool(security.TotpEnabled))
-				t.Field("Recovery codes left", strconv.Itoa(security.RecoveryCodesRemaining))
-				t.Field("Active sessions", strconv.Itoa(security.ActiveSessions))
-				t.Field("Linked identities", strconv.Itoa(len(security.Identities)))
+				t.Field(msg.T("label_passkeys"), strconv.Itoa(security.Passkeys))
+				t.Field(msg.T("label_totp"), strconv.FormatBool(security.TotpEnabled))
+				t.Field(msg.T("label_recovery"), strconv.Itoa(security.RecoveryCodesRemaining))
+				t.Field(msg.T("label_sessions"), strconv.Itoa(security.ActiveSessions))
+				t.Field(msg.T("label_identities"), strconv.Itoa(len(security.Identities)))
 			})
 		},
 	}
@@ -380,7 +379,7 @@ func newResetMFACmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Reset MFA for %s? Their sessions end and they must enroll again.", u.Username)); err != nil {
+			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_reset_mfa", u.Username)); err != nil {
 				return err
 			}
 			if err := svc.client.Do(cmd.Context(), api.Request{
@@ -393,7 +392,7 @@ func newResetMFACmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printer.Print(map[string]any{"id": u.Id, "mfaReset": true}, func(t *output.Table) { t.Field("MFA reset", u.Username) })
+			return printer.Print(map[string]any{"id": u.Id, "mfaReset": true}, func(t *output.Table) { t.Field(msg.T("label_mfa_reset"), u.Username) })
 		},
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "reason recorded in the audit log (required)")

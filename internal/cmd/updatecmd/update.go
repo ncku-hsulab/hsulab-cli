@@ -4,8 +4,9 @@ package updatecmd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -37,6 +38,23 @@ func refreshCompletions(ctx context.Context, executable string) ([]string, error
 	return result.Refreshed, nil
 }
 
+// applyError explains a failed installation. A directory the user cannot write to gets one line
+// that says what to run instead of the operating system's access-denied text.
+func applyError(err error, goos string) error {
+	var nw *update.NotWritableError
+	if errors.As(err, &nw) {
+		hint := msg.T("hint_not_writable_unix")
+		if goos == "windows" {
+			hint = msg.T("hint_not_writable_windows", installPS1)
+		}
+		return &clierr.Error{
+			Exit: clierr.ExitError, Code: "update_not_writable",
+			Message: msg.T("not_writable", nw.Dir), Hint: hint, Err: err,
+		}
+	}
+	return &clierr.Error{Exit: clierr.ExitError, Code: "update_failed", Message: msg.T("update_failed", err), Err: err}
+}
+
 // NewCmd returns `hsulab update`.
 func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	var check, yes bool
@@ -64,37 +82,37 @@ rewritten by the new version.`,
 			}
 			if check || !plan.Available {
 				return printer.Print(plan, func(t *output.Table) {
-					t.Field("Installed", plan.Current)
-					t.Field("Latest", plan.Latest)
+					t.Field(msg.T("label_installed"), plan.Current)
+					t.Field(msg.T("label_latest"), plan.Latest)
 					switch {
 					case !build.IsRelease():
-						t.Field("Note", "development build; install a release to use `hsulab update`")
+						t.Field(msg.T("label_note"), msg.T("dev_build_note"))
 					case plan.Available:
-						t.Field("Update", "available — run `hsulab update`")
+						t.Field(msg.T("label_update"), msg.T("update_available"))
 					default:
-						t.Field("Update", "up to date")
+						t.Field(msg.T("label_update"), msg.T("up_to_date"))
 					}
 				})
 			}
 			if !build.IsRelease() {
-				return clierr.UsageError("this is a development build (%s); install a release first", build.Version)
+				return clierr.UsageError("%s", msg.T("dev_build", build.Version))
 			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, fmt.Sprintf("Update %s from %s to %s?", plan.Executable, plan.Current, plan.Latest)); err != nil {
+			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_update", plan.Executable, plan.Current, plan.Latest)); err != nil {
 				return err
 			}
-			cmdutil.Status(f.IOStreams, "正在下載並驗證 %s…", plan.Latest)
+			cmdutil.Status(f.IOStreams, "%s", msg.T("downloading", plan.Latest))
 			if err := update.Apply(cmd.Context(), f.HTTP(), plan); err != nil {
-				return &clierr.Error{Exit: clierr.ExitError, Code: "update_failed", Message: "更新失敗：" + err.Error(), Err: err}
+				return applyError(err, runtime.GOOS)
 			}
 			completions, err := refreshCompletions(cmd.Context(), plan.Executable)
 			if err != nil {
-				cmdutil.Status(f.IOStreams, "warning: could not refresh shell completion (%v); run `hsulab completion install` again", err)
+				cmdutil.Status(f.IOStreams, "%s", msg.T("completion_not_refreshed", err))
 			}
 			result := map[string]any{"updated": true, "from": plan.Current, "to": plan.Latest, "executable": plan.Executable, "completions": completions}
 			return printer.Print(result, func(t *output.Table) {
-				t.Field("Updated", plan.Current+" → "+plan.Latest)
+				t.Field(msg.T("label_updated"), plan.Current+" → "+plan.Latest)
 				if len(completions) > 0 {
-					t.Field("Completion", "refreshed for "+strings.Join(completions, ", "))
+					t.Field(msg.T("label_completion"), msg.T("completion_refreshed", strings.Join(completions, ", ")))
 				}
 			})
 		},

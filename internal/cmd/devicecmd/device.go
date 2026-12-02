@@ -142,14 +142,14 @@ func (c *connect) do(ctx context.Context, method, path string, body, out any) er
 			Detail string `json:"detail"`
 		}
 		_ = json.Unmarshal(raw, &problem)
-		msg := problem.Title
-		if msg == "" {
-			msg = fmt.Sprintf("Connect 回應 HTTP %d", resp.StatusCode)
+		text := problem.Title
+		if text == "" {
+			text = msg.T("connect_http", resp.StatusCode)
 		}
 		if problem.Detail != "" {
-			msg += ": " + problem.Detail
+			text += ": " + problem.Detail
 		}
-		return &clierr.Error{Exit: clierr.ExitError, Code: problem.Code, Message: msg}
+		return &clierr.Error{Exit: clierr.ExitError, Code: problem.Code, Message: text}
 	}
 	if out != nil {
 		return json.Unmarshal(raw, out)
@@ -203,15 +203,15 @@ func RunLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrows
 		return err
 	}
 	if !sameWords(created.Words, pub) {
-		return errors.New("回傳的六個字與這台電腦的金鑰不符")
+		return errors.New(msg.T("words_mismatch_local"))
 	}
 	streams := f.IOStreams
-	cmdutil.Status(streams, "請在瀏覽器確認這 6 個字，並用 passkey 核准：\n\n  %s\n\n代碼: %s（10 分鐘內有效）", strings.Join(created.Words, " "), created.Code)
+	cmdutil.Status(streams, "%s", msg.T("link_confirm_words", strings.Join(created.Words, " "), created.Code))
 	url := portal + "/security/signing/link/" + created.Code
 	if noBrowser || f.Browser(url) != nil {
-		cmdutil.Status(streams, "無法開啟瀏覽器，請打開這個連結並核對六個字：\n\n  %s\n\n等待核准中…（按 Ctrl-C 取消）", url)
+		cmdutil.Status(streams, "%s", msg.T("link_open_manually", url))
 	} else {
-		cmdutil.Status(streams, "已開啟簽署頁面。如果沒有出現，請打開：\n\n  %s\n\n等待核准中…（按 Ctrl-C 取消）", url)
+		cmdutil.Status(streams, "%s", msg.T("link_opened", url))
 	}
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, linkWindow)
@@ -223,16 +223,16 @@ func RunLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrows
 		}
 		switch st.Status {
 		case "LINKED":
-			cmdutil.Status(streams, "已把這台電腦加入你的裝置鏈。")
+			cmdutil.Status(streams, "%s", msg.T("link_done"))
 			return nil
 		case "EXPIRED":
-			return &clierr.Error{Exit: clierr.ExitError, Code: "request_expired", Message: "代碼已過期，這台電腦沒有加入", Hint: "請重新執行這個指令"}
+			return &clierr.Error{Exit: clierr.ExitError, Code: "request_expired", Message: msg.T("code_expired_not_added"), Hint: msg.T("run_again")}
 		}
 		select {
 		case <-parent.Done():
-			return &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: "已取消，這台電腦沒有加入你的裝置鏈"}
+			return &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: msg.T("canceled_not_linked")}
 		case <-ctx.Done():
-			return &clierr.Error{Exit: clierr.ExitError, Code: linkTimeoutCode, Message: "10 分鐘內沒有完成核准，這台電腦沒有加入", Hint: "請重新執行這個指令"}
+			return &clierr.Error{Exit: clierr.ExitError, Code: linkTimeoutCode, Message: msg.T("link_timeout"), Hint: msg.T("run_again")}
 		case <-time.After(pollInterval):
 		}
 	}
@@ -250,36 +250,36 @@ func runApprove(ctx context.Context, f *cmdutil.Factory, rawCode string, yes boo
 		return err
 	}
 	if st.Status != "PENDING" {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "request_" + strings.ToLower(st.Status), Message: "這個代碼的狀態是 " + strings.ToLower(st.Status)}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "request_" + strings.ToLower(st.Status), Message: msg.T("request_status", strings.ToLower(st.Status))}
 	}
 	pub, err := policy.DecodeBase64URL(st.PublicKey)
 	if err != nil || !sameWords(st.Words, pub) {
-		return errors.New("回傳的六個字與這個請求的金鑰不符")
+		return errors.New(msg.T("words_mismatch_request"))
 	}
 	if st.Draft == nil || st.Draft.EmptyChain {
 		return &clierr.Error{
 			Exit: clierr.ExitError, Code: "passkey_root_required",
-			Message: "你的裝置鏈還沒有這台電腦，這個請求必須用 passkey 核准",
-			Hint:    "請在要加入的電腦執行 hsulab device link，並在網頁用 passkey 核准",
+			Message: msg.T("passkey_needed"),
+			Hint:    msg.T("passkey_needed_hint"),
 		}
 	}
 	raw, err := policy.DecodeBase64URL(st.Draft.Payload)
 	if err != nil {
-		return fmt.Errorf("讀取草稿: %w", err)
+		return fmt.Errorf("%s: %w", msg.T("read_draft"), err)
 	}
 	var link policy.DeviceLink
 	if err := json.Unmarshal(raw, &link); err != nil {
-		return fmt.Errorf("讀取草稿: %w", err)
+		return fmt.Errorf("%s: %w", msg.T("read_draft"), err)
 	}
 	if canonical, err := jcs.Canonicalize(raw); err != nil || !bytes.Equal(canonical, raw) {
-		return errors.New("草稿格式不正確，拒絕簽署")
+		return errors.New(msg.T("draft_malformed"))
 	}
 	if link.NewKey.PublicKey != st.PublicKey || link.Label != st.Label || link.UserID == "" {
-		return errors.New("草稿中的金鑰或名稱與這個請求不符，拒絕簽署")
+		return errors.New(msg.T("draft_mismatch"))
 	}
 	streams := f.IOStreams
-	cmdutil.Status(streams, "裝置: %q\n六個字: %s\n鏈上位置: %d", st.Label, strings.Join(st.Words, " "), link.ChainSeq)
-	if err := cmdutil.Confirm(streams, yes, fmt.Sprintf("要把 %q 加入你的裝置嗎？", st.Label)); err != nil {
+	cmdutil.Status(streams, "%s", msg.T("approve_summary", st.Label, strings.Join(st.Words, " "), link.ChainSeq))
+	if err := cmdutil.Confirm(streams, yes, msg.T("approve_question", st.Label)); err != nil {
 		return err
 	}
 	env, err := key.Sign(link)
@@ -287,12 +287,12 @@ func runApprove(ctx context.Context, f *cmdutil.Factory, rawCode string, yes boo
 		return err
 	}
 	if env.Payload != st.Draft.Payload {
-		return errors.New("簽署內容與草稿不同，拒絕送出")
+		return errors.New(msg.T("signed_differs"))
 	}
 	if err := c.do(ctx, http.MethodPost, "/device-keys/pending/"+code+"/link", map[string]any{"link": env}, nil); err != nil {
 		return err
 	}
-	cmdutil.Status(streams, "已核准，%q 已加入你的裝置。", st.Label)
+	cmdutil.Status(streams, "%s", msg.T("approved", st.Label))
 	return nil
 }
 
@@ -304,7 +304,7 @@ func loadKey(f *cmdutil.Factory) (portalURL string, key *devicekey.Key, err erro
 	}
 	key, err = devicekey.Load(mgr.Portal)
 	if err != nil {
-		return "", nil, fmt.Errorf("準備這台電腦的金鑰: %w", err)
+		return "", nil, fmt.Errorf("%s: %w", msg.T("prepare_key"), err)
 	}
 	return mgr.Portal, key, nil
 }

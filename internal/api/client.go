@@ -131,7 +131,7 @@ func (c *Client) send(ctx context.Context, req Request, body []byte, contentType
 	if err != nil {
 		return nil, &clierr.Error{
 			Exit: clierr.ExitError, Code: "network_error",
-			Message: fmt.Sprintf("cannot reach the %s: %v", c.Service, err), Err: err,
+			Message: msg.T("unreachable", serviceName(c.Service), err), Err: err,
 		}
 	}
 	defer func() { _ = res.Body.Close() }()
@@ -142,53 +142,51 @@ func (c *Client) send(ctx context.Context, req Request, body []byte, contentType
 	return &Response{Status: res.StatusCode, Header: res.Header, Body: data}, nil
 }
 
-// errorBody covers the Portal's {error, message?} and the website's {error, message, details}.
-type errorBody struct {
-	Error      string          `json:"error"`
-	Message    string          `json:"message"`
-	Details    json.RawMessage `json:"details"`
-	RetryAfter *int            `json:"retryAfter"`
-}
-
-func (c *Client) decodeError(req Request, res *Response) error {
-	body := errorBody{}
-	_ = json.Unmarshal(res.Body, &body)
-	code := body.Error
+// decodeError turns an error answer into a clierr.Error: the server's code, one human sentence
+// (its message, its field problems, or a description of the code) and a hint when the fix is
+// known. The structured body is kept in Details for --output json; terminals do not print it.
+func (c *Client) decodeError(_ Request, res *Response) error {
+	p := parseProblem(res.Body)
+	code := p.Code
 	if code == "" {
 		code = "http_" + strconv.Itoa(res.Status)
 	}
-	e := &clierr.Error{Code: code, Message: body.Message}
-	if len(body.Details) > 0 {
-		e.Details = body.Details
-	} else if len(res.Body) > 0 && json.Valid(res.Body) {
-		e.Details = json.RawMessage(res.Body)
+	e := &clierr.Error{Code: code, Message: p.summary()}
+	if len(p.Details) > 0 {
+		e.Details = p.Details
 	}
 	switch res.StatusCode() {
 	case http.StatusUnauthorized:
-		e.Exit, e.Hint = clierr.ExitAuth, "run `hsulab auth login`"
+		e.Exit, e.Hint = clierr.ExitAuth, msg.T("hint_login")
 	case http.StatusForbidden:
 		e.Exit = clierr.ExitForbidden
 		if code == "recent_login_required" {
-			e.Hint = "this action needs an identity check from the last five minutes: run `hsulab auth verify` (a person approves in the browser), then retry"
+			e.Hint = msg.T("hint_recent_login")
 		}
 	case http.StatusNotFound:
 		e.Exit = clierr.ExitNotFound
 	case http.StatusConflict, http.StatusPreconditionFailed:
-		e.Exit, e.Hint = clierr.ExitConflict, "re-read the object and retry with its current version"
+		e.Exit = clierr.ExitConflict
+		if code != "hostname_exists" && code != "duplicate_slug" {
+			e.Hint = msg.T("hint_conflict")
+		}
 	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType:
 		e.Exit = clierr.ExitInvalid
 	case http.StatusTooManyRequests:
 		e.Exit = clierr.ExitRateLimited
 		if retry := res.Header.Get("Retry-After"); retry != "" {
-			e.Hint = "retry after " + retry + "s"
-		} else if body.RetryAfter != nil {
-			e.Hint = fmt.Sprintf("retry after %ds", *body.RetryAfter)
+			e.Hint = msg.T("hint_retry_after", retry)
+		} else if p.RetryAfter != nil {
+			e.Hint = msg.T("hint_retry_after_n", *p.RetryAfter)
 		}
 	default:
 		e.Exit = clierr.ExitError
 	}
 	if e.Message == "" {
-		e.Message = fmt.Sprintf("%s %s %s: %s", c.Service, req.Method, req.Path, code)
+		e.Message = describeCode(code)
+	}
+	if e.Message == "" {
+		e.Message = msg.T("refused", serviceName(c.Service), code)
 	}
 	return e
 }

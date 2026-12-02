@@ -67,7 +67,7 @@ It is visible to visitors only while a published item shows it.`,
 			}
 			alt = strings.Join(strings.Fields(alt), " ")
 			if n := utf8.RuneCountInString(alt); n > schema.Images.AltChars {
-				return clierr.UsageError("--alt is %d characters; the limit is %d", n, schema.Images.AltChars)
+				return clierr.UsageError("%s", msg.T("alt_too_long", n, schema.Images.AltChars))
 			}
 			file, problem := inspectImageFile(schema, args[0])
 			if problem != nil {
@@ -133,8 +133,8 @@ func (p *imageProblem) asError() error {
 // inspectImageFile checks that path is a regular file within the size limit and in an
 // accepted format. The website checks again; this only avoids uploads that cannot succeed.
 func inspectImageFile(schema *richtext.Schema, path string) (imageFile, *imageProblem) {
-	fail := func(code, format string, args ...any) (imageFile, *imageProblem) {
-		return imageFile{}, &imageProblem{code: code, src: path, message: fmt.Sprintf(format, args...)}
+	fail := func(code, key string, args ...any) (imageFile, *imageProblem) {
+		return imageFile{}, &imageProblem{code: code, src: path, message: msg.T(key, args...)}
 	}
 	abs, err := filepath.Abs(path)
 	if err == nil {
@@ -145,27 +145,27 @@ func inspectImageFile(schema *richtext.Schema, path string) (imageFile, *imagePr
 	info, err := os.Stat(abs)
 	switch {
 	case err != nil:
-		return fail("image_not_found", "image %s: no such file", path)
+		return fail("image_not_found", "img_missing", path)
 	case !info.Mode().IsRegular():
-		return fail("image_not_found", "image %s is not a regular file", path)
+		return fail("image_not_found", "img_not_file", path)
 	case info.Size() > schema.Images.Upload.MaxBytes:
-		return fail("payload_too_large", "image %s is %s; the website accepts at most %s", path, size(info.Size()), size(schema.Images.Upload.MaxBytes))
+		return fail("payload_too_large", "img_too_large", path, size(info.Size()), size(schema.Images.Upload.MaxBytes))
 	case info.Size() == 0:
-		return fail("unsupported_media_type", "image %s is empty", path)
+		return fail("unsupported_media_type", "img_empty", path)
 	}
 	head := make([]byte, 512)
 	file, err := os.Open(abs)
 	if err != nil {
-		return fail("image_not_found", "image %s: %v", path, err)
+		return fail("image_not_found", "img_read", path, err)
 	}
 	n, _ := io.ReadFull(file, head)
 	_ = file.Close()
 	format := sniffImage(head[:n])
 	if format == "svg" {
-		return fail("unsupported_media_type", "image %s is SVG, which the website does not accept; export it as PNG", path)
+		return fail("unsupported_media_type", "img_svg", path)
 	}
 	if format == "" || !slices.Contains(schema.Images.Upload.Formats, format) {
-		return fail("unsupported_media_type", "image %s is not a supported image (accepted: %s)", path, strings.Join(schema.Images.Upload.Formats, ", "))
+		return fail("unsupported_media_type", "img_unsupported", path, strings.Join(schema.Images.Upload.Formats, ", "))
 	}
 	return imageFile{Path: abs, Bytes: info.Size(), Format: format, MIME: "image/" + format}, nil
 }
@@ -243,7 +243,7 @@ func (u *uploader) upload(ctx context.Context, file imageFile, label string) (si
 	}
 	data, err := os.ReadFile(file.Path)
 	if err != nil {
-		return site.MediaUpload{}, clierr.UsageError("read %s: %v", label, err)
+		return site.MediaUpload{}, clierr.UsageError("%s", msg.T("read_file", label, err))
 	}
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -273,7 +273,7 @@ func (u *uploader) upload(ctx context.Context, file imageFile, label string) (si
 	}
 	u.byPath[file.Path] = out
 	u.labels[out.Id] = label
-	cmdutil.Status(u.f.IOStreams, "Uploaded %s → %s (%d × %d)", label, out.Url, out.Width, out.Height)
+	cmdutil.Status(u.f.IOStreams, "%s", msg.T("uploaded", label, out.Url, out.Width, out.Height))
 	return out, nil
 }
 
@@ -288,11 +288,11 @@ func uploadError(err error, label string, schema *richtext.Schema) error {
 	wrapped.Message = fmt.Sprintf("upload %s: %s", label, e.Message)
 	switch e.Code {
 	case "payload_too_large":
-		wrapped.Hint = fmt.Sprintf("the website accepts images up to %s; resize or compress the file", size(schema.Images.Upload.MaxBytes))
+		wrapped.Hint = msg.T("hint_too_large", size(schema.Images.Upload.MaxBytes))
 	case "unsupported_media_type":
-		wrapped.Hint = "use " + strings.Join(schema.Images.Upload.Formats, ", ") + " (SVG is not supported; export it as PNG)"
+		wrapped.Hint = msg.T("hint_formats", strings.Join(schema.Images.Upload.Formats, ", "))
 	case "rate_limited":
-		limit := "uploads are limited to 60 per hour and 100 not yet used by any item"
+		limit := msg.T("upload_limit")
 		if e.Hint != "" {
 			wrapped.Hint = e.Hint + "; " + limit
 		} else {
@@ -415,9 +415,9 @@ func warnMissingAlt(f *cmdutil.Factory, refs []imageRef) {
 		if ref.Action != "refused" && strings.TrimSpace(ref.Alt) == "" {
 			where := ""
 			if ref.Field != "" {
-				where = " in " + ref.Field
+				where = msg.T("in_field", ref.Field)
 			}
-			cmdutil.Status(f.IOStreams, "warning: image %d%s (%s) has no alt text; drafts may omit it, but publishing is refused until every image has one", ref.Position, where, ref.Src)
+			cmdutil.Status(f.IOStreams, "%s", msg.T("alt_missing_warning", ref.Position, where, ref.Src))
 		}
 	}
 }
@@ -442,9 +442,9 @@ func explainAltRequired(err error, up *uploader, saved string) error {
 	}
 	var names []string
 	for _, img := range details.Images {
-		name := fmt.Sprintf("image %d", img.Position)
+		name := msg.T("alt_image", img.Position)
 		if img.Field == "bodyEn" {
-			name += " of bodyEn"
+			name += msg.T("alt_image_of_body_en")
 		}
 		label := "/media/content/" + img.ID
 		if up != nil && up.labels[img.ID] != "" {
@@ -453,11 +453,11 @@ func explainAltRequired(err error, up *uploader, saved string) error {
 		names = append(names, fmt.Sprintf("%s (%s)", name, label))
 	}
 	wrapped := *e
-	wrapped.Message = "publishing needs alt text for every image"
+	wrapped.Message = msg.T("alt_required")
 	if len(names) > 0 {
-		wrapped.Message += "; missing for " + strings.Join(names, ", ")
+		wrapped.Message += msg.T("alt_missing_for", strings.Join(names, ", "))
 	}
-	wrapped.Hint = `add alt text (Markdown ![描述](./figure.png), HTML <img src="…" alt="描述">), then update and publish again`
+	wrapped.Hint = msg.T("alt_hint")
 	if saved != "" {
 		wrapped.Hint = saved + "; " + wrapped.Hint
 	}

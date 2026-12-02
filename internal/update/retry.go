@@ -31,7 +31,7 @@ type statusError struct {
 }
 
 func (e *statusError) Error() string {
-	return fmt.Sprintf("下載 %s 失敗（HTTP %d）", e.Name, e.Status)
+	return msg.T("download_status", e.Name, e.Status)
 }
 
 // retryable reports whether an attempt that failed with err should be tried again.
@@ -111,7 +111,7 @@ func getOnce(ctx context.Context, client *http.Client, url, name string, header 
 	return data, nil
 }
 
-// downloadError is the final failure after every attempt. Its message is zh-Hant and says what to do.
+// downloadError is the final failure after every attempt. Its message says what to do.
 type downloadError struct {
 	Name     string
 	Attempts int
@@ -119,25 +119,25 @@ type downloadError struct {
 }
 
 func (e *downloadError) Error() string {
-	return fmt.Sprintf("從 GitHub 下載 %s 失敗（%s，已嘗試 %d 次）。網路恢復後再執行 hsulab update；目前版本不受影響。", e.Name, e.Reason, e.Attempts)
+	return msg.T("download_failed", e.Name, e.Reason, e.Attempts)
 }
 
 // unretryable is the message for a failure that is not transient.
 func unretryable(name string, err error) error {
 	if errors.Is(err, errTooLarge) {
-		return fmt.Errorf("%s 比預期大，已拒絕安裝", name)
+		return errors.New(msg.T("too_large", name))
 	}
 	return err
 }
 
-// reasonOf names the last failure in zh-Hant.
+// reasonOf names the last failure.
 func reasonOf(err error) string {
 	var se *statusError
 	switch {
 	case errors.As(err, &se):
 		return fmt.Sprintf("HTTP %d", se.Status)
 	case errors.Is(err, io.ErrUnexpectedEOF):
-		return "下載中途被截斷"
+		return msg.T("reason_truncated")
 	}
-	return "網路連線失敗"
+	return msg.T("reason_network")
 }

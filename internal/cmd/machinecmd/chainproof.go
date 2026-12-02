@@ -3,7 +3,7 @@ package machinecmd
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -47,7 +47,7 @@ func fullChainLinks(items []chainItem) ([]policy.Envelope, error) {
 		}
 	}
 	if len(longest) > policy.MaxChainLinks {
-		return nil, fmt.Errorf("你的簽署鏈有 %d 個連結，超過可證明的上限 %d", len(longest), policy.MaxChainLinks)
+		return nil, errors.New(msg.T("chain_too_long", len(longest), policy.MaxChainLinks))
 	}
 	links := make([]policy.Envelope, 0, len(longest))
 	for _, raw := range longest {

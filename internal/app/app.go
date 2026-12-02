@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
 	"sync"
@@ -21,12 +22,14 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/root"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/update"
 )
 
 // Run executes the CLI with args and returns the process exit code.
 func Run(ctx context.Context, args []string) int {
+	defer i18n.PrepareConsole()()
 	f := NewFactory()
 	cmd := root.New(f)
 	cmd.SetArgs(args)
@@ -85,7 +88,7 @@ func reportError(f *cmdutil.Factory, err error) int {
 	if errors.Is(err, context.Canceled) {
 		err = clierr.ErrCanceled
 	}
-	e := clierr.AsError(err)
+	e := localizeShared(clierr.AsError(err))
 	if wantsJSONErrors(f) {
 		payload := map[string]any{"code": e.Code, "message": e.Error(), "exitCode": int(e.Exit)}
 		if e.Hint != "" {
@@ -97,14 +100,16 @@ func reportError(f *cmdutil.Factory, err error) int {
 		encoded, _ := json.Marshal(map[string]any{"error": payload})
 		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, string(encoded))
 	} else {
-		_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "error: %s\n", e.Error())
-		if e.Details != nil && e.Exit == clierr.ExitInvalid {
+		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, msg.T("error_line", e.Error()))
+		// Structured details (a server's error body, local check results) are for programs:
+		// --output json shows them, and HSULAB_DEBUG on a terminal.
+		if e.Details != nil && os.Getenv("HSULAB_DEBUG") != "" {
 			if encoded, err := json.MarshalIndent(e.Details, "  ", "  "); err == nil {
 				_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "  %s\n", encoded)
 			}
 		}
 		if e.Hint != "" {
-			_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "hint: %s\n", e.Hint)
+			_, _ = fmt.Fprintln(f.IOStreams.ErrOut, msg.T("hint_line", e.Hint))
 		}
 	}
 	return int(e.Exit)

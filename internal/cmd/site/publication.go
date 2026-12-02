@@ -159,7 +159,7 @@ func newPublicationGetCmd(f *cmdutil.Factory) *cobra.Command {
 func publicationPayload(ctx context.Context, f *cmdutil.Factory, doc *Document, up *uploader, allowed map[string]bool) (map[string]any, error) {
 	payload := doc.APIFields()
 	if unknown := unknownKeys(payload, allowed); len(unknown) > 0 {
-		return nil, clierr.UsageError("unknown front-matter keys: %s", strings.Join(unknown, ", "))
+		return nil, clierr.UsageError("%s", msg.T("unknown_keys", strings.Join(unknown, ", ")))
 	}
 	if strings.TrimSpace(doc.Body) != "" {
 		body, format, err := prepareBody(ctx, f, doc, up)
@@ -167,7 +167,7 @@ func publicationPayload(ctx context.Context, f *cmdutil.Factory, doc *Document, 
 			return nil, err
 		}
 		if format != "RICH_HTML" {
-			return nil, clierr.UsageError("a publication body must be Markdown or HTML")
+			return nil, clierr.UsageError("%s", msg.T("publication_body_format"))
 		}
 		payload["body"] = body
 	}
@@ -240,7 +240,7 @@ func newPublicationUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				id = args[0]
 			}
 			if id == "" {
-				return clierr.UsageError("no id: pass <id> or export the publication first")
+				return clierr.UsageError("%s", msg.T("no_id_publication"))
 			}
 			current, err := getPublication(cmd.Context(), f, id)
 			if err != nil {
@@ -371,7 +371,7 @@ func newDoiCmd(f *cmdutil.Factory) *cobra.Command {
 			case len(args) == 0 && title != "":
 				params.Set("title", title)
 			default:
-				return clierr.UsageError("pass a DOI or --title, not both")
+				return clierr.UsageError("%s", msg.T("doi_or_title"))
 			}
 			result, err := call(cmd.Context(), f, http.MethodGet, publicationsPath+"/doi", params, nil)
 			if err != nil {
@@ -438,7 +438,7 @@ func newAuthorLinkCmd(f *cmdutil.Factory) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			position, err := strconv.Atoi(args[1])
 			if err != nil || position < 1 {
-				return clierr.UsageError("position must be a positive number")
+				return clierr.UsageError("%s", msg.T("bad_position"))
 			}
 			current, err := getPublication(cmd.Context(), f, args[0])
 			if err != nil {
@@ -451,7 +451,7 @@ func newAuthorLinkCmd(f *cmdutil.Factory) *cobra.Command {
 			case !unlink && len(args) == 3:
 				body["action"], body["memberId"] = "link", args[2]
 			default:
-				return clierr.UsageError("pass <member-id> to link, or --unlink without it")
+				return clierr.UsageError("%s", msg.T("member_or_unlink"))
 			}
 			if _, err := call(cmd.Context(), f, http.MethodPost, publicationPath(args[0])+"/author-links", nil, body); err != nil {
 				return err

@@ -24,7 +24,7 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 	streams := f.IOStreams
 	if runtime.GOOS == "windows" {
 		if !daemoncmd.Elevated() {
-			return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: "在這台 Windows 電腦加入需要系統管理員權限", Hint: "請用「以系統管理員身分執行」開啟 PowerShell 後再執行 hsulab machine add --code"}
+			return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("windows_needs_admin"), Hint: msg.T("windows_admin_hint", "hsulab machine add --code")}
 		}
 	} else if os.Geteuid() != 0 {
 		return rerunCodeAsRoot(ctx, streams, req)
@@ -49,7 +49,7 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 		attempt: func(ctx context.Context, name string) (enrollResult, error) {
 			// installed is kept across attempts: a daemon this run installed is removed if the run finally fails.
 			if !daemonRunning(ctx) {
-				cmdutil.Status(streams, "正在安裝 hsulabd…")
+				cmdutil.Status(streams, "%s", msg.T("installing_daemon"))
 				installArgs := []string{"daemon", "install", "--yes"}
 				if portal != "" {
 					installArgs = append(installArgs, "--portal", portal)
@@ -60,7 +60,7 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 				installedByRun = true
 				// The service starts asynchronously: its socket can appear just after install returns.
 				if !waitDaemonReady(ctx, daemonRunning, codeDaemonTries, codeDaemonStep) {
-					return enrollResult{installed: installedByRun}, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_not_ready", Message: "hsulabd 已安裝，但沒有開始執行", Hint: "請執行 hsulab daemon status 查看原因，或執行 hsulab daemon uninstall --purge 後再試一次"}
+					return enrollResult{installed: installedByRun}, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_not_ready", Message: msg.T("daemon_not_ready"), Hint: msg.T("daemon_not_ready_hint")}
 				}
 			}
 			res, err := enrollLocal(ctx, f, name, req.kind, req.joinSecret, req.yes)
@@ -75,12 +75,12 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 	if err != nil {
 		return err
 	}
-	cmdutil.Status(streams, "已加入 %s", res.Name)
+	cmdutil.Status(streams, "%s", msg.T("added", res.Name))
 	printer, err := f.Printer()
 	if err != nil {
 		return err
 	}
-	cmdutil.Status(streams, "下一步：執行 hsulab machine list 查看這台機器。")
+	cmdutil.Status(streams, "%s", msg.T("next_machine_list"))
 	return printer.Print(res, func(t *output.Table) {
 		t.Field("Machine", res.Name+" ("+res.MachineID+")")
 		if res.MachineWords != "" {
@@ -109,14 +109,14 @@ func rerunCodeAsRoot(ctx context.Context, streams *iostreams.IOStreams, req addR
 	if req.yes {
 		args = append(args, "--yes")
 	}
-	cmdutil.Status(streams, "加入這台電腦需要系統管理員權限，系統會要求輸入 sudo 密碼。")
+	cmdutil.Status(streams, "%s", msg.T("sudo_needed"))
 	cmd := sudoCommand(ctx, sudoArgs(exe, args, hsulabEnv())...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return canceledError(streams, false)
 		}
-		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "sudo_failed", Message: "系統管理員步驟沒有完成", Err: err}
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "sudo_failed", Message: msg.T("sudo_failed"), Err: err}
 	}
 	return nil
 }
@@ -137,7 +137,7 @@ func runDaemon(ctx context.Context, exe string, args ...string) error {
 		if ctx.Err() != nil {
 			return errCanceled
 		}
-		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_failed", Message: "hsulabd 的步驟沒有完成: " + strings.TrimSpace(lastLine(errOut.String())), Err: err}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_failed", Message: msg.T("daemon_step_failed", strings.TrimSpace(lastLine(errOut.String()))), Err: err}
 	}
 	return nil
 }

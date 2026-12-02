@@ -1,0 +1,35 @@
+package authcmd
+
+import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
+
+var msg = i18n.Register("authcmd", i18n.Catalog{
+	"device_and_web":        {En: "--device and --web can't be combined", Zh: "--device 和 --web 不能同時使用"},
+	"start_device_login":    {En: "start device sign-in", Zh: "開始裝置登入"},
+	"device_code_opened":    {En: "Opened the browser. Check that the page shows this code, then approve %q:\n\n  %s\n\nIf nothing appeared, open %s (valid for %d minutes)\nWaiting for approval…", Zh: "已開啟瀏覽器。請確認頁面顯示這個代碼，然後核准 %q：\n\n  %s\n\n如果沒有出現，請打開 %s（%d 分鐘內有效）\n等待核准中…"},
+	"device_code_manual":    {En: "Open this link on any device and approve %q:\n\n  %s\n\nCode: %s (valid for %d minutes)\nWaiting for approval…", Zh: "請在任一裝置打開這個連結，並核准 %q：\n\n  %s\n\n代碼: %s（%d 分鐘內有效）\n等待核准中…"},
+	"key_fingerprint":       {En: "The browser shows this computer's key fingerprint: %s. Approve only if it matches.", Zh: "瀏覽器會顯示這台電腦的金鑰指紋：%s，請確認相同再核准。"},
+	"open_link":             {En: "Open this link to sign in:\n\n  %s\n", Zh: "請打開這個連結登入：\n\n  %s\n"},
+	"browser_opened":        {En: "Opened the browser. If nothing appeared, open:\n\n  %s\n", Zh: "已開啟瀏覽器。如果沒有出現，請打開：\n\n  %s\n"},
+	"waiting_sign_in":       {En: "Waiting for sign-in…", Zh: "等待登入中…"},
+	"loopback_unavailable":  {En: "Can't open a local port for the browser sign-in", Zh: "無法開啟本機連接埠完成瀏覽器登入"},
+	"loopback_hint":         {En: "Sign in with a code instead: hsulab auth login --device", Zh: "改用代碼登入：hsulab auth login --device"},
+	"save_credentials":      {En: "save sign-in", Zh: "儲存登入資料"},
+	"portal_rejects_login":  {En: "Signed in, but the Portal doesn't accept the new credentials: %w", Zh: "已登入，但 Portal 不接受新的登入資料: %w"},
+	"chain_later":           {En: "Note: this computer isn't in your device chain yet (%v). hsulab machine add will try again.", Zh: "注意：這台電腦還沒有加入你的裝置鏈（%v）。之後執行 hsulab machine add 時會再試一次。"},
+	"portal_unreachable":    {En: "Couldn't reach the Portal to check your sign-in. Check the network and try again", Zh: "無法在時限內連到 Portal 確認登入狀態，請檢查網路後再試"},
+	"not_signed_in_opening": {En: "Not signed in. Opening the browser to sign in.", Zh: "尚未登入，正在開啟瀏覽器登入。"},
+	"login_denied":          {En: "Sign-in was denied", Zh: "登入被拒絕"},
+	"login_code_expired":    {En: "The sign-in code expired", Zh: "登入代碼已過期"},
+	"login_code_hint":       {En: "Run hsulab auth login --device again", Zh: "請執行 hsulab auth login --device 再試一次"},
+	"login_failed":          {En: "Sign-in failed: %s", Zh: "登入失敗: %s"},
+	"no_website_api":        {En: "This Portal doesn't advertise a website API", Zh: "這個 Portal 沒有提供網站 API"},
+	"bad_resource":          {En: "--resource must be portal or website", Zh: "--resource 只能是 portal 或 website"},
+	"passkey_device_added":  {En: "Created a signing device with your passkey and added this computer.", Zh: "已用你的 passkey 建立簽名裝置，並加入這台電腦。"},
+	"d6_fallback":           {En: "Signing at sign-in didn't work (%s); confirming again on the link page.", Zh: "登入時的簽署沒有成功（%s），改用連結頁再確認一次。"},
+	"reason_chain_exists":   {En: "a signing device already exists", Zh: "已有簽名裝置"},
+	"reason_origin":         {En: "origin mismatch", Zh: "來源不符"},
+	"reason_passkey":        {En: "passkey check failed", Zh: "passkey 驗證沒有通過"},
+	"reason_key_mismatch":   {En: "key mismatch", Zh: "金鑰不符"},
+	"reason_link_shape":     {En: "unexpected link", Zh: "連結格式不符"},
+	"reason_unknown":        {En: "unknown reason", Zh: "未知原因"},
+})

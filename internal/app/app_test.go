@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/root"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -30,5 +32,32 @@ func TestOtherErrorsStillPrint(t *testing.T) {
 	f := &cmdutil.Factory{IOStreams: streams}
 	if code := reportError(f, clierr.UsageError("bad")); code == 0 || errOut.Len() == 0 {
 		t.Fatalf("code %d, stderr %q", code, errOut.String())
+	}
+}
+
+// Every message in every linked catalog has both languages with the same format verbs.
+func TestCatalogsAreComplete(t *testing.T) {
+	_ = root.New(NewFactory()) // links every command package
+	if len(i18n.All()) < 50 {
+		t.Fatalf("only %d messages registered; are the command packages linked?", len(i18n.All()))
+	}
+	for _, problem := range i18n.Problems() {
+		t.Error(problem)
+	}
+}
+
+func TestTerminalErrorsShowNoJSON(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	t.Setenv("HSULAB_DEBUG", "")
+	f := NewFactory()
+	streams, _, _, errOut := iostreams.Test()
+	streams.SetTTY(true)
+	f.IOStreams = streams
+	err := &clierr.Error{Exit: clierr.ExitInvalid, Code: "invalid_hostname", Message: "That hostname isn't valid.", Hint: "use a label", Details: map[string]any{"error": "invalid_hostname"}}
+	if code := reportError(f, err); code != int(clierr.ExitInvalid) {
+		t.Fatalf("exit %d", code)
+	}
+	if got, want := errOut.String(), "error: That hostname isn't valid.\nhint: use a label\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

@@ -160,7 +160,7 @@ func TestProxyRecordsOnlyVerifiedHostKeys(t *testing.T) {
 	if _, err := os.Stat(known); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("unverified host keys were written")
 	}
-	if !strings.Contains(stderr, "host keys not updated") {
+	if !strings.Contains(stderr, msg.T("host_keys_not_updated", "")) {
 		t.Fatalf("stderr = %q", stderr)
 	}
 }

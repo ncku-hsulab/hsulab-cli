@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 )
 
 func TestErrorMappingAndRefreshRetry(t *testing.T) {
+	defer i18n.Set(i18n.English)()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "Bearer stale" {
 			w.WriteHeader(http.StatusUnauthorized)

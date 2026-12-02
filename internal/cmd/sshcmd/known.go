@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
 // HostSuffix is the DNS suffix of HsuLab machines. A machine's SSH host is <machine>.ssh.hsulab.internal.
@@ -74,25 +76,10 @@ func RenderKnownHosts(existing []byte, host string, keys []policy.HostKeyEntry) 
 	return out.Bytes()
 }
 
-// WriteFileAtomic writes data to path with mode 0600 through a temporary file and a rename.
+// WriteFileAtomic writes data to path with mode through a temporary file and a rename.
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".hsulab-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return fsutil.WriteFileAtomic(path, data, mode)
 }

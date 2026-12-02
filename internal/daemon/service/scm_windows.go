@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -55,7 +56,22 @@ func (b *scmBackend) Uninstall(context.Context) error {
 	}
 	defer func() { _ = service.Close() }()
 	_, _ = service.Control(svc.Stop)
+	// Stop is asynchronous. Until the process has exited its binary stays locked, and removing
+	// it would fail with "Access is denied".
+	waitStopped(service, 30*time.Second)
 	return service.Delete()
+}
+
+// waitStopped polls until the service reports Stopped or timeout passes.
+func waitStopped(s *mgr.Service, timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		status, err := s.Query()
+		if err != nil || status.State == svc.Stopped {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 func (b *scmBackend) Start(context.Context) error {

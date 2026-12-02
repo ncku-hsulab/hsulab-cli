@@ -2,6 +2,8 @@ package completioncmd
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,8 +12,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 )
 
 func testEnv(t *testing.T, goos, shell string) *Env {
@@ -204,5 +208,46 @@ func TestCompletionCommands(t *testing.T) {
 	// (Windows always has PowerShell.)
 	if err := env.Run(build, "completion", "install"); runtime.GOOS != "windows" && (err == nil || err.Code != "usage") {
 		t.Fatalf("without --auto an unknown shell is a usage error, got %v", err)
+	}
+}
+
+// Windows' default execution policy would make the profile print an error in every new window:
+// nothing is written, and the error says how to allow scripts.
+func TestPowerShellRestrictedPolicyWritesNothing(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	for _, policy := range []string{"Restricted", "AllSigned"} {
+		env := testEnv(t, "windows", "")
+		env.PowerShellPolicy = policy
+		root := &cobra.Command{Use: "hsulab"}
+		_, err := Install(env, root, "powershell")
+		var sb *ScriptsBlockedError
+		if !errors.As(err, &sb) {
+			t.Fatalf("%s: err = %v", policy, err)
+		}
+		if fileExists(env.PowerShellProfile) {
+			t.Fatalf("%s: profile written", policy)
+		}
+		e := clierr.AsError(installError(err))
+		if e.Code != "powershell_scripts_blocked" || !strings.Contains(e.Hint, "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned") {
+			t.Fatalf("%s: %+v", policy, e)
+		}
+	}
+	env := testEnv(t, "windows", "")
+	env.PowerShellPolicy = "RemoteSigned"
+	if _, err := Install(env, &cobra.Command{Use: "hsulab"}, "powershell"); err != nil {
+		t.Fatalf("RemoteSigned: %v", err)
+	}
+}
+
+func TestBlockedProfileWriteNamesTheLine(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	env := &Env{GOOS: "windows"}
+	err := installError(env.blocked(fs.ErrPermission, `C:\Users\a\Documents\PowerShell\profile.ps1`, ". 'x.ps1'"))
+	e := clierr.AsError(err)
+	if e.Code != "completion_not_writable" || !strings.Contains(e.Hint, "Controlled folder access") || !strings.Contains(e.Hint, ". 'x.ps1'") {
+		t.Fatalf("%+v", e)
+	}
+	if env.blocked(errors.New("disk full"), "p", "l").Error() != "disk full" {
+		t.Fatal("other errors must pass through")
 	}
 }
