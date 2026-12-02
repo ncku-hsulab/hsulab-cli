@@ -163,3 +163,32 @@ func TestLatestRetriesAndKeepsNotFoundMessage(t *testing.T) {
 		t.Fatalf("404 release lookup: %v", err)
 	}
 }
+
+func TestLatestFallsBackToTheWebRedirectWhenTheAPIRefuses(t *testing.T) {
+	fastRetries(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		http.Redirect(w, r, "/owner/repo/releases/tag/v9.8.7", http.StatusFound)
+	}))
+	defer srv.Close()
+	prevAPI, prevWeb := apiBase, webBase
+	apiBase, webBase = srv.URL, srv.URL
+	t.Cleanup(func() { apiBase, webBase = prevAPI, prevWeb })
+	rel, err := Latest(context.Background(), srv.Client())
+	if err != nil || rel.Tag != "v9.8.7" {
+		t.Fatalf("Latest = %+v, %v", rel, err)
+	}
+	for _, name := range []string{archiveName("v9.8.7"), "checksums.txt", "checksums.txt.sigstore.json"} {
+		a, err := rel.asset(name)
+		if err != nil || !strings.HasSuffix(a.URL, "/releases/download/v9.8.7/"+name) {
+			t.Fatalf("asset %s = %+v, %v", name, a, err)
+		}
+	}
+	tagged, err := ByTag(context.Background(), srv.Client(), "v1.0.0")
+	if err != nil || tagged.Tag != "v1.0.0" {
+		t.Fatalf("ByTag = %+v, %v", tagged, err)
+	}
+}

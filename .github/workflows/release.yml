@@ -84,6 +84,8 @@ jobs:
         if: steps.prev.outputs.tag != ''
         env:
           HSULAB: ${{ runner.temp }}/hsulab-prev/bin/hsulab
+          # From v0.1.8 the updater uses it for the API quota; without it a shared runner IP gets 403.
+          GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ github.ref_name }}
         run: |
           set -eu
@@ -141,6 +143,7 @@ jobs:
         shell: pwsh
         env:
           HSULAB: ${{ runner.temp }}\hsulab-prev\hsulab.exe
+          GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ github.ref_name }}
         run: |
           # Retried as a whole, as on the other platforms: a release before the retrying downloader may hit a
