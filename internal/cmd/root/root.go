@@ -9,6 +9,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/agentcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/apicmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/application"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/approvecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/authcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/completioncmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/configcmd"
@@ -60,7 +61,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 	}
 	add("core", route.NewExposeCmd(f), route.NewCmd(f), application.NewCmd(f), user.NewCmd(f), machinecmd.NewCmd(f), daemoncmd.NewCmd(f), connectcmd.NewCmd(f), sshcmd.NewCmd(f))
 	add("site", site.NewCmd(f))
-	add("tool", authcmd.NewCmd(f), devicecmd.NewCmdWithSession(f, authcmd.DeviceSession(f)), agentcmd.NewCmd(f), apicmd.NewCmd(f), configcmd.NewCmd(f), updatecmd.NewCmd(f), versioncmd.NewCmd(f), completioncmd.NewCmd(f))
+	add("tool", authcmd.NewCmd(f), approvecmd.NewCmd(f), devicecmd.NewCmdWithSession(f, authcmd.DeviceSession(f)), agentcmd.NewCmd(f), apicmd.NewCmd(f), configcmd.NewCmd(f), updatecmd.NewCmd(f), versioncmd.NewCmd(f), completioncmd.NewCmd(f))
 	cmd.SetHelpCommandGroupID("tool")
 	return cmd
 }

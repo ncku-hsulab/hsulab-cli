@@ -6,6 +6,7 @@ var msg = i18n.Register("authcmd", i18n.Catalog{
 	"device_and_web":        {En: "--device and --web can't be combined", Zh: "--device 和 --web 不能同時使用"},
 	"start_device_login":    {En: "start device sign-in", Zh: "開始裝置登入"},
 	"device_code_opened":    {En: "Opened the browser. Check that the page shows this code, then approve %q:\n\n  %s\n\nIf nothing appeared, open %s (valid for %d minutes)\nWaiting for approval…", Zh: "已開啟瀏覽器。請確認頁面顯示這個代碼，然後核准 %q：\n\n  %s\n\n如果沒有出現，請打開 %s（%d 分鐘內有效）\n等待核准中…"},
+	"device_code_match":     {En: "Your signed-in HsuLab apps were asked as well. In the app, pick %s to approve.", Zh: "已同時詢問你登入中的 HsuLab App。在 App 上點選 %s 即可核准。"},
 	"device_code_manual":    {En: "Open this link on any device and approve %q:\n\n  %s\n\nCode: %s (valid for %d minutes)\nWaiting for approval…", Zh: "請在任一裝置打開這個連結，並核准 %q：\n\n  %s\n\n代碼: %s（%d 分鐘內有效）\n等待核准中…"},
 	"key_fingerprint":       {En: "The browser shows this computer's key fingerprint: %s. Approve only if it matches.", Zh: "瀏覽器會顯示這台電腦的金鑰指紋：%s，請確認相同再核准。"},
 	"open_link":             {En: "Open this link to sign in:\n\n  %s\n", Zh: "請打開這個連結登入：\n\n  %s\n"},

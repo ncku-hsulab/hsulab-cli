@@ -259,7 +259,13 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 			}
 			doc = ap.Genesis
 		default:
-			payload, err := v.VerifySigners(env, s.prev, nil)
+			// A session key's delegation may have expired since (PROTOCOL.md 12.3): like revocations, expiry does
+			// not apply to a stored version, so its delegation is checked as of the version's own signed issuedAt.
+			atSigning := v
+			if issued, ok := signedIssuedAt(raw); ok {
+				atSigning.Now = func() time.Time { return issued }
+			}
+			payload, err := atSigning.VerifySigners(env, s.prev, nil)
 			if err != nil {
 				return nil, fmt.Errorf("stored policy no longer verifies: %w", err)
 			}
@@ -271,8 +277,22 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 		// with no_policy after a restart, until a newer version arrives.
 		s.doc = &doc
 		s.env = p.Envelope
+		// The high-risk rule and the backdating check compare the next version with this one.
+		s.state.Previous = &doc
 	}
 	return s, nil
+}
+
+// signedIssuedAt reads issuedAt from a stored policy payload. The value is covered by the signatures that are
+// verified with it, so a file edited on disk cannot move it without failing verification.
+func signedIssuedAt(raw []byte) (time.Time, bool) {
+	var head struct {
+		IssuedAt policy.Timestamp `json:"issuedAt"`
+	}
+	if json.Unmarshal(raw, &head) != nil || head.IssuedAt.IsZero() {
+		return time.Time{}, false
+	}
+	return head.IssuedAt.Time, true
 }
 
 // InstallGenesis pins the confirmed signer chains and installs version 1 from an enrollment approval bundle in one

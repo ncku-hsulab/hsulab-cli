@@ -43,6 +43,7 @@ type loginOptions struct {
 	portal     string
 	deviceName string
 	noBrowser  bool
+	user       string
 	// skipChain is set when the sign-in runs inside the device-chain bootstrap itself: that bootstrap must not
 	// start again, or a refused chain start would sign in again forever.
 	skipChain bool
@@ -79,6 +80,7 @@ be revoked there. It has the same permissions as your account in the web interfa
 	cmd.Flags().BoolVar(&opts.noBrowser, "no-browser", false, "print the sign-in link instead of opening a browser")
 	cmd.Flags().StringVar(&opts.portal, "portal", "", "Portal origin to sign in to, saved as the default (default "+config.DefaultPortal+")")
 	cmd.Flags().StringVar(&opts.deviceName, "device-name", "", "name shown in the Portal's device list (default: this host name)")
+	cmd.Flags().StringVar(&opts.user, "user", "", "with --device: also ask this account's signed-in apps to approve (default: the account last signed in here)")
 	return cmd
 }
 
@@ -152,9 +154,19 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	var linkKey *devicekey.Key
 	noDisplay := isHeadless()
 	if opts.device || (!opts.web && noDisplay) {
+		request.LoginHint = opts.user
+		if request.LoginHint == "" {
+			if creds, err := manager.Credentials(); err == nil {
+				request.LoginHint = creds.Identity.Username
+			}
+		}
 		code, err := auth.StartDevice(ctx, f.HTTP(), server, request)
 		if err != nil {
 			return fmt.Errorf("%s: %w", msg.T("start_device_login"), err)
+		}
+		if code.Match != "" {
+			// The account's signed-in apps were asked too: tapping the matching number there approves this sign-in.
+			cmdutil.Status(streams, "%s", msg.T("device_code_match", code.Match))
 		}
 		link := code.VerificationURIComplete
 		if link == "" {

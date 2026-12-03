@@ -140,6 +140,16 @@ func (k *Key) Sign(doc any) (policy.Envelope, error) {
 	return env, nil
 }
 
+// SignBytes signs payload bytes that are already canonical (a signing request's payload) and returns the
+// signature object.
+func (k *Key) SignBytes(payload []byte) (policy.Signature, error) {
+	pinned, err := k.Pinned()
+	if err != nil {
+		return policy.Signature{}, err
+	}
+	return policy.SignEd25519(pinned, k.ed, payload)
+}
+
 // Ed25519Public returns the signing public key.
 func (k *Key) Ed25519Public() ed25519.PublicKey { return k.ed.Public().(ed25519.PublicKey) }
 

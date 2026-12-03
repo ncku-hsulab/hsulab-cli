@@ -65,3 +65,8 @@ type chainItem struct {
 	PublicKey string            `json:"publicKey"`
 	Links     []json.RawMessage `json:"links"`
 }
+
+// SignerProof is chainProof for other commands (hsulab approve): the signed-in device key's chain and its proof.
+func SignerProof(ctx context.Context, api *connectapi.ClientWithResponses) (policy.SignerChain, []policy.ChainProof, error) {
+	return chainProof(ctx, api)
+}

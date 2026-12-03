@@ -35,6 +35,7 @@ hsulab auth login [flags]
   -h, --help[=true|false]         help for login
       --no-browser[=true|false]   print the sign-in link instead of opening a browser
       --portal string             Portal origin to sign in to, saved as the default (default https://portal.hsulab.net)
+      --user string               with --device: also ask this account's signed-in apps to approve (default: the account last signed in here)
       --web[=true|false]          use the local browser even over SSH
 ```
 

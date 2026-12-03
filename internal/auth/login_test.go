@@ -118,3 +118,26 @@ func TestIDTokenMustBeForThisClient(t *testing.T) {
 		t.Fatal("foreign issuer accepted")
 	}
 }
+
+// TestDeviceLoginHintAndMatch: a device-code sign-in names the account it is for, and reads back the number the
+// person picks in that account's signed-in app (PROTOCOL.md 12.3.6).
+func TestDeviceLoginHintAndMatch(t *testing.T) {
+	var hint string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		hint = r.PostForm.Get("login_hint")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"device_code": "dc", "user_code": "ABCD-EFGH", "verification_uri": "https://portal.test/device",
+			"expires_in": 600, "interval": 5, "hsulab_match": "42",
+		})
+	}))
+	defer srv.Close()
+	server := ServerConfig{ClientID: "hsulab-cli", DeviceAuthorizationEndpoint: srv.URL}
+	code, err := StartDevice(context.Background(), srv.Client(), server, Request{DeviceName: "lab", LoginHint: "lin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hint != "lin" || code.Match != "42" {
+		t.Fatalf("hint %q match %q", hint, code.Match)
+	}
+}

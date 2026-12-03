@@ -61,12 +61,18 @@ type Request struct {
 	// without a signed link (the chain exists, or has no passkey): the Portal page that adds this computer to the
 	// signing devices. The same tab goes on, so the person never opens a second page (signing UX, 2026-12-03).
 	ContinueURL string
+	// LoginHint names the account a device-code sign-in is for (the one this computer last signed in to, or
+	// --user). Portal then also asks that account's signed-in apps to approve, with a number to match.
+	LoginHint string
 }
 
 func (r Request) params() url.Values {
 	params := url.Values{"device_name": {r.DeviceName}}
 	if r.Reverify {
 		params.Set("max_age", "0")
+	}
+	if r.LoginHint != "" {
+		params.Set("login_hint", r.LoginHint)
 	}
 	return params
 }
@@ -210,6 +216,8 @@ type DeviceCode struct {
 	VerificationURIComplete string `json:"verification_uri_complete"`
 	ExpiresIn               int    `json:"expires_in"`
 	Interval                int    `json:"interval"`
+	// Match is the two-digit number the person picks in the signed-in app that the Portal asked (login_hint).
+	Match string `json:"hsulab_match,omitempty"`
 }
 
 // StartDevice requests a device code.

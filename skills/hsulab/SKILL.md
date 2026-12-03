@@ -349,6 +349,10 @@ Connect. Machines are enrolled by a person, not by you.
   chain started by the CLI gains a passkey. It prints the words of the pending device. Ask the person to
   compare them with the screen before they approve; `--yes` skips the prompt and is for when they have
   already compared.
+- `hsulab approve` lists the signatures the person's browser asked for on a device that could not sign
+  (for example a lab computer with no Passkey), and with an ID signs one with this computer's device key.
+  It prints the request's six words; ask the person to compare them with the screen that asked before they
+  confirm. `--deny` refuses. Never approve a request the person did not start.
 - `hsulab device reset` starts a new device chain with this computer after the person lost the devices in
   the old one. It revokes every device of the old chain, ends grants that depend on them, and each machine
   then needs `sudo hsulab machine reset-lock`. It is destructive: run it only when the person asks, and let
