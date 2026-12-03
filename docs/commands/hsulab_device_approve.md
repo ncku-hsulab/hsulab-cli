@@ -4,8 +4,9 @@ Approve a pending device from this computer
 
 ### Synopsis
 
-Approve a device that asked for a code with "hsulab device link". This computer must already be in your
-signed devices. The words and the name are shown first, and you confirm before anything is signed.
+Approve a device that asked for a code: a computer that ran "hsulab device link", or a passkey you are
+adding in the Portal (Security › Signing devices). This computer must already be in your signed devices. The words
+and the name are shown first, and you confirm before anything is signed.
 
 ```
 hsulab device approve <code> [flags]

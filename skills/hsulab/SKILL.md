@@ -344,9 +344,15 @@ Connect. Machines are enrolled by a person, not by you.
 - `hsulab device link` adds this computer to the person's signed devices. It prints the computer's key
   words and a code, opens the signing page in the Portal, and waits. The person's passkey signs once.
   Ask the person to compare the words with the page; do not sign anything for them.
-- `hsulab device approve` approves a pending device from a computer that is already signed in. It
-  prints the words of the pending device. Ask the person to compare them with the screen before they
-  approve; `--yes` skips the prompt and is for when they have already compared.
+- `hsulab device approve` approves a pending device from a computer that is already signed in: another
+  computer, or a passkey the person is adding in the Portal (Security › Signing devices), which is how a
+  chain started by the CLI gains a passkey. It prints the words of the pending device. Ask the person to
+  compare them with the screen before they approve; `--yes` skips the prompt and is for when they have
+  already compared.
+- `hsulab device reset` starts a new device chain with this computer after the person lost the devices in
+  the old one. It revokes every device of the old chain, ends grants that depend on them, and each machine
+  then needs `sudo hsulab machine reset-lock`. It is destructive: run it only when the person asks, and let
+  them confirm. It signs in again in the browser when the sign-in is older than 5 minutes.
 - `hsulab machine join-token --count N --expires 1h` creates a token for bulk lab enrollment. It
   is shown once; hand it to the person, do not store it.
 - `hsulab daemon status` shows whether the daemon runs. `hsulab daemon install` and

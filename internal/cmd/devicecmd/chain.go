@@ -22,6 +22,9 @@ import (
 type Session struct {
 	Ensure func(ctx context.Context) error // signs in when there is no usable sign-in
 	Login  func(ctx context.Context) error // runs the browser sign-in again
+	// HandOff is set right after a browser sign-in that sent this computer's key (connect_key): the page that
+	// approved the sign-in goes on to the signing page for this computer, so the link opens no second tab.
+	HandOff bool
 }
 
 // chainStep says what makes this computer's key part of the person's device chain.
@@ -129,7 +132,7 @@ func EnsureChain(ctx context.Context, f *cmdutil.Factory, s Session, label strin
 	if err != nil {
 		return err
 	}
-	env := &liveChain{f: f, portal: portal, label: label, noBrowser: noBrowser, loginFn: s.Login}
+	env := &liveChain{f: f, portal: portal, label: label, noBrowser: noBrowser, handOff: s.HandOff, loginFn: s.Login}
 	return ensureChainWith(ctx, env, policy.EncodeBase64URL(pinned.Public), f.IOStreams)
 }
 
@@ -139,6 +142,7 @@ type liveChain struct {
 	portal    string
 	label     string
 	noBrowser bool
+	handOff   bool
 	loginFn   func(ctx context.Context) error
 }
 
@@ -176,7 +180,9 @@ const linkTimeoutCode = "link_timeout"
 // (never silently). Without a terminal the error is returned as it is.
 func (c *liveChain) link(ctx context.Context) error {
 	for {
-		err := RunLink(ctx, c.f, c.label, c.noBrowser)
+		err := runLink(ctx, c.f, c.label, c.noBrowser, c.handOff)
+		// A new code after a timeout is opened in a new tab: the browser has left the sign-in page by then.
+		c.handOff = false
 		again, decideErr := decideRelink(ctx, c.f.IOStreams, err)
 		if decideErr != nil || !again {
 			return decideErr

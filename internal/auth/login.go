@@ -57,6 +57,10 @@ type Request struct {
 	// ConnectKey is base64url(JCS({label, noiseKey, publicKey})): this computer's new key, sent so that Portal can
 	// offer link 1 of an empty chain (CONNECT-BRIDGE D6, connect_key). connect_link wins when both are sent.
 	ConnectKey string
+	// ContinueURL is where the loopback page sends the browser after a sign-in that sent ConnectKey but came back
+	// without a signed link (the chain exists, or has no passkey): the Portal page that adds this computer to the
+	// signing devices. The same tab goes on, so the person never opens a second page (signing UX, 2026-12-03).
+	ContinueURL string
 }
 
 func (r Request) params() url.Values {
@@ -140,6 +144,9 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 		})
 		if err != nil {
 			return callback{err: fmt.Errorf("exchange authorization code: %w", err)}, callbackFailed, err.Error()
+		}
+		if request.ContinueURL != "" && token.DeviceLink == nil {
+			return callback{token: token}, callbackContinue, request.ContinueURL
 		}
 		return callback{token: token}, callbackSignedIn, ""
 	}

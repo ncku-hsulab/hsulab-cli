@@ -173,3 +173,35 @@ func (k *Key) Identity(now time.Time) (Identity, error) {
 		TLSCertificate: cert,
 	}, nil
 }
+
+// New returns a fresh device key that is not stored anywhere yet. A chain reset signs its new root with it and
+// stores it with Replace only after Connect accepted the root, so a refused reset keeps the old key.
+func New() (*Key, error) {
+	k, _, err := generate()
+	return k, err
+}
+
+// Replace stores k as the CLI device key for portal, in the same place Load reads it from.
+func Replace(portal string, k *Key) error {
+	data, err := json.Marshal(keyRecord{Version: 1, Ed: k.ed.Seed(), X: k.x.Bytes()})
+	if err != nil {
+		return err
+	}
+	if os.Getenv("HSULAB_CREDENTIAL_STORE") != "file" {
+		if err := keyring.Set(keyringService, portal, string(data)); err == nil {
+			return nil
+		}
+		// The keychain refused the write: the file below takes over, and the old keychain entry must not shadow it.
+		if err := keyring.Delete(keyringService, portal); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			return fmt.Errorf("remove the old device key from the keychain: %w", err)
+		}
+	}
+	dir, err := config.Dir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "device-key.json"), data, 0o600)
+}

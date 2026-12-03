@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -182,6 +183,10 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 				linkKey = key
 			}
 		}
+		if linkKey != nil && !opts.noBrowser {
+			// Without a signed link back, the same tab goes on to add this computer to the signing devices.
+			request.ContinueURL = manager.Portal + "/security/signing/link?key=" + url.QueryEscape(linkKey.KeyID())
+		}
 		if linkKey != nil {
 			// The browser shows this fingerprint for the key it will approve; the person compares it before approving.
 			cmdutil.Status(streams, "%s", msg.T("key_fingerprint", fingerprintFor(linkKey.Ed25519Public())))
@@ -224,7 +229,11 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	// After sign-in the device chain must include this computer. The bootstrap starts the chain or runs
 	// the browser link itself, so the person never has to run a setup command (any sign-in mode).
 	if !opts.skipChain {
-		if err := devicecmd.EnsureChain(ctx, f, DeviceSession(f), deviceName, opts.noBrowser); err != nil {
+		session := DeviceSession(f)
+		// The browser that approved this sign-in got this computer's key (connect_key) and, when the chain already
+		// exists, continues to the signing page for it on its own: no second tab (signing UX, 2026-12-03).
+		session.HandOff = linkKey != nil && result.Token.DeviceLink == nil && !opts.noBrowser
+		if err := devicecmd.EnsureChain(ctx, f, session, deviceName, opts.noBrowser); err != nil {
 			// The sign-in worked. `machine add` and `device` commands try the same step again.
 			cmdutil.Status(streams, "%s", msg.T("chain_later", err))
 		}

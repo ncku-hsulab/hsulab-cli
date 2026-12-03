@@ -26,6 +26,8 @@ const (
 	callbackSignedIn callbackKind = iota
 	callbackDenied
 	callbackFailed
+	// callbackContinue is a sign-in whose next step is in the Portal (detail is its URL): the page goes there.
+	callbackContinue
 )
 
 type callbackView struct {
@@ -39,6 +41,9 @@ type callbackView struct {
 	Done   bool
 	// Lang is the page's language tag.
 	Lang string
+	// Continue is the Portal page this tab goes on to, with a button for when the redirect does not run.
+	Continue      string
+	ContinueLabel string
 }
 
 // renderCallback writes the page for one callback result. command is the CLI command that
@@ -48,6 +53,8 @@ func renderCallback(w io.Writer, kind callbackKind, command, detail string) erro
 	switch kind {
 	case callbackSignedIn:
 		view = callbackView{Title: msg.T("page_signed_in"), Message: msg.T("page_signed_in_note"), Glyph: "M7.5 12.4l3 3 6-6.3", Done: true}
+	case callbackContinue:
+		view = callbackView{Title: msg.T("page_signed_in"), Message: msg.T("page_continue_note"), Glyph: "M7.5 12.4l3 3 6-6.3", Done: true, Continue: detail, ContinueLabel: msg.T("page_continue")}
 	case callbackDenied:
 		view = callbackView{Title: msg.T("page_denied"), Message: msg.T("page_denied_note"), Glyph: "M9 9l6 6M15 9l-6 6"}
 	default:

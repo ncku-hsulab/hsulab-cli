@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#f6f5f0">
 <title>{{.Title}} · HsuLab CLI</title>
+{{with .Continue}}<meta http-equiv="refresh" content="1;url={{.}}">{{end}}
 <style>
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;background:#f6f5f0}
@@ -33,6 +34,7 @@ h1 mark{padding:0 .14em;color:inherit;background:linear-gradient(#cdf04f,#cdf04f
 p{margin:10px 0 0;color:#676c63}
 code{color:#191c18;font:.92em ui-monospace,SFMono-Regular,Menlo,monospace}
 .detail{margin-top:22px;font-size:13px;overflow-wrap:anywhere}
+.btn{display:inline-flex;width:100%;min-height:48px;margin-top:30px;align-items:center;justify-content:center;border-radius:999px;background:#213c2e;color:#f6f5f0;font-weight:600;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important}.glyph path{stroke-dashoffset:0}}
 </style>
 </head>
@@ -44,6 +46,7 @@ code{color:#191c18;font:.92em ui-monospace,SFMono-Regular,Menlo,monospace}
 <h1>{{if .Done}}<mark>{{.Title}}</mark>{{else}}{{.Title}}{{end}}</h1>
 <p>{{.Message}}{{with .Command}}<code>{{.}}</code>。{{end}}</p>
 {{with .Detail}}<p class="detail">{{.}}</p>{{end}}
+{{with .Continue}}<a class="btn" href="{{.}}">{{$.ContinueLabel}}</a>{{end}}
 </main>
 </body>
 </html>

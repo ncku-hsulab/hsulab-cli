@@ -48,7 +48,7 @@ shows the words of this computer's key, and opens the signing page in the Portal
 signs the link. "device approve" does the same from a computer that is already signed in, after you
 compare the words on both screens.`,
 	}
-	cmd.AddCommand(newLinkCmd(f, s), newApproveCmd(f, s))
+	cmd.AddCommand(newLinkCmd(f, s), newApproveCmd(f, s), newResetCmd(f, s))
 	return cmd
 }
 
@@ -79,8 +79,9 @@ func newApproveCmd(f *cmdutil.Factory, s Session) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "approve <code>",
 		Short: "Approve a pending device from this computer",
-		Long: `Approve a device that asked for a code with "hsulab device link". This computer must already be in your
-signed devices. The words and the name are shown first, and you confirm before anything is signed.`,
+		Long: `Approve a device that asked for a code: a computer that ran "hsulab device link", or a passkey you are
+adding in the Portal (Security › Signing devices). This computer must already be in your signed devices. The words
+and the name are shown first, and you confirm before anything is signed.`,
 		Example: "  hsulab device approve ABCD-EFGH",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -167,6 +168,7 @@ type pendingCreated struct {
 // pendingStatus is the answer of GET /device-link-requests/{code}. The draft is present while the request is pending.
 type pendingStatus struct {
 	Code      string    `json:"code"`
+	Kind      string    `json:"kind"`
 	Label     string    `json:"label"`
 	Words     []string  `json:"words"`
 	PublicKey string    `json:"publicKey"`
@@ -184,6 +186,12 @@ type pendingStatus struct {
 // RunLink creates a pending link for this computer's key, shows its six words, opens the signing page
 // (or prints it) and waits until the link is signed, expires, or the person cancels with Ctrl-C.
 func RunLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrowser bool) error {
+	return runLink(ctx, f, deviceName, noBrowser, false)
+}
+
+// runLink is RunLink. handOff means the browser that just approved this sign-in continues to the signing page by
+// itself (Portal sends it there with this computer's key), so no second tab is opened; the link is printed in case.
+func runLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrowser, handOff bool) error {
 	portal, key, err := loadKey(f)
 	if err != nil {
 		return err
@@ -208,9 +216,12 @@ func RunLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrows
 	streams := f.IOStreams
 	cmdutil.Status(streams, "%s", msg.T("link_confirm_words", strings.Join(created.Words, " "), created.Code))
 	url := portal + "/security/signing/link/" + created.Code
-	if noBrowser || f.Browser(url) != nil {
+	switch {
+	case handOff:
+		cmdutil.Status(streams, "%s", msg.T("link_continue_browser", url))
+	case noBrowser || f.Browser(url) != nil:
 		cmdutil.Status(streams, "%s", msg.T("link_open_manually", url))
-	} else {
+	default:
 		cmdutil.Status(streams, "%s", msg.T("link_opened", url))
 	}
 	parent := ctx
@@ -277,9 +288,19 @@ func runApprove(ctx context.Context, f *cmdutil.Factory, rawCode string, yes boo
 	if link.NewKey.PublicKey != st.PublicKey || link.Label != st.Label || link.UserID == "" {
 		return errors.New(msg.T("draft_mismatch"))
 	}
+	// A passkey request adds a WebAuthn key with no Noise key; a computer adds an Ed25519 key with one. The draft must
+	// add the kind of key the request is for, so a passkey request can never smuggle in a computer key or the reverse.
+	passkey := st.Kind == "PASSKEY"
+	if passkey != (link.NewKey.Type == policy.KeyTypeWebAuthn) || passkey != (link.NoiseKey == "") {
+		return errors.New(msg.T("draft_mismatch"))
+	}
 	streams := f.IOStreams
-	cmdutil.Status(streams, "%s", msg.T("approve_summary", st.Label, strings.Join(st.Words, " "), link.ChainSeq))
-	if err := cmdutil.Confirm(streams, yes, msg.T("approve_question", st.Label)); err != nil {
+	summary, question := "approve_summary", "approve_question"
+	if passkey {
+		summary, question = "approve_summary_passkey", "approve_question_passkey"
+	}
+	cmdutil.Status(streams, "%s", msg.T(summary, st.Label, strings.Join(st.Words, " "), link.ChainSeq))
+	if err := cmdutil.Confirm(streams, yes, msg.T(question, st.Label)); err != nil {
 		return err
 	}
 	env, err := key.Sign(link)

@@ -29,4 +29,5 @@ compare the words on both screens.
 * [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
 * [hsulab device approve](hsulab_device_approve.md)	 - Approve a pending device from this computer
 * [hsulab device link](hsulab_device_link.md)	 - Add this computer to your signed devices from the Portal
+* [hsulab device reset](hsulab_device_reset.md)	 - Start a new device chain with this computer
 
