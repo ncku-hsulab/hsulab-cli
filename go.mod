@@ -14,7 +14,7 @@ require (
 	github.com/itchyny/gojq v0.12.20
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/mdp/qrterminal/v3 v3.2.1
-	github.com/ncku-hsulab/hsulab-connect-protocol v0.2.0
+	github.com/ncku-hsulab/hsulab-connect-protocol v0.3.0
 	github.com/oapi-codegen/runtime v1.9.1
 	github.com/shirou/gopsutil/v4 v4.26.10
 	github.com/sigstore/sigstore-go v1.4.1
@@ -121,5 +121,3 @@ require (
 	k8s.io/klog/v2 v2.140.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace github.com/ncku-hsulab/hsulab-connect-protocol => ../protocol-signing-p2
