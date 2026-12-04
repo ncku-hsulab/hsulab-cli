@@ -31,13 +31,13 @@ func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
 	if defaults {
 		accessDefault, ingressDefault = "sso", "wan"
 	}
-	flags.StringVar(&a.access, "access", accessDefault, "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)")
-	flags.BoolVar(&a.externals, "externals", false, "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)")
+	flags.StringVar(&a.access, "access", accessDefault, "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)")
+	flags.BoolVar(&a.externals, "externals", false, "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)")
 	flags.StringSliceVar(&a.roles, "role", nil, "role allowed when --access roles (repeatable)")
 	flags.StringSliceVar(&a.allow, "allow", nil, "source IP or CIDR allowed to connect (repeatable; default anywhere)")
-	flags.BoolVar(&a.listed, "listed", false, "show it in the Portal's app directory")
-	flags.StringSliceVar(&a.directoryRoles, "directory-role", nil, "roles that see it in the directory (with --listed)")
-	flags.StringVar(&a.category, "category", "", "directory category")
+	flags.BoolVar(&a.listed, "listed", false, "顯示在應用目錄: show it in the app directory")
+	flags.StringSliceVar(&a.directoryRoles, "directory-role", nil, "roles that see it in the app directory (with --listed)")
+	flags.StringVar(&a.category, "category", "", "類別: the app directory category")
 	flags.StringVar(&a.ingress, "ingress", ingressDefault, "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)")
 	flags.StringArrayVar(&a.rules, "rule", nil, "path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)")
 	flags.StringVar(&a.tokenHeader, "token-header", "", "header that carries access tokens for token rules (default Authorization)")
@@ -266,15 +266,24 @@ func nonNil(values []string) []string {
 	return values
 }
 
+// describeAccess is the route's 存取保護: 免登入, 單一登入 (optionally limited to roles) and/or 外部人員.
 func describeAccess(r portal.AppRoute) string {
-	switch r.Access {
-	case "PUBLIC":
+	p := r.AccessPolicy
+	if p.Mode == portal.AppRouteAccessPolicyModePUBLIC {
 		return msg.T("access_public")
-	case "SSO":
-		return msg.T("access_any_account")
-	default:
-		return msg.T("access_roles", strings.Join(r.AccessRoles, ","))
 	}
+	var parts []string
+	if p.Members.Enabled {
+		if p.Members.RolesOnly {
+			parts = append(parts, msg.T("access_roles", strings.Join(r.AccessRoles, ",")))
+		} else {
+			parts = append(parts, msg.T("access_any_account"))
+		}
+	}
+	if p.Externals.Enabled {
+		parts = append(parts, msg.T("access_externals"))
+	}
+	return strings.Join(parts, " + ")
 }
 
 func routeURL(r portal.AppRoute) string { return "https://" + r.Hostname }

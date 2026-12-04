@@ -25,10 +25,12 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
      it is public at once, there is no draft;
    - letting external people in: `--externals`, `--access external`, `route externals allow`,
      `route guests add` (`--invite` emails them), `route requests approve`;
-   - access changes: `--access public`, roles, `--allow`, path `--rule`s, `route publish`,
-     `route update --publish`, `user update` roles or `--nas`, `user disable|enable|reset-mfa`,
-     `user create` (sends an invitation email);
-   - SSO changes: `app sso set-oidc|set-saml|secret|rotate|revoke`, `route sso link|unlink`;
+   - access changes: `--access public`, roles, `--allow`, path `--rule`s, `user update` roles or
+     `--nas`, `user disable|enable|reset-mfa`, `user create` (sends an invitation email);
+   - SSO changes: `app sso set-oidc|set-saml|secret|rotate|revoke`, `route sso link|unlink`,
+     `app create --kind sso` with `--redirect-uri` or `--metadata`;
+   - handing an app on (`app owner set`), `route revert`, `route sign-out-all`, and creating,
+     rotating or revoking tokens (`app token …`, `route tokens …`);
    - anything on the public internet: `hsulab expose` without `--ingress internal` (the default
      is public, `*.apps.hsulab.net`), and `route update --ingress wan`;
    - deleting apps or routes (`app delete`, `route delete`, `expose stop`): they stop working at once.
@@ -39,8 +41,9 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
    with the item before asking; run without `--yes` first (it stops with exit 2 when there is no
    terminal and shows the question), or read the item with `get`, and relay that to the user.
 4. **Never handle secrets.** Do not ask for, type or store passwords, sign-in codes, passkeys or
-   tokens. Do not run `hsulab auth token` or print its output. `hsulab app sso secret` prints a new
-   client secret once: let the user run it in their own terminal.
+   tokens. Do not run `hsulab auth token` or print its output. `hsulab app sso secret`,
+   `app token create|rotate` and `route tokens create|rotate` print a secret once: let the user
+   run them in their own terminal.
 5. **Work in drafts.** Create content as a draft, validate it, and let the user review it before it
    is published.
 6. **Prefer dedicated commands**; use `hsulab api` only for endpoints without one, and never to get
@@ -284,10 +287,9 @@ Debug reachability with `hsulab route probe <ip:port>` (`--protocol https`, `--p
 `--websocket`, `--insecure`).
 
 ```sh
-hsulab route list                             # routes and pending changes
-hsulab route get <id|hostname|label>
-hsulab route update notebook --access roles --role member   # saved; takes effect on publish
-hsulab route publish                          # shows the pending changes, then asks
+hsulab route list                             # routes and where they forward to
+hsulab route get <id|hostname|label|app>
+hsulab route update notebook --access roles --role member   # takes effect when saved
 hsulab route delete notebook                  # removed from the gateway at once; --delete-sso also removes the linked app
 hsulab app delete grafana                     # shows what goes with it, then asks; a route-backed app takes its route along; first-party apps (NAS, Portal, deployment-configured) show warnings and need the slug typed
 ```
@@ -309,8 +311,8 @@ hsulab route requests approve notebook cy@example.edu --expires 2w
 
 Path rules can target one group: `--rule /admin=sso@members`, `--rule /share=sso@externals`.
 
-Deleting a route (or a route-backed app) takes effect immediately; `route publish` is only for
-creating and changing routes. For a route this computer exposes, use `hsulab expose stop`.
+Creating, changing and deleting a route (or a route-backed app) takes effect when saved. For a
+route this computer exposes, use `hsulab expose stop`.
 
 ## Shell completion
 
@@ -320,19 +322,55 @@ shows what is installed; `hsulab completion uninstall` removes it.
 
 ## Portal: applications and SSO
 
+Apps come in three kinds: `bookmark` (書籤, a link), `sso` (單一登入應用, OIDC or SAML) and
+`hosted` (自架服務: a route, reached `--via direct` at an address or `--via connect` through a
+HsuLab Connect machine's service). `app list` shows the kind (`hosted/connect`, `sso/oidc`, …).
+
 ```sh
-hsulab app list --mine
+hsulab app list --mine                        # --kind bookmark|sso|hosted|nas|gateway; --directory: 我的應用
 hsulab app get <id|slug>
-hsulab app create --type oidc --slug grafana --name Grafana --category Monitoring \
-  --url https://grafana.apps.hsulab.net --role member
+hsulab app categories                         # values for --category
+hsulab app create --kind bookmark --slug wiki --name Wiki --url https://wiki.example.org --category 文件 --role member
+hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --category 監控 \
+  --url https://grafana.apps.hsulab.net --role member \
+  --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+hsulab app create --kind hosted --via direct --slug notebook --name Notebook --upstream 10.70.20.15:8888
+hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" \
+  --machine gpu-01 --service jupyter --access roles --role member
 hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
 hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username
 hsulab app sso get grafana                    # issuer, discovery URL, client ID or SAML metadata
+hsulab app update grafana --listed --category 監控 --directory-role member
+hsulab app order grafana notebook wiki        # directory order (one change per app; reports what moved)
+hsulab app owner candidates grafana           # who it can be handed to
+hsulab app owner set grafana ada              # asks; `none` = administrators only
+hsulab app icon set grafana logo.png          # PNG, JPEG or WebP
+hsulab app links add grafana --label 文件 --url https://grafana.com/docs [--role admin]
+hsulab app links order grafana 管理 文件
+hsulab app favorite grafana                   # pin in your 我的應用 (--off to unpin)
+hsulab app token create --name backup --route notebook --expires 720h   # personal access token, shown once
+hsulab app token list                         # --admin: every token, scopes, rate limits, rotate
 ```
 
 `set-oidc`, `set-saml`, `secret`, `rotate` and `revoke` change how a service signs people in and may
-break existing integrations: ask first, and expect `recent_login_required`. `app update` changes
-only the given flags; `--role` and `--directory-role` replace the whole list.
+break existing integrations: ask first, and expect `recent_login_required` (the hint says to run
+`hsulab auth login --step-up`; tokens need it too). `app update` changes only the given flags;
+`--role` and `--directory-role` replace the whole list. A hosted app's address, access and path
+rules are changed with `hsulab route …` (it accepts the app slug; `hsulab app route …` is the
+same). There is no per-app role mapping: an SSO app gets the person's roles in `hsulab_roles`.
+
+Route history and diagnosis:
+
+```sh
+hsulab route history notebook                 # who changed what, newest first
+hsulab route revert notebook --to 12          # saved as a new revision; asks
+hsulab route check notebook --anonymous --path /api   # what the gateway decides, and why
+hsulab route check notebook --email ada@example.edu
+hsulab route sign-out-all notebook            # ends every session on it; asks
+hsulab route tokens create notebook --name ci --scope gateway   # service token for token rules, shown once
+hsulab route externals settings notebook --request-access --max-session 168h --contact lab@example.edu
+hsulab route network remove 10.70.20.0/24     # lists the routes that stop working, then asks
+```
 
 ## Portal: users (administrators)
 
@@ -407,8 +445,11 @@ Connect. Machines are enrolled by a person, not by you.
   with the dashboard, then confirm. Only the machine-key signature runs with `sudo`, which asks the
   person for their password. This computer's device key then links the machine into the new chain,
   and both documents are sent to HsuLab Connect. Grants and services are kept.
-- `hsulab device link` adds this computer to the person's signed devices. It prints the computer's key
-  words and a code, opens the signing page in the Portal, and waits. The person's passkey signs once.
+- `hsulab device link` authorizes this computer to manage the person's Connect machines, in two steps:
+  「1 · 登入帳號」 (sign in, only when needed), then 「2 · 授權這台電腦」. It prints the computer's key
+  words and a code, opens the approval page in the Portal, and waits for the person's Passkey (or an
+  already authorized computer). Sign-in alone is not enough: machines accept only changes signed by
+  approved devices and the Portal can't approve on the person's behalf; each computer does it once.
   Ask the person to compare the words with the page; do not sign anything for them.
 - `hsulab device approve` approves a pending device from a computer that is already signed in: another
   computer, or a passkey the person is adding in the Portal (Security › Signing devices), which is how a

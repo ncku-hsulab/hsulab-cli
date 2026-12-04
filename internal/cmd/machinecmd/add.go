@@ -32,8 +32,11 @@ func newAddCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Enroll this computer or a remote machine with HsuLab Connect",
 		Long: `Enroll this computer, or a remote machine over SSH, with HsuLab Connect.
 
-With no flags it is guided: it signs you in if needed, asks which machine to add, proposes a name, and
-lets this computer sign. Installing hsulabd on this computer asks for administrator rights through sudo
+With no flags it is guided: it asks which machine to add and proposes a name. If this computer can't
+manage your Connect machines yet, it first takes two steps: 1 · sign in to your account (登入帳號),
+2 · authorize this computer (授權這台電腦). Signing in only proves who you are; machines accept only
+changes signed by devices you approved, and the Portal can't approve on your behalf, so each
+computer does this once. Installing hsulabd on this computer asks for administrator rights through sudo
 (on Windows, run it from an elevated PowerShell).`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

@@ -4,8 +4,11 @@ Manage Portal app routes (gateway hostnames)
 
 ### Synopsis
 
-Manage app routes: hostnames under the lab's app suffix that the gateway forwards to an
-upstream service. Members see and manage the routes they own; administrators see all.
+Manage app routes: hostnames under the lab's app suffix that the gateway forwards to a
+self-hosted service, directly (an address) or through HsuLab Connect (a machine's service).
+Members see and manage the routes they own; administrators see all. A route can be named by
+its ID, hostname, hostname label or the slug of the app it serves; `hsulab app route` is
+the same command. Create one with `hsulab app create --kind hosted` or `hsulab expose`.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
 (*.apps.hsulab.net) are public. Creating, changing and deleting a route takes effect when it
@@ -22,6 +25,7 @@ publishes the route, and `hsulab expose stop` removes it again.
   hsulab route update notebook --access roles --role member
   hsulab route update notebook --externals
   hsulab route guests add notebook ada@example.edu --invite
+  hsulab route history notebook
   hsulab route delete notebook
 ```
 
@@ -41,14 +45,19 @@ publishes the route, and `hsulab expose stop` removes it again.
 ### SEE ALSO
 
 * [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab route check](hsulab_route_check.md)	 - Ask what the gateway decides for a person, path and method, and why
 * [hsulab route delete](hsulab_route_delete.md)	 - Delete a route; the gateway stops serving it at once
 * [hsulab route externals](hsulab_route_externals.md)	 - See or change which email addresses may sign in to a route as external people
 * [hsulab route get](hsulab_route_get.md)	 - Show one route
 * [hsulab route guests](hsulab_route_guests.md)	 - List, add or remove the external people admitted to a route
+* [hsulab route history](hsulab_route_history.md)	 - List a route's saved revisions: who changed what, newest first
 * [hsulab route list](hsulab_route_list.md)	 - List routes and the publication state
 * [hsulab route network](hsulab_route_network.md)	 - List or manage networks approved for upstreams (adding and removing: administrators)
 * [hsulab route probe](hsulab_route_probe.md)	 - Ask the gateway whether it can reach an upstream
 * [hsulab route requests](hsulab_route_requests.md)	 - Approve or decline external people asking for access to a route
+* [hsulab route revert](hsulab_route_revert.md)	 - Restore a route's settings from an earlier revision (saved as a new revision)
+* [hsulab route sign-out-all](hsulab_route_sign-out-all.md)	 - End every member's and external person's session on the route (登出所有人)
 * [hsulab route sso](hsulab_route_sso.md)	 - Link a route to the single sign-on application its service uses
+* [hsulab route tokens](hsulab_route_tokens.md)	 - Service tokens: let a program call a route's token rules (shown once)
 * [hsulab route update](hsulab_route_update.md)	 - Change a route; only the given flags are changed
 

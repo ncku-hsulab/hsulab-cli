@@ -477,7 +477,7 @@ func newExternalsCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `Allow and deny rules for external people: *@example.edu, *@*.example.edu or one address. A
 deny rule wins over an allow rule; *@* and single-label domains are refused. People on the
 guest list (` + "`hsulab route guests`" + `) may sign in whatever the rules say.
-The sign-in page, durations and requests are set on the route's 存取 page in the Portal.`,
+The sign-in page, stay length and access requests: ` + "`hsulab route externals settings`" + `.`,
 		Example: `  hsulab route externals show notebook
   hsulab route externals allow notebook '*@ncku.edu.tw'
   hsulab route externals deny notebook 'intern@ncku.edu.tw'
@@ -578,6 +578,6 @@ The sign-in page, durations and requests are set on the route's 存取 page in t
 	cmd.AddCommand(show,
 		rule("allow", "ALLOW", "Let addresses that match sign in"),
 		rule("deny", "DENY", "Keep addresses that match out, even if an allow rule matches"),
-		remove)
+		remove, newExternalsSettingsCmd(f))
 	return cmd
 }

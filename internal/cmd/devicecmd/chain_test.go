@@ -166,7 +166,7 @@ func TestEnsureChainPropagatesListErrors(t *testing.T) {
 func TestExplainFirstUseErrorNamesThePasskeyRule(t *testing.T) {
 	err := explainFirstUseError(&rootRefused{Code: "passkey_root_required"})
 	var ce *clierr.Error
-	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "passkey") {
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "Passkey") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -213,7 +213,7 @@ func TestDecideRelinkAsksOnATerminal(t *testing.T) {
 		t.Fatalf("yes must run the link again: %v, %v", r.again, r.err)
 	}
 	out := streams.ErrOut.(interface{ String() string }).String()
-	if !strings.Contains(out, "代碼已過期，這台電腦沒有加入。") {
+	if !strings.Contains(out, "代碼已過期，這台電腦沒有授權。") {
 		t.Errorf("the expiry line must come first: %q", out)
 	}
 	done = run()

@@ -97,19 +97,7 @@ only on localhost). Public clients (--auth-method none) cannot receive refresh t
   hsulab app sso set-oidc my-spa --auth-method none --redirect-uri http://localhost:5173/callback`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			settings := portal.OidcApplicationSettings{
-				Type:             "OIDC",
-				RedirectUris:     redirects,
-				AuthMethod:       portal.OidcApplicationSettingsAuthMethod(authMethod),
-				SigningAlgorithm: portal.OidcApplicationSettingsSigningAlgorithm(strings.ToUpper(signing)),
-			}
-			pkce := !noPKCE
-			settings.PkceRequired = &pkce
-			logout := nonNil(postLogout)
-			settings.PostLogoutRedirectUris = &logout
-			for _, s := range scopes {
-				settings.Scopes = append(settings.Scopes, portal.OidcApplicationSettingsScopes(s))
-			}
+			settings := oidcSettings(redirects, postLogout, scopes, authMethod, signing, noPKCE)
 			var union portal.ApplicationSsoSettings
 			if err := union.FromOidcApplicationSettings(settings); err != nil {
 				return err
@@ -141,9 +129,7 @@ func newSetSAMLCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			settings := portal.SamlApplicationSettings{Type: "SAML", SpMetadata: string(xml), Encrypted: &encrypted}
-			id := portal.SamlApplicationSettingsNameId(nameID)
-			settings.NameId = &id
+			settings := samlSettings(string(xml), nameID, encrypted)
 			var union portal.ApplicationSsoSettings
 			if err := union.FromSamlApplicationSettings(settings); err != nil {
 				return err
@@ -248,4 +234,28 @@ func newSecretCmd(f *cmdutil.Factory, action, short string) *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+func oidcSettings(redirects, postLogout, scopes []string, authMethod, signing string, noPKCE bool) portal.OidcApplicationSettings {
+	settings := portal.OidcApplicationSettings{
+		Type:             "OIDC",
+		RedirectUris:     redirects,
+		AuthMethod:       portal.OidcApplicationSettingsAuthMethod(authMethod),
+		SigningAlgorithm: portal.OidcApplicationSettingsSigningAlgorithm(strings.ToUpper(signing)),
+	}
+	pkce := !noPKCE
+	settings.PkceRequired = &pkce
+	logout := nonNil(postLogout)
+	settings.PostLogoutRedirectUris = &logout
+	for _, s := range scopes {
+		settings.Scopes = append(settings.Scopes, portal.OidcApplicationSettingsScopes(s))
+	}
+	return settings
+}
+
+func samlSettings(xml, nameID string, encrypted bool) portal.SamlApplicationSettings {
+	settings := portal.SamlApplicationSettings{Type: "SAML", SpMetadata: xml, Encrypted: &encrypted}
+	id := portal.SamlApplicationSettingsNameId(nameID)
+	settings.NameId = &id
+	return settings
 }

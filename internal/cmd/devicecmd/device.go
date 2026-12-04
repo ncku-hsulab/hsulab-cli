@@ -40,12 +40,17 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command { return NewCmdWithSession(f, Ses
 func NewCmdWithSession(f *cmdutil.Factory, s Session) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "device",
-		Short: "Let a computer sign for your machines",
-		Long: `Let this computer, or another one, sign for your machines on HsuLab Connect.
+		Short: "Authorize computers to manage your Connect machines",
+		Long: `Let this computer, or another one, manage your HsuLab Connect machines
+(讓這台電腦也能管理你的 Connect 機器).
 
-An account with a passkey turns signing on with the passkey. "device link" asks for a code,
-shows the words of this computer's key, and opens the signing page in the Portal, where a passkey
-signs the link. "device approve" does the same from a computer that is already signed in, after you
+Signing in only proves who you are. Your Connect machines accept only changes signed by
+devices you approved, and the Portal can't approve on your behalf, so each computer is
+authorized once: 1 · sign in to your account (登入帳號), 2 · authorize this computer (授權這台電腦).
+
+"device link" authorizes this computer: it shows the words of this computer's key and a code,
+and opens the approval page in the Portal, where your Passkey (or a computer you already
+authorized) approves it. "device approve" approves another computer from this one, after you
 compare the words on both screens.`,
 	}
 	cmd.AddCommand(newLinkCmd(f, s), newApproveCmd(f, s), newResetCmd(f, s))
@@ -57,9 +62,14 @@ func newLinkCmd(f *cmdutil.Factory, s Session) *cobra.Command {
 	var noBrowser bool
 	cmd := &cobra.Command{
 		Use:   "link",
-		Short: "Add this computer to your signed devices from the Portal",
-		Long: `Create a pending link for this computer's key, show its words and code, open the signing page in the
-Portal, and wait until the link is signed. The page asks your passkey to sign once.`,
+		Short: "Authorize this computer to manage your Connect machines",
+		Long: `Authorize this computer in two steps: 1 · sign in to your account (登入帳號) when needed,
+2 · authorize this computer (授權這台電腦). It shows the words of this computer's key and a code,
+opens the approval page in the Portal and waits until you approve with your Passkey or a
+computer you already authorized.
+
+Signing in only proves who you are; your Connect machines accept only changes signed by devices
+you approved, and the Portal can't approve on your behalf. Each computer does this once.`,
 		Example: "  hsulab device link\n  hsulab device link --no-browser",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

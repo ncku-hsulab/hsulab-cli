@@ -82,17 +82,17 @@ hsulab expose <port> [flags]
 ### Options
 
 ```
-      --access string             who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only) (default "sso")
+      --access string             存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only) (default "sso")
       --allow strings             source IP or CIDR allowed to connect (repeatable; default anywhere)
-      --category string           directory category
-      --directory-role strings    roles that see it in the directory (with --listed)
+      --category string           類別: the app directory category
+      --directory-role strings    roles that see it in the app directory (with --listed)
       --disabled[=true|false]     create the route disabled
-      --externals[=true|false]    also let external people sign in (by email; manage them with hsulab route externals and `hsulab route guests`)
+      --externals[=true|false]    also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and `hsulab route guests`)
   -h, --help[=true|false]         help for expose
       --host string               upstream IP address (default: this machine's address in an approved network)
       --ingress string            where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net) (default "wan")
       --insecure[=true|false]     accept an invalid TLS certificate from an https upstream
-      --listed[=true|false]       show it in the Portal's app directory
+      --listed[=true|false]       顯示在應用目錄: show it in the app directory
       --name string               display name (default: the hostname label)
       --probe-path string         path requested when probing the service (default "/")
       --protocol string           upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades) (default "http")

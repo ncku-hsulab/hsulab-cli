@@ -111,9 +111,13 @@ hsulab route guests add notebook ada@example.edu --invite
 hsulab route requests approve notebook cy@example.edu
 hsulab route delete notebook                         # removed from the gateway immediately
 hsulab app delete grafana                            # shows what goes with it, then asks
-hsulab app create --type oidc --slug grafana --name Grafana --category Monitoring \
-  --url https://grafana.apps.hsulab.net --role member
-hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --category Monitoring \
+  --url https://grafana.apps.hsulab.net --role member \
+  --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" \
+  --machine gpu-01 --service jupyter            # a machine's service through HsuLab Connect
+hsulab app owner set grafana ada                     # hand it on
+hsulab route history notebook                        # who changed what; route revert --to N undoes it
 hsulab user create --username alice --email alice@example.edu --name "Alice Chen" --role member
 ```
 

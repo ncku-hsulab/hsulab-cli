@@ -13,6 +13,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/route"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
@@ -54,53 +55,40 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "app",
 		Aliases: []string{"apps"},
-		Short:   "Manage Portal applications and their single sign-on settings",
-		Long: `Manage the Portal's application catalog (應用目錄): bookmarks, OIDC and SAML applications
-and forward-auth entries. Members manage applications they own; administrators manage all.
+		Short:   "Manage Portal applications: bookmarks, single sign-on apps and self-hosted services",
+		Long: `Manage the Portal's applications (應用). There are three kinds:
 
-Apps created by ` + "`hsulab expose`" + ` or an app route belong to that route: change their address and
-access with ` + "`hsulab route update`" + `, and remove them with ` + "`hsulab expose stop`" + ` (from the computer
-that exposes them), ` + "`hsulab route delete`" + ` or ` + "`hsulab app delete`" + `.`,
+  bookmark   書籤: a link in the app directory, for anything with its own sign-in.
+  sso        單一登入應用: a service that signs people in with HsuLab (OIDC or SAML).
+  hosted     自架服務: 用 名稱.apps.hsulab.net 開放你架的服務 (open a service you run at
+             name.apps.hsulab.net). Two connections:
+               直接連線 (--via direct): the gateway connects to an address you give.
+               HsuLab Connect (--via connect): a Connect machine's service, by path
+                 自動 (auto, default), 直連 (direct) or 經中繼 (relay).
+             存取保護 (--access): 免登入 (public), 單一登入 (sso, roles) or 外部人員 (external).
+
+The app directory: 顯示在應用目錄 (--listed), 類別 (--category) and 位置 (--sort-order,
+hsulab app order).
+
+Members manage the applications they own; administrators manage all. A self-hosted service
+is served by a route: change its address and who may open it with ` + "`hsulab route …`" + `
+(` + "`hsulab app route …`" + ` is the same command), which also accepts the app's slug.`,
 		Example: `  hsulab app list --mine
-  hsulab app get grafana
-  hsulab app create --type oidc --slug grafana --name Grafana --category Monitoring \
-    --url https://grafana.apps.hsulab.net --role member
+  hsulab app create --kind bookmark --slug wiki --name Wiki --url https://wiki.example.org --category 文件 --role member
+  hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --category 監控 \
+    --url https://grafana.apps.hsulab.net --role member --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+  hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" --machine gpu-01 --service jupyter
+  hsulab app owner set grafana ada
+  hsulab app order grafana notebook wiki
   hsulab app delete grafana`,
 	}
+	alias := route.NewCmd(f)
+	alias.Hidden = true
+	alias.Aliases = nil
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newCreateCmd(f), newUpdateCmd(f),
-		newToggleCmd(f, "enable"), newToggleCmd(f, "disable"), newDeleteCmd(f), newSSOCmd(f))
-	return cmd
-}
-
-func newListCmd(f *cmdutil.Factory) *cobra.Command {
-	var mine bool
-	cmd := &cobra.Command{
-		Use:     "list",
-		Aliases: []string{"ls"},
-		Short:   "List applications",
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			svc, err := newService(f)
-			if err != nil {
-				return err
-			}
-			apps, err := svc.list(cmd.Context(), mine)
-			if err != nil {
-				return err
-			}
-			printer, err := f.Printer()
-			if err != nil {
-				return err
-			}
-			return printer.Print(apps, func(t *output.Table) {
-				t.Header(msg.T("col_slug"), msg.T("col_name"), msg.T("col_type"), msg.T("col_enabled"), msg.T("col_roles"), "ID")
-				for _, a := range apps {
-					t.Row(a.Slug, a.Name, string(a.Type), strconv.FormatBool(a.Enabled), strings.Join(a.Roles, ","), a.Id.String())
-				}
-			})
-		},
-	}
-	cmd.Flags().BoolVar(&mine, "mine", false, "only applications you own")
+		newToggleCmd(f, "enable"), newToggleCmd(f, "disable"), newDeleteCmd(f), newSSOCmd(f),
+		newFavoriteCmd(f), newCategoriesCmd(f), newOwnerCmd(f), newOrderCmd(f), newIconCmd(f),
+		newLinksCmd(f), newTokenCmd(f), alias)
 	return cmd
 }
 
@@ -118,98 +106,44 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			routes := routesByApp(cmd.Context(), f, []portal.AdminApplication{*a})
+			v := view(*a, routes)
 			printer, err := f.Printer()
 			if err != nil {
 				return err
 			}
-			return printer.Print(a, func(t *output.Table) {
+			return printer.Print(v, func(t *output.Table) {
 				t.Field(msg.T("label_name"), a.Name)
 				t.Field(msg.T("label_slug"), a.Slug)
-				t.Field(msg.T("label_type"), string(a.Type))
+				t.Field(msg.T("label_kind"), kindLabel(*a, routes))
 				t.Field(msg.T("label_url"), a.Url)
 				t.Field(msg.T("label_enabled"), strconv.FormatBool(a.Enabled))
+				if a.Owner != nil {
+					t.Field(msg.T("label_owner"), a.Owner.Name)
+				} else {
+					t.Field(msg.T("label_owner"), msg.T("owner_admins"))
+				}
 				t.Field(msg.T("label_access_roles"), strings.Join(a.Roles, ", "))
+				t.Field(msg.T("label_listed"), strconv.FormatBool(a.Listed))
 				t.Field(msg.T("label_directory_roles"), strings.Join(a.DirectoryRoles, ", "))
 				t.Field(msg.T("label_category"), a.Category)
+				t.Field(msg.T("label_sort_order"), strconv.Itoa(a.SortOrder))
 				if a.OidcClientId != nil {
 					t.Field("OIDC client ID", *a.OidcClientId)
+				}
+				if v.Route != nil {
+					t.Field(msg.T("label_route"), v.Route.Hostname+" → "+route.UpstreamText(*v.Route))
+				}
+				for _, l := range a.Links {
+					t.Field(msg.T("label_link"), l.Label+" "+l.Url)
+				}
+				if a.Maintenance != nil {
+					t.Field(msg.T("label_maintenance"), a.Maintenance.Reason)
 				}
 				t.Field("ID", a.Id.String())
 			})
 		},
 	}
-}
-
-type createOptions struct {
-	slug, name, description, category, appType, url string
-	roles, directoryRoles                           []string
-}
-
-func newCreateCmd(f *cmdutil.Factory) *cobra.Command {
-	opts := &createOptions{}
-	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create an application",
-		Long: `Create an application. For OIDC and SAML applications, configure the protocol afterwards
-with ` + "`hsulab app sso set-oidc`" + ` or ` + "`set-saml`" + `.`,
-		Example: `  hsulab app create --type oidc --slug grafana --name Grafana --url https://grafana.apps.hsulab.net --role member
-  hsulab app create --type bookmark --slug wiki --name Wiki --url https://wiki.example.org --role member`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			appType := portal.CreateApplicationType(strings.ToUpper(strings.ReplaceAll(opts.appType, "-", "_")))
-			switch appType {
-			case portal.CreateApplicationTypeBOOKMARK, portal.CreateApplicationTypeOIDC, portal.CreateApplicationTypeSAML, portal.CreateApplicationTypeFORWARDAUTH:
-			default:
-				return clierr.UsageError("%s", msg.T("bad_type"))
-			}
-			input := portal.CreateApplication{
-				Slug: opts.slug, Name: opts.name, Category: opts.category, Type: appType, Url: opts.url,
-				Roles: make([]portal.CreateApplicationRoles, 0, len(opts.roles)),
-			}
-			if opts.description != "" {
-				input.Description = &opts.description
-			}
-			for _, r := range opts.roles {
-				input.Roles = append(input.Roles, portal.CreateApplicationRoles(r))
-			}
-			if cmd.Flags().Changed("directory-role") {
-				roles := make([]portal.CreateApplicationDirectoryRoles, 0, len(opts.directoryRoles))
-				for _, r := range opts.directoryRoles {
-					roles = append(roles, portal.CreateApplicationDirectoryRoles(r))
-				}
-				input.DirectoryRoles = &roles
-			}
-			svc, err := newService(f)
-			if err != nil {
-				return err
-			}
-			created := &portal.Application{}
-			if err := svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPost, Path: appsPath, Body: input}, created); err != nil {
-				return err
-			}
-			printer, err := f.Printer()
-			if err != nil {
-				return err
-			}
-			return printer.Print(created, func(t *output.Table) {
-				t.Field(msg.T("label_created"), created.Name+" ("+created.Slug+")")
-				t.Field("ID", created.Id.String())
-			})
-		},
-	}
-	flags := cmd.Flags()
-	flags.StringVar(&opts.slug, "slug", "", "URL-safe identifier (required)")
-	flags.StringVar(&opts.name, "name", "", "display name (required)")
-	flags.StringVar(&opts.description, "description", "", "short description")
-	flags.StringVar(&opts.category, "category", "", "directory category (required)")
-	flags.StringVar(&opts.appType, "type", "", "bookmark, oidc, saml or forward-auth (required)")
-	flags.StringVar(&opts.url, "url", "", "where the application lives (required)")
-	flags.StringSliceVar(&opts.roles, "role", nil, "role allowed to sign in (repeatable)")
-	flags.StringSliceVar(&opts.directoryRoles, "directory-role", nil, "role that sees it in the directory (repeatable; default: the access roles)")
-	for _, name := range []string{"slug", "name", "category", "type", "url"} {
-		_ = cmd.MarkFlagRequired(name)
-	}
-	return cmd
 }
 
 func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
@@ -280,13 +214,13 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&name, "name", "", "display name")
 	flags.StringVar(&description, "description", "", "short description")
-	flags.StringVar(&category, "category", "", "directory category")
+	flags.StringVar(&category, "category", "", "類別: the app directory category")
 	flags.StringVar(&url, "url", "", "application URL")
-	flags.StringSliceVar(&roles, "role", nil, "replace the access roles")
+	flags.StringSliceVar(&roles, "role", nil, "replace who may use it (sso: who may sign in)")
 	flags.StringSliceVar(&directoryRoles, "directory-role", nil, "replace the directory roles")
-	flags.BoolVar(&listed, "listed", false, "show in the directory")
-	flags.IntVar(&sortOrder, "sort-order", 0, "directory sort order")
-	flags.StringVar(&owner, "owner", "", "owner user ID, or none for administrators only (administrators)")
+	flags.BoolVar(&listed, "listed", false, "顯示在應用目錄: show it in the app directory")
+	flags.IntVar(&sortOrder, "sort-order", 0, "位置: position in the app directory, 0-9999 (several at once: hsulab app order)")
+	flags.StringVar(&owner, "owner", "", "owner user ID, or none for administrators only (see also hsulab app owner set)")
 	flags.StringVar(&maintenance, "maintenance", "", "maintenance notice; empty clears it")
 	flags.StringVar(&alternative, "alternative-url", "", "alternative URL shown during maintenance")
 	return cmd

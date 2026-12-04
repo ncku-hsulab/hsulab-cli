@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
@@ -20,8 +21,10 @@ import (
 // Session lets the device commands sign in when the person is not signed in, and sign in again
 // when Connect asks for a recent identity check. The auth package supplies both.
 type Session struct {
-	Ensure func(ctx context.Context) error // signs in when there is no usable sign-in
-	Login  func(ctx context.Context) error // runs the browser sign-in again
+	// NeedsSignIn reports whether Ensure will sign in (step 1 still to do); nil means it is done.
+	NeedsSignIn func(ctx context.Context) (bool, error)
+	Ensure      func(ctx context.Context) error // signs in when there is no usable sign-in
+	Login       func(ctx context.Context) error // runs the browser sign-in again
 	// HandOff is set right after a browser sign-in that sent this computer's key (connect_key): the page that
 	// approved the sign-in goes on to the signing page for this computer, so the link opens no second tab.
 	HandOff bool
@@ -83,10 +86,12 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 		passkey, passkeyErr := env.hasPasskey(ctx)
 		hasPasskey = passkey || passkeyErr != nil
 	}
-	switch decideChainStep(keys, mine, hasPasskey) {
-	case chainReady:
+	step := decideChainStep(keys, mine, hasPasskey)
+	if step == chainReady {
 		return nil
-	case chainLink:
+	}
+	showAuthorizeStep(streams)
+	if step == chainLink {
 		if len(keys) == 0 {
 			cmdutil.Status(streams, "%s", msg.T("chain_link_passkey"))
 		} else {
@@ -119,6 +124,11 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 // EnsureChain makes sure this computer's key can sign for the person's devices. It signs in first when
 // needed, then starts the chain or runs the pending-link flow in the browser. label names this computer.
 func EnsureChain(ctx context.Context, f *cmdutil.Factory, s Session, label string, noBrowser bool) error {
+	if s.NeedsSignIn != nil {
+		if needed, err := s.NeedsSignIn(ctx); err == nil && needed {
+			showSignInStep(f.IOStreams)
+		}
+	}
 	if s.Ensure != nil {
 		if err := s.Ensure(ctx); err != nil {
 			return err
@@ -326,4 +336,45 @@ func explainFirstUseError(err error) error {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "passkey_root_required", Message: msg.T("passkey_root"), Err: err}
 	}
 	return &clierr.Error{Exit: clierr.ExitError, Code: "chain_failed", Message: msg.T("chain_failed", err.Error()), Err: err}
+}
+
+// The two steps that let a computer manage the person's Connect machines: 1 · sign in (who you are),
+// 2 · authorize this computer (Connect accepts only changes signed by approved devices). Each heading
+// is shown once per run, however many times the bootstrap is entered (a sign-in runs it again inside).
+var steps struct {
+	sync.Mutex
+	shown map[*iostreams.IOStreams]int // 1: lead and step 1 shown, 2: step 2 shown too
+}
+
+func stepState(streams *iostreams.IOStreams) int {
+	if steps.shown == nil {
+		steps.shown = map[*iostreams.IOStreams]int{}
+	}
+	return steps.shown[streams]
+}
+
+func showSignInStep(streams *iostreams.IOStreams) {
+	steps.Lock()
+	defer steps.Unlock()
+	if stepState(streams) > 0 {
+		return
+	}
+	cmdutil.Status(streams, "%s\n\n%s", msg.T("steps_lead"), msg.T("step_sign_in"))
+	steps.shown[streams] = 1
+}
+
+func showAuthorizeStep(streams *iostreams.IOStreams) {
+	steps.Lock()
+	defer steps.Unlock()
+	state := stepState(streams)
+	if state >= 2 {
+		return
+	}
+	if state == 0 {
+		cmdutil.Status(streams, "%s\n\n%s", msg.T("steps_lead"), msg.T("step_sign_in_done"))
+	} else {
+		cmdutil.Status(streams, "%s", msg.T("step_sign_in_done"))
+	}
+	cmdutil.Status(streams, "%s\n%s\n", msg.T("step_authorize"), msg.T("steps_why"))
+	steps.shown[streams] = 2
 }

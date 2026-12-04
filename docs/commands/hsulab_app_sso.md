@@ -17,7 +17,7 @@ Show and configure an application's OIDC or SAML settings
 
 ### SEE ALSO
 
-* [hsulab app](hsulab_app.md)	 - Manage Portal applications and their single sign-on settings
+* [hsulab app](hsulab_app.md)	 - Manage Portal applications: bookmarks, single sign-on apps and self-hosted services
 * [hsulab app sso get](hsulab_app_sso_get.md)	 - Show connection details: issuer, discovery URL, client ID or SAML metadata
 * [hsulab app sso revoke](hsulab_app_sso_revoke.md)	 - Revoke the application's credentials immediately
 * [hsulab app sso rotate](hsulab_app_sso_rotate.md)	 - Rotate the signing certificate or client credentials
