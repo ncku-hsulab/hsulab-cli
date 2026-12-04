@@ -186,7 +186,7 @@ func TestHandOffOpensNoSecondTab(t *testing.T) {
 	if len(opened) != 0 {
 		t.Fatalf("opened %v, want no tab", opened)
 	}
-	if !strings.Contains(env.ErrOut.String(), "/security/signing/link/ABCD-EFGH") {
+	if !strings.Contains(env.ErrOut.String(), "/security/devices/link/ABCD-EFGH") {
 		t.Fatalf("link not printed:\n%s", env.ErrOut)
 	}
 }

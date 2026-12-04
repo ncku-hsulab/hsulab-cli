@@ -150,15 +150,15 @@ func TestCallbackPageFailures(t *testing.T) {
 // TestCallbackContinuePage: a sign-in whose next step is in the Portal sends the same tab there, with a button too.
 func TestCallbackContinuePage(t *testing.T) {
 	var b strings.Builder
-	target := "https://portal.hsulab.net/security/signing/link?key=sha256%3Aabc"
+	target := "https://portal.hsulab.net/security/devices/link?key=sha256%3Aabc"
 	if err := renderCallback(&b, callbackContinue, "hsulab auth login", target); err != nil {
 		t.Fatal(err)
 	}
 	page := b.String()
-	if !strings.Contains(page, `content="1;url=https://portal.hsulab.net/security/signing/link?key=sha256%3Aabc"`) {
+	if !strings.Contains(page, `content="1;url=https://portal.hsulab.net/security/devices/link?key=sha256%3Aabc"`) {
 		t.Fatalf("no refresh to the Portal:\n%s", page)
 	}
-	if !strings.Contains(page, `<a class="btn" href="https://portal.hsulab.net/security/signing/link?key=sha256%3Aabc">`) {
+	if !strings.Contains(page, `<a class="btn" href="https://portal.hsulab.net/security/devices/link?key=sha256%3Aabc">`) {
 		t.Fatalf("no continue button:\n%s", page)
 	}
 }

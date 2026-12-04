@@ -197,7 +197,7 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		}
 		if linkKey != nil && !opts.noBrowser {
 			// Without a signed link back, the same tab goes on to add this computer to the signing devices.
-			request.ContinueURL = manager.Portal + "/security/signing/link?key=" + url.QueryEscape(linkKey.KeyID())
+			request.ContinueURL = manager.Portal + "/security/devices/link?key=" + url.QueryEscape(linkKey.KeyID())
 		}
 		if linkKey != nil {
 			// The browser shows this fingerprint for the key it will approve; the person compares it before approving.

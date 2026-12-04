@@ -1,10 +1,10 @@
 ## hsulab machine reset-lock
 
-Re-pin this machine to your new device chain after a chain reset (sudo)
+Re-pin this machine after you reset signing (sudo)
 
 ### Synopsis
 
-Run on the machine after your device chain was reset on HsuLab Connect. The machine's own key signs
+Run on the machine after you reset signing on HsuLab Connect. The machine's own key signs
 the next policy version with your new chain as the only signer, and this computer's device key links the
 machine into that chain. Both are sent to HsuLab Connect. The command shows the machine words and the
 signer-chain words first, and asks for confirmation.

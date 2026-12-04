@@ -33,6 +33,6 @@ machine over SSH with `hsulab machine add --ssh user@host`. The name is derived 
 * [hsulab machine remove](hsulab_machine_remove.md)	 - Remove a machine and revoke everything it granted
 * [hsulab machine rename](hsulab_machine_rename.md)	 - Rename a machine (not available yet)
 * [hsulab machine requests](hsulab_machine_requests.md)	 - Review, approve or deny access requests to your machines
-* [hsulab machine reset-lock](hsulab_machine_reset-lock.md)	 - Re-pin this machine to your new device chain after a chain reset (sudo)
+* [hsulab machine reset-lock](hsulab_machine_reset-lock.md)	 - Re-pin this machine after you reset signing (sudo)
 * [hsulab machine show](hsulab_machine_show.md)	 - Show a machine's hardware, services and grants
 

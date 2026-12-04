@@ -85,8 +85,8 @@ func newResetLockCmd(f *cmdutil.Factory) *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "reset-lock",
-		Short: "Re-pin this machine to your new device chain after a chain reset (sudo)",
-		Long: `Run on the machine after your device chain was reset on HsuLab Connect. The machine's own key signs
+		Short: "Re-pin this machine after you reset signing (sudo)",
+		Long: `Run on the machine after you reset signing on HsuLab Connect. The machine's own key signs
 the next policy version with your new chain as the only signer, and this computer's device key links the
 machine into that chain. Both are sent to HsuLab Connect. The command shows the machine words and the
 signer-chain words first, and asks for confirmation.

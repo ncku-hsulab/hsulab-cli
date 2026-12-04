@@ -125,7 +125,7 @@ func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 		t.Fatalf("POST bodies %v", c.posts)
 	}
 	mgr, _ := env.Factory.Auth()
-	if len(opened) != 1 || opened[0] != mgr.Portal+"/security/signing/link/ABCD-EFGH" {
+	if len(opened) != 1 || opened[0] != mgr.Portal+"/security/devices/link/ABCD-EFGH" {
 		t.Fatalf("opened %v", opened)
 	}
 	key, err := devicekey.Load(mgr.Portal)
@@ -135,7 +135,7 @@ func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 	if !strings.Contains(env.ErrOut.String(), strings.Join(wordlist.Fingerprint(key.Ed25519Public()), " ")) {
 		t.Fatalf("words not printed:\n%s", env.ErrOut)
 	}
-	if !strings.Contains(env.ErrOut.String(), "已把這台電腦加入你的裝置鏈") {
+	if !strings.Contains(env.ErrOut.String(), "這台電腦現在能簽署了") {
 		t.Fatalf("no success line:\n%s", env.ErrOut)
 	}
 }

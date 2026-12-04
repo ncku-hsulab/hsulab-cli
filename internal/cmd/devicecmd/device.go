@@ -40,10 +40,10 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command { return NewCmdWithSession(f, Ses
 func NewCmdWithSession(f *cmdutil.Factory, s Session) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "device",
-		Short: "Add a computer to your signed devices",
-		Long: `Add this computer, or another one, to your signed devices.
+		Short: "Let a computer sign for your machines",
+		Long: `Let this computer, or another one, sign for your machines on HsuLab Connect.
 
-An account with a passkey starts its device chain with the passkey. "device link" asks for a code,
+An account with a passkey turns signing on with the passkey. "device link" asks for a code,
 shows the words of this computer's key, and opens the signing page in the Portal, where a passkey
 signs the link. "device approve" does the same from a computer that is already signed in, after you
 compare the words on both screens.`,
@@ -215,7 +215,7 @@ func runLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrows
 	}
 	streams := f.IOStreams
 	cmdutil.Status(streams, "%s", msg.T("link_confirm_words", strings.Join(created.Words, " "), created.Code))
-	url := portal + "/security/signing/link/" + created.Code
+	url := portal + "/security/devices/link/" + created.Code
 	switch {
 	case handOff:
 		cmdutil.Status(streams, "%s", msg.T("link_continue_browser", url))

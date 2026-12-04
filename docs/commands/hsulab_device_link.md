@@ -35,5 +35,5 @@ hsulab device link [flags]
 
 ### SEE ALSO
 
-* [hsulab device](hsulab_device.md)	 - Add a computer to your signed devices
+* [hsulab device](hsulab_device.md)	 - Let a computer sign for your machines
 

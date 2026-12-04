@@ -7,7 +7,7 @@ Enroll this computer or a remote machine with HsuLab Connect
 Enroll this computer, or a remote machine over SSH, with HsuLab Connect.
 
 With no flags it is guided: it signs you in if needed, asks which machine to add, proposes a name, and
-sets up the device chain. Installing hsulabd on this computer asks for administrator rights through sudo
+lets this computer sign. Installing hsulabd on this computer asks for administrator rights through sudo
 (on Windows, run it from an elevated PowerShell).
 
 ```

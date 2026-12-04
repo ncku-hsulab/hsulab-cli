@@ -23,13 +23,13 @@ func newResetCmd(f *cmdutil.Factory, s Session) *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "reset",
-		Short: "Start a new device chain with this computer",
-		Long: `Start a new device chain with this computer, after you lost the devices in the old one. Every device in the
-old chain stops signing, grants that depend on them end, and each of your machines needs
+		Short: "Reset signing so only this computer signs",
+		Long: `Reset signing so only this computer signs, after you lost every passkey and computer that signed. Everything
+that signed before stops, grants that depend on them end, and each of your machines needs
 "sudo hsulab machine reset-lock" once. A reset needs a sign-in from the last 5 minutes; when yours is older,
 the browser sign-in opens first.
 
-With a passkey you can reset in the Portal instead (Security › Signing devices); the passkey then starts the chain.`,
+With a passkey you can reset in the Portal instead (帳號安全 › Passkey › 重設簽署); the passkey then signs.`,
 		Example: "  hsulab device reset",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

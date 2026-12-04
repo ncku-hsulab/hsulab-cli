@@ -1,15 +1,15 @@
 ## hsulab device reset
 
-Start a new device chain with this computer
+Reset signing so only this computer signs
 
 ### Synopsis
 
-Start a new device chain with this computer, after you lost the devices in the old one. Every device in the
-old chain stops signing, grants that depend on them end, and each of your machines needs
+Reset signing so only this computer signs, after you lost every passkey and computer that signed. Everything
+that signed before stops, grants that depend on them end, and each of your machines needs
 "sudo hsulab machine reset-lock" once. A reset needs a sign-in from the last 5 minutes; when yours is older,
 the browser sign-in opens first.
 
-With a passkey you can reset in the Portal instead (Security › Signing devices); the passkey then starts the chain.
+With a passkey you can reset in the Portal instead (帳號安全 › Passkey › 重設簽署); the passkey then signs.
 
 ```
 hsulab device reset [flags]
@@ -37,5 +37,5 @@ hsulab device reset [flags]
 
 ### SEE ALSO
 
-* [hsulab device](hsulab_device.md)	 - Add a computer to your signed devices
+* [hsulab device](hsulab_device.md)	 - Let a computer sign for your machines
 

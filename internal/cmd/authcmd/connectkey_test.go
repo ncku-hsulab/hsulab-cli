@@ -213,7 +213,7 @@ func TestD6FallbackLineNamesTheReasonInOneLine(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"chain exists", &clierr.Error{Code: "chain_exists", Message: "a chain exists"}, "已有簽名裝置"},
+		{"chain exists", &clierr.Error{Code: "chain_exists", Message: "a chain exists"}, "已開啟簽署"},
 		{"origin", &clierr.Error{Code: "passkey_assertion_failed", Message: "clientData origin does not match"}, "來源不符"},
 		{"key mismatch", errors.New("the link names another public key"), "金鑰不符"},
 		{"link shape", errors.New("the link is not link 1 of a new chain"), "連結格式不符"},
@@ -253,7 +253,7 @@ func TestPasskeyRootChainExistsReportsTheCodeForTheFallback(t *testing.T) {
 	if !errors.As(err, &ce) || ce.Code != "chain_exists" {
 		t.Fatalf("the raw code must be kept for debug output: %v", err)
 	}
-	if line := d6FallbackLine(err); line != "登入時的簽署沒有成功（已有簽名裝置），改用連結頁再確認一次。" {
+	if line := d6FallbackLine(err); line != "登入時的簽署沒有成功（已開啟簽署），改用連結頁再確認一次。" {
 		t.Fatalf("line %q", line)
 	}
 	if errOut.Len() != 0 {
