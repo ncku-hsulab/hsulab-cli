@@ -75,7 +75,7 @@ func chooseVia(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions, sch
 		cmdutil.Status(f.IOStreams, "%s", msg.T("note_via_connect"))
 		return viaConnect, id, nil
 	}
-	return "", "", clierr.UsageError("%s", msg.T("bad_via", opts.via))
+	return "", "", clierr.UsageError("%s", msg.T("bad_expose_via", opts.via))
 }
 
 // publishPort signs the port as a public service of this machine and waits for hsulabd to run it.

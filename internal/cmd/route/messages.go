@@ -226,7 +226,7 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"hint_connect_not_enrolled":   {En: "Add it with hsulab machine add, or use --via direct", Zh: "用 hsulab machine add 加入，或改用 --via direct"},
 	"note_https_direct":           {En: "An https upstream goes directly: HsuLab Connect forwards plain HTTP only.", Zh: "https 上游會直接連線：HsuLab Connect 只轉送一般 HTTP。"},
 	"note_via_connect":            {En: "This computer is a HsuLab Connect machine, so the gateway reaches it through Connect (works behind NAT). For a direct connection add --via direct.", Zh: "這台電腦是 HsuLab Connect 機器，閘道會經 Connect 連到它（NAT 後面也能用）。要直接連線請加 --via direct。"},
-	"bad_via":                     {En: "Unknown --via %s; use auto, connect or direct", Zh: "不認得 --via %s，請用 auto、connect 或 direct"},
+	"bad_expose_via":                     {En: "Unknown --via %s; use auto, connect or direct", Zh: "不認得 --via %s，請用 auto、connect 或 direct"},
 	"hint_connect_publish_failed": {En: "Check the machine with hsulab machine service list, or use --via direct", Zh: "用 hsulab machine service list 檢查機器，或改用 --via direct"},
 	"connect_signed":              {En: "Signed %s (port %d) as a public service of %s.", Zh: "已將 %s（埠 %d）簽署為 %s 的公開服務。"},
 	"connect_policy_slow":         {En: "hsulabd hasn't loaded the new policy yet; the URL may answer 502 for a moment.", Zh: "hsulabd 還沒載入新政策，網址可能會短暫回應 502。"},
