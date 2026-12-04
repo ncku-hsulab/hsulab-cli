@@ -37,5 +37,5 @@ hsulab device reset [flags]
 
 ### SEE ALSO
 
-* [hsulab device](hsulab_device.md)	 - Let a computer sign for your machines
+* [hsulab device](hsulab_device.md)	 - Authorize computers to manage your Connect machines
 

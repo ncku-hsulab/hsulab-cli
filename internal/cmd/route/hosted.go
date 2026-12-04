@@ -83,15 +83,15 @@ func RegisterHosted(cmd *cobra.Command) *Hosted {
 	h := &Hosted{}
 	h.access.register(cmd, true)
 	flags := cmd.Flags()
-	flags.StringVar(&h.via, "via", "", "hosted: how the gateway reaches the service: direct (an address it can connect to) or connect (a machine's service through HsuLab Connect)")
+	flags.StringVar(&h.via, "via", "", "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)")
 	flags.StringVar(&h.upstream, "upstream", "", "hosted --via direct: the service's IP:PORT")
 	flags.StringVar(&h.machine, "machine", "", "hosted --via connect: machine name or ID (see `hsulab machine list`)")
 	flags.StringVar(&h.service, "service", "", "hosted --via connect: the service name the machine declares")
-	flags.StringVar(&h.connectMode, "connect-mode", "auto", "hosted --via connect: auto, direct or tunnel")
+	flags.StringVar(&h.connectMode, "connect-mode", "auto", "hosted --via connect: auto (自動), direct (直連) or relay (經中繼)")
 	flags.StringVar(&h.subdomain, "subdomain", "", "hosted: hostname label (default: --slug)")
 	flags.BoolVar(&h.insecure, "insecure", false, "hosted --via direct: accept an invalid upstream TLS certificate")
 	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"direct", "connect"}, cobra.ShellCompDirectiveNoFileComp))
-	_ = cmd.RegisterFlagCompletionFunc("connect-mode", cobra.FixedCompletions([]string{"auto", "direct", "tunnel"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("connect-mode", cobra.FixedCompletions([]string{"auto", "direct", "relay"}, cobra.ShellCompDirectiveNoFileComp))
 	return h
 }
 
@@ -191,6 +191,9 @@ func (h *Hosted) machineTarget(ctx context.Context, f *cmdutil.Factory) (*portal
 		return nil, clierr.UsageError("%s", msg.T("connect_needs_machine"))
 	}
 	mode := portal.AppRouteMachineTargetMode(strings.ToUpper(h.connectMode))
+	if mode == "RELAY" {
+		mode = portal.AppRouteMachineTargetModeTUNNEL // the API's name for 經中繼
+	}
 	if !mode.Valid() {
 		return nil, clierr.UsageError("%s", msg.T("bad_connect_mode"))
 	}

@@ -15,6 +15,12 @@ link also opens in the local browser, with the code filled in.
 The sign-in appears in the Portal under your signed-in devices as "HsuLab CLI" and can
 be revoked there. It has the same permissions as your account in the web interface.
 
+Signing in is step 1 (登入帳號). To manage your HsuLab Connect machines, this computer also
+needs step 2, authorize this computer (授權這台電腦): signing in only proves who you are, your
+machines accept only changes signed by devices you approved, and the Portal can't approve on
+your behalf. The browser continues to that approval right after sign-in; each computer does it
+once.
+
 ```
 hsulab auth login [flags]
 ```

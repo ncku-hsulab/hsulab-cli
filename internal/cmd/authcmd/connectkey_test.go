@@ -220,7 +220,7 @@ func TestD6FallbackLineNamesTheReasonInOneLine(t *testing.T) {
 		{"unknown", errors.New("something else"), "未知原因"},
 	}
 	for _, c := range cases {
-		want := "登入時的簽署沒有成功（" + c.want + "），改用連結頁再確認一次。"
+		want := "登入時的授權沒有成功（" + c.want + "），改在核准頁面再確認一次。"
 		if got := d6FallbackLine(c.err); got != want {
 			t.Errorf("%s: got %q, want %q", c.name, got, want)
 		}
@@ -253,7 +253,7 @@ func TestPasskeyRootChainExistsReportsTheCodeForTheFallback(t *testing.T) {
 	if !errors.As(err, &ce) || ce.Code != "chain_exists" {
 		t.Fatalf("the raw code must be kept for debug output: %v", err)
 	}
-	if line := d6FallbackLine(err); line != "登入時的簽署沒有成功（已開啟簽署），改用連結頁再確認一次。" {
+	if line := d6FallbackLine(err); line != "登入時的授權沒有成功（已開啟簽署），改在核准頁面再確認一次。" {
 		t.Fatalf("line %q", line)
 	}
 	if errOut.Len() != 0 {

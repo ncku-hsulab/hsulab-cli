@@ -423,8 +423,11 @@ Connect. Machines are enrolled by a person, not by you.
   with the dashboard, then confirm. Only the machine-key signature runs with `sudo`, which asks the
   person for their password. This computer's device key then links the machine into the new chain,
   and both documents are sent to HsuLab Connect. Grants and services are kept.
-- `hsulab device link` adds this computer to the person's signed devices. It prints the computer's key
-  words and a code, opens the signing page in the Portal, and waits. The person's passkey signs once.
+- `hsulab device link` authorizes this computer to manage the person's Connect machines, in two steps:
+  「1 · 登入帳號」 (sign in, only when needed), then 「2 · 授權這台電腦」. It prints the computer's key
+  words and a code, opens the approval page in the Portal, and waits for the person's Passkey (or an
+  already authorized computer). Sign-in alone is not enough: machines accept only changes signed by
+  approved devices and the Portal can't approve on the person's behalf; each computer does it once.
   Ask the person to compare the words with the page; do not sign anything for them.
 - `hsulab device approve` approves a pending device from a computer that is already signed in: another
   computer, or a passkey the person is adding in the Portal (Security › Signing devices), which is how a

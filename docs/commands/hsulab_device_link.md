@@ -1,11 +1,16 @@
 ## hsulab device link
 
-Add this computer to your signed devices from the Portal
+Authorize this computer to manage your Connect machines
 
 ### Synopsis
 
-Create a pending link for this computer's key, show its words and code, open the signing page in the
-Portal, and wait until the link is signed. The page asks your passkey to sign once.
+Authorize this computer in two steps: 1 · sign in to your account (登入帳號) when needed,
+2 · authorize this computer (授權這台電腦). It shows the words of this computer's key and a code,
+opens the approval page in the Portal and waits until you approve with your Passkey or a
+computer you already authorized.
+
+Signing in only proves who you are; your Connect machines accept only changes signed by devices
+you approved, and the Portal can't approve on your behalf. Each computer does this once.
 
 ```
 hsulab device link [flags]
@@ -35,5 +40,5 @@ hsulab device link [flags]
 
 ### SEE ALSO
 
-* [hsulab device](hsulab_device.md)	 - Let a computer sign for your machines
+* [hsulab device](hsulab_device.md)	 - Authorize computers to manage your Connect machines
 

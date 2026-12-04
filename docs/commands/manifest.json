@@ -160,7 +160,7 @@
       "flags": [
         {
           "name": "access",
-          "usage": "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)",
+          "usage": "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)",
           "default": "sso"
         },
         {
@@ -175,12 +175,12 @@
         },
         {
           "name": "category",
-          "usage": "directory category (bookmark, sso: required)",
+          "usage": "類別: the app directory category (bookmark, sso: required)",
           "default": ""
         },
         {
           "name": "connect-mode",
-          "usage": "hosted --via connect: auto, direct or tunnel",
+          "usage": "hosted --via connect: auto (自動), direct (直連) or relay (經中繼)",
           "default": "auto"
         },
         {
@@ -190,7 +190,7 @@
         },
         {
           "name": "directory-role",
-          "usage": "roles that see it in the directory (with --listed)",
+          "usage": "roles that see it in the app directory (with --listed)",
           "default": "[]"
         },
         {
@@ -200,7 +200,7 @@
         },
         {
           "name": "externals",
-          "usage": "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
           "default": "false"
         },
         {
@@ -220,7 +220,7 @@
         },
         {
           "name": "listed",
-          "usage": "show it in the Portal's app directory",
+          "usage": "顯示在應用目錄: show it in the app directory",
           "default": "false"
         },
         {
@@ -315,7 +315,7 @@
         },
         {
           "name": "via",
-          "usage": "hosted: how the gateway reaches the service: direct (an address it can connect to) or connect (a machine's service through HsuLab Connect)",
+          "usage": "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)",
           "default": ""
         }
       ],
@@ -889,7 +889,7 @@
         },
         {
           "name": "category",
-          "usage": "directory category",
+          "usage": "類別: the app directory category",
           "default": ""
         },
         {
@@ -904,7 +904,7 @@
         },
         {
           "name": "listed",
-          "usage": "show in the directory",
+          "usage": "顯示在應用目錄: show it in the app directory",
           "default": "false"
         },
         {
@@ -929,7 +929,7 @@
         },
         {
           "name": "sort-order",
-          "usage": "directory position, 0-9999 (several at once: hsulab app order)",
+          "usage": "位置: position in the app directory, 0-9999 (several at once: hsulab app order)",
           "default": "0"
         },
         {
@@ -1356,7 +1356,7 @@
     {
       "path": "hsulab device",
       "use": "device",
-      "short": "Let a computer sign for your machines",
+      "short": "Authorize computers to manage your Connect machines",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -1378,7 +1378,7 @@
     {
       "path": "hsulab device link",
       "use": "link",
-      "short": "Add this computer to your signed devices from the Portal",
+      "short": "Authorize this computer to manage your Connect machines",
       "aliases": [],
       "flags": [
         {
@@ -1419,7 +1419,7 @@
       "flags": [
         {
           "name": "access",
-          "usage": "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)",
+          "usage": "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)",
           "default": "sso"
         },
         {
@@ -1429,12 +1429,12 @@
         },
         {
           "name": "category",
-          "usage": "directory category",
+          "usage": "類別: the app directory category",
           "default": ""
         },
         {
           "name": "directory-role",
-          "usage": "roles that see it in the directory (with --listed)",
+          "usage": "roles that see it in the app directory (with --listed)",
           "default": "[]"
         },
         {
@@ -1444,7 +1444,7 @@
         },
         {
           "name": "externals",
-          "usage": "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
           "default": "false"
         },
         {
@@ -1464,7 +1464,7 @@
         },
         {
           "name": "listed",
-          "usage": "show it in the Portal's app directory",
+          "usage": "顯示在應用目錄: show it in the app directory",
           "default": "false"
         },
         {
@@ -2384,7 +2384,7 @@
       "flags": [
         {
           "name": "access",
-          "usage": "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)",
+          "usage": "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)",
           "default": ""
         },
         {
@@ -2394,12 +2394,12 @@
         },
         {
           "name": "category",
-          "usage": "directory category",
+          "usage": "類別: the app directory category",
           "default": ""
         },
         {
           "name": "directory-role",
-          "usage": "roles that see it in the directory (with --listed)",
+          "usage": "roles that see it in the app directory (with --listed)",
           "default": "[]"
         },
         {
@@ -2414,7 +2414,7 @@
         },
         {
           "name": "externals",
-          "usage": "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
           "default": "false"
         },
         {
@@ -2429,7 +2429,7 @@
         },
         {
           "name": "listed",
-          "usage": "show it in the Portal's app directory",
+          "usage": "顯示在應用目錄: show it in the app directory",
           "default": "false"
         },
         {

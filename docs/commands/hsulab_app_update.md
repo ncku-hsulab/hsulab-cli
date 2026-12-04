@@ -10,16 +10,16 @@ hsulab app update <id|slug> [flags]
 
 ```
       --alternative-url string   alternative URL shown during maintenance
-      --category string          directory category
+      --category string          類別: the app directory category
       --description string       short description
       --directory-role strings   replace the directory roles
   -h, --help[=true|false]        help for update
-      --listed[=true|false]      show in the directory
+      --listed[=true|false]      顯示在應用目錄: show it in the app directory
       --maintenance string       maintenance notice; empty clears it
       --name string              display name
       --owner string             owner user ID, or none for administrators only (see also hsulab app owner set)
       --role strings             replace who may use it (sso: who may sign in)
-      --sort-order int           directory position, 0-9999 (several at once: hsulab app order)
+      --sort-order int           位置: position in the app directory, 0-9999 (several at once: hsulab app order)
       --url string               application URL
 ```
 

@@ -58,11 +58,17 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Short:   "Manage Portal applications: bookmarks, single sign-on apps and self-hosted services",
 		Long: `Manage the Portal's applications (應用). There are three kinds:
 
-  bookmark   書籤: a link in the directory, for anything with its own sign-in.
+  bookmark   書籤: a link in the app directory, for anything with its own sign-in.
   sso        單一登入應用: a service that signs people in with HsuLab (OIDC or SAML).
-  hosted     自架服務: a service you run, given an address by the gateway; reached
-             directly (直接連線, an address the gateway connects to) or through
-             HsuLab Connect (a machine's declared service).
+  hosted     自架服務: 用 名稱.apps.hsulab.net 開放你架的服務 (open a service you run at
+             name.apps.hsulab.net). Two connections:
+               直接連線 (--via direct): the gateway connects to an address you give.
+               HsuLab Connect (--via connect): a Connect machine's service, by path
+                 自動 (auto, default), 直連 (direct) or 經中繼 (relay).
+             存取保護 (--access): 免登入 (public), 單一登入 (sso, roles) or 外部人員 (external).
+
+The app directory: 顯示在應用目錄 (--listed), 類別 (--category) and 位置 (--sort-order,
+hsulab app order).
 
 Members manage the applications they own; administrators manage all. A self-hosted service
 is served by a route: change its address and who may open it with ` + "`hsulab route …`" + `
@@ -208,12 +214,12 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&name, "name", "", "display name")
 	flags.StringVar(&description, "description", "", "short description")
-	flags.StringVar(&category, "category", "", "directory category")
+	flags.StringVar(&category, "category", "", "類別: the app directory category")
 	flags.StringVar(&url, "url", "", "application URL")
 	flags.StringSliceVar(&roles, "role", nil, "replace who may use it (sso: who may sign in)")
 	flags.StringSliceVar(&directoryRoles, "directory-role", nil, "replace the directory roles")
-	flags.BoolVar(&listed, "listed", false, "show in the directory")
-	flags.IntVar(&sortOrder, "sort-order", 0, "directory position, 0-9999 (several at once: hsulab app order)")
+	flags.BoolVar(&listed, "listed", false, "顯示在應用目錄: show it in the app directory")
+	flags.IntVar(&sortOrder, "sort-order", 0, "位置: position in the app directory, 0-9999 (several at once: hsulab app order)")
 	flags.StringVar(&owner, "owner", "", "owner user ID, or none for administrators only (see also hsulab app owner set)")
 	flags.StringVar(&maintenance, "maintenance", "", "maintenance notice; empty clears it")
 	flags.StringVar(&alternative, "alternative-url", "", "alternative URL shown during maintenance")

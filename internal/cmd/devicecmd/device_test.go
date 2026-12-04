@@ -135,8 +135,13 @@ func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 	if !strings.Contains(env.ErrOut.String(), strings.Join(wordlist.Fingerprint(key.Ed25519Public()), " ")) {
 		t.Fatalf("words not printed:\n%s", env.ErrOut)
 	}
-	if !strings.Contains(env.ErrOut.String(), "這台電腦現在能簽署了") {
-		t.Fatalf("no success line:\n%s", env.ErrOut)
+	for _, want := range []string{"讓這台電腦也能管理你的 Connect 機器", "1 · 登入帳號", "2 · 授權這台電腦", "Portal 無法代你核准", "現在可以管理你的 Connect 機器了"} {
+		if !strings.Contains(env.ErrOut.String(), want) {
+			t.Fatalf("missing %q:\n%s", want, env.ErrOut)
+		}
+	}
+	if strings.Count(env.ErrOut.String(), "登入只證明你是誰") != 1 {
+		t.Fatalf("the reason is explained once:\n%s", env.ErrOut)
 	}
 }
 

@@ -6,11 +6,17 @@ Manage Portal applications: bookmarks, single sign-on apps and self-hosted servi
 
 Manage the Portal's applications (應用). There are three kinds:
 
-  bookmark   書籤: a link in the directory, for anything with its own sign-in.
+  bookmark   書籤: a link in the app directory, for anything with its own sign-in.
   sso        單一登入應用: a service that signs people in with HsuLab (OIDC or SAML).
-  hosted     自架服務: a service you run, given an address by the gateway; reached
-             directly (直接連線, an address the gateway connects to) or through
-             HsuLab Connect (a machine's declared service).
+  hosted     自架服務: 用 名稱.apps.hsulab.net 開放你架的服務 (open a service you run at
+             name.apps.hsulab.net). Two connections:
+               直接連線 (--via direct): the gateway connects to an address you give.
+               HsuLab Connect (--via connect): a Connect machine's service, by path
+                 自動 (auto, default), 直連 (direct) or 經中繼 (relay).
+             存取保護 (--access): 免登入 (public), 單一登入 (sso, roles) or 外部人員 (external).
+
+The app directory: 顯示在應用目錄 (--listed), 類別 (--category) and 位置 (--sort-order,
+hsulab app order).
 
 Members manage the applications they own; administrators manage all. A self-hosted service
 is served by a route: change its address and who may open it with `hsulab route …`

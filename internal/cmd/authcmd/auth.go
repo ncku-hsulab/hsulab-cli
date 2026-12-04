@@ -63,7 +63,13 @@ device, sign in, check the device details and approve. With --device on a deskto
 link also opens in the local browser, with the code filled in.
 
 The sign-in appears in the Portal under your signed-in devices as "HsuLab CLI" and can
-be revoked there. It has the same permissions as your account in the web interface.`,
+be revoked there. It has the same permissions as your account in the web interface.
+
+Signing in is step 1 (登入帳號). To manage your HsuLab Connect machines, this computer also
+needs step 2, authorize this computer (授權這台電腦): signing in only proves who you are, your
+machines accept only changes signed by devices you approved, and the Portal can't approve on
+your behalf. The browser continues to that approval right after sign-in; each computer does it
+once.`,
 		Example: `  hsulab auth login
   hsulab auth login --device
   hsulab auth login --portal http://localhost:5173`,
@@ -280,6 +286,10 @@ func currentAccount(ctx context.Context, f *cmdutil.Factory) (auth.Identity, err
 // DeviceSession are the sign-in hooks the device commands use: the same browser sign-in as `auth login`.
 func DeviceSession(f *cmdutil.Factory) devicecmd.Session {
 	return devicecmd.Session{
+		NeedsSignIn: func(ctx context.Context) (bool, error) {
+			usable, err := hasUsableSignIn(ctx, f)
+			return !usable, err
+		},
 		Ensure: func(ctx context.Context) error { return EnsureSignedIn(ctx, f) },
 		Login:  func(ctx context.Context) error { return ReverifyInline(ctx, f) },
 	}

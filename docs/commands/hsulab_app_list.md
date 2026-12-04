@@ -5,8 +5,8 @@ List applications you manage, or the ones in your directory (我的應用)
 ### Synopsis
 
 List the applications you can manage (members: the ones they own; administrators: all), with
-their kind: bookmark (書籤), sso/oidc or sso/saml (單一登入應用), hosted/direct or hosted/connect
-(自架服務, served by a route), nas and gateway (前置驗證).
+their kind: bookmark (書籤), sso/oidc or sso/saml (單一登入應用), hosted/direct (自架服務 ·
+直接連線) or hosted/connect (自架服務 · HsuLab Connect), nas and gateway (前置驗證).
 
 --directory lists what you see in 我的應用 instead, with your favorites.
 

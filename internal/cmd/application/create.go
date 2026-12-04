@@ -32,22 +32,25 @@ func newCreateCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Create a bookmark, a single sign-on app or a self-hosted service",
 		Long: `Create an application of one of the Portal's three kinds:
 
-  bookmark   書籤: a link in the directory; it does not protect its destination.
+  bookmark   書籤: a link in the app directory; it does not protect its destination.
                --url
   sso        單一登入應用: a service that signs people in with HsuLab over OIDC or SAML.
                --protocol oidc|saml --url, and optionally its settings now:
                OIDC --redirect-uri …, SAML --metadata @sp.xml (needs a recent sign-in);
                or later with ` + "`hsulab app sso set-oidc|set-saml`" + `.
                Create a client secret with ` + "`hsulab app sso secret`" + ` (shown once).
-  hosted     自架服務: a service you run, given an address by the gateway (a route).
-               --via direct  --upstream IP:PORT [--protocol http|https --insecure]
-               --via connect --machine NAME --service NAME   (HsuLab Connect)
-               plus who may open it (--access, --role, --rule, --allow, --externals) and
-               where (--ingress, --subdomain; the subdomain defaults to --slug).
+  hosted     自架服務: 用 名稱.apps.hsulab.net 開放你架的服務 (served by a route).
+               直接連線:       --via direct  --upstream IP:PORT [--protocol http|https --insecure]
+               HsuLab Connect: --via connect --machine NAME --service NAME
+                               [--connect-mode auto (自動) | direct (直連) | relay (經中繼)]
+               存取保護 --access public (免登入) | sso | roles (單一登入) | external (外部人員),
+               plus --role, --rule, --allow, --externals; where: --ingress, --subdomain
+               (the subdomain defaults to --slug).
                The app's slug becomes route-<subdomain>; the route also answers to --slug.
 
 --role is who may use it (sso: who may sign in; bookmark: who sees it; hosted: with
---access roles). --directory-role, --listed and --category place it in 我的應用. You become
+--access roles). 顯示在應用目錄 (--listed), 類別 (--category) and --directory-role place it in
+the app directory; 位置 is set with hsulab app order. You become
 its owner; hand it on with ` + "`hsulab app owner set`" + `.`,
 		Example: `  hsulab app create --kind bookmark --slug wiki --name Wiki --url https://wiki.example.org --role member
   hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana \
@@ -96,7 +99,7 @@ its owner; hand it on with ` + "`hsulab app owner set`" + `.`,
 	flags.BoolVar(&opts.encrypted, "encrypted", false, "sso saml: encrypt assertions")
 	opts.hosted = route.RegisterHosted(cmd)
 	flags.Lookup("role").Usage = "who may use it (repeatable): sso: who may sign in; bookmark: who sees it; hosted: with --access roles"
-	flags.Lookup("category").Usage = "directory category (bookmark, sso: required)"
+	flags.Lookup("category").Usage = "類別: the app directory category (bookmark, sso: required)"
 	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions([]string{kindBookmark, kindSSO, kindHosted}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"oidc", "saml", "http", "https"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd

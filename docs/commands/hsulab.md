@@ -30,7 +30,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 * [hsulab config](hsulab_config.md)	 - Show or change CLI settings
 * [hsulab connect](hsulab_connect.md)	 - Reach HsuLab machines through local forwards (HsuLab Connect)
 * [hsulab daemon](hsulab_daemon.md)	 - Install and inspect the hsulabd machine service
-* [hsulab device](hsulab_device.md)	 - Let a computer sign for your machines
+* [hsulab device](hsulab_device.md)	 - Authorize computers to manage your Connect machines
 * [hsulab expose](hsulab_expose.md)	 - Publish a service on this computer through the lab gateway
 * [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
 * [hsulab route](hsulab_route.md)	 - Manage Portal app routes (gateway hostnames)
