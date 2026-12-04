@@ -10,6 +10,8 @@ Read `README.md` and `docs/ARCHITECTURE.md` first. When this checkout sits besid
 - Every member-facing website/Portal operation gets a CLI command or an allowlist entry with a
   reason: map it in `internal/apicoverage` (`Site`/`Portal`, or the `…Exceptions` lists). Its
   test fails on unmapped, stale or nonexistent-command entries; `hsulab api` never counts.
+- Production drift is checked daily inside the HsuLab cluster (not GitHub Actions); when the
+  `HsuLabContractDrift` alert fires, sync from the production URLs as in `docs/RELEASING.md`.
 - Generated files (`internal/api/*/…gen.go`, `internal/api/*/openapi.json`, `internal/richtext/schema.json`,
   `docs/commands/` including `manifest.json`) are
   never edited by hand.

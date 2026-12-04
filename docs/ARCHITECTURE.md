@@ -141,10 +141,13 @@ the new binary, which rewrites only the scripts that are installed. The install 
 
 ## Contract drift
 
-`.github/workflows/contract-sync.yml` runs daily (and on demand). It fetches the public contracts
-(`https://hsulab.net/api/v1/openapi.json`, `https://hsulab.net/api/v1/rich-text/schema`,
-`https://portal.hsulab.net/api/openapi.json`), regenerates the vendored copies with
-`tools/sync-contracts.sh` (the script `mise run sync-contracts` also uses), and when they differ
-fails and opens or updates one issue labelled `contract-drift` listing the added, removed and
-changed operations. It uses only `GITHUB_TOKEN`; it never pushes. The Connect contract has no
-public URL and is synced only from a sibling checkout.
+The check runs inside the HsuLab cluster, not on GitHub Actions: Cloudflare answers
+GitHub-hosted runners with 403. The `hsulab-contract-drift` CronJob (hsulab-infra,
+`clusters/lab/infrastructure/contract-drift`) clones `main` of this repository every day, runs
+`tools/sync-contracts.sh` (the script `mise run sync-contracts` also uses) against the production
+website and Portal services, and fails when `internal/api` or `internal/richtext` changes. Its log
+lists the added, removed and changed operations (`tools/contractdiff`). A failed run raises the
+`HsuLabContractDrift` alert, which Portal sends to administrators. It needs no token and never
+pushes. The Connect contract has no public URL and is synced only from a sibling checkout.
+
+To fix drift, sync from production and open a PR (see [Releasing](RELEASING.md#api-contracts)).

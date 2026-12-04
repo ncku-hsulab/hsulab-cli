@@ -227,6 +227,6 @@ mise run sync-contracts   # refresh API contracts from sibling portal/ and websi
 ```
 
 Every website and Portal operation in the vendored contracts is either called by a command or
-listed with a reason in `internal/apicoverage`; its test fails otherwise. The `Contract sync`
-workflow compares the vendored copies with the live public contracts daily and opens a
-`contract-drift` issue when they differ.
+listed with a reason in `internal/apicoverage`; its test fails otherwise. A daily check in the
+HsuLab cluster compares the vendored copies with production and alerts the administrators when
+they differ (see [Contract drift](docs/ARCHITECTURE.md#contract-drift)).

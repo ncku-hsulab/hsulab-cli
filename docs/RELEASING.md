@@ -9,6 +9,24 @@
 - `test`: `go test -race ./...` on Linux, macOS and Windows.
 - `build`: a GoReleaser snapshot build for every target.
 
+## API contracts
+
+The website, Portal and rich-text contracts in `internal/api` and `internal/richtext` are copies.
+When the `HsuLabContractDrift` alert fires (the daily cluster check found production differs) or
+before a release that depends on a server change, sync from production:
+
+```sh
+PORTAL_OPENAPI=https://portal.hsulab.net/api/openapi.json \
+SITE_OPENAPI=https://hsulab.net/api/v1/openapi.json \
+RICHTEXT_SCHEMA=https://hsulab.net/api/v1/rich-text/schema \
+CONNECT_OPENAPI=skip \
+mise run sync-contracts
+```
+
+Then give every new member-facing operation a command or an exception with a reason in
+`internal/apicoverage`, run `mise run check` and open a PR. The check log
+(`sudo kubectl -n monitoring logs job/<job>`) lists the changed operations.
+
 ## Cutting a release
 
 Releases are made from a green `main`:

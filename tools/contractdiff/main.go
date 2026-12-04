@@ -1,6 +1,6 @@
 // Command contractdiff summarizes what changed between two versions of an OpenAPI JSON document:
 // operations ("METHOD /path") added, removed or changed, and component schemas changed. The
-// contract-sync workflow puts its output in the drift issue.
+// cluster drift check (hsulab-infra hsulab-contract-drift CronJob) prints it in its log.
 //
 //	go run ./tools/contractdiff -title Website -old old.json -new internal/api/site/openapi.json
 package main

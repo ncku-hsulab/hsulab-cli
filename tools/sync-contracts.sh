@@ -1,7 +1,8 @@
 #!/bin/sh
 # Refresh the vendored API contracts and the rich-text schema, then regenerate the Go types.
-# Used by `mise run sync-contracts` (sibling checkouts) and .github/workflows/contract-sync.yml
-# (the live public URLs). Run it from the repository root.
+# Used by `mise run sync-contracts` (sibling checkouts or production URLs) and by the daily
+# drift check in the HsuLab cluster (hsulab-infra hsulab-contract-drift CronJob). Run it from the
+# repository root.
 #
 # Each source is a file path or an http(s) URL:
 #   PORTAL_OPENAPI   Portal OpenAPI JSON          (default ../portal/apps/api/openapi.json)
