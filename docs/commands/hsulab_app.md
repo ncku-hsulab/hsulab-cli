@@ -30,7 +30,7 @@ is served by a route: change its address and who may open it with `hsulab route 
   hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --category 監控 \
     --url https://grafana.apps.hsulab.net --role member --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
   hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" --machine gpu-01 --service jupyter
-  hsulab app owner set grafana ada
+  hsulab app owner set grafana --person ada
   hsulab app order grafana notebook wiki
   hsulab app delete grafana
 ```

@@ -305,7 +305,7 @@
         },
         {
           "name": "upstream",
-          "usage": "hosted --via direct: the service's IP:PORT",
+          "usage": "hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service \u003csvc\u003e.\u003cns\u003e.svc",
           "default": ""
         },
         {
@@ -567,7 +567,10 @@
           "default": ""
         }
       ],
-      "operations": []
+      "operations": [
+        "PATCH /api/v1/admin/apps/{id}",
+        "PUT /api/v1/admin/apps/{id}/position"
+      ]
     },
     {
       "path": "hsulab app owner",
@@ -580,12 +583,12 @@
     {
       "path": "hsulab app owner candidates",
       "use": "candidates \u003capp\u003e",
-      "short": "List the people the application can be handed to",
+      "short": "List the people and team roles the application can be handed to",
       "aliases": [],
       "flags": [
         {
           "name": "query",
-          "usage": "only people whose name or username contains this (the Portal lists at most 20)",
+          "usage": "only people and roles whose name contains this (the Portal lists at most 20 people)",
           "default": ""
         }
       ],
@@ -595,10 +598,25 @@
     },
     {
       "path": "hsulab app owner set",
-      "use": "set \u003capp\u003e \u003cusername|id|none\u003e",
-      "short": "Hand the application to someone (none: administrators only)",
+      "use": "set \u003capp\u003e (--person \u003cusername|id\u003e | --role \u003ckey|name|id\u003e | --none)",
+      "short": "Hand the application to a person or a team role (--none: administrators only)",
       "aliases": [],
       "flags": [
+        {
+          "name": "none",
+          "usage": "administrators only (administrators can choose this)",
+          "default": "false"
+        },
+        {
+          "name": "person",
+          "usage": "hand it to this person (username or ID)",
+          "default": ""
+        },
+        {
+          "name": "role",
+          "usage": "hand it to everyone holding this team role (key such as team:0a1b2c3d, name or ID)",
+          "default": ""
+        },
         {
           "name": "yes",
           "shorthand": "y",
@@ -607,7 +625,8 @@
         }
       ],
       "operations": [
-        "GET /api/v1/admin/apps/{id}/owner-candidates"
+        "GET /api/v1/admin/apps/{id}/owner-candidates",
+        "PATCH /api/v1/admin/apps/{id}"
       ]
     },
     {
@@ -918,11 +937,6 @@
           "default": ""
         },
         {
-          "name": "owner",
-          "usage": "owner user ID, or none for administrators only (see also hsulab app owner set)",
-          "default": ""
-        },
-        {
           "name": "role",
           "usage": "replace who may use it (sso: who may sign in)",
           "default": "[]"
@@ -1011,7 +1025,8 @@
       ],
       "operations": [
         "GET /api/v1/cli/config",
-        "GET /api/v1/me"
+        "GET /api/v1/me",
+        "POST /api/v1/cli/automation/challenge"
       ]
     },
     {
@@ -1883,6 +1898,113 @@
       "operations": []
     },
     {
+      "path": "hsulab role",
+      "use": "role",
+      "short": "Manage team roles (administrators)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab role create",
+      "use": "create \u003cname\u003e",
+      "short": "Create a team role (its key is generated)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/roles"
+      ]
+    },
+    {
+      "path": "hsulab role delete",
+      "use": "delete \u003crole\u003e",
+      "short": "Delete a team role, after showing everything that uses it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/roles",
+        "GET /api/v1/admin/roles/{id}/deletion",
+        "POST /api/v1/admin/roles/{id}/delete"
+      ]
+    },
+    {
+      "path": "hsulab role get",
+      "use": "get \u003crole\u003e",
+      "short": "Show a role's members and the applications it owns",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/roles",
+        "GET /api/v1/admin/roles/{id}"
+      ]
+    },
+    {
+      "path": "hsulab role list",
+      "use": "list",
+      "short": "List team roles (newest first), then system roles",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/roles"
+      ]
+    },
+    {
+      "path": "hsulab role members",
+      "use": "members",
+      "short": "Add people to a team role or remove them",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab role members add",
+      "use": "add \u003crole\u003e \u003cuser\u003e...",
+      "short": "Add people (username, email or ID) to a team role",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/roles",
+        "POST /api/v1/admin/roles/{id}/members"
+      ]
+    },
+    {
+      "path": "hsulab role members remove",
+      "use": "remove \u003crole\u003e \u003cuser\u003e...",
+      "short": "Remove people from a team role (they stop managing the apps it owns)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "DELETE /api/v1/admin/roles/{id}/members/{userId}",
+        "GET /api/v1/admin/roles",
+        "GET /api/v1/admin/roles/{id}"
+      ]
+    },
+    {
+      "path": "hsulab role rename",
+      "use": "rename \u003crole\u003e \u003cnew-name\u003e",
+      "short": "Rename a team role (its key stays)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/roles",
+        "PATCH /api/v1/admin/roles/{id}"
+      ]
+    },
+    {
       "path": "hsulab route",
       "use": "route",
       "short": "Manage Portal app routes (gateway hostnames)",
@@ -2256,7 +2378,7 @@
     },
     {
       "path": "hsulab route probe",
-      "use": "probe \u003cip:port\u003e",
+      "use": "probe \u003chost:port\u003e",
       "short": "Ask the gateway whether it can reach an upstream",
       "aliases": [],
       "flags": [
@@ -2577,7 +2699,7 @@
         },
         {
           "name": "upstream",
-          "usage": "new upstream IP:PORT",
+          "usage": "new upstream HOST:PORT: an IP address or an in-cluster Service \u003csvc\u003e.\u003cns\u003e.svc",
           "default": ""
         }
       ],

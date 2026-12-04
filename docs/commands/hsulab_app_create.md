@@ -76,7 +76,7 @@ hsulab app create --kind bookmark|sso|hosted [flags]
       --slug string                   URL-safe identifier (bookmark, sso: required)
       --subdomain string              hosted: hostname label (default: --slug)
       --token-header string           header that carries access tokens for token rules (default Authorization)
-      --upstream string               hosted --via direct: the service's IP:PORT
+      --upstream string               hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc
       --url string                    where it lives (bookmark, sso: required)
       --via string                    hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)
 ```

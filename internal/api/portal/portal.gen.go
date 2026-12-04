@@ -166,6 +166,27 @@ func (e AdminApplicationManagedBy) Valid() bool {
 	}
 }
 
+// Defines values for AdminApplicationSection.
+const (
+	AdminApplicationSectionCategory      AdminApplicationSection = "category"
+	AdminApplicationSectionMember        AdminApplicationSection = "member"
+	AdminApplicationSectionUncategorized AdminApplicationSection = "uncategorized"
+)
+
+// Valid indicates whether the value is a known member of the AdminApplicationSection enum.
+func (e AdminApplicationSection) Valid() bool {
+	switch e {
+	case AdminApplicationSectionCategory:
+		return true
+	case AdminApplicationSectionMember:
+		return true
+	case AdminApplicationSectionUncategorized:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminApplicationType.
 const (
 	AdminApplicationTypeBOOKMARK    AdminApplicationType = "BOOKMARK"
@@ -241,6 +262,36 @@ func (e AppDeletionSsoProtocol) Valid() bool {
 	case AppDeletionSsoProtocolOIDC:
 		return true
 	case AppDeletionSsoProtocolSAML:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppOwner0Kind.
+const (
+	Person AppOwner0Kind = "person"
+)
+
+// Valid indicates whether the value is a known member of the AppOwner0Kind enum.
+func (e AppOwner0Kind) Valid() bool {
+	switch e {
+	case Person:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppOwner1Kind.
+const (
+	AppOwner1KindRole AppOwner1Kind = "role"
+)
+
+// Valid indicates whether the value is a known member of the AppOwner1Kind enum.
+func (e AppOwner1Kind) Valid() bool {
+	switch e {
+	case AppOwner1KindRole:
 		return true
 	default:
 		return false
@@ -1126,6 +1177,24 @@ func (e CreatedUserInvitation) Valid() bool {
 	}
 }
 
+// Defines values for CreatedUserKind.
+const (
+	CreatedUserKindAUTOMATION CreatedUserKind = "AUTOMATION"
+	CreatedUserKindPERSON     CreatedUserKind = "PERSON"
+)
+
+// Valid indicates whether the value is a known member of the CreatedUserKind enum.
+func (e CreatedUserKind) Valid() bool {
+	switch e {
+	case CreatedUserKindAUTOMATION:
+		return true
+	case CreatedUserKindPERSON:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreatedUserNasTier.
 const (
 	CreatedUserNasTierADMIN       CreatedUserNasTier = "ADMIN"
@@ -1162,6 +1231,27 @@ func (e CreatedUserStatus) Valid() bool {
 	case CreatedUserStatusDISABLED:
 		return true
 	case CreatedUserStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DirectoryApplicationSection.
+const (
+	DirectoryApplicationSectionCategory      DirectoryApplicationSection = "category"
+	DirectoryApplicationSectionMember        DirectoryApplicationSection = "member"
+	DirectoryApplicationSectionUncategorized DirectoryApplicationSection = "uncategorized"
+)
+
+// Valid indicates whether the value is a known member of the DirectoryApplicationSection enum.
+func (e DirectoryApplicationSection) Valid() bool {
+	switch e {
+	case DirectoryApplicationSectionCategory:
+		return true
+	case DirectoryApplicationSectionMember:
+		return true
+	case DirectoryApplicationSectionUncategorized:
 		return true
 	default:
 		return false
@@ -1837,6 +1927,27 @@ func (e ProxyRouteDraftPreviewWouldPublish) Valid() bool {
 	}
 }
 
+// Defines values for RoleDetailPeopleStatus.
+const (
+	RoleDetailPeopleStatusACTIVE   RoleDetailPeopleStatus = "ACTIVE"
+	RoleDetailPeopleStatusDISABLED RoleDetailPeopleStatus = "DISABLED"
+	RoleDetailPeopleStatusPENDING  RoleDetailPeopleStatus = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the RoleDetailPeopleStatus enum.
+func (e RoleDetailPeopleStatus) Valid() bool {
+	switch e {
+	case RoleDetailPeopleStatusACTIVE:
+		return true
+	case RoleDetailPeopleStatusDISABLED:
+		return true
+	case RoleDetailPeopleStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RouteDeletedOk.
 const (
 	RouteDeletedOkTrue RouteDeletedOk = true
@@ -2022,15 +2133,18 @@ func (e SaveOnboardingOutcome) Valid() bool {
 
 // Defines values for SessionAuthMethod.
 const (
-	DISCORD SessionAuthMethod = "DISCORD"
-	EMAIL   SessionAuthMethod = "EMAIL"
-	GITHUB  SessionAuthMethod = "GITHUB"
-	PASSKEY SessionAuthMethod = "PASSKEY"
+	AUTOMATIONKEY SessionAuthMethod = "AUTOMATION_KEY"
+	DISCORD       SessionAuthMethod = "DISCORD"
+	EMAIL         SessionAuthMethod = "EMAIL"
+	GITHUB        SessionAuthMethod = "GITHUB"
+	PASSKEY       SessionAuthMethod = "PASSKEY"
 )
 
 // Valid indicates whether the value is a known member of the SessionAuthMethod enum.
 func (e SessionAuthMethod) Valid() bool {
 	switch e {
+	case AUTOMATIONKEY:
+		return true
 	case DISCORD:
 		return true
 	case EMAIL:
@@ -2131,6 +2245,21 @@ func (e UpdateApplicationRoles) Valid() bool {
 	case UpdateApplicationRolesWebsiteEditor:
 		return true
 	case UpdateApplicationRolesWebsiteMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateUserConfirmAdmin.
+const (
+	UpdateUserConfirmAdminTrue UpdateUserConfirmAdmin = true
+)
+
+// Valid indicates whether the value is a known member of the UpdateUserConfirmAdmin enum.
+func (e UpdateUserConfirmAdmin) Valid() bool {
+	switch e {
+	case UpdateUserConfirmAdminTrue:
 		return true
 	default:
 		return false
@@ -2242,6 +2371,24 @@ func (e UpstreamNetworkRemovedOk) Valid() bool {
 	}
 }
 
+// Defines values for UserKind.
+const (
+	UserKindAUTOMATION UserKind = "AUTOMATION"
+	UserKindPERSON     UserKind = "PERSON"
+)
+
+// Valid indicates whether the value is a known member of the UserKind enum.
+func (e UserKind) Valid() bool {
+	switch e {
+	case UserKindAUTOMATION:
+		return true
+	case UserKindPERSON:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserNasTier.
 const (
 	UserNasTierADMIN       UserNasTier = "ADMIN"
@@ -2278,6 +2425,24 @@ func (e UserStatus) Valid() bool {
 	case UserStatusDISABLED:
 		return true
 	case UserStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserListItemKind.
+const (
+	UserListItemKindAUTOMATION UserListItemKind = "AUTOMATION"
+	UserListItemKindPERSON     UserListItemKind = "PERSON"
+)
+
+// Valid indicates whether the value is a known member of the UserListItemKind enum.
+func (e UserListItemKind) Valid() bool {
+	switch e {
+	case UserListItemKindAUTOMATION:
+		return true
+	case UserListItemKindPERSON:
 		return true
 	default:
 		return false
@@ -2954,18 +3119,18 @@ type AdminApplication struct {
 	OidcClientId *string                    `json:"oidcClientId"`
 
 	// Owner Who manages the app besides administrators; null means administrators only.
-	Owner *struct {
-		Id   openapi_types.UUID `json:"id"`
-		Name string             `json:"name"`
-	} `json:"owner"`
+	Owner *AppOwner `json:"owner"`
 
 	// Roles SSO access roles.
 	Roles []string `json:"roles"`
 
 	// RouteApplicationId A linked OIDC/SAML app: the route's app it belongs to; never listed on its own.
 	RouteApplicationId *openapi_types.UUID `json:"routeApplicationId"`
-	Slug               string              `json:"slug"`
-	SortOrder          int                 `json:"sortOrder"`
+
+	// Section category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+	Section   AdminApplicationSection `json:"section"`
+	Slug      string                  `json:"slug"`
+	SortOrder int                     `json:"sortOrder"`
 
 	// SsoApplicationId A route's app: the OIDC/SAML app linked to the route (one catalog entry).
 	SsoApplicationId *openapi_types.UUID  `json:"ssoApplicationId"`
@@ -2976,6 +3141,9 @@ type AdminApplication struct {
 
 // AdminApplicationManagedBy Owned by the NAS settings or an app route; edit it there.
 type AdminApplicationManagedBy string
+
+// AdminApplicationSection category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+type AdminApplicationSection string
 
 // AdminApplicationType defines model for AdminApplication.Type.
 type AdminApplicationType string
@@ -3071,6 +3239,32 @@ type AppDirectoryUsers struct {
 	Users      []AppUser `json:"users"`
 }
 
+// AppOwner Who manages the app besides administrators; null means administrators only.
+type AppOwner struct {
+	union json.RawMessage
+}
+
+// AppOwner0 defines model for AppOwner.0.
+type AppOwner0 struct {
+	Id   openapi_types.UUID `json:"id"`
+	Kind AppOwner0Kind      `json:"kind"`
+	Name string             `json:"name"`
+}
+
+// AppOwner0Kind defines model for AppOwner.0.Kind.
+type AppOwner0Kind string
+
+// AppOwner1 Everyone holding this team role manages the app.
+type AppOwner1 struct {
+	Id   openapi_types.UUID `json:"id"`
+	Key  string             `json:"key"`
+	Kind AppOwner1Kind      `json:"kind"`
+	Name string             `json:"name"`
+}
+
+// AppOwner1Kind defines model for AppOwner.1.Kind.
+type AppOwner1Kind string
+
 // AppOwnerCandidates defines model for AppOwnerCandidates.
 type AppOwnerCandidates struct {
 	People []struct {
@@ -3078,6 +3272,18 @@ type AppOwnerCandidates struct {
 		Name     string             `json:"name"`
 		Username string             `json:"username"`
 	} `json:"people"`
+	Roles []struct {
+		Id      openapi_types.UUID `json:"id"`
+		Key     string             `json:"key"`
+		Members int                `json:"members"`
+		Name    string             `json:"name"`
+	} `json:"roles"`
+}
+
+// AppPosition defines model for AppPosition.
+type AppPosition struct {
+	// After The app it follows in its section; null puts it first.
+	After *openapi_types.UUID `json:"after"`
 }
 
 // AppRoute defines model for AppRoute.
@@ -3495,6 +3701,19 @@ type ApplicationSsoWrite struct {
 	Version  int                    `json:"version"`
 }
 
+// AutomationChallenge defines model for AutomationChallenge.
+type AutomationChallenge struct {
+	Challenge   string             `json:"challenge"`
+	ChallengeId openapi_types.UUID `json:"challengeId"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+}
+
+// AutomationChallengeRequest defines model for AutomationChallengeRequest.
+type AutomationChallengeRequest struct {
+	KeyId    string `json:"keyId"`
+	Username string `json:"username"`
+}
+
 // ChangeUsername defines model for ChangeUsername.
 type ChangeUsername struct {
 	ExpectedUsername string `json:"expectedUsername"`
@@ -3584,6 +3803,7 @@ type CreatedUser struct {
 	Email            openapi_types.Email   `json:"email"`
 	Id               openapi_types.UUID    `json:"id"`
 	Invitation       CreatedUserInvitation `json:"invitation"`
+	Kind             *CreatedUserKind      `json:"kind,omitempty"`
 	NasTier          *CreatedUserNasTier   `json:"nasTier"`
 	RecoveryRequired *bool                 `json:"recoveryRequired,omitempty"`
 	Roles            []string              `json:"roles"`
@@ -3593,6 +3813,9 @@ type CreatedUser struct {
 
 // CreatedUserInvitation defines model for CreatedUser.Invitation.
 type CreatedUserInvitation string
+
+// CreatedUserKind defines model for CreatedUser.Kind.
+type CreatedUserKind string
 
 // CreatedUserNasTier defines model for CreatedUser.NasTier.
 type CreatedUserNasTier string
@@ -3607,19 +3830,31 @@ type DeleteAppRoute struct {
 
 // DirectoryApplication defines model for DirectoryApplication.
 type DirectoryApplication struct {
-	Category     string                   `json:"category"`
-	Description  string                   `json:"description"`
-	Favorite     bool                     `json:"favorite"`
-	IconId       *openapi_types.UUID      `json:"iconId"`
-	Id           openapi_types.UUID       `json:"id"`
-	LastOpenedAt *time.Time               `json:"lastOpenedAt"`
-	Links        []DirectoryLink          `json:"links"`
-	Maintenance  *ApplicationMaintenance  `json:"maintenance"`
-	Name         string                   `json:"name"`
-	Slug         string                   `json:"slug"`
-	Type         DirectoryApplicationType `json:"type"`
-	Url          string                   `json:"url"`
+	Category     string                  `json:"category"`
+	Description  string                  `json:"description"`
+	Favorite     bool                    `json:"favorite"`
+	IconId       *openapi_types.UUID     `json:"iconId"`
+	Id           openapi_types.UUID      `json:"id"`
+	LastOpenedAt *time.Time              `json:"lastOpenedAt"`
+	Links        []DirectoryLink         `json:"links"`
+	Maintenance  *ApplicationMaintenance `json:"maintenance"`
+	Name         string                  `json:"name"`
+
+	// Owner Who manages the app besides administrators; null means administrators only.
+	Owner *AppOwner `json:"owner"`
+
+	// Section category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+	Section DirectoryApplicationSection `json:"section"`
+	Slug    string                      `json:"slug"`
+
+	// SortOrder Order within its section (then by name).
+	SortOrder int                      `json:"sortOrder"`
+	Type      DirectoryApplicationType `json:"type"`
+	Url       string                   `json:"url"`
 }
+
+// DirectoryApplicationSection category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+type DirectoryApplicationSection string
 
 // DirectoryApplicationType defines model for DirectoryApplication.Type.
 type DirectoryApplicationType string
@@ -3978,7 +4213,9 @@ type OidcApplicationSettings struct {
 	RedirectUris           []string                                `json:"redirectUris"`
 	Scopes                 []OidcApplicationSettingsScopes         `json:"scopes"`
 	SigningAlgorithm       OidcApplicationSettingsSigningAlgorithm `json:"signingAlgorithm"`
-	Type                   OidcApplicationSettingsType             `json:"type"`
+
+	// Type discriminator enum property added by openapi-typescript
+	Type OidcApplicationSettingsType `json:"type"`
 }
 
 // OidcApplicationSettingsAuthMethod defines model for OidcApplicationSettings.AuthMethod.
@@ -3990,7 +4227,7 @@ type OidcApplicationSettingsScopes string
 // OidcApplicationSettingsSigningAlgorithm defines model for OidcApplicationSettings.SigningAlgorithm.
 type OidcApplicationSettingsSigningAlgorithm string
 
-// OidcApplicationSettingsType defines model for OidcApplicationSettings.Type.
+// OidcApplicationSettingsType discriminator enum property added by openapi-typescript
 type OidcApplicationSettingsType string
 
 // Ok defines model for Ok.
@@ -4238,6 +4475,80 @@ type RevertAppRoute struct {
 	ToRevision       int `json:"toRevision"`
 }
 
+// Role defines model for Role.
+type Role struct {
+	Apps    int                `json:"apps"`
+	Id      openapi_types.UUID `json:"id"`
+	Key     string             `json:"key"`
+	Members int                `json:"members"`
+	Name    string             `json:"name"`
+	Team    bool               `json:"team"`
+}
+
+// RoleDeletion defines model for RoleDeletion.
+type RoleDeletion struct {
+	AccessApps []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"accessApps"`
+	DirectoryApps []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"directoryApps"`
+	Links []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"links"`
+	Mailboxes []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"mailboxes"`
+	Members   int    `json:"members"`
+	Name      string `json:"name"`
+	OwnedApps []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"ownedApps"`
+}
+
+// RoleDetail defines model for RoleDetail.
+type RoleDetail struct {
+	Apps      int                `json:"apps"`
+	Id        openapi_types.UUID `json:"id"`
+	Key       string             `json:"key"`
+	Members   int                `json:"members"`
+	Name      string             `json:"name"`
+	OwnedApps []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"ownedApps"`
+	People []struct {
+		Id       openapi_types.UUID     `json:"id"`
+		Name     string                 `json:"name"`
+		Status   RoleDetailPeopleStatus `json:"status"`
+		Username string                 `json:"username"`
+	} `json:"people"`
+	Team bool `json:"team"`
+}
+
+// RoleDetailPeopleStatus defines model for RoleDetail.People.Status.
+type RoleDetailPeopleStatus string
+
+// RoleInput defines model for RoleInput.
+type RoleInput struct {
+	Name string `json:"name"`
+}
+
+// RoleMemberInput defines model for RoleMemberInput.
+type RoleMemberInput struct {
+	UserId openapi_types.UUID `json:"userId"`
+}
+
+// Roles defines model for Roles.
+type Roles struct {
+	Roles []Role `json:"roles"`
+}
+
 // RotateAccessToken defines model for RotateAccessToken.
 type RotateAccessToken struct {
 	OverlapHours *int `json:"overlapHours,omitempty"`
@@ -4330,13 +4641,15 @@ type SamlApplicationSettings struct {
 	Encrypted  *bool                          `json:"encrypted,omitempty"`
 	NameId     *SamlApplicationSettingsNameId `json:"nameId,omitempty"`
 	SpMetadata string                         `json:"spMetadata"`
-	Type       SamlApplicationSettingsType    `json:"type"`
+
+	// Type discriminator enum property added by openapi-typescript
+	Type SamlApplicationSettingsType `json:"type"`
 }
 
 // SamlApplicationSettingsNameId defines model for SamlApplicationSettings.NameId.
 type SamlApplicationSettingsNameId string
 
-// SamlApplicationSettingsType defines model for SamlApplicationSettings.Type.
+// SamlApplicationSettingsType discriminator enum property added by openapi-typescript
 type SamlApplicationSettingsType string
 
 // SaveNotificationSettings defines model for SaveNotificationSettings.
@@ -4429,8 +4742,8 @@ type UpdateApplication struct {
 	} `json:"maintenance"`
 	Name *string `json:"name,omitempty"`
 
-	// OwnerId Administrators only. Null makes the app administrator-managed.
-	OwnerId   *openapi_types.UUID       `json:"ownerId"`
+	// Owner A person or a team role. Administrators may choose anyone, any team role or null (administrators only); an owner may choose an active member or a team role they hold, never null.
+	Owner     *UpdateApplication_Owner  `json:"owner"`
 	Roles     *[]UpdateApplicationRoles `json:"roles,omitempty"`
 	SortOrder *int                      `json:"sortOrder,omitempty"`
 	Url       *string                   `json:"url,omitempty"`
@@ -4438,6 +4751,21 @@ type UpdateApplication struct {
 
 // UpdateApplicationDirectoryRoles defines model for UpdateApplication.DirectoryRoles.
 type UpdateApplicationDirectoryRoles string
+
+// UpdateApplicationOwner0 defines model for UpdateApplication.Owner.0.
+type UpdateApplicationOwner0 struct {
+	PersonId openapi_types.UUID `json:"personId"`
+}
+
+// UpdateApplicationOwner1 defines model for UpdateApplication.Owner.1.
+type UpdateApplicationOwner1 struct {
+	RoleId openapi_types.UUID `json:"roleId"`
+}
+
+// UpdateApplication_Owner A person or a team role. Administrators may choose anyone, any team role or null (administrators only); an owner may choose an active member or a team role they hold, never null.
+type UpdateApplication_Owner struct {
+	union json.RawMessage
+}
 
 // UpdateApplicationRoles defines model for UpdateApplication.Roles.
 type UpdateApplicationRoles string
@@ -4468,12 +4796,16 @@ type UpdateRouteGuest struct {
 
 // UpdateUser defines model for UpdateUser.
 type UpdateUser struct {
+	ConfirmAdmin    *UpdateUserConfirmAdmin    `json:"confirmAdmin,omitempty"`
 	ExpectedNasTier *UpdateUserExpectedNasTier `json:"expectedNasTier"`
 	ExpectedRoles   *[]string                  `json:"expectedRoles,omitempty"`
 	NasTier         *UpdateUserNasTier         `json:"nasTier"`
 	Roles           *[]UpdateUserRoles         `json:"roles,omitempty"`
 	Status          *UpdateUserStatus          `json:"status,omitempty"`
 }
+
+// UpdateUserConfirmAdmin defines model for UpdateUser.ConfirmAdmin.
+type UpdateUserConfirmAdmin bool
 
 // UpdateUserExpectedNasTier defines model for UpdateUser.ExpectedNasTier.
 type UpdateUserExpectedNasTier string
@@ -4531,12 +4863,16 @@ type User struct {
 	DisplayName      string              `json:"displayName"`
 	Email            openapi_types.Email `json:"email"`
 	Id               openapi_types.UUID  `json:"id"`
+	Kind             *UserKind           `json:"kind,omitempty"`
 	NasTier          *UserNasTier        `json:"nasTier"`
 	RecoveryRequired *bool               `json:"recoveryRequired,omitempty"`
 	Roles            []string            `json:"roles"`
 	Status           UserStatus          `json:"status"`
 	Username         string              `json:"username"`
 }
+
+// UserKind defines model for User.Kind.
+type UserKind string
 
 // UserNasTier defines model for User.NasTier.
 type UserNasTier string
@@ -4550,6 +4886,7 @@ type UserListItem struct {
 	DisplayName string               `json:"displayName"`
 	Email       openapi_types.Email  `json:"email"`
 	Id          openapi_types.UUID   `json:"id"`
+	Kind        *UserListItemKind    `json:"kind,omitempty"`
 	NasTier     *UserListItemNasTier `json:"nasTier"`
 
 	// Passkeys Registered passkeys
@@ -4559,6 +4896,9 @@ type UserListItem struct {
 	Status           UserListItemStatus `json:"status"`
 	Username         string             `json:"username"`
 }
+
+// UserListItemKind defines model for UserListItem.Kind.
+type UserListItemKind string
 
 // UserListItemNasTier defines model for UserListItem.NasTier.
 type UserListItemNasTier string
@@ -4937,6 +5277,9 @@ type PutApiV1AdminAppsIdLinksOrderJSONRequestBody = ApplicationLinkOrder
 // PatchApiV1AdminAppsIdLinksLinkIdJSONRequestBody defines body for PatchApiV1AdminAppsIdLinksLinkId for application/json ContentType.
 type PatchApiV1AdminAppsIdLinksLinkIdJSONRequestBody = UpdateApplicationLink
 
+// PutApiV1AdminAppsIdPositionJSONRequestBody defines body for PutApiV1AdminAppsIdPosition for application/json ContentType.
+type PutApiV1AdminAppsIdPositionJSONRequestBody = AppPosition
+
 // PutApiV1AdminAppsIdSsoJSONRequestBody defines body for PutApiV1AdminAppsIdSso for application/json ContentType.
 type PutApiV1AdminAppsIdSsoJSONRequestBody = ApplicationSsoWrite
 
@@ -4948,6 +5291,15 @@ type PostApiV1AdminAppsIdSsoRotateJSONRequestBody PostApiV1AdminAppsIdSsoRotateJ
 
 // PostApiV1AdminAppsIdSsoSecretJSONRequestBody defines body for PostApiV1AdminAppsIdSsoSecret for application/json ContentType.
 type PostApiV1AdminAppsIdSsoSecretJSONRequestBody PostApiV1AdminAppsIdSsoSecretJSONBody
+
+// PostApiV1AdminRolesJSONRequestBody defines body for PostApiV1AdminRoles for application/json ContentType.
+type PostApiV1AdminRolesJSONRequestBody = RoleInput
+
+// PatchApiV1AdminRolesIdJSONRequestBody defines body for PatchApiV1AdminRolesId for application/json ContentType.
+type PatchApiV1AdminRolesIdJSONRequestBody = RoleInput
+
+// PostApiV1AdminRolesIdMembersJSONRequestBody defines body for PostApiV1AdminRolesIdMembers for application/json ContentType.
+type PostApiV1AdminRolesIdMembersJSONRequestBody = RoleMemberInput
 
 // PostApiV1AdminRouteDraftsJSONRequestBody defines body for PostApiV1AdminRouteDrafts for application/json ContentType.
 type PostApiV1AdminRouteDraftsJSONRequestBody = ProxyRouteDraftInput
@@ -4978,6 +5330,9 @@ type PostApiV1AppsMeUsersLookupJSONRequestBody = AppDirectoryLookup
 
 // PostApiV1AppsIdFavoriteJSONRequestBody defines body for PostApiV1AppsIdFavorite for application/json ContentType.
 type PostApiV1AppsIdFavoriteJSONRequestBody = FavoriteApplication
+
+// PostApiV1CliAutomationChallengeJSONRequestBody defines body for PostApiV1CliAutomationChallenge for application/json ContentType.
+type PostApiV1CliAutomationChallengeJSONRequestBody = AutomationChallengeRequest
 
 // PostApiV1MeAccessTokensJSONRequestBody defines body for PostApiV1MeAccessTokens for application/json ContentType.
 type PostApiV1MeAccessTokensJSONRequestBody = NewAccessToken
@@ -6360,6 +6715,68 @@ func (t *AccessPreviewInput_Who) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsAppOwner0 returns the union data inside the AppOwner as a AppOwner0
+func (t AppOwner) AsAppOwner0() (AppOwner0, error) {
+	var body AppOwner0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAppOwner0 overwrites any union data inside the AppOwner as the provided AppOwner0
+func (t *AppOwner) FromAppOwner0(v AppOwner0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeAppOwner0 performs a merge with any union data inside the AppOwner, using the provided AppOwner0
+func (t *AppOwner) MergeAppOwner0(v AppOwner0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsAppOwner1 returns the union data inside the AppOwner as a AppOwner1
+func (t AppOwner) AsAppOwner1() (AppOwner1, error) {
+	var body AppOwner1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAppOwner1 overwrites any union data inside the AppOwner as the provided AppOwner1
+func (t *AppOwner) FromAppOwner1(v AppOwner1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeAppOwner1 performs a merge with any union data inside the AppOwner, using the provided AppOwner1
+func (t *AppOwner) MergeAppOwner1(v AppOwner1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t AppOwner) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *AppOwner) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsOidcApplicationSettings returns the union data inside the ApplicationSso_Settings as a OidcApplicationSettings
 func (t ApplicationSso_Settings) AsOidcApplicationSettings() (OidcApplicationSettings, error) {
 	var body OidcApplicationSettings
@@ -6519,6 +6936,68 @@ func (t ApplicationSsoSettings) MarshalJSON() ([]byte, error) {
 }
 
 func (t *ApplicationSsoSettings) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateApplicationOwner0 returns the union data inside the UpdateApplication_Owner as a UpdateApplicationOwner0
+func (t UpdateApplication_Owner) AsUpdateApplicationOwner0() (UpdateApplicationOwner0, error) {
+	var body UpdateApplicationOwner0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateApplicationOwner0 overwrites any union data inside the UpdateApplication_Owner as the provided UpdateApplicationOwner0
+func (t *UpdateApplication_Owner) FromUpdateApplicationOwner0(v UpdateApplicationOwner0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateApplicationOwner0 performs a merge with any union data inside the UpdateApplication_Owner, using the provided UpdateApplicationOwner0
+func (t *UpdateApplication_Owner) MergeUpdateApplicationOwner0(v UpdateApplicationOwner0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateApplicationOwner1 returns the union data inside the UpdateApplication_Owner as a UpdateApplicationOwner1
+func (t UpdateApplication_Owner) AsUpdateApplicationOwner1() (UpdateApplicationOwner1, error) {
+	var body UpdateApplicationOwner1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateApplicationOwner1 overwrites any union data inside the UpdateApplication_Owner as the provided UpdateApplicationOwner1
+func (t *UpdateApplication_Owner) FromUpdateApplicationOwner1(v UpdateApplicationOwner1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateApplicationOwner1 performs a merge with any union data inside the UpdateApplication_Owner, using the provided UpdateApplicationOwner1
+func (t *UpdateApplication_Owner) MergeUpdateApplicationOwner1(v UpdateApplicationOwner1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateApplication_Owner) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateApplication_Owner) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

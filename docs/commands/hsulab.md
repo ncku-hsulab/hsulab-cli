@@ -33,6 +33,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 * [hsulab device](hsulab_device.md)	 - Authorize computers to manage your Connect machines
 * [hsulab expose](hsulab_expose.md)	 - Publish a service on this computer through the lab gateway
 * [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
+* [hsulab role](hsulab_role.md)	 - Manage team roles (administrators)
 * [hsulab route](hsulab_route.md)	 - Manage Portal app routes (gateway hostnames)
 * [hsulab site](hsulab_site.md)	 - Write and manage website content
 * [hsulab ssh](hsulab_ssh.md)	 - SSH to HsuLab machines through HsuLab Connect

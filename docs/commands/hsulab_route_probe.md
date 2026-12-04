@@ -3,7 +3,7 @@
 Ask the gateway whether it can reach an upstream
 
 ```
-hsulab route probe <ip:port> [flags]
+hsulab route probe <host:port> [flags]
 ```
 
 ### Options

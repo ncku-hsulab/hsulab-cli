@@ -78,7 +78,7 @@ is served by a route: change its address and who may open it with ` + "`hsulab r
   hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --category 監控 \
     --url https://grafana.apps.hsulab.net --role member --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
   hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" --machine gpu-01 --service jupyter
-  hsulab app owner set grafana ada
+  hsulab app owner set grafana --person ada
   hsulab app order grafana notebook wiki
   hsulab app delete grafana`,
 	}
@@ -118,11 +118,7 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 				t.Field(msg.T("label_kind"), kindLabel(*a, routes))
 				t.Field(msg.T("label_url"), a.Url)
 				t.Field(msg.T("label_enabled"), strconv.FormatBool(a.Enabled))
-				if a.Owner != nil {
-					t.Field(msg.T("label_owner"), a.Owner.Name)
-				} else {
-					t.Field(msg.T("label_owner"), msg.T("owner_admins"))
-				}
+				t.Field(msg.T("label_owner"), ownerText(a.Owner))
 				t.Field(msg.T("label_access_roles"), strings.Join(a.Roles, ", "))
 				t.Field(msg.T("label_listed"), strconv.FormatBool(a.Listed))
 				t.Field(msg.T("label_directory_roles"), strings.Join(a.DirectoryRoles, ", "))
@@ -147,7 +143,7 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 }
 
 func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
-	var name, description, category, url, owner, maintenance, alternative string
+	var name, description, category, url, maintenance, alternative string
 	var roles, directoryRoles []string
 	var listed bool
 	var sortOrder int
@@ -179,13 +175,6 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			set("directory-role", "directoryRoles", nonNil(directoryRoles))
 			set("listed", "listed", listed)
 			set("sort-order", "sortOrder", sortOrder)
-			if changed("owner") {
-				if owner == "" || owner == "none" {
-					patch["ownerId"] = nil
-				} else {
-					patch["ownerId"] = owner
-				}
-			}
 			if changed("maintenance") {
 				if maintenance == "" {
 					patch["maintenance"] = nil
@@ -220,7 +209,6 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	flags.StringSliceVar(&directoryRoles, "directory-role", nil, "replace the directory roles")
 	flags.BoolVar(&listed, "listed", false, "顯示在應用目錄: show it in the app directory")
 	flags.IntVar(&sortOrder, "sort-order", 0, "位置: position in the app directory, 0-9999 (several at once: hsulab app order)")
-	flags.StringVar(&owner, "owner", "", "owner user ID, or none for administrators only (see also hsulab app owner set)")
 	flags.StringVar(&maintenance, "maintenance", "", "maintenance notice; empty clears it")
 	flags.StringVar(&alternative, "alternative-url", "", "alternative URL shown during maintenance")
 	return cmd

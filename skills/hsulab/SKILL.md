@@ -283,7 +283,7 @@ a request is sent, and the hint names the domain.
   computer (launchd, systemd user unit or Task Scheduler). Ask before using it: it changes the
   computer's startup items and leaves a lasting route. It returns right away.
 
-Debug reachability with `hsulab route probe <ip:port>` (`--protocol https`, `--path`,
+Debug reachability with `hsulab route probe <host:port>` (an IP or a cluster Service name) (`--protocol https`, `--path`,
 `--websocket`, `--insecure`).
 
 ```sh
@@ -335,15 +335,16 @@ hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --cat
   --url https://grafana.apps.hsulab.net --role member \
   --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
 hsulab app create --kind hosted --via direct --slug notebook --name Notebook --upstream 10.70.20.15:8888
+hsulab app create --kind hosted --via direct --slug grafana-ui --name Grafana --upstream grafana.monitoring.svc:80   # a Service in the cluster
 hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" \
   --machine gpu-01 --service jupyter --access roles --role member
 hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
 hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username
 hsulab app sso get grafana                    # issuer, discovery URL, client ID or SAML metadata
 hsulab app update grafana --listed --category 監控 --directory-role member
-hsulab app order grafana notebook wiki        # directory order (one change per app; reports what moved)
-hsulab app owner candidates grafana           # who it can be handed to
-hsulab app owner set grafana ada              # asks; `none` = administrators only
+hsulab app order grafana notebook wiki        # each after the previous in its section (one change per app; reports what moved)
+hsulab app owner candidates grafana           # people and team roles it can be handed to
+hsulab app owner set grafana --person ada     # asks; --role <key|name> hands it to a team role; --none = administrators only
 hsulab app icon set grafana logo.png          # PNG, JPEG or WebP
 hsulab app links add grafana --label 文件 --url https://grafana.com/docs [--role admin]
 hsulab app links order grafana 管理 文件
@@ -358,6 +359,29 @@ break existing integrations: ask first, and expect `recent_login_required` (the 
 `--role` and `--directory-role` replace the whole list. A hosted app's address, access and path
 rules are changed with `hsulab route …` (it accepts the app slug; `hsulab app route …` is the
 same). There is no per-app role mapping: an SSO app gets the person's roles in `hsulab_roles`.
+
+The owner (負責人) is one person or one team role: everyone holding the role manages the app. An
+owner can hand it only to an active member or a team role they hold (`role_not_held` otherwise);
+only administrators can choose `--none`. A 直接連線 `--upstream` (and `route probe`) takes an IP
+address or an in-cluster Service `<svc>.<ns>.svc[.cluster.local]`. A Service that doesn't exist yet
+is saved but not served: the CLI says 「找不到叢集內服務」 and the route starts working about 30
+seconds after the Service appears. `blocked_target` means the name resolves somewhere refused
+(ExternalName, outside the cluster's Service range, or kube-system).
+
+Team roles (administrators):
+
+```sh
+hsulab role list                              # team roles (key team:xxxxxxxx), then system roles
+hsulab role create 影像組
+hsulab role members add 影像組 ada bob         # username, email or ID
+hsulab role members remove 影像組 bob          # asks; names the apps they stop managing
+hsulab role get 影像組                         # members and the apps it owns
+hsulab role rename team:0a1b2c3d 影像處理組
+hsulab role delete 影像處理組                  # shows everything that uses it, then asks
+```
+
+System roles can't be renamed, deleted or given members with `hsulab role`; change a person's system
+roles with `hsulab user update`. Deleting a role is irreversible: show the preview and ask first.
 
 Route history and diagnosis:
 

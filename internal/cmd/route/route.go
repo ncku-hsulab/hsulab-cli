@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -225,14 +224,11 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				}
 				upstream := *r.Upstream
 				if flags.Changed("upstream") {
-					host, port, err := net.SplitHostPort(opts.upstream)
+					host, port, err := parseUpstream(opts.upstream, "--upstream")
 					if err != nil {
-						return clierr.UsageError("%s", msg.T("upstream_ip_port"))
+						return err
 					}
-					upstream.Host = host
-					if upstream.Port, err = strconv.Atoi(port); err != nil {
-						return clierr.UsageError("%s", msg.T("upstream_port_number"))
-					}
+					upstream.Host, upstream.Port = host, port
 				}
 				if flags.Changed("protocol") {
 					scheme, _, err := parseProtocol(opts.scheme)
@@ -254,7 +250,13 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			updated, err := svc.update(cmd.Context(), r.Id.String(), patch)
 			if err != nil {
+				if up, ok := patch["upstream"].(portal.AppRouteUpstream); ok {
+					err = explainUpstreamError(err, up.Host)
+				}
 				return withHostnameHint(err, routeSuffix(overview, ingressAfter(r, patch)))
+			}
+			if updated.Upstream != nil && isServiceName(updated.Upstream.Host) {
+				warnNotServed(cmd.Context(), f, svc, updated.Id.String(), updated.Upstream.Host)
 			}
 			return printChange(f, updated)
 		},
@@ -262,7 +264,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&opts.name, "name", "", "display name")
 	flags.StringVar(&opts.label, "subdomain", "", "new hostname label")
-	flags.StringVar(&opts.upstream, "upstream", "", "new upstream IP:PORT")
+	flags.StringVar(&opts.upstream, "upstream", "", "new upstream HOST:PORT: an IP address or an in-cluster Service <svc>.<ns>.svc")
 	flags.StringVar(&opts.scheme, "protocol", "", "upstream protocol: http or https")
 	flags.BoolVar(&opts.insecure, "insecure", false, "accept an invalid upstream TLS certificate")
 	flags.BoolVar(&opts.enable, "enable", false, "enable the route")
@@ -363,17 +365,13 @@ func newProbeCmd(f *cmdutil.Factory) *cobra.Command {
 	var scheme, path string
 	var insecure, websocket bool
 	cmd := &cobra.Command{
-		Use:   "probe <ip:port>",
+		Use:   "probe <host:port>",
 		Short: "Ask the gateway whether it can reach an upstream",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			host, portText, err := net.SplitHostPort(args[0])
+			host, port, err := parseUpstream(args[0], "the target")
 			if err != nil {
-				return clierr.UsageError("%s", msg.T("target_ip_port"))
-			}
-			port, err := strconv.Atoi(portText)
-			if err != nil {
-				return clierr.UsageError("%s", msg.T("port_number"))
+				return err
 			}
 			svc, err := portalService(f)
 			if err != nil {
@@ -384,7 +382,7 @@ func newProbeCmd(f *cmdutil.Factory) *cobra.Command {
 				return &clierr.Error{Exit: clierr.ExitError, Code: "probe_unsupported", Message: err.Error()}
 			}
 			if err != nil {
-				return err
+				return explainUpstreamError(err, host)
 			}
 			printer, err := f.Printer()
 			if err != nil {

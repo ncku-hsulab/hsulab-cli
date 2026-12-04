@@ -4,9 +4,11 @@ Put applications in this order in the directory
 
 ### Synopsis
 
-Give the applications directory positions 10, 20, 30… in the order given (one change per
-app). With --category the apps also move to that category. If a change fails, the command
-stops, lists the apps it already moved and exits with the error; run it again to finish.
+Place the applications in the order given within their directory section (類別): the first
+one at the top of its section, each next one right after the one before it in the same section.
+The Portal renumbers the section 10, 20, 30… on each move. With --category the apps first move
+to that category. One change per app: if a change fails, the command stops, lists the apps it
+already moved and exits with the error; run it again to finish.
 
 ```
 hsulab app order <slug>... [flags]

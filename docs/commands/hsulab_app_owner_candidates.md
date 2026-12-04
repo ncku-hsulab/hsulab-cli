@@ -1,6 +1,6 @@
 ## hsulab app owner candidates
 
-List the people the application can be handed to
+List the people and team roles the application can be handed to
 
 ```
 hsulab app owner candidates <app> [flags]
@@ -10,7 +10,7 @@ hsulab app owner candidates <app> [flags]
 
 ```
   -h, --help[=true|false]   help for candidates
-      --query string        only people whose name or username contains this (the Portal lists at most 20)
+      --query string        only people and roles whose name contains this (the Portal lists at most 20 people)
 ```
 
 ### Options inherited from parent commands

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
 	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
@@ -75,7 +76,7 @@ func reply(body string) func(http.ResponseWriter, call) {
 const appsJSON = `[
  {"id":"` + wikiID + `","slug":"wiki","name":"Wiki","type":"BOOKMARK","url":"https://wiki.example.org","enabled":true,"listed":true,
   "roles":["member"],"directoryRoles":["member"],"category":"文件","description":"","sortOrder":0,"oidcClientId":null,"links":[],"linkable":true,
-  "managedBy":null,"owner":{"id":"` + adaID + `","name":"Ada"},"iconId":null,"updatedAt":"2026-12-04T00:00:00Z"},
+  "managedBy":null,"owner":{"kind":"person","id":"` + adaID + `","name":"Ada"},"iconId":null,"updatedAt":"2026-12-04T00:00:00Z"},
  {"id":"` + grafanaID + `","slug":"grafana","name":"Grafana","type":"OIDC","url":"https://grafana.apps.hsulab.net","enabled":true,"listed":true,
   "roles":["member"],"directoryRoles":["member"],"category":"監控","description":"","sortOrder":0,"oidcClientId":"hsulab-grafana","links":[],"linkable":true,
   "managedBy":null,"owner":null,"iconId":"` + tokenID + `","updatedAt":"2026-12-04T00:00:00Z"},
@@ -220,33 +221,90 @@ func TestListShowsKinds(t *testing.T) {
 	}
 }
 
+const teamID = "7b0e2c1d-3a4b-4c5d-8e6f-7a8b9c0d1e2f"
+
 func TestOwnerHandOff(t *testing.T) {
 	defer i18n.Set(i18n.English)()
 	p := newFake()
-	p.answers["GET "+appsPath+"/"+wikiID+"/owner-candidates"] = reply(`{"people":[{"id":"` + adaID + `","name":"Ada","username":"ada"}]}`)
+	p.answers["GET "+appsPath+"/"+wikiID+"/owner-candidates"] = reply(`{"people":[{"id":"` + adaID + `","name":"Ada","username":"ada"}],
+	 "roles":[{"id":"` + teamID + `","key":"team:0a1b2c3d","name":"影像組","members":3}]}`)
 	env := cmdtest.New(t, p, nil)
-	if err := env.Run(NewCmd, "owner", "set", "wiki", "ada"); err == nil || err.Exit != clierr.ExitUsage {
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--person", "ada"); err == nil || err.Exit != clierr.ExitUsage {
 		t.Fatalf("without a terminal it must ask for --yes: %v", err)
 	}
-	if err := env.Run(NewCmd, "owner", "set", "wiki", "ada", "--yes"); err != nil {
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--person", "ada", "--role", "影像組", "--yes"); err == nil || err.Exit != clierr.ExitUsage {
+		t.Fatalf("two owners at once must be a usage error: %v", err)
+	}
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--person", "ada", "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	if patch := p.sent("PATCH", appsPath+"/"+wikiID); len(patch) != 1 || patch[0].body["ownerId"] != adaID {
-		t.Fatalf("hand-off: %v", patch)
+	owner := func(i int) map[string]any {
+		patch := p.sent("PATCH", appsPath+"/"+wikiID)
+		if len(patch) <= i {
+			t.Fatalf("PATCH %d not sent: %v", i, patch)
+		}
+		o, _ := patch[i].body["owner"].(map[string]any)
+		if _, legacy := patch[i].body["ownerId"]; legacy {
+			t.Fatal("ownerId is gone from the API")
+		}
+		return o
 	}
-	if err := env.Run(NewCmd, "owner", "set", "wiki", "bob", "--yes"); err == nil || err.Exit != clierr.ExitNotFound {
+	if o := owner(0); o["personId"] != adaID {
+		t.Fatalf("person hand-off: %v", o)
+	}
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--person", "bob", "--yes"); err == nil || err.Exit != clierr.ExitNotFound {
 		t.Fatalf("someone who is not a candidate: %v", err)
 	}
-	if err := env.Run(NewCmd, "owner", "set", "wiki", "none", "--yes"); err != nil {
+	for i, ref := range []string{"team:0a1b2c3d", "影像組"} {
+		if err := env.Run(NewCmd, "owner", "set", "wiki", "--role", ref, "--yes"); err != nil {
+			t.Fatal(err)
+		}
+		if o := owner(1 + i); o["roleId"] != teamID {
+			t.Fatalf("role hand-off by %s: %v", ref, o)
+		}
+	}
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--role", "team:ffffffff", "--yes"); err == nil || err.Exit != clierr.ExitNotFound {
+		t.Fatalf("a role that is not a candidate: %v", err)
+	}
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--none", "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	if patch := p.sent("PATCH", appsPath+"/"+wikiID); len(patch) != 2 || patch[1].body["ownerId"] != nil {
+	if patch := p.sent("PATCH", appsPath+"/"+wikiID); len(patch) != 4 || patch[3].body["owner"] != nil {
 		t.Fatalf("none: %v", patch)
+	}
+	p.answers["PATCH "+appsPath+"/"+wikiID] = func(w http.ResponseWriter, _ call) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"role_not_held"}`))
+	}
+	err := env.Run(NewCmd, "owner", "set", "wiki", "--role", "影像組", "--yes")
+	if err == nil || err.Code != "role_not_held" || !strings.Contains(err.Hint, "team role you hold") {
+		t.Fatalf("role_not_held must explain itself: %+v", err)
+	}
+}
+
+func TestOwnerText(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	var person, role portal.AppOwner
+	_ = person.UnmarshalJSON([]byte(`{"kind":"person","id":"` + adaID + `","name":"Ada"}`))
+	_ = role.UnmarshalJSON([]byte(`{"kind":"role","id":"` + teamID + `","key":"team:0a1b2c3d","name":"影像組"}`))
+	if ownerText(&person) != "Ada" || ownerText(&role) != "team role 影像組 (team:0a1b2c3d)" || ownerText(nil) != "administrators only" {
+		t.Fatalf("%q %q %q", ownerText(&person), ownerText(&role), ownerText(nil))
+	}
+}
+
+// placeable answers the position endpoint for every test app.
+func placeable(p *fakePortal) {
+	for _, id := range []string{wikiID, grafanaID, notebookID} {
+		p.answers["PUT "+appsPath+"/"+id+"/position"] = reply(`{"after":null}`)
+		if _, set := p.answers["PATCH "+appsPath+"/"+id]; !set {
+			p.answers["PATCH "+appsPath+"/"+id] = reply(`{}`)
+		}
 	}
 }
 
 func TestOrderReportsWhatMovedOnFailure(t *testing.T) {
 	p := newFake()
+	placeable(p)
 	p.answers["PATCH "+appsPath+"/"+grafanaID] = func(w http.ResponseWriter, _ call) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, `{"error":"forbidden"}`)
@@ -263,11 +321,29 @@ func TestOrderReportsWhatMovedOnFailure(t *testing.T) {
 	if len(result.Moved) != 1 || result.Moved[0].Slug != "wiki" || result.Failed.Slug != "grafana" || len(result.Pending) != 1 {
 		t.Fatalf("result: %+v", result)
 	}
-	if patch := p.sent("PATCH", appsPath+"/"+wikiID)[0].body; patch["sortOrder"] != float64(10) || patch["category"] != "常用" {
-		t.Fatalf("patch: %v", patch)
+	if patch := p.sent("PATCH", appsPath+"/"+wikiID); len(patch) != 1 || patch[0].body["category"] != "常用" {
+		t.Fatalf("category move: %v", patch)
 	}
-	if len(p.sent("PATCH", appsPath+"/"+notebookID)) != 0 {
+	if put := p.sent("PUT", appsPath+"/"+wikiID+"/position"); len(put) != 1 || put[0].body["after"] != nil {
+		t.Fatalf("the first app goes first in its section: %v", put)
+	}
+	if len(p.sent("PATCH", appsPath+"/"+notebookID)) != 0 || len(p.sent("PUT", appsPath+"/"+notebookID+"/position")) != 0 {
 		t.Fatal("it must stop at the first failure")
+	}
+}
+
+func TestOrderPlacesEachAfterThePrevious(t *testing.T) {
+	p := newFake()
+	placeable(p)
+	env := cmdtest.New(t, p, nil)
+	if err := env.Run(NewCmd, "order", "--category", "常用", "wiki", "grafana", "notebook"); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ id, after string }{{grafanaID, wikiID}, {notebookID, grafanaID}} {
+		put := p.sent("PUT", appsPath+"/"+step.id+"/position")
+		if len(put) != 1 || put[0].body["after"] != step.after {
+			t.Fatalf("%s: %v", step.id, put)
+		}
 	}
 }
 

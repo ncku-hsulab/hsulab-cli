@@ -146,10 +146,7 @@ their kind: bookmark (書籤), sso/oidc or sso/saml (單一登入應用), hosted
 			return printer.Print(views, func(t *output.Table) {
 				t.Header(msg.T("col_slug"), msg.T("col_name"), msg.T("col_kind"), msg.T("col_category"), msg.T("col_enabled"), msg.T("col_owner"), "ID")
 				for _, v := range views {
-					owner := "-"
-					if v.Owner != nil {
-						owner = v.Owner.Name
-					}
+					owner := ownerText(v.Owner)
 					t.Row(v.Slug, v.Name, kindLabel(v.AdminApplication, routes), v.Category, yesNo(v.Enabled), owner, v.Id.String())
 				}
 			})

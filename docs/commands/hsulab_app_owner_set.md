@@ -1,15 +1,18 @@
 ## hsulab app owner set
 
-Hand the application to someone (none: administrators only)
+Hand the application to a person or a team role (--none: administrators only)
 
 ```
-hsulab app owner set <app> <username|id|none> [flags]
+hsulab app owner set <app> (--person <username|id> | --role <key|name|id> | --none) [flags]
 ```
 
 ### Options
 
 ```
   -h, --help[=true|false]   help for set
+      --none[=true|false]   administrators only (administrators can choose this)
+      --person string       hand it to this person (username or ID)
+      --role string         hand it to everyone holding this team role (key such as team:0a1b2c3d, name or ID)
   -y, --yes[=true|false]    do not ask for confirmation
 ```
 

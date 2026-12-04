@@ -3,11 +3,11 @@ package application
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -108,33 +108,27 @@ func newOwnerCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "owner",
 		Short: "See who an application can be handed to, and hand it on (負責人)",
-		Long: `Every application has an owner (負責人) who manages it, or is managed by administrators only.
-The owner or an administrator can hand it to someone from ` + "`owner candidates`" + `; only
-administrators can make it administrator-managed (none).`,
+		Long: `Every application has an owner (負責人): one person, or one team role (everyone holding it
+manages the app). Without one it is managed by administrators only. The owner or an
+administrator hands it on to someone from ` + "`owner candidates`" + `; an owner can pick only a team
+role they hold, and only administrators can make it administrator-managed (--none). Team
+roles are managed with ` + "`hsulab role`" + `.`,
 		Example: `  hsulab app owner candidates grafana
-  hsulab app owner set grafana ada
-  hsulab app owner set grafana none`,
-	}
-	// The Portal returns at most 20 people; query narrows them by name or username.
-	candidates := func(ctx context.Context, svc service, a *portal.AdminApplication, query string) (*portal.AppOwnerCandidates, error) {
-		out := &portal.AppOwnerCandidates{}
-		req := api.Request{Method: http.MethodGet, Path: appsPath + "/" + a.Id.String() + "/owner-candidates"}
-		if query != "" {
-			req.Query = url.Values{"query": {query}}
-		}
-		return out, svc.client.Do(ctx, req, out)
+  hsulab app owner set grafana --person ada
+  hsulab app owner set grafana --role team:0a1b2c3d
+  hsulab app owner set grafana --none`,
 	}
 	var search string
 	list := &cobra.Command{
 		Use:   "candidates <app>",
-		Short: "List the people the application can be handed to",
+		Short: "List the people and team roles the application can be handed to",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, a, err := target(cmd, f, args[0])
 			if err != nil {
 				return err
 			}
-			out, err := candidates(cmd.Context(), svc, a, search)
+			out, err := ownerCandidates(cmd.Context(), svc, a, search)
 			if err != nil {
 				return err
 			}
@@ -143,62 +137,161 @@ administrators can make it administrator-managed (none).`,
 				return err
 			}
 			return printer.Print(out, func(t *output.Table) {
-				t.Header(msg.T("col_username"), msg.T("col_name"), "ID")
+				t.Header(msg.T("col_kind"), msg.T("col_name"), msg.T("col_handle"), "ID")
 				for _, p := range out.People {
-					t.Row(p.Username, p.Name, p.Id.String())
+					t.Row(msg.T("owner_kind_person"), p.Name, p.Username, p.Id.String())
+				}
+				for _, r := range out.Roles {
+					t.Row(msg.T("owner_kind_role"), msg.T("role_with_members", r.Name, r.Members), r.Key, r.Id.String())
 				}
 			})
 		},
 	}
-	list.Flags().StringVar(&search, "query", "", "only people whose name or username contains this (the Portal lists at most 20)")
-	var yes bool
+	list.Flags().StringVar(&search, "query", "", "only people and roles whose name contains this (the Portal lists at most 20 people)")
+	var (
+		person, role string
+		none, yes    bool
+	)
 	set := &cobra.Command{
-		Use:   "set <app> <username|id|none>",
-		Short: "Hand the application to someone (none: administrators only)",
-		Args:  cobra.ExactArgs(2),
+		Use:   "set <app> (--person <username|id> | --role <key|name|id> | --none)",
+		Short: "Hand the application to a person or a team role (--none: administrators only)",
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			given := 0
+			for _, on := range []bool{person != "", role != "", none} {
+				if on {
+					given++
+				}
+			}
+			if given != 1 {
+				return clierr.UsageError("%s", msg.T("owner_pick_one"))
+			}
 			svc, a, err := target(cmd, f, args[0])
 			if err != nil {
 				return err
 			}
-			var ownerID any
+			var owner any
 			name := msg.T("owner_admins")
-			if args[1] != "none" {
-				query := args[1]
-				if _, err := uuid.Parse(args[1]); err == nil {
-					query = ""
-				}
-				people, err := candidates(cmd.Context(), svc, a, query)
+			switch {
+			case person != "":
+				id, label, err := findPerson(cmd.Context(), svc, a, person)
 				if err != nil {
 					return err
 				}
-				for _, p := range people.People {
-					if p.Username == args[1] || p.Id.String() == args[1] {
-						ownerID, name = p.Id.String(), p.Name
-					}
+				owner, name = map[string]string{"personId": id}, label
+			case role != "":
+				id, label, err := findRole(cmd.Context(), svc, a, role)
+				if err != nil {
+					return err
 				}
-				if ownerID == nil {
-					return &clierr.Error{
-						Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("not_a_candidate", args[1], a.Name),
-						Hint: msg.T("hint_candidates", a.Slug),
-					}
-				}
+				owner, name = map[string]string{"roleId": id}, label
 			}
 			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_owner", a.Name, name)); err != nil {
 				return err
 			}
 			updated := &portal.AdminApplication{}
 			if err := svc.client.Do(cmd.Context(), api.Request{
-				Method: http.MethodPatch, Path: appsPath + "/" + a.Id.String(), Body: map[string]any{"ownerId": ownerID},
+				Method: http.MethodPatch, Path: appsPath + "/" + a.Id.String(), Body: map[string]any{"owner": owner},
 			}, updated); err != nil {
-				return err
+				return explainOwnerError(err, a.Slug)
 			}
-			return printDone(f, updated, msg.T("label_owner"), name)
+			return printDone(f, updated, msg.T("label_owner"), ownerText(updated.Owner))
 		},
 	}
+	set.Flags().StringVar(&person, "person", "", "hand it to this person (username or ID)")
+	set.Flags().StringVar(&role, "role", "", "hand it to everyone holding this team role (key such as team:0a1b2c3d, name or ID)")
+	set.Flags().BoolVar(&none, "none", false, "administrators only (administrators can choose this)")
 	set.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.AddCommand(list, set)
 	return cmd
+}
+
+// ownerCandidates lists who the app can be handed to. The Portal returns at most 20 people; query
+// narrows them by name or username.
+func ownerCandidates(ctx context.Context, svc service, a *portal.AdminApplication, query string) (*portal.AppOwnerCandidates, error) {
+	out := &portal.AppOwnerCandidates{}
+	req := api.Request{Method: http.MethodGet, Path: appsPath + "/" + a.Id.String() + "/owner-candidates"}
+	if query != "" {
+		req.Query = url.Values{"query": {query}}
+	}
+	return out, svc.client.Do(ctx, req, out)
+}
+
+func findPerson(ctx context.Context, svc service, a *portal.AdminApplication, ref string) (string, string, error) {
+	query := ref
+	if _, err := uuid.Parse(ref); err == nil {
+		query = ""
+	}
+	out, err := ownerCandidates(ctx, svc, a, query)
+	if err != nil {
+		return "", "", err
+	}
+	for _, p := range out.People {
+		if p.Username == ref || p.Id.String() == ref {
+			return p.Id.String(), p.Name, nil
+		}
+	}
+	return "", "", &clierr.Error{
+		Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("not_a_candidate", ref, a.Name),
+		Hint: msg.T("hint_candidates", a.Slug),
+	}
+}
+
+func findRole(ctx context.Context, svc service, a *portal.AdminApplication, ref string) (string, string, error) {
+	out, err := ownerCandidates(ctx, svc, a, "")
+	if err != nil {
+		return "", "", err
+	}
+	for _, r := range out.Roles {
+		if r.Key == ref || r.Id.String() == ref || strings.EqualFold(r.Name, ref) {
+			return r.Id.String(), msg.T("owner_role_text", r.Name, r.Key), nil
+		}
+	}
+	return "", "", &clierr.Error{
+		Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("role_not_candidate", ref, a.Name),
+		Hint: msg.T("hint_role_candidates", a.Slug),
+	}
+}
+
+// explainOwnerError adds what to do for the Portal's owner errors.
+func explainOwnerError(err error, slug string) error {
+	hints := map[string]string{
+		"role_not_held":    msg.T("hint_role_not_held", slug),
+		"owner_not_member": msg.T("hint_candidates", slug),
+		"unknown_owner":    msg.T("hint_unknown_owner", slug),
+		"owner_required":   msg.T("hint_owner_required"),
+	}
+	for code, hint := range hints {
+		if api.IsCode(err, code) {
+			e := clierr.AsError(err)
+			e.Hint = hint
+			return e
+		}
+	}
+	return err
+}
+
+// ownerText is the owner as a person reads it: a name, a team role, or administrators only.
+func ownerText(o *portal.AppOwner) string {
+	if o == nil {
+		return msg.T("owner_admins")
+	}
+	raw, err := o.MarshalJSON()
+	if err != nil {
+		return ""
+	}
+	var v struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+		Key  string `json:"key"`
+	}
+	if json.Unmarshal(raw, &v) != nil || v.Kind == "" {
+		return msg.T("owner_admins")
+	}
+	if v.Kind == "role" {
+		return msg.T("owner_role_text", v.Name, v.Key)
+	}
+	return v.Name
 }
 
 // orderResult is what `app order` reports: the apps it moved, and where it stopped.
@@ -210,8 +303,9 @@ type orderResult struct {
 }
 
 type orderedApp struct {
-	Slug      string `json:"slug"`
-	SortOrder int    `json:"sortOrder"`
+	Slug string `json:"slug"`
+	// After is the app it now follows in its section; empty when it is first.
+	After string `json:"after,omitempty"`
 }
 
 type orderFailure struct {
@@ -224,9 +318,11 @@ func newOrderCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "order <slug>...",
 		Short: "Put applications in this order in the directory",
-		Long: `Give the applications directory positions 10, 20, 30… in the order given (one change per
-app). With --category the apps also move to that category. If a change fails, the command
-stops, lists the apps it already moved and exits with the error; run it again to finish.`,
+		Long: `Place the applications in the order given within their directory section (類別): the first
+one at the top of its section, each next one right after the one before it in the same section.
+The Portal renumbers the section 10, 20, 30… on each move. With --category the apps first move
+to that category. One change per app: if a change fails, the command stops, lists the apps it
+already moved and exits with the error; run it again to finish.`,
 		Example: `  hsulab app order grafana notebook wiki
   hsulab app order --category 監控 grafana prometheus`,
 		Args: cobra.MinimumNArgs(1),
@@ -239,32 +335,51 @@ stops, lists the apps it already moved and exits with the error; run it again to
 			if err != nil {
 				return err
 			}
-			ids := make([]string, len(args))
+			chosen := make([]portal.AdminApplication, len(args))
 			for i, ref := range args {
+				found := false
 				for _, a := range apps {
 					if a.Slug == ref || a.Id.String() == ref {
-						ids[i] = a.Id.String()
+						chosen[i], found = a, true
 					}
 				}
-				if ids[i] == "" {
+				if !found {
 					return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref)}
 				}
 			}
 			result := orderResult{Category: category, Moved: []orderedApp{}}
 			var failure error
-			for i, id := range ids {
-				patch := map[string]any{"sortOrder": (i + 1) * 10}
-				if category != "" {
-					patch["category"] = category
+			// last is the app placed last in each section, keyed by category.
+			last := map[string]portal.AdminApplication{}
+			for i, a := range chosen {
+				section := a.Category
+				err := error(nil)
+				if category != "" && a.Category != category {
+					err = svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPatch, Path: appsPath + "/" + a.Id.String(), Body: map[string]any{"category": category}}, nil)
 				}
-				err := svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPatch, Path: appsPath + "/" + id, Body: patch}, nil)
+				if category != "" {
+					section = category
+				}
+				var after any
+				prev, hasPrev := last[section]
+				if hasPrev {
+					after = prev.Id.String()
+				}
+				if err == nil {
+					err = svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPut, Path: appsPath + "/" + a.Id.String() + "/position", Body: map[string]any{"after": after}}, nil)
+				}
 				if err != nil {
 					result.Failed = &orderFailure{Slug: args[i], Error: err.Error()}
 					result.Pending = args[i+1:]
 					failure = err
 					break
 				}
-				result.Moved = append(result.Moved, orderedApp{Slug: args[i], SortOrder: (i + 1) * 10})
+				moved := orderedApp{Slug: a.Slug}
+				if hasPrev {
+					moved.After = prev.Slug
+				}
+				result.Moved = append(result.Moved, moved)
+				last[section] = a
 			}
 			printer, err := f.Printer()
 			if err != nil {
@@ -273,7 +388,11 @@ stops, lists the apps it already moved and exits with the error; run it again to
 			if err := printer.Print(result, func(t *output.Table) {
 				t.Header(msg.T("col_slug"), msg.T("col_position"), msg.T("col_status"))
 				for _, m := range result.Moved {
-					t.Row(m.Slug, strconv.Itoa(m.SortOrder), msg.T("status_moved"))
+					position := msg.T("position_first")
+					if m.After != "" {
+						position = msg.T("position_after", m.After)
+					}
+					t.Row(m.Slug, position, msg.T("status_moved"))
 				}
 				if result.Failed != nil {
 					t.Row(result.Failed.Slug, "-", msg.T("status_failed"))

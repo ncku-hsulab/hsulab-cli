@@ -3,9 +3,7 @@ package route
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -84,7 +82,7 @@ func RegisterHosted(cmd *cobra.Command) *Hosted {
 	h.access.register(cmd, true)
 	flags := cmd.Flags()
 	flags.StringVar(&h.via, "via", "", "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)")
-	flags.StringVar(&h.upstream, "upstream", "", "hosted --via direct: the service's IP:PORT")
+	flags.StringVar(&h.upstream, "upstream", "", "hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc")
 	flags.StringVar(&h.machine, "machine", "", "hosted --via connect: machine name or ID (see `hsulab machine list`)")
 	flags.StringVar(&h.service, "service", "", "hosted --via connect: the service name the machine declares")
 	flags.StringVar(&h.connectMode, "connect-mode", "auto", "hosted --via connect: auto (自動), direct (直連) or relay (經中繼)")
@@ -147,13 +145,9 @@ func (h *Hosted) Create(cmd *cobra.Command, f *cmdutil.Factory, name, slug, prot
 		if h.machine != "" || h.service != "" {
 			return nil, clierr.UsageError("%s", msg.T("direct_no_machine"))
 		}
-		host, portText, err := net.SplitHostPort(h.upstream)
+		host, port, err := parseUpstream(h.upstream, "--upstream")
 		if err != nil {
-			return nil, clierr.UsageError("%s", msg.T("upstream_ip_port"))
-		}
-		port, err := strconv.Atoi(portText)
-		if err != nil {
-			return nil, clierr.UsageError("%s", msg.T("upstream_port_number"))
+			return nil, err
 		}
 		if protocol == "" {
 			protocol = "http"
@@ -177,7 +171,13 @@ func (h *Hosted) Create(cmd *cobra.Command, f *cmdutil.Factory, name, slug, prot
 	}
 	created, err := svc.create(ctx, input)
 	if err != nil {
+		if input.Upstream != nil {
+			err = explainUpstreamError(err, input.Upstream.Host)
+		}
 		return nil, withHostnameHint(err, suffix)
+	}
+	if input.Upstream != nil && isServiceName(input.Upstream.Host) {
+		warnNotServed(ctx, f, svc, created.Id.String(), created.Upstream.Host)
 	}
 	return &HostedCreated{
 		Route: created.AppRoute, URL: routeURL(created.AppRoute), Via: Via(created.AppRoute),

@@ -34,7 +34,7 @@ hsulab route update <id|hostname|label> [flags]
       --rule stringArray         path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)
       --subdomain string         new hostname label
       --token-header string      header that carries access tokens for token rules (default Authorization)
-      --upstream string          new upstream IP:PORT
+      --upstream string          new upstream HOST:PORT: an IP address or an in-cluster Service <svc>.<ns>.svc
 ```
 
 ### Options inherited from parent commands
