@@ -1,0 +1,2564 @@
+{
+  "schema": 1,
+  "commands": [
+    {
+      "path": "hsulab",
+      "use": "hsulab",
+      "short": "Work with HsuLab Portal and website from the command line",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "jq",
+          "usage": "filter JSON output with a jq expression",
+          "default": ""
+        },
+        {
+          "name": "output",
+          "shorthand": "o",
+          "usage": "output format: table, json or yaml",
+          "default": ""
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab agent",
+      "use": "agent",
+      "short": "Help coding agents use the CLI: guide, skill and prompt",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab agent guide",
+      "use": "guide",
+      "short": "Print the agent guide (the hsulab skill) for this CLI version",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "front-matter",
+          "usage": "include the skill's YAML front matter",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab agent prompt",
+      "use": "prompt",
+      "short": "Print a prompt to paste into a coding agent session",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab agent skill",
+      "use": "skill",
+      "short": "Install the hsulab Agent Skill for coding agents",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab agent skill install",
+      "use": "install",
+      "short": "Write the hsulab skill into an agent's skills directory",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "dir",
+          "usage": "skills directory to install into (the skill goes in \u003cdir\u003e/hsulab)",
+          "default": ""
+        },
+        {
+          "name": "force",
+          "usage": "overwrite files that differ from this version's skill",
+          "default": "false"
+        },
+        {
+          "name": "target",
+          "usage": "agent whose user-level skills directory to use: claude or codex",
+          "default": "claude"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab api",
+      "use": "api \u003cpath\u003e",
+      "short": "Make an authenticated request to the Portal or website API",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "field",
+          "shorthand": "F",
+          "usage": "add a JSON field key=value",
+          "default": "[]"
+        },
+        {
+          "name": "include",
+          "shorthand": "i",
+          "usage": "print the HTTP status and headers to stderr",
+          "default": "false"
+        },
+        {
+          "name": "input",
+          "usage": "read the request body from a file (- for stdin)",
+          "default": ""
+        },
+        {
+          "name": "method",
+          "shorthand": "X",
+          "usage": "HTTP method (default GET, or POST when fields are given)",
+          "default": ""
+        },
+        {
+          "name": "query",
+          "shorthand": "q",
+          "usage": "add a query parameter key=value",
+          "default": "[]"
+        },
+        {
+          "name": "raw-field",
+          "shorthand": "f",
+          "usage": "add a string field key=value",
+          "default": "[]"
+        },
+        {
+          "name": "site",
+          "usage": "send to the website API instead of the Portal",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab app",
+      "use": "app",
+      "short": "Manage Portal applications and their single sign-on settings",
+      "aliases": [
+        "apps"
+      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab app create",
+      "use": "create",
+      "short": "Create an application",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "category",
+          "usage": "directory category (required)",
+          "default": ""
+        },
+        {
+          "name": "description",
+          "usage": "short description",
+          "default": ""
+        },
+        {
+          "name": "directory-role",
+          "usage": "role that sees it in the directory (repeatable; default: the access roles)",
+          "default": "[]"
+        },
+        {
+          "name": "name",
+          "usage": "display name (required)",
+          "default": ""
+        },
+        {
+          "name": "role",
+          "usage": "role allowed to sign in (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "slug",
+          "usage": "URL-safe identifier (required)",
+          "default": ""
+        },
+        {
+          "name": "type",
+          "usage": "bookmark, oidc, saml or forward-auth (required)",
+          "default": ""
+        },
+        {
+          "name": "url",
+          "usage": "where the application lives (required)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/apps"
+      ]
+    },
+    {
+      "path": "hsulab app delete",
+      "use": "delete \u003cid|slug\u003e",
+      "short": "Delete an application, after showing what goes with it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps",
+        "GET /api/v1/admin/apps/{id}/deletion",
+        "POST /api/v1/admin/apps/{id}/delete"
+      ]
+    },
+    {
+      "path": "hsulab app disable",
+      "use": "disable \u003cid|slug\u003e",
+      "short": "Disable an application",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/apps",
+        "POST /api/v1/admin/apps/{id}/disable"
+      ]
+    },
+    {
+      "path": "hsulab app enable",
+      "use": "enable \u003cid|slug\u003e",
+      "short": "Enable an application",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/apps",
+        "POST /api/v1/admin/apps/{id}/enable"
+      ]
+    },
+    {
+      "path": "hsulab app get",
+      "use": "get \u003cid|slug\u003e",
+      "short": "Show one application",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/apps"
+      ]
+    },
+    {
+      "path": "hsulab app list",
+      "use": "list",
+      "short": "List applications",
+      "aliases": [
+        "ls"
+      ],
+      "flags": [
+        {
+          "name": "mine",
+          "usage": "only applications you own",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps"
+      ]
+    },
+    {
+      "path": "hsulab app sso",
+      "use": "sso",
+      "short": "Show and configure an application's OIDC or SAML settings",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab app sso get",
+      "use": "get \u003capp\u003e",
+      "short": "Show connection details: issuer, discovery URL, client ID or SAML metadata",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/apps",
+        "GET /api/v1/admin/apps/{id}/sso"
+      ]
+    },
+    {
+      "path": "hsulab app sso revoke",
+      "use": "revoke \u003capp\u003e",
+      "short": "Revoke the application's credentials immediately",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/sso",
+        "POST /api/v1/admin/apps/{id}/sso/revoke"
+      ]
+    },
+    {
+      "path": "hsulab app sso rotate",
+      "use": "rotate \u003capp\u003e",
+      "short": "Rotate the signing certificate or client credentials",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/sso",
+        "POST /api/v1/admin/apps/{id}/sso/rotate"
+      ]
+    },
+    {
+      "path": "hsulab app sso secret",
+      "use": "secret \u003capp\u003e",
+      "short": "Create a client secret (shown once)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/sso",
+        "POST /api/v1/admin/apps/{id}/sso/secret"
+      ]
+    },
+    {
+      "path": "hsulab app sso set-oidc",
+      "use": "set-oidc \u003capp\u003e",
+      "short": "Configure OpenID Connect for an application",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "auth-method",
+          "usage": "client_secret_basic, client_secret_post or none",
+          "default": "client_secret_basic"
+        },
+        {
+          "name": "no-pkce",
+          "usage": "do not require PKCE (confidential HTTPS clients only)",
+          "default": "false"
+        },
+        {
+          "name": "post-logout-uri",
+          "usage": "exact post-logout URL (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "redirect-uri",
+          "usage": "exact callback URL (repeatable, required)",
+          "default": "[]"
+        },
+        {
+          "name": "scope",
+          "usage": "allowed scopes",
+          "default": "[openid,profile,email,roles]"
+        },
+        {
+          "name": "signing-alg",
+          "usage": "ID token signing algorithm: ES256 or RS256",
+          "default": "ES256"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/sso",
+        "PUT /api/v1/admin/apps/{id}/sso"
+      ]
+    },
+    {
+      "path": "hsulab app sso set-saml",
+      "use": "set-saml \u003capp\u003e",
+      "short": "Configure SAML for an application from its service-provider metadata",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "encrypted",
+          "usage": "encrypt assertions",
+          "default": "false"
+        },
+        {
+          "name": "metadata",
+          "usage": "SP metadata XML, @file or - for stdin (required)",
+          "default": ""
+        },
+        {
+          "name": "name-id",
+          "usage": "NameID: subject, username or email",
+          "default": "subject"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/sso",
+        "PUT /api/v1/admin/apps/{id}/sso"
+      ]
+    },
+    {
+      "path": "hsulab app update",
+      "use": "update \u003cid|slug\u003e",
+      "short": "Change an application; only the given flags are changed",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "alternative-url",
+          "usage": "alternative URL shown during maintenance",
+          "default": ""
+        },
+        {
+          "name": "category",
+          "usage": "directory category",
+          "default": ""
+        },
+        {
+          "name": "description",
+          "usage": "short description",
+          "default": ""
+        },
+        {
+          "name": "directory-role",
+          "usage": "replace the directory roles",
+          "default": "[]"
+        },
+        {
+          "name": "listed",
+          "usage": "show in the directory",
+          "default": "false"
+        },
+        {
+          "name": "maintenance",
+          "usage": "maintenance notice; empty clears it",
+          "default": ""
+        },
+        {
+          "name": "name",
+          "usage": "display name",
+          "default": ""
+        },
+        {
+          "name": "owner",
+          "usage": "owner user ID, or none for administrators only (administrators)",
+          "default": ""
+        },
+        {
+          "name": "role",
+          "usage": "replace the access roles",
+          "default": "[]"
+        },
+        {
+          "name": "sort-order",
+          "usage": "directory sort order",
+          "default": "0"
+        },
+        {
+          "name": "url",
+          "usage": "application URL",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps",
+        "PATCH /api/v1/admin/apps/{id}"
+      ]
+    },
+    {
+      "path": "hsulab approve",
+      "use": "approve [request-id]",
+      "short": "Approve a signature your browser asked for",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "deny",
+          "usage": "refuse the request instead",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "usage": "approve without asking (the words are still printed)",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/me/connect-token"
+      ]
+    },
+    {
+      "path": "hsulab auth",
+      "use": "auth",
+      "short": "Sign in to the Portal and manage the CLI's credentials",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab auth login",
+      "use": "login",
+      "short": "Sign in through the Portal",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "device",
+          "usage": "use a code entered on another device (no local browser)",
+          "default": "false"
+        },
+        {
+          "name": "device-name",
+          "usage": "name shown in the Portal's device list (default: this host name)",
+          "default": ""
+        },
+        {
+          "name": "no-browser",
+          "usage": "print the sign-in link instead of opening a browser",
+          "default": "false"
+        },
+        {
+          "name": "portal",
+          "usage": "Portal origin to sign in to, saved as the default (default https://portal.hsulab.net)",
+          "default": ""
+        },
+        {
+          "name": "user",
+          "usage": "with --device: also ask this account's signed-in apps to approve (default: the account last signed in here)",
+          "default": ""
+        },
+        {
+          "name": "web",
+          "usage": "use the local browser even over SSH",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/cli/config",
+        "GET /api/v1/me"
+      ]
+    },
+    {
+      "path": "hsulab auth logout",
+      "use": "logout",
+      "short": "Revoke the CLI's sign-in and delete local credentials",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab auth status",
+      "use": "status",
+      "short": "Show which account the CLI is signed in as",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/me"
+      ]
+    },
+    {
+      "path": "hsulab auth token",
+      "use": "token",
+      "short": "Print a short-lived access token for scripts",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "resource",
+          "usage": "API the token is for: portal or website",
+          "default": "portal"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab auth verify",
+      "use": "verify",
+      "short": "Confirm your identity again for actions that need a recent check",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "device",
+          "usage": "use a code entered on another device (no local browser)",
+          "default": "false"
+        },
+        {
+          "name": "no-browser",
+          "usage": "print the sign-in link instead of opening a browser",
+          "default": "false"
+        },
+        {
+          "name": "web",
+          "usage": "use the local browser even over SSH",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/me"
+      ]
+    },
+    {
+      "path": "hsulab completion",
+      "use": "completion",
+      "short": "Set up shell completion (zsh, bash, fish, PowerShell)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab completion bash",
+      "use": "bash",
+      "short": "Print the bash completion script",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab completion fish",
+      "use": "fish",
+      "short": "Print the fish completion script",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab completion install",
+      "use": "install",
+      "short": "Install completion for your shell",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "shell",
+          "usage": "zsh, bash, fish or powershell (default: detected)",
+          "default": ""
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab completion powershell",
+      "use": "powershell",
+      "short": "Print the powershell completion script",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab completion status",
+      "use": "status",
+      "short": "Show which shells have hsulab completion installed",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab completion uninstall",
+      "use": "uninstall",
+      "short": "Remove hsulab completion from your shell configuration",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "remove completion from every shell",
+          "default": "false"
+        },
+        {
+          "name": "shell",
+          "usage": "zsh, bash, fish or powershell (default: detected)",
+          "default": ""
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab completion zsh",
+      "use": "zsh",
+      "short": "Print the zsh completion script",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab config",
+      "use": "config",
+      "short": "Show or change CLI settings",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab config get",
+      "use": "get \u003ckey\u003e",
+      "short": "Print one setting",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab config list",
+      "use": "list",
+      "short": "Show all settings",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab config set",
+      "use": "set \u003ckey\u003e \u003cvalue\u003e",
+      "short": "Change one setting",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect",
+      "use": "connect",
+      "short": "Reach HsuLab machines through local forwards (HsuLab Connect)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect list",
+      "use": "list",
+      "short": "List machines and services you can reach",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect off",
+      "use": "off \u003cservice\u003e.\u003cmachine\u003e",
+      "short": "Stop mounting one service on this computer",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect on",
+      "use": "on \u003cservice\u003e.\u003cmachine\u003e",
+      "short": "Mount a service on this computer again",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "port",
+          "usage": "listen on this local port instead of the service's port (for example when a local program already uses it)",
+          "default": "0"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect port",
+      "use": "port \u003cmachine\u003e \u003cport\u003e",
+      "short": "Owner: open any port of a machine for a while",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "close",
+          "usage": "close the port now",
+          "default": "false"
+        },
+        {
+          "name": "for",
+          "usage": "how long the port stays open, for example 30m or 2h (default 1h)",
+          "default": "0s"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect status",
+      "use": "status",
+      "short": "Show what is mounted on this computer",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect sync",
+      "use": "sync",
+      "short": "Refresh the mounts from HsuLab Connect now",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/me/connect-token"
+      ]
+    },
+    {
+      "path": "hsulab connect trust",
+      "use": "trust \u003cmachine\u003e",
+      "short": "Trust a machine's new encryption key after you reinstalled it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab daemon",
+      "use": "daemon",
+      "short": "Install and inspect the hsulabd machine service",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab daemon genesis",
+      "use": "genesis",
+      "short": "Pin the enrolling signers and accept the first machine policy",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "file",
+          "usage": "JSON request file, or - for stdin",
+          "default": "-"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab daemon identity",
+      "use": "identity",
+      "short": "Print the machine's public keys (used by machine add --ssh)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab daemon install",
+      "use": "install",
+      "short": "Install hsulabd as a system service and start it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "portal",
+          "usage": "Portal origin this daemon trusts (default: production); set once at install",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab daemon status",
+      "use": "status",
+      "short": "Show whether hsulabd is running and connected",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab daemon uninstall",
+      "use": "uninstall",
+      "short": "Stop and remove the hsulabd service",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "purge",
+          "usage": "also delete the machine key, policy and ledger",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab device",
+      "use": "device",
+      "short": "Let a computer sign for your machines",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab device approve",
+      "use": "approve \u003ccode\u003e",
+      "short": "Approve a pending device from this computer",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "usage": "approve without asking (the words are still printed)",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab device link",
+      "use": "link",
+      "short": "Add this computer to your signed devices from the Portal",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "device-name",
+          "usage": "name shown in your signed devices (default: this host name)",
+          "default": ""
+        },
+        {
+          "name": "no-browser",
+          "usage": "print the signing link instead of opening a browser",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/me/passkeys",
+        "POST /api/v1/me/connect-token"
+      ]
+    },
+    {
+      "path": "hsulab device reset",
+      "use": "reset",
+      "short": "Reset signing so only this computer signs",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "usage": "reset without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab expose",
+      "use": "expose \u003cport\u003e",
+      "short": "Publish a service on this computer through the lab gateway",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "access",
+          "usage": "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)",
+          "default": "sso"
+        },
+        {
+          "name": "allow",
+          "usage": "source IP or CIDR allowed to connect (repeatable; default anywhere)",
+          "default": "[]"
+        },
+        {
+          "name": "category",
+          "usage": "directory category",
+          "default": ""
+        },
+        {
+          "name": "directory-role",
+          "usage": "roles that see it in the directory (with --listed)",
+          "default": "[]"
+        },
+        {
+          "name": "disabled",
+          "usage": "create the route disabled",
+          "default": "false"
+        },
+        {
+          "name": "externals",
+          "usage": "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "default": "false"
+        },
+        {
+          "name": "host",
+          "usage": "upstream IP address (default: this machine's address in an approved network)",
+          "default": ""
+        },
+        {
+          "name": "ingress",
+          "usage": "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)",
+          "default": "wan"
+        },
+        {
+          "name": "insecure",
+          "usage": "accept an invalid TLS certificate from an https upstream",
+          "default": "false"
+        },
+        {
+          "name": "listed",
+          "usage": "show it in the Portal's app directory",
+          "default": "false"
+        },
+        {
+          "name": "name",
+          "usage": "display name (default: the hostname label)",
+          "default": ""
+        },
+        {
+          "name": "probe-path",
+          "usage": "path requested when probing the service",
+          "default": "/"
+        },
+        {
+          "name": "protocol",
+          "usage": "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)",
+          "default": "http"
+        },
+        {
+          "name": "role",
+          "usage": "role allowed when --access roles (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "rule",
+          "usage": "path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "service",
+          "usage": "permanent: keep the route and run a background agent on this computer instead of staying in the foreground",
+          "default": "false"
+        },
+        {
+          "name": "skip-probe",
+          "usage": "skip the local and gateway reachability checks",
+          "default": "false"
+        },
+        {
+          "name": "subdomain",
+          "usage": "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)",
+          "default": ""
+        },
+        {
+          "name": "test",
+          "usage": "expose a built-in \"who am I\" test page (no port needed; temporary)",
+          "default": "false"
+        },
+        {
+          "name": "token-header",
+          "usage": "header that carries access tokens for token rules (default Authorization)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes",
+        "GET /api/v1/admin/app-routes/probe/{id}",
+        "POST /api/v1/admin/app-routes",
+        "POST /api/v1/admin/app-routes/probe",
+        "POST /api/v1/admin/app-routes/{id}/delete",
+        "POST /api/v1/admin/app-routes/{id}/heartbeat"
+      ]
+    },
+    {
+      "path": "hsulab expose list",
+      "use": "list",
+      "short": "List this computer's exposures (running temporary ones and services)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab expose stop",
+      "use": "stop \u003cname|id\u003e",
+      "short": "Delete an exposure's route and stop it on this computer",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/delete"
+      ]
+    },
+    {
+      "path": "hsulab machine",
+      "use": "machine",
+      "short": "Enroll and manage machines running hsulabd (HsuLab Connect)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine accounts",
+      "use": "accounts",
+      "short": "Local accounts hsulabd created on a shared machine",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine accounts list",
+      "use": "list \u003cmachine\u003e",
+      "short": "List the local accounts hsulabd created on a machine",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine accounts remove",
+      "use": "remove \u003cmachine\u003e \u003caccount\u003e",
+      "short": "Remove a local account with a signed removal",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "keep-home",
+          "usage": "delete the account but keep its home directory",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "confirm without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine add",
+      "use": "add",
+      "short": "Enroll this computer or a remote machine with HsuLab Connect",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "code",
+          "usage": "enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)",
+          "default": "false"
+        },
+        {
+          "name": "join-secret",
+          "usage": "LAB only: the secret of a signed join token (its administrator signers approve the machine)",
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "usage": "PERSONAL or LAB",
+          "default": "PERSONAL"
+        },
+        {
+          "name": "name",
+          "usage": "machine name, a DNS label such as gpu1; derived when omitted",
+          "default": ""
+        },
+        {
+          "name": "ssh",
+          "usage": "enroll over SSH: user@host (run from your computer)",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine join-token",
+      "use": "join-token",
+      "short": "Create a join token for bulk lab enrollment (signed by your device key)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "count",
+          "usage": "how many machines may join with this token (1-1000)",
+          "default": "1"
+        },
+        {
+          "name": "expires",
+          "usage": "how long the token is valid (at most 168h)",
+          "default": "1h0m0s"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine list",
+      "use": "list",
+      "short": "List machines you own or that are shared with you",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "administrators: every machine, read-only",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/me/connect-token"
+      ]
+    },
+    {
+      "path": "hsulab machine remove",
+      "use": "remove \u003cmachine\u003e",
+      "short": "Remove a machine and revoke everything it granted",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine rename",
+      "use": "rename \u003cmachine\u003e \u003cnew-name\u003e",
+      "short": "Rename a machine (not available yet)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine requests",
+      "use": "requests",
+      "short": "Review, approve or deny access requests to your machines",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine requests approve",
+      "use": "approve \u003crequest-id\u003e",
+      "short": "Approve an access request: review the grant, then sign and upload the policy",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "approve without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine requests deny",
+      "use": "deny \u003crequest-id\u003e",
+      "short": "Deny an access request",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "deny without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine requests list",
+      "use": "list",
+      "short": "List access requests you can decide (or, with --outgoing, the ones you made)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "outgoing",
+          "usage": "list the requests you made instead",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine reset-lock",
+      "use": "reset-lock",
+      "short": "Re-pin this machine after you reset signing (sudo)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "confirm without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine show",
+      "use": "show \u003cmachine\u003e",
+      "short": "Show a machine's hardware, services and grants",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route",
+      "use": "route",
+      "short": "Manage Portal app routes (gateway hostnames)",
+      "aliases": [
+        "routes"
+      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route delete",
+      "use": "delete \u003cid|hostname|label\u003e",
+      "short": "Delete a route; the gateway stops serving it at once",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "delete-sso",
+          "usage": "also delete the linked single sign-on application",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/delete"
+      ]
+    },
+    {
+      "path": "hsulab route externals",
+      "use": "externals",
+      "short": "See or change which email addresses may sign in to a route as external people",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route externals allow",
+      "use": "allow \u003croute\u003e \u003cpattern\u003e",
+      "short": "Let addresses that match sign in",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/externals/patterns"
+      ]
+    },
+    {
+      "path": "hsulab route externals deny",
+      "use": "deny \u003croute\u003e \u003cpattern\u003e",
+      "short": "Keep addresses that match out, even if an allow rule matches",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/externals/patterns"
+      ]
+    },
+    {
+      "path": "hsulab route externals remove",
+      "use": "remove \u003croute\u003e \u003cpattern|id\u003e",
+      "short": "Remove an allow or deny rule",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/externals",
+        "POST /api/v1/admin/app-routes/{id}/externals/patterns/{patternId}/delete"
+      ]
+    },
+    {
+      "path": "hsulab route externals show",
+      "use": "show \u003croute\u003e",
+      "short": "Show whether external people may sign in, the rules and the guest counts",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/externals"
+      ]
+    },
+    {
+      "path": "hsulab route get",
+      "use": "get \u003cid|hostname|label\u003e",
+      "short": "Show one route",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes"
+      ]
+    },
+    {
+      "path": "hsulab route guests",
+      "use": "guests",
+      "short": "List, add or remove the external people admitted to a route",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route guests add",
+      "use": "add \u003croute\u003e \u003cemail\u003e...",
+      "short": "Add people to the guest list (--invite also emails them the app's address)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "expires",
+          "usage": "when access ends: 30d, 12h, 2w, a date (2026-12-31) or never (default: the route's setting)",
+          "default": ""
+        },
+        {
+          "name": "invite",
+          "usage": "email them the app's address",
+          "default": "false"
+        },
+        {
+          "name": "note",
+          "usage": "note for the route's managers",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/guests"
+      ]
+    },
+    {
+      "path": "hsulab route guests list",
+      "use": "list \u003croute\u003e",
+      "short": "List a route's guests",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "status",
+          "usage": "all, active, expiring, expired or revoked",
+          "default": "all"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/guests"
+      ]
+    },
+    {
+      "path": "hsulab route guests remove",
+      "use": "remove \u003croute\u003e \u003cemail|id\u003e",
+      "short": "Remove a guest from the list and sign them out",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/guests",
+        "POST /api/v1/admin/app-routes/{id}/guests/{grantId}/delete"
+      ]
+    },
+    {
+      "path": "hsulab route guests restore",
+      "use": "restore \u003croute\u003e \u003cemail|id\u003e",
+      "short": "Give a revoked guest access again",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/guests",
+        "POST /api/v1/admin/app-routes/{id}/guests/{grantId}/restore"
+      ]
+    },
+    {
+      "path": "hsulab route guests revoke",
+      "use": "revoke \u003croute\u003e \u003cemail|id\u003e",
+      "short": "End a guest's access and sign them out everywhere",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/guests",
+        "POST /api/v1/admin/app-routes/{id}/guests/{grantId}/revoke"
+      ]
+    },
+    {
+      "path": "hsulab route guests sign-out",
+      "use": "sign-out \u003croute\u003e \u003cemail|id\u003e",
+      "short": "Sign a guest out on every device; they can sign in again",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/guests",
+        "POST /api/v1/admin/app-routes/{id}/guests/{grantId}/sessions/revoke"
+      ]
+    },
+    {
+      "path": "hsulab route guests update",
+      "use": "update \u003croute\u003e \u003cemail|id\u003e",
+      "short": "Change when a guest's access ends",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "expires",
+          "usage": "30d, 12h, 2w, a date (2026-12-31) or never",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/guests",
+        "PATCH /api/v1/admin/app-routes/{id}/guests/{grantId}"
+      ]
+    },
+    {
+      "path": "hsulab route list",
+      "use": "list",
+      "short": "List routes and the publication state",
+      "aliases": [
+        "ls"
+      ],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes"
+      ]
+    },
+    {
+      "path": "hsulab route network",
+      "use": "network",
+      "short": "List or manage networks approved for upstreams (adding and removing: administrators)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route network add",
+      "use": "add \u003ccidr\u003e \u003clabel\u003e",
+      "short": "Approve a network for upstreams",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/app-routes/networks"
+      ]
+    },
+    {
+      "path": "hsulab route network list",
+      "use": "list",
+      "short": "List approved upstream networks",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes"
+      ]
+    },
+    {
+      "path": "hsulab route network remove",
+      "use": "remove \u003cid|cidr\u003e",
+      "short": "Withdraw approval for a network",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/networks/{id}/delete"
+      ]
+    },
+    {
+      "path": "hsulab route probe",
+      "use": "probe \u003cip:port\u003e",
+      "short": "Ask the gateway whether it can reach an upstream",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "insecure",
+          "usage": "accept an invalid TLS certificate",
+          "default": "false"
+        },
+        {
+          "name": "path",
+          "usage": "path to request",
+          "default": "/"
+        },
+        {
+          "name": "protocol",
+          "usage": "http or https",
+          "default": "http"
+        },
+        {
+          "name": "websocket",
+          "usage": "also test a WebSocket upgrade",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/probe/{id}",
+        "POST /api/v1/admin/app-routes/probe"
+      ]
+    },
+    {
+      "path": "hsulab route requests",
+      "use": "requests",
+      "short": "Approve or decline external people asking for access to a route",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route requests approve",
+      "use": "approve \u003croute\u003e \u003cemail|id\u003e",
+      "short": "Add the person to the guest list and email them the app's address",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "expires",
+          "usage": "when access ends: 30d, 12h, 2w, a date (2026-12-31) or never (default: the route's setting)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/access-requests",
+        "POST /api/v1/admin/app-routes/{id}/access-requests/{requestId}/approve"
+      ]
+    },
+    {
+      "path": "hsulab route requests decline",
+      "use": "decline \u003croute\u003e \u003cemail|id\u003e",
+      "short": "Decline a request; the person is not told why",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/access-requests",
+        "POST /api/v1/admin/app-routes/{id}/access-requests/{requestId}/decline"
+      ]
+    },
+    {
+      "path": "hsulab route requests list",
+      "use": "list \u003croute\u003e",
+      "short": "List pending requests",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/access-requests"
+      ]
+    },
+    {
+      "path": "hsulab route sso",
+      "use": "sso",
+      "short": "Link a route to the single sign-on application its service uses",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route sso link",
+      "use": "link \u003croute\u003e \u003capplication-id\u003e",
+      "short": "Link an existing OIDC or SAML application to the route",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/sso"
+      ]
+    },
+    {
+      "path": "hsulab route sso unlink",
+      "use": "unlink \u003croute\u003e",
+      "short": "Unlink the route's single sign-on application (the application is kept)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/sso/unlink"
+      ]
+    },
+    {
+      "path": "hsulab route update",
+      "use": "update \u003cid|hostname|label\u003e",
+      "short": "Change a route; only the given flags are changed",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "access",
+          "usage": "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)",
+          "default": ""
+        },
+        {
+          "name": "allow",
+          "usage": "source IP or CIDR allowed to connect (repeatable; default anywhere)",
+          "default": "[]"
+        },
+        {
+          "name": "category",
+          "usage": "directory category",
+          "default": ""
+        },
+        {
+          "name": "directory-role",
+          "usage": "roles that see it in the directory (with --listed)",
+          "default": "[]"
+        },
+        {
+          "name": "disable",
+          "usage": "disable the route",
+          "default": "false"
+        },
+        {
+          "name": "enable",
+          "usage": "enable the route",
+          "default": "false"
+        },
+        {
+          "name": "externals",
+          "usage": "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "default": "false"
+        },
+        {
+          "name": "ingress",
+          "usage": "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)",
+          "default": ""
+        },
+        {
+          "name": "insecure",
+          "usage": "accept an invalid upstream TLS certificate",
+          "default": "false"
+        },
+        {
+          "name": "listed",
+          "usage": "show it in the Portal's app directory",
+          "default": "false"
+        },
+        {
+          "name": "name",
+          "usage": "display name",
+          "default": ""
+        },
+        {
+          "name": "protocol",
+          "usage": "upstream protocol: http or https",
+          "default": ""
+        },
+        {
+          "name": "role",
+          "usage": "role allowed when --access roles (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "rule",
+          "usage": "path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "subdomain",
+          "usage": "new hostname label",
+          "default": ""
+        },
+        {
+          "name": "token-header",
+          "usage": "header that carries access tokens for token rules (default Authorization)",
+          "default": ""
+        },
+        {
+          "name": "upstream",
+          "usage": "new upstream IP:PORT",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "PATCH /api/v1/admin/app-routes/{id}"
+      ]
+    },
+    {
+      "path": "hsulab site",
+      "use": "site",
+      "short": "Write and manage website content",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site content",
+      "use": "content",
+      "short": "Blog posts, news and custom pages",
+      "aliases": [
+        "post",
+        "posts"
+      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site content create",
+      "use": "create --file \u003cpost.md\u003e",
+      "short": "Create a draft from a content file",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "file",
+          "usage": "content file (Markdown/HTML with front matter), - for stdin (required)",
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "usage": "blog, news or page (default: front matter `kind`)",
+          "default": ""
+        },
+        {
+          "name": "publish",
+          "usage": "publish immediately after creating",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/content",
+        "POST /api/v1/media"
+      ]
+    },
+    {
+      "path": "hsulab site content delete",
+      "use": "delete \u003ckind\u003e \u003cid\u003e",
+      "short": "Delete an item after reviewing what goes with it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}/deletion",
+        "POST /api/v1/content/{kind}/{id}/delete"
+      ]
+    },
+    {
+      "path": "hsulab site content get",
+      "use": "get \u003ckind\u003e \u003cid\u003e",
+      "short": "Show one item, or export it as an editable content file",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "export",
+          "usage": "write the item as a content file (front matter + HTML body); - for stdout",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}"
+      ]
+    },
+    {
+      "path": "hsulab site content list",
+      "use": "list",
+      "short": "List content you can manage",
+      "aliases": [
+        "ls"
+      ],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "fetch every page",
+          "default": "false"
+        },
+        {
+          "name": "kind",
+          "usage": "all, blog, news or page",
+          "default": "all"
+        },
+        {
+          "name": "mine",
+          "usage": "only content you author",
+          "default": "false"
+        },
+        {
+          "name": "query",
+          "usage": "search titles and slugs",
+          "default": ""
+        },
+        {
+          "name": "status",
+          "usage": "all, DRAFT or PUBLISHED",
+          "default": "all"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/content"
+      ]
+    },
+    {
+      "path": "hsulab site content preview",
+      "use": "preview --file \u003cpost.md\u003e",
+      "short": "Render a content file the way the website will publish it (saves nothing)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "file",
+          "usage": "content file, - for stdin (required)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/content/preview"
+      ]
+    },
+    {
+      "path": "hsulab site content publish",
+      "use": "publish \u003ckind\u003e \u003cid\u003e",
+      "short": "Publish the current draft",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}",
+        "POST /api/v1/content/{kind}/{id}/publish"
+      ]
+    },
+    {
+      "path": "hsulab site content translate",
+      "use": "translate \u003ckind\u003e \u003cid\u003e",
+      "short": "Create the other-language draft of a post",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}",
+        "POST /api/v1/content/{kind}/{id}/translate"
+      ]
+    },
+    {
+      "path": "hsulab site content unpublish",
+      "use": "unpublish \u003ckind\u003e \u003cid\u003e",
+      "short": "Return a published item to draft",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}",
+        "POST /api/v1/content/{kind}/{id}/unpublish"
+      ]
+    },
+    {
+      "path": "hsulab site content update",
+      "use": "update [\u003ckind\u003e \u003cid\u003e] --file \u003cpost.md\u003e",
+      "short": "Replace an item's draft with a content file",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "file",
+          "usage": "content file, - for stdin (required)",
+          "default": ""
+        },
+        {
+          "name": "publish",
+          "usage": "publish after updating",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}",
+        "PATCH /api/v1/content/{kind}/{id}",
+        "POST /api/v1/media"
+      ]
+    },
+    {
+      "path": "hsulab site media",
+      "use": "media",
+      "short": "Images for rich-text bodies",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site media upload",
+      "use": "upload \u003cfile\u003e",
+      "short": "Upload an image and print its URL (and an \u003cimg\u003e/Markdown snippet with --alt)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "alt",
+          "usage": "alternative text: also print a ready \u003cimg\u003e and Markdown snippet",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/media"
+      ]
+    },
+    {
+      "path": "hsulab site publication",
+      "use": "publication",
+      "short": "Papers, research updates and projects",
+      "aliases": [
+        "pub",
+        "publications"
+      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site publication confirm-doi",
+      "use": "confirm-doi \u003cid\u003e",
+      "short": "Mark a publication's DOI as checked against its metadata",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/publications/{id}",
+        "POST /api/v1/publications/{id}/doi-confirm"
+      ]
+    },
+    {
+      "path": "hsulab site publication create",
+      "use": "create --file \u003cpaper.md\u003e",
+      "short": "Create a draft publication from a file",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "file",
+          "usage": "publication file, - for stdin (required)",
+          "default": ""
+        },
+        {
+          "name": "publish",
+          "usage": "publish immediately after creating",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/media",
+        "POST /api/v1/publications"
+      ]
+    },
+    {
+      "path": "hsulab site publication delete",
+      "use": "delete \u003cid\u003e",
+      "short": "Delete a publication after reviewing what goes with it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/publications/{id}/deletion",
+        "POST /api/v1/publications/{id}/delete"
+      ]
+    },
+    {
+      "path": "hsulab site publication doi",
+      "use": "doi [\u003cdoi\u003e]",
+      "short": "Look up publication metadata by DOI, or find a DOI by --title",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "title",
+          "usage": "find the DOI of a paper by its title",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/publications/doi"
+      ]
+    },
+    {
+      "path": "hsulab site publication get",
+      "use": "get \u003cid\u003e",
+      "short": "Show a publication, or export it as an editable file",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "export",
+          "usage": "write the publication as a file (front matter + HTML body); - for stdout",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/publications/{id}"
+      ]
+    },
+    {
+      "path": "hsulab site publication link-author",
+      "use": "link-author \u003cid\u003e \u003cposition\u003e [\u003cmember-id\u003e]",
+      "short": "Link the author at a position (1-based) to a lab member, or --unlink",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "unlink",
+          "usage": "remove the member link from the author",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/publications/{id}",
+        "POST /api/v1/publications/{id}/author-links"
+      ]
+    },
+    {
+      "path": "hsulab site publication list",
+      "use": "list",
+      "short": "List publications",
+      "aliases": [
+        "ls"
+      ],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "fetch every page",
+          "default": "false"
+        },
+        {
+          "name": "mine",
+          "usage": "only publications you author",
+          "default": "false"
+        },
+        {
+          "name": "query",
+          "usage": "search titles, venues and DOIs",
+          "default": ""
+        },
+        {
+          "name": "showcase",
+          "usage": "only showcased publications",
+          "default": "false"
+        },
+        {
+          "name": "sort",
+          "usage": "sort order accepted by the website",
+          "default": ""
+        },
+        {
+          "name": "status",
+          "usage": "DRAFT or PUBLISHED",
+          "default": ""
+        },
+        {
+          "name": "type",
+          "usage": "publication type",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/publications"
+      ]
+    },
+    {
+      "path": "hsulab site publication members",
+      "use": "members",
+      "short": "List lab members that can be linked as authors (memberId values)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/publications/members"
+      ]
+    },
+    {
+      "path": "hsulab site publication publish",
+      "use": "publish \u003cid\u003e",
+      "short": "Publish a publication",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/publications/{id}",
+        "POST /api/v1/publications/{id}/publish"
+      ]
+    },
+    {
+      "path": "hsulab site publication showcase",
+      "use": "showcase \u003cid\u003e",
+      "short": "Feature a publication on the home page (editors); --off removes it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "off",
+          "usage": "remove from the showcase",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/publications/{id}",
+        "POST /api/v1/publications/{id}/showcase"
+      ]
+    },
+    {
+      "path": "hsulab site publication unpublish",
+      "use": "unpublish \u003cid\u003e",
+      "short": "Unpublish a publication",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/publications/{id}",
+        "POST /api/v1/publications/{id}/unpublish"
+      ]
+    },
+    {
+      "path": "hsulab site publication update",
+      "use": "update [\u003cid\u003e] --file \u003cpaper.md\u003e",
+      "short": "Update a publication from a file; absent fields keep their values",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "file",
+          "usage": "publication file, - for stdin (required)",
+          "default": ""
+        },
+        {
+          "name": "publish",
+          "usage": "publish after updating",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/publications/{id}",
+        "PATCH /api/v1/publications/{id}",
+        "POST /api/v1/media"
+      ]
+    },
+    {
+      "path": "hsulab site render",
+      "use": "render \u003cfile.md|-\u003e",
+      "short": "Convert a Markdown content file to the stored HTML and print it",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site schema",
+      "use": "schema",
+      "short": "Print the rich-text schema: allowed HTML elements, attributes, styles and links",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "remote",
+          "usage": "fetch the schema from the website",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/rich-text/schema"
+      ]
+    },
+    {
+      "path": "hsulab site taxonomy",
+      "use": "taxonomy",
+      "short": "Post categories, series and the IDs used in content files",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site taxonomy change",
+      "use": "change \u003caction\u003e -F key=value…",
+      "short": "Create, update or delete a category or series (editors)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "field",
+          "shorthand": "F",
+          "usage": "field key=value (JSON values allowed)",
+          "default": "[]"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/taxonomy"
+      ]
+    },
+    {
+      "path": "hsulab site taxonomy options",
+      "use": "options",
+      "short": "List categories, series, tags, members and publications usable in posts",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/post-options"
+      ]
+    },
+    {
+      "path": "hsulab site validate",
+      "use": "validate \u003cfile|-\u003e",
+      "short": "Check a content file against the rich-text rules",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "format",
+          "usage": "body format: markdown, html or plain (default: from front matter or extension)",
+          "default": ""
+        },
+        {
+          "name": "remote",
+          "usage": "also validate with the website (requires sign-in)",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/rich-text/validate"
+      ]
+    },
+    {
+      "path": "hsulab ssh",
+      "use": "ssh",
+      "short": "SSH to HsuLab machines through HsuLab Connect",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab ssh proxy",
+      "use": "proxy \u003chost\u003e \u003cport\u003e [account]",
+      "short": "Connect stdin and stdout to a machine's sshd (ProxyCommand)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/me/connect-token"
+      ]
+    },
+    {
+      "path": "hsulab ssh setup",
+      "use": "setup",
+      "short": "Write the managed block to ~/.ssh/config",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab ssh status",
+      "use": "status",
+      "short": "Show the SSH setup on this computer",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab ssh uninstall",
+      "use": "uninstall",
+      "short": "Remove the managed block and the files it uses",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab update",
+      "use": "update",
+      "short": "Install the latest release of the CLI",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "check",
+          "usage": "only report whether an update is available",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab user",
+      "use": "user",
+      "short": "Manage Portal accounts and roles (administrators)",
+      "aliases": [
+        "users"
+      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab user create",
+      "use": "create",
+      "short": "Create an account and send its activation invitation",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "email",
+          "usage": "email address for activation and sign-in codes (required)",
+          "default": ""
+        },
+        {
+          "name": "name",
+          "usage": "display name (required)",
+          "default": ""
+        },
+        {
+          "name": "nas",
+          "usage": "NAS access: none, member or admin",
+          "default": "none"
+        },
+        {
+          "name": "role",
+          "usage": "role to grant, e.g. member, website:editor (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "username",
+          "usage": "unique username (required)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/users"
+      ]
+    },
+    {
+      "path": "hsulab user disable",
+      "use": "disable \u003cid|username|email\u003e",
+      "short": "Disable an account and end its sessions",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/users/{id}",
+        "PATCH /api/v1/admin/users/{id}"
+      ]
+    },
+    {
+      "path": "hsulab user enable",
+      "use": "enable \u003cid|username|email\u003e",
+      "short": "Re-enable a disabled account",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/users/{id}",
+        "PATCH /api/v1/admin/users/{id}"
+      ]
+    },
+    {
+      "path": "hsulab user get",
+      "use": "get \u003cid|username|email\u003e",
+      "short": "Show one account",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/users",
+        "GET /api/v1/admin/users/{id}"
+      ]
+    },
+    {
+      "path": "hsulab user invite",
+      "use": "invite \u003cid|username|email\u003e",
+      "short": "Send the activation invitation again",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/users/{id}",
+        "POST /api/v1/admin/users/{id}/invitation"
+      ]
+    },
+    {
+      "path": "hsulab user list",
+      "use": "list",
+      "short": "List accounts",
+      "aliases": [
+        "ls"
+      ],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "fetch every page",
+          "default": "false"
+        },
+        {
+          "name": "query",
+          "usage": "filter by username, name or email",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/users"
+      ]
+    },
+    {
+      "path": "hsulab user reset-mfa",
+      "use": "reset-mfa \u003cid|username|email\u003e",
+      "short": "Reset an account's second factors and require re-enrolment",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "reason",
+          "usage": "reason recorded in the audit log (required)",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/users/{id}",
+        "POST /api/v1/admin/users/{id}/mfa/reset"
+      ]
+    },
+    {
+      "path": "hsulab user security",
+      "use": "security \u003cid|username|email\u003e",
+      "short": "Show an account's sign-in methods and active sessions",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/users/{id}",
+        "GET /api/v1/admin/users/{id}/security"
+      ]
+    },
+    {
+      "path": "hsulab user update",
+      "use": "update \u003cid|username|email\u003e",
+      "short": "Change an account's roles or NAS access",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "add-role",
+          "usage": "grant a role (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "nas",
+          "usage": "NAS access: none, member or admin",
+          "default": ""
+        },
+        {
+          "name": "remove-role",
+          "usage": "revoke a role (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "role",
+          "usage": "replace all roles",
+          "default": "[]"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/users/{id}",
+        "PATCH /api/v1/admin/users/{id}"
+      ]
+    },
+    {
+      "path": "hsulab version",
+      "use": "version",
+      "short": "Show the CLI version",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    }
+  ]
+}
