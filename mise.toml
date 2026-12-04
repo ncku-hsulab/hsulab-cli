@@ -20,22 +20,8 @@ description = "Regenerate API types from the vendored contracts and the command 
 run = ["go generate ./...", "go run ./tools/gendocs docs/commands"]
 
 [tasks.sync-contracts]
-description = "Copy the API contracts and rich-text schema from sibling portal/website checkouts, then regenerate"
-run = """
-set -eu
-portal="${PORTAL_OPENAPI:-../portal/apps/api/openapi.json}"
-site="${SITE_OPENAPI:-../website/openapi/website-api.json}"
-connect="${CONNECT_OPENAPI:-../hsulab-connect/api/openapi.yaml}"
-cp "$connect" internal/api/connect/openapi.yaml
-go run ./tools/trimspec -in "$portal" -out internal/api/portal/openapi.json \
-  -title "HsuLab Portal API (CLI subset)" \
-  -path /api/v1/me -path /api/v1/cli -path /api/v1/admin/app-routes \
-  -path /api/v1/admin/apps -path /api/v1/admin/app-categories -path /api/v1/admin/users
-cp "$site" internal/api/site/openapi.json
-website="${WEBSITE_DIR:-../website}"
-(cd "$website" && bun -e 'import { richTextSchema } from "./src/features/rich-text/server/rich-text-schema.server.ts"; console.log(JSON.stringify(richTextSchema(), null, 2))') > internal/richtext/schema.json
-go generate ./...
-"""
+description = "Copy the API contracts and rich-text schema from sibling portal/website checkouts (or URLs), then regenerate"
+run = "sh tools/sync-contracts.sh"
 
 [tasks.build]
 description = "Build a local snapshot for every platform into dist/"

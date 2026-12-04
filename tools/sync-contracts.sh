@@ -1,0 +1,58 @@
+#!/bin/sh
+# Refresh the vendored API contracts and the rich-text schema, then regenerate the Go types.
+# Used by `mise run sync-contracts` (sibling checkouts) and .github/workflows/contract-sync.yml
+# (the live public URLs). Run it from the repository root.
+#
+# Each source is a file path or an http(s) URL:
+#   PORTAL_OPENAPI   Portal OpenAPI JSON          (default ../portal/apps/api/openapi.json)
+#   SITE_OPENAPI     website OpenAPI JSON         (default ../website/openapi/website-api.json)
+#   RICHTEXT_SCHEMA  website rich-text schema     (default: printed by the website checkout
+#                    in WEBSITE_DIR, default ../website, with bun)
+#   CONNECT_OPENAPI  hsulab-connect OpenAPI YAML  (default ../hsulab-connect/api/openapi.yaml;
+#                    "skip" keeps the vendored copy: it has no public URL)
+# JSON is re-indented by tools/jsonfmt, so a compact download compares byte for byte with the
+# committed copy.
+set -eu
+
+[ -f go.mod ] && [ -d tools/trimspec ] || { echo "sync-contracts: run from the repository root" >&2; exit 2; }
+
+portal="${PORTAL_OPENAPI:-../portal/apps/api/openapi.json}"
+site="${SITE_OPENAPI:-../website/openapi/website-api.json}"
+connect="${CONNECT_OPENAPI:-../hsulab-connect/api/openapi.yaml}"
+richtext="${RICHTEXT_SCHEMA:-}"
+website="${WEBSITE_DIR:-../website}"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# fetch SOURCE NAME: print a local path holding SOURCE (downloaded when it is a URL).
+fetch() {
+	case "$1" in
+	http://* | https://*)
+		curl -fsSL --retry 3 --retry-all-errors --max-time 60 -o "$tmp/$2" "$1"
+		echo "$tmp/$2"
+		;;
+	*) echo "$1" ;;
+	esac
+}
+
+# The Portal paths the CLI calls. Add a prefix here when a command starts using a new Portal area.
+go run ./tools/trimspec -in "$(fetch "$portal" portal.json)" -out internal/api/portal/openapi.json \
+	-title "HsuLab Portal API (CLI subset)" \
+	-path /api/v1/me -path /api/v1/cli -path /api/v1/admin/app-routes \
+	-path /api/v1/admin/apps -path /api/v1/admin/app-categories -path /api/v1/admin/users
+
+go run ./tools/jsonfmt -in "$(fetch "$site" site.json)" -out internal/api/site/openapi.json
+
+if [ -n "$richtext" ]; then
+	go run ./tools/jsonfmt -in "$(fetch "$richtext" richtext.json)" -out internal/richtext/schema.json
+else
+	(cd "$website" && bun -e 'import { richTextSchema } from "./src/features/rich-text/server/rich-text-schema.server.ts"; console.log(JSON.stringify(richTextSchema(), null, 2))') >"$tmp/richtext.json"
+	go run ./tools/jsonfmt -in "$tmp/richtext.json" -out internal/richtext/schema.json
+fi
+
+if [ "$connect" != skip ]; then
+	cp "$(fetch "$connect" connect.yaml)" internal/api/connect/openapi.yaml
+fi
+
+go generate ./...

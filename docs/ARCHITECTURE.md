@@ -45,8 +45,10 @@ internal/config/       settings file
 internal/fsutil/       atomic writes and renames that wait out Windows file locks
 internal/i18n/         message language (locale, HSULAB_LANG), per-package catalogs, Windows UTF-8 console
 internal/cmdtest/      test harness: commands against fake servers
+internal/apicoverage/  which command calls each API operation, and why the others have none
 skills/                Agent Skills shipped with the CLI (embedded by agentcmd)
-tools/                 trimspec (contract vendoring), gendocs (command reference)
+tools/                 sync-contracts.sh + trimspec + jsonfmt (contract vendoring), contractdiff
+                       (drift report), gendocs (command reference and manifest.json)
 ```
 
 ## Request flow
@@ -124,12 +126,25 @@ the new binary, which rewrites only the scripts that are installed. The install 
 1. Find the endpoint in the server's OpenAPI document. If it does not exist, add it to the
    server first, with the same authorization as the web interface.
 2. Refresh contracts with `mise run sync-contracts`; add the path prefix to the `trimspec` list
-   in `mise.toml` if the Portal endpoint is new to the CLI.
+   in `tools/sync-contracts.sh` if the Portal endpoint is new to the CLI.
 3. Add the command to the feature's package (or a new `internal/cmd/<feature>` package wired in
    `internal/cmd/root`). Keep the feature's API calls in the same package.
 4. Destructive commands confirm with `cmdutil.Confirm` and accept `--yes`; use the server's
    impact preview and version or impact keys where it offers them.
 5. Put the command's human messages (errors, hints, status lines, prompts) in the package's
    `messages.go` catalog in English and 繁體中文; codes, flags and JSON stay English.
-6. Test the behavior with `internal/cmdtest` against a fake server: the requests sent, the output
-   and the exit status. Run `mise run check`, which also regenerates `docs/commands`.
+6. Map each operation the command calls in `internal/apicoverage` (`Site` or `Portal`), and
+   remove any exception it replaces.
+7. Test the behavior with `internal/cmdtest` against a fake server: the requests sent, the output
+   and the exit status. Run `mise run check`, which also regenerates `docs/commands`
+   (including `manifest.json`, released as `hsulab-manifest.json`).
+
+## Contract drift
+
+`.github/workflows/contract-sync.yml` runs daily (and on demand). It fetches the public contracts
+(`https://hsulab.net/api/v1/openapi.json`, `https://hsulab.net/api/v1/rich-text/schema`,
+`https://portal.hsulab.net/api/openapi.json`), regenerates the vendored copies with
+`tools/sync-contracts.sh` (the script `mise run sync-contracts` also uses), and when they differ
+fails and opens or updates one issue labelled `contract-drift` listing the added, removed and
+changed operations. It uses only `GITHUB_TOKEN`; it never pushes. The Connect contract has no
+public URL and is synced only from a sibling checkout.

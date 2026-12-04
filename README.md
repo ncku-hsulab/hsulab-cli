@@ -195,7 +195,9 @@ wrote them. On Windows the console is switched to UTF-8 while hsulab runs.
 
 ## Documentation
 
-- [Command reference](docs/commands/hsulab.md), generated from the CLI itself
+- [Command reference](docs/commands/hsulab.md), generated from the CLI itself, and
+  [manifest.json](docs/commands/manifest.json): every command, its flags and the API operations it
+  calls (attached to each release as `hsulab-manifest.json`)
 - [Architecture](docs/ARCHITECTURE.md): how the code is organized and how to add a command
 - [Authentication](docs/AUTHENTICATION.md): sign-in flows, tokens and credential storage
 - [Website content](docs/CONTENT.md): the content file format and the rich-text rules
@@ -213,3 +215,8 @@ mise install
 mise run check            # lint, tests, generated files up to date
 mise run sync-contracts   # refresh API contracts from sibling portal/ and website/ checkouts
 ```
+
+Every website and Portal operation in the vendored contracts is either called by a command or
+listed with a reason in `internal/apicoverage`; its test fails otherwise. The `Contract sync`
+workflow compares the vendored copies with the live public contracts daily and opens a
+`contract-drift` issue when they differ.
