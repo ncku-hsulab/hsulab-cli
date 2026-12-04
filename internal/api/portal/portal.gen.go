@@ -2360,10 +2360,10 @@ const (
 	PostApiV1MeClientErrorsJSONBodyRouteNotifications         PostApiV1MeClientErrorsJSONBodyRoute = "/notifications"
 	PostApiV1MeClientErrorsJSONBodyRouteSecurity              PostApiV1MeClientErrorsJSONBodyRoute = "/security"
 	PostApiV1MeClientErrorsJSONBodyRouteSecurityauthenticator PostApiV1MeClientErrorsJSONBodyRoute = "/security/authenticator"
+	PostApiV1MeClientErrorsJSONBodyRouteSecuritydevices       PostApiV1MeClientErrorsJSONBodyRoute = "/security/devices"
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritylinked        PostApiV1MeClientErrorsJSONBodyRoute = "/security/linked"
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritypasskeys      PostApiV1MeClientErrorsJSONBodyRoute = "/security/passkeys"
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritysessions      PostApiV1MeClientErrorsJSONBodyRoute = "/security/sessions"
-	PostApiV1MeClientErrorsJSONBodyRouteSecuritysigning       PostApiV1MeClientErrorsJSONBodyRoute = "/security/signing"
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritytokens        PostApiV1MeClientErrorsJSONBodyRoute = "/security/tokens"
 	PostApiV1MeClientErrorsJSONBodyRouteServicesapps          PostApiV1MeClientErrorsJSONBodyRoute = "/services/apps"
 	PostApiV1MeClientErrorsJSONBodyRouteServicesroutes        PostApiV1MeClientErrorsJSONBodyRoute = "/services/routes"
@@ -2419,13 +2419,13 @@ func (e PostApiV1MeClientErrorsJSONBodyRoute) Valid() bool {
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteSecurityauthenticator:
 		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteSecuritydevices:
+		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteSecuritylinked:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteSecuritypasskeys:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteSecuritysessions:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecuritysigning:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteSecuritytokens:
 		return true
@@ -3313,11 +3313,13 @@ type ExternalSettingsNameMode string
 // GatewayAgent defines model for GatewayAgent.
 type GatewayAgent struct {
 	AgentId             string     `json:"agentId"`
+	AgentVersion        *string    `json:"agentVersion"`
 	AppliedVersion      *int       `json:"appliedVersion"`
 	CertificateNotAfter *time.Time `json:"certificateNotAfter"`
 	LastError           *string    `json:"lastError"`
 	LastSeenAt          time.Time  `json:"lastSeenAt"`
 	Online              bool       `json:"online"`
+	Outdated            bool       `json:"outdated"`
 }
 
 // GatewayConfigInvalid defines model for GatewayConfigInvalid.
@@ -3402,10 +3404,12 @@ type GatewaySync struct {
 	Agents []struct {
 		AccessGeneration *int      `json:"accessGeneration"`
 		AgentId          string    `json:"agentId"`
+		AgentVersion     *string   `json:"agentVersion"`
 		AppliedVersion   *int      `json:"appliedVersion"`
 		LastError        *string   `json:"lastError"`
 		LastSeenAt       time.Time `json:"lastSeenAt"`
 		Online           bool      `json:"online"`
+		Outdated         bool      `json:"outdated"`
 		RouteErrors      []struct {
 			Code    string             `json:"code"`
 			RouteId openapi_types.UUID `json:"routeId"`
@@ -3580,9 +3584,7 @@ type OidcApplicationSettings struct {
 	RedirectUris           []string                                `json:"redirectUris"`
 	Scopes                 []OidcApplicationSettingsScopes         `json:"scopes"`
 	SigningAlgorithm       OidcApplicationSettingsSigningAlgorithm `json:"signingAlgorithm"`
-
-	// Type discriminator enum property added by openapi-typescript
-	Type OidcApplicationSettingsType `json:"type"`
+	Type                   OidcApplicationSettingsType             `json:"type"`
 }
 
 // OidcApplicationSettingsAuthMethod defines model for OidcApplicationSettings.AuthMethod.
@@ -3594,7 +3596,7 @@ type OidcApplicationSettingsScopes string
 // OidcApplicationSettingsSigningAlgorithm defines model for OidcApplicationSettings.SigningAlgorithm.
 type OidcApplicationSettingsSigningAlgorithm string
 
-// OidcApplicationSettingsType discriminator enum property added by openapi-typescript
+// OidcApplicationSettingsType defines model for OidcApplicationSettings.Type.
 type OidcApplicationSettingsType string
 
 // Ok defines model for Ok.
@@ -3857,15 +3859,13 @@ type SamlApplicationSettings struct {
 	Encrypted  *bool                          `json:"encrypted,omitempty"`
 	NameId     *SamlApplicationSettingsNameId `json:"nameId,omitempty"`
 	SpMetadata string                         `json:"spMetadata"`
-
-	// Type discriminator enum property added by openapi-typescript
-	Type SamlApplicationSettingsType `json:"type"`
+	Type       SamlApplicationSettingsType    `json:"type"`
 }
 
 // SamlApplicationSettingsNameId defines model for SamlApplicationSettings.NameId.
 type SamlApplicationSettingsNameId string
 
-// SamlApplicationSettingsType discriminator enum property added by openapi-typescript
+// SamlApplicationSettingsType defines model for SamlApplicationSettings.Type.
 type SamlApplicationSettingsType string
 
 // SaveNotificationSettings defines model for SaveNotificationSettings.

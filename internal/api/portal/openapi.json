@@ -2367,6 +2367,15 @@
           },
           "online": {
             "type": "boolean"
+          },
+          "agentVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outdated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2375,7 +2384,9 @@
           "lastSeenAt",
           "lastError",
           "certificateNotAfter",
-          "online"
+          "online",
+          "agentVersion",
+          "outdated"
         ]
       },
       "GatewayConfigInvalid": {
@@ -2683,6 +2694,15 @@
                       "code"
                     ]
                   }
+                },
+                "agentVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outdated": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -2692,7 +2712,9 @@
                 "accessGeneration",
                 "lastSeenAt",
                 "lastError",
-                "routeErrors"
+                "routeErrors",
+                "agentVersion",
+                "outdated"
               ]
             }
           },
@@ -3244,8 +3266,7 @@
             "type": "string",
             "enum": [
               "OIDC"
-            ],
-            "description": "discriminator enum property added by openapi-typescript"
+            ]
           },
           "redirectUris": {
             "type": "array",
@@ -4093,8 +4114,7 @@
             "type": "string",
             "enum": [
               "SAML"
-            ],
-            "description": "discriminator enum property added by openapi-typescript"
+            ]
           },
           "spMetadata": {
             "type": "string",
@@ -10297,7 +10317,7 @@
                       "/admin/audit",
                       "/docs/gateway",
                       "/connect",
-                      "/security/signing",
+                      "/security/devices",
                       "/",
                       "/services/apps",
                       "/services/routes",
