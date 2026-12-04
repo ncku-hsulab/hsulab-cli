@@ -48,6 +48,8 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"hint_wan_not_enabled":      {En: "use --ingress internal, or ask an administrator", Zh: "改用 --ingress internal，或洽管理員"},
 	"agent_install_failed":      {En: "Couldn't install the background agent: %v", Zh: "無法安裝背景代理程式：%v"},
 	"record_failed":             {En: "Warning: couldn't record the exposure on this computer: %v", Zh: "警告：無法在這台電腦記錄這個公開：%v"},
+	"label_hostname":            {En: "Hostname", Zh: "網址名稱"},
+	"hostname_random":           {En: "%s (random; choose one with --subdomain <name>, --name is only the display name)", Zh: "%s（隨機產生；要指定請用 --subdomain <名稱>，--name 只是顯示名稱）"},
 	"label_url":                 {En: "URL", Zh: "網址"},
 	"label_upstream":            {En: "Upstream", Zh: "轉送目標"},
 	"label_works_on":            {En: "Works on", Zh: "可用範圍"},

@@ -75,7 +75,9 @@ Who may open it (--access):
   roles --role X      only people with role X (repeat --role for more)
   public              anyone, without signing in
 
-The name (--subdomain) defaults to a generated "<word>-<8 hex>" label such as heron-0c41f7aa.
+The hostname comes from --subdomain: --subdomain notebook gives notebook.apps.hsulab.net.
+Without it the hostname is random, a "<word>-<8 hex>" label such as heron-0c41f7aa. --name sets
+only the display name shown in the Portal and the app directory, never the URL.
 
 How the gateway reaches the service (--via):
   auto (default)      HsuLab Connect when this computer is an enrolled machine (hsulab machine
@@ -145,7 +147,7 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	flags.StringVar(&opts.protocol, "protocol", "http", "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)")
 	flags.StringVar(&opts.subdomain, "subdomain", "", "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)")
 	flags.StringVar(&opts.host, "host", "", "upstream IP address (default: this machine's address in an approved network)")
-	flags.StringVar(&opts.name, "name", "", "display name (default: the hostname label)")
+	flags.StringVar(&opts.name, "name", "", "display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)")
 	flags.StringVar(&opts.path, "probe-path", "/", "path requested when probing the service")
 	flags.BoolVar(&opts.insecure, "insecure", false, "accept an invalid TLS certificate from an https upstream")
 	flags.BoolVar(&opts.noPublish, "no-publish", false, "no effect: route changes take effect when they are saved")
@@ -174,6 +176,8 @@ type exposeResult struct {
 	Agent     *agentUnit            `json:"agent,omitempty"`
 	Via       string                `json:"via"`
 	Connect   *connectService       `json:"connect,omitempty"`
+	// HostnameGenerated is true when the hostname label was random because --subdomain was not given.
+	HostnameGenerated bool `json:"hostnameGenerated"`
 }
 
 type publishOutcome struct {
@@ -307,7 +311,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 			return withHostnameHint(err, suffix)
 		}
 	}
-	result := exposeResult{Route: created.AppRoute, URL: routeURL(created.AppRoute), Lease: string(lease), Checks: checks, Gateway: overview.Gateways, Published: applied(created), Via: via, Connect: published}
+	result := exposeResult{Route: created.AppRoute, URL: routeURL(created.AppRoute), Lease: string(lease), Checks: checks, Gateway: overview.Gateways, Published: applied(created), Via: via, Connect: published, HostnameGenerated: opts.subdomain == ""}
 	if via == viaDirect {
 		result.Network = &candidate
 	}
@@ -339,6 +343,9 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	}
 	if err := printer.Print(result, func(t *output.Table) {
 		t.Field(msg.T("label_url"), result.URL)
+		if result.HostnameGenerated {
+			t.Field(msg.T("label_hostname"), msg.T("hostname_random", created.HostnameLabel))
+		}
 		if published != nil {
 			t.Field(msg.T("label_upstream"), msg.T("upstream_connect", published.MachineName, published.Service, opts.port))
 		} else {

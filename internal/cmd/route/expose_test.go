@@ -273,7 +273,7 @@ func TestExposeChecksCreatesAndPublishes(t *testing.T) {
 		t.Fatalf("rules not sent: %v", portal.created["rules"])
 	}
 	var result map[string]any
-	if err := json.Unmarshal(env.Out.Bytes(), &result); err != nil || result["url"] == nil || result["lease"] != "temporary" {
+	if err := json.Unmarshal(env.Out.Bytes(), &result); err != nil || result["url"] == nil || result["lease"] != "temporary" || result["hostnameGenerated"] != true {
 		t.Fatalf("machine output: %s", env.Out)
 	}
 	if !portal.deleted {

@@ -33,7 +33,9 @@ Who may open it (--access):
   roles --role X      only people with role X (repeat --role for more)
   public              anyone, without signing in
 
-The name (--subdomain) defaults to a generated "<word>-<8 hex>" label such as heron-0c41f7aa.
+The hostname comes from --subdomain: --subdomain notebook gives notebook.apps.hsulab.net.
+Without it the hostname is random, a "<word>-<8 hex>" label such as heron-0c41f7aa. --name sets
+only the display name shown in the Portal and the app directory, never the URL.
 
 How the gateway reaches the service (--via):
   auto (default)      HsuLab Connect when this computer is an enrolled machine (hsulab machine
@@ -93,7 +95,7 @@ hsulab expose <port> [flags]
       --ingress string            where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net) (default "wan")
       --insecure[=true|false]     accept an invalid TLS certificate from an https upstream
       --listed[=true|false]       顯示在應用目錄: show it in the app directory
-      --name string               display name (default: the hostname label)
+      --name string               display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)
       --probe-path string         path requested when probing the service (default "/")
       --protocol string           upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades) (default "http")
       --role strings              role allowed when --access roles (repeatable)

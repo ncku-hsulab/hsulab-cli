@@ -111,6 +111,9 @@ func TestExposeOnEnrolledMachineUsesConnect(t *testing.T) {
 	if !strings.Contains(stderr, "through Connect") || !strings.Contains(stderr, "Waiting for the Portal") || !strings.Contains(stderr, "Removed public service") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
+	if !strings.Contains(env.Out.String(), `"hostnameGenerated": false`) {
+		t.Fatalf("--subdomain chooses the hostname: %s", env.Out)
+	}
 	if !strings.Contains(env.Out.String(), `"via": "connect"`) {
 		t.Fatalf("output must say via connect: %s", env.Out)
 	}

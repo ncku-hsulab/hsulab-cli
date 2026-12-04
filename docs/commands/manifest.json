@@ -1484,7 +1484,7 @@
         },
         {
           "name": "name",
-          "usage": "display name (default: the hostname label)",
+          "usage": "display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)",
           "default": ""
         },
         {
