@@ -39,10 +39,10 @@ func (s service) resolve(ctx context.Context, ref string) (*portal.User, error) 
 	if err := s.client.Do(ctx, api.Request{Method: http.MethodGet, Path: usersPath, Query: url.Values{"query": {ref}}}, page); err != nil {
 		return nil, err
 	}
-	for i := range page.Items {
-		u := &page.Items[i]
-		if strings.EqualFold(u.Username, ref) || strings.EqualFold(string(u.Email), ref) {
-			return u, nil
+	for _, item := range page.Items {
+		if strings.EqualFold(item.Username, ref) || strings.EqualFold(string(item.Email), ref) {
+			u := &portal.User{}
+			return u, s.client.Do(ctx, api.Request{Method: http.MethodGet, Path: usersPath + "/" + item.Id.String()}, u)
 		}
 	}
 	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_account", ref)}
@@ -65,11 +65,29 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-func printUsers(t *output.Table, users []portal.User) {
+// userRow is what the account table shows; the list and the single-account answers are separate types.
+type userRow struct {
+	username, name, email, status, id string
+	roles                             []string
+}
+
+func printUsers(t *output.Table, users []userRow) {
 	t.Header(msg.T("col_username"), msg.T("col_name"), msg.T("col_email"), msg.T("col_status"), msg.T("col_roles"), "ID")
 	for _, u := range users {
-		t.Row(u.Username, u.DisplayName, string(u.Email), string(u.Status), strings.Join(u.Roles, ","), u.Id.String())
+		t.Row(u.username, u.name, u.email, u.status, strings.Join(u.roles, ","), u.id)
 	}
+}
+
+func rowOf(u portal.User) userRow {
+	return userRow{u.Username, u.DisplayName, string(u.Email), string(u.Status), u.Id.String(), u.Roles}
+}
+
+func listRows(items []portal.UserListItem) []userRow {
+	rows := make([]userRow, len(items))
+	for i, u := range items {
+		rows[i] = userRow{u.Username, u.DisplayName, string(u.Email), string(u.Status), u.Id.String(), u.Roles}
+	}
+	return rows
 }
 
 func newListCmd(f *cmdutil.Factory) *cobra.Command {
@@ -85,7 +103,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var users []portal.User
+			var users []portal.UserListItem
 			params := url.Values{}
 			if query != "" {
 				params.Set("query", query)
@@ -105,7 +123,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printer.Print(users, func(t *output.Table) { printUsers(t, users) })
+			return printer.Print(users, func(t *output.Table) { printUsers(t, listRows(users)) })
 		},
 	}
 	cmd.Flags().StringVar(&query, "query", "", "filter by username, name or email")
@@ -274,7 +292,7 @@ func patchUser(ctx context.Context, f *cmdutil.Factory, svc service, u *portal.U
 	if err != nil {
 		return err
 	}
-	return printer.Print(updated, func(t *output.Table) { printUsers(t, []portal.User{*updated}) })
+	return printer.Print(updated, func(t *output.Table) { printUsers(t, []userRow{rowOf(*updated)}) })
 }
 
 func newStatusCmd(f *cmdutil.Factory, verb, status string) *cobra.Command {

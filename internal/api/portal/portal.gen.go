@@ -13,6 +13,102 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessPreviewOutcome.
+const (
+	Allowed          AccessPreviewOutcome = "allowed"
+	AllowedAnonymous AccessPreviewOutcome = "allowed_anonymous"
+	Denied           AccessPreviewOutcome = "denied"
+	SignInRequired   AccessPreviewOutcome = "sign_in_required"
+	TokenRequired    AccessPreviewOutcome = "token_required"
+)
+
+// Valid indicates whether the value is a known member of the AccessPreviewOutcome enum.
+func (e AccessPreviewOutcome) Valid() bool {
+	switch e {
+	case Allowed:
+		return true
+	case AllowedAnonymous:
+		return true
+	case Denied:
+		return true
+	case SignInRequired:
+		return true
+	case TokenRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessPreviewSubjectKind.
+const (
+	AccessPreviewSubjectKindAnonymous AccessPreviewSubjectKind = "anonymous"
+	AccessPreviewSubjectKindGuest     AccessPreviewSubjectKind = "guest"
+	AccessPreviewSubjectKindMember    AccessPreviewSubjectKind = "member"
+)
+
+// Valid indicates whether the value is a known member of the AccessPreviewSubjectKind enum.
+func (e AccessPreviewSubjectKind) Valid() bool {
+	switch e {
+	case AccessPreviewSubjectKindAnonymous:
+		return true
+	case AccessPreviewSubjectKindGuest:
+		return true
+	case AccessPreviewSubjectKindMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessPreviewInputMethod.
+const (
+	AccessPreviewInputMethodDELETE  AccessPreviewInputMethod = "DELETE"
+	AccessPreviewInputMethodGET     AccessPreviewInputMethod = "GET"
+	AccessPreviewInputMethodHEAD    AccessPreviewInputMethod = "HEAD"
+	AccessPreviewInputMethodOPTIONS AccessPreviewInputMethod = "OPTIONS"
+	AccessPreviewInputMethodPATCH   AccessPreviewInputMethod = "PATCH"
+	AccessPreviewInputMethodPOST    AccessPreviewInputMethod = "POST"
+	AccessPreviewInputMethodPUT     AccessPreviewInputMethod = "PUT"
+)
+
+// Valid indicates whether the value is a known member of the AccessPreviewInputMethod enum.
+func (e AccessPreviewInputMethod) Valid() bool {
+	switch e {
+	case AccessPreviewInputMethodDELETE:
+		return true
+	case AccessPreviewInputMethodGET:
+		return true
+	case AccessPreviewInputMethodHEAD:
+		return true
+	case AccessPreviewInputMethodOPTIONS:
+		return true
+	case AccessPreviewInputMethodPATCH:
+		return true
+	case AccessPreviewInputMethodPOST:
+		return true
+	case AccessPreviewInputMethodPUT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessPreviewInputWho2Anonymous.
+const (
+	AccessPreviewInputWho2AnonymousTrue AccessPreviewInputWho2Anonymous = true
+)
+
+// Valid indicates whether the value is a known member of the AccessPreviewInputWho2Anonymous enum.
+func (e AccessPreviewInputWho2Anonymous) Valid() bool {
+	switch e {
+	case AccessPreviewInputWho2AnonymousTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccessTokenKind.
 const (
 	AccessTokenKindPERSONAL AccessTokenKind = "PERSONAL"
@@ -25,6 +121,24 @@ func (e AccessTokenKind) Valid() bool {
 	case AccessTokenKindPERSONAL:
 		return true
 	case AccessTokenKindSERVICE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessTokenScopes.
+const (
+	AccessTokenScopesDIRECTORY AccessTokenScopes = "DIRECTORY"
+	AccessTokenScopesGATEWAY   AccessTokenScopes = "GATEWAY"
+)
+
+// Valid indicates whether the value is a known member of the AccessTokenScopes enum.
+func (e AccessTokenScopes) Valid() bool {
+	switch e {
+	case AccessTokenScopesDIRECTORY:
+		return true
+	case AccessTokenScopesGATEWAY:
 		return true
 	default:
 		return false
@@ -172,6 +286,27 @@ func (e AppRouteIngress) Valid() bool {
 	}
 }
 
+// Defines values for AppRouteRulesAudience.
+const (
+	AppRouteRulesAudienceANY       AppRouteRulesAudience = "ANY"
+	AppRouteRulesAudienceEXTERNALS AppRouteRulesAudience = "EXTERNALS"
+	AppRouteRulesAudienceMEMBERS   AppRouteRulesAudience = "MEMBERS"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteRulesAudience enum.
+func (e AppRouteRulesAudience) Valid() bool {
+	switch e {
+	case AppRouteRulesAudienceANY:
+		return true
+	case AppRouteRulesAudienceEXTERNALS:
+		return true
+	case AppRouteRulesAudienceMEMBERS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppRouteRulesMethods.
 const (
 	AppRouteRulesMethodsDELETE  AppRouteRulesMethods = "DELETE"
@@ -223,6 +358,156 @@ func (e AppRouteRulesMode) Valid() bool {
 	case AppRouteRulesModeSSOORTOKEN:
 		return true
 	case AppRouteRulesModeTOKEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteAccessPolicyMode.
+const (
+	AppRouteAccessPolicyModePUBLIC AppRouteAccessPolicyMode = "PUBLIC"
+	AppRouteAccessPolicyModeSIGNIN AppRouteAccessPolicyMode = "SIGN_IN"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteAccessPolicyMode enum.
+func (e AppRouteAccessPolicyMode) Valid() bool {
+	switch e {
+	case AppRouteAccessPolicyModePUBLIC:
+		return true
+	case AppRouteAccessPolicyModeSIGNIN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteChangedAccess.
+const (
+	AppRouteChangedAccessPUBLIC   AppRouteChangedAccess = "PUBLIC"
+	AppRouteChangedAccessSSO      AppRouteChangedAccess = "SSO"
+	AppRouteChangedAccessSSOROLES AppRouteChangedAccess = "SSO_ROLES"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedAccess enum.
+func (e AppRouteChangedAccess) Valid() bool {
+	switch e {
+	case AppRouteChangedAccessPUBLIC:
+		return true
+	case AppRouteChangedAccessSSO:
+		return true
+	case AppRouteChangedAccessSSOROLES:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteChangedIngress.
+const (
+	AppRouteChangedIngressINTERNAL AppRouteChangedIngress = "INTERNAL"
+	AppRouteChangedIngressWAN      AppRouteChangedIngress = "WAN"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedIngress enum.
+func (e AppRouteChangedIngress) Valid() bool {
+	switch e {
+	case AppRouteChangedIngressINTERNAL:
+		return true
+	case AppRouteChangedIngressWAN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteChangedRulesAudience.
+const (
+	AppRouteChangedRulesAudienceANY       AppRouteChangedRulesAudience = "ANY"
+	AppRouteChangedRulesAudienceEXTERNALS AppRouteChangedRulesAudience = "EXTERNALS"
+	AppRouteChangedRulesAudienceMEMBERS   AppRouteChangedRulesAudience = "MEMBERS"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedRulesAudience enum.
+func (e AppRouteChangedRulesAudience) Valid() bool {
+	switch e {
+	case AppRouteChangedRulesAudienceANY:
+		return true
+	case AppRouteChangedRulesAudienceEXTERNALS:
+		return true
+	case AppRouteChangedRulesAudienceMEMBERS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteChangedRulesMethods.
+const (
+	AppRouteChangedRulesMethodsDELETE  AppRouteChangedRulesMethods = "DELETE"
+	AppRouteChangedRulesMethodsGET     AppRouteChangedRulesMethods = "GET"
+	AppRouteChangedRulesMethodsHEAD    AppRouteChangedRulesMethods = "HEAD"
+	AppRouteChangedRulesMethodsOPTIONS AppRouteChangedRulesMethods = "OPTIONS"
+	AppRouteChangedRulesMethodsPATCH   AppRouteChangedRulesMethods = "PATCH"
+	AppRouteChangedRulesMethodsPOST    AppRouteChangedRulesMethods = "POST"
+	AppRouteChangedRulesMethodsPUT     AppRouteChangedRulesMethods = "PUT"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedRulesMethods enum.
+func (e AppRouteChangedRulesMethods) Valid() bool {
+	switch e {
+	case AppRouteChangedRulesMethodsDELETE:
+		return true
+	case AppRouteChangedRulesMethodsGET:
+		return true
+	case AppRouteChangedRulesMethodsHEAD:
+		return true
+	case AppRouteChangedRulesMethodsOPTIONS:
+		return true
+	case AppRouteChangedRulesMethodsPATCH:
+		return true
+	case AppRouteChangedRulesMethodsPOST:
+		return true
+	case AppRouteChangedRulesMethodsPUT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteChangedRulesMode.
+const (
+	AppRouteChangedRulesModePUBLIC     AppRouteChangedRulesMode = "PUBLIC"
+	AppRouteChangedRulesModeSSO        AppRouteChangedRulesMode = "SSO"
+	AppRouteChangedRulesModeSSOORTOKEN AppRouteChangedRulesMode = "SSO_OR_TOKEN"
+	AppRouteChangedRulesModeTOKEN      AppRouteChangedRulesMode = "TOKEN"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedRulesMode enum.
+func (e AppRouteChangedRulesMode) Valid() bool {
+	switch e {
+	case AppRouteChangedRulesModePUBLIC:
+		return true
+	case AppRouteChangedRulesModeSSO:
+		return true
+	case AppRouteChangedRulesModeSSOORTOKEN:
+		return true
+	case AppRouteChangedRulesModeTOKEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteConflictError.
+const (
+	RouteRevisionConflict AppRouteConflictError = "route_revision_conflict"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteConflictError enum.
+func (e AppRouteConflictError) Valid() bool {
+	switch e {
+	case RouteRevisionConflict:
 		return true
 	default:
 		return false
@@ -337,6 +622,102 @@ func (e AppRouteLeaseKind) Valid() bool {
 	}
 }
 
+// Defines values for AppRouteMachineMode.
+const (
+	AppRouteMachineModeAUTO   AppRouteMachineMode = "AUTO"
+	AppRouteMachineModeDIRECT AppRouteMachineMode = "DIRECT"
+	AppRouteMachineModeTUNNEL AppRouteMachineMode = "TUNNEL"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteMachineMode enum.
+func (e AppRouteMachineMode) Valid() bool {
+	switch e {
+	case AppRouteMachineModeAUTO:
+		return true
+	case AppRouteMachineModeDIRECT:
+		return true
+	case AppRouteMachineModeTUNNEL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteMachineTargetMode.
+const (
+	AppRouteMachineTargetModeAUTO   AppRouteMachineTargetMode = "AUTO"
+	AppRouteMachineTargetModeDIRECT AppRouteMachineTargetMode = "DIRECT"
+	AppRouteMachineTargetModeTUNNEL AppRouteMachineTargetMode = "TUNNEL"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteMachineTargetMode enum.
+func (e AppRouteMachineTargetMode) Valid() bool {
+	switch e {
+	case AppRouteMachineTargetModeAUTO:
+		return true
+	case AppRouteMachineTargetModeDIRECT:
+		return true
+	case AppRouteMachineTargetModeTUNNEL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteRevisionSource.
+const (
+	CLI       AppRouteRevisionSource = "CLI"
+	LEASE     AppRouteRevisionSource = "LEASE"
+	MACHINE   AppRouteRevisionSource = "MACHINE"
+	MIGRATION AppRouteRevisionSource = "MIGRATION"
+	REVERT    AppRouteRevisionSource = "REVERT"
+	SYSTEM    AppRouteRevisionSource = "SYSTEM"
+	WEB       AppRouteRevisionSource = "WEB"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteRevisionSource enum.
+func (e AppRouteRevisionSource) Valid() bool {
+	switch e {
+	case CLI:
+		return true
+	case LEASE:
+		return true
+	case MACHINE:
+		return true
+	case MIGRATION:
+		return true
+	case REVERT:
+		return true
+	case SYSTEM:
+		return true
+	case WEB:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteRuleAudience.
+const (
+	AppRouteRuleAudienceANY       AppRouteRuleAudience = "ANY"
+	AppRouteRuleAudienceEXTERNALS AppRouteRuleAudience = "EXTERNALS"
+	AppRouteRuleAudienceMEMBERS   AppRouteRuleAudience = "MEMBERS"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteRuleAudience enum.
+func (e AppRouteRuleAudience) Valid() bool {
+	switch e {
+	case AppRouteRuleAudienceANY:
+		return true
+	case AppRouteRuleAudienceEXTERNALS:
+		return true
+	case AppRouteRuleAudienceMEMBERS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppRouteRuleMethods.
 const (
 	AppRouteRuleMethodsDELETE  AppRouteRuleMethods = "DELETE"
@@ -388,6 +769,39 @@ func (e AppRouteRuleMode) Valid() bool {
 	case AppRouteRuleModeSSOORTOKEN:
 		return true
 	case AppRouteRuleModeTOKEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteSnapshotIngress.
+const (
+	AppRouteSnapshotIngressINTERNAL AppRouteSnapshotIngress = "INTERNAL"
+	AppRouteSnapshotIngressWAN      AppRouteSnapshotIngress = "WAN"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteSnapshotIngress enum.
+func (e AppRouteSnapshotIngress) Valid() bool {
+	switch e {
+	case AppRouteSnapshotIngressINTERNAL:
+		return true
+	case AppRouteSnapshotIngressWAN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteSnapshotV.
+const (
+	N2 AppRouteSnapshotV = 2
+)
+
+// Valid indicates whether the value is a known member of the AppRouteSnapshotV enum.
+func (e AppRouteSnapshotV) Valid() bool {
+	switch e {
+	case N2:
 		return true
 	default:
 		return false
@@ -481,6 +895,21 @@ const (
 func (e CliConfigClientId) Valid() bool {
 	switch e {
 	case HsulabCli:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConnectTokenTokenType.
+const (
+	Bearer ConnectTokenTokenType = "Bearer"
+)
+
+// Valid indicates whether the value is a known member of the ConnectTokenTokenType enum.
+func (e ConnectTokenTokenType) Valid() bool {
+	switch e {
+	case Bearer:
 		return true
 	default:
 		return false
@@ -676,21 +1105,54 @@ func (e CreatedUserStatus) Valid() bool {
 	}
 }
 
-// Defines values for GatewayChangeKind.
+// Defines values for ExternalPatternEffect.
 const (
-	Added   GatewayChangeKind = "added"
-	Changed GatewayChangeKind = "changed"
-	Removed GatewayChangeKind = "removed"
+	ExternalPatternEffectALLOW ExternalPatternEffect = "ALLOW"
+	ExternalPatternEffectDENY  ExternalPatternEffect = "DENY"
 )
 
-// Valid indicates whether the value is a known member of the GatewayChangeKind enum.
-func (e GatewayChangeKind) Valid() bool {
+// Valid indicates whether the value is a known member of the ExternalPatternEffect enum.
+func (e ExternalPatternEffect) Valid() bool {
 	switch e {
-	case Added:
+	case ExternalPatternEffectALLOW:
 		return true
-	case Changed:
+	case ExternalPatternEffectDENY:
 		return true
-	case Removed:
+	default:
+		return false
+	}
+}
+
+// Defines values for ExternalSettingsNameMode.
+const (
+	OFF      ExternalSettingsNameMode = "OFF"
+	OPTIONAL ExternalSettingsNameMode = "OPTIONAL"
+	REQUIRED ExternalSettingsNameMode = "REQUIRED"
+)
+
+// Valid indicates whether the value is a known member of the ExternalSettingsNameMode enum.
+func (e ExternalSettingsNameMode) Valid() bool {
+	switch e {
+	case OFF:
+		return true
+	case OPTIONAL:
+		return true
+	case REQUIRED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GatewayConfigInvalidError.
+const (
+	GatewayConfigInvalidErrorGatewayConfigInvalid GatewayConfigInvalidError = "gateway_config_invalid"
+)
+
+// Valid indicates whether the value is a known member of the GatewayConfigInvalidError enum.
+func (e GatewayConfigInvalidError) Valid() bool {
+	switch e {
+	case GatewayConfigInvalidErrorGatewayConfigInvalid:
 		return true
 	default:
 		return false
@@ -771,19 +1233,19 @@ func (e GatewayProbeResultsWebsocket) Valid() bool {
 
 // Defines values for GatewayProbeStatus.
 const (
-	Done    GatewayProbeStatus = "done"
-	Expired GatewayProbeStatus = "expired"
-	Pending GatewayProbeStatus = "pending"
+	GatewayProbeStatusDone    GatewayProbeStatus = "done"
+	GatewayProbeStatusExpired GatewayProbeStatus = "expired"
+	GatewayProbeStatusPending GatewayProbeStatus = "pending"
 )
 
 // Valid indicates whether the value is a known member of the GatewayProbeStatus enum.
 func (e GatewayProbeStatus) Valid() bool {
 	switch e {
-	case Done:
+	case GatewayProbeStatusDone:
 		return true
-	case Expired:
+	case GatewayProbeStatusExpired:
 		return true
-	case Pending:
+	case GatewayProbeStatusPending:
 		return true
 	default:
 		return false
@@ -901,9 +1363,44 @@ func (e NasAccountTier) Valid() bool {
 	}
 }
 
+// Defines values for NasPasswordChangeVaultCredentialType.
+const (
+	NasPasswordChangeVaultCredentialTypePublicKey NasPasswordChangeVaultCredentialType = "public-key"
+)
+
+// Valid indicates whether the value is a known member of the NasPasswordChangeVaultCredentialType enum.
+func (e NasPasswordChangeVaultCredentialType) Valid() bool {
+	switch e {
+	case NasPasswordChangeVaultCredentialTypePublicKey:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewRouteServiceTokenScopes.
+const (
+	NewRouteServiceTokenScopesDIRECTORY NewRouteServiceTokenScopes = "DIRECTORY"
+	NewRouteServiceTokenScopesGATEWAY   NewRouteServiceTokenScopes = "GATEWAY"
+)
+
+// Valid indicates whether the value is a known member of the NewRouteServiceTokenScopes enum.
+func (e NewRouteServiceTokenScopes) Valid() bool {
+	switch e {
+	case NewRouteServiceTokenScopesDIRECTORY:
+		return true
+	case NewRouteServiceTokenScopesGATEWAY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSettingsCategoriesCategory.
 const (
 	NotificationSettingsCategoriesCategoryAccount    NotificationSettingsCategoriesCategory = "account"
+	NotificationSettingsCategoriesCategoryAlerts     NotificationSettingsCategoriesCategory = "alerts"
+	NotificationSettingsCategoriesCategoryConnect    NotificationSettingsCategoriesCategory = "connect"
 	NotificationSettingsCategoriesCategoryMailbox    NotificationSettingsCategoriesCategory = "mailbox"
 	NotificationSettingsCategoriesCategoryMembership NotificationSettingsCategoriesCategory = "membership"
 	NotificationSettingsCategoriesCategorySecurity   NotificationSettingsCategoriesCategory = "security"
@@ -914,6 +1411,10 @@ const (
 func (e NotificationSettingsCategoriesCategory) Valid() bool {
 	switch e {
 	case NotificationSettingsCategoriesCategoryAccount:
+		return true
+	case NotificationSettingsCategoriesCategoryAlerts:
+		return true
+	case NotificationSettingsCategoriesCategoryConnect:
 		return true
 	case NotificationSettingsCategoriesCategoryMailbox:
 		return true
@@ -1087,6 +1588,21 @@ func (e OnboardingOutcome) Valid() bool {
 	}
 }
 
+// Defines values for PasskeyAssertionCredentialType.
+const (
+	PasskeyAssertionCredentialTypePublicKey PasskeyAssertionCredentialType = "public-key"
+)
+
+// Valid indicates whether the value is a known member of the PasskeyAssertionCredentialType enum.
+func (e PasskeyAssertionCredentialType) Valid() bool {
+	switch e {
+	case PasskeyAssertionCredentialTypePublicKey:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PasskeyProviderKind.
 const (
 	Browser         PasskeyProviderKind = "browser"
@@ -1117,6 +1633,66 @@ const (
 func (e RouteDeletedOk) Valid() bool {
 	switch e {
 	case RouteDeletedOkTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RouteGuestSource.
+const (
+	INVITE  RouteGuestSource = "INVITE"
+	LIST    RouteGuestSource = "LIST"
+	PATTERN RouteGuestSource = "PATTERN"
+	REQUEST RouteGuestSource = "REQUEST"
+)
+
+// Valid indicates whether the value is a known member of the RouteGuestSource enum.
+func (e RouteGuestSource) Valid() bool {
+	switch e {
+	case INVITE:
+		return true
+	case LIST:
+		return true
+	case PATTERN:
+		return true
+	case REQUEST:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RouteGuestStatus.
+const (
+	RouteGuestStatusActive  RouteGuestStatus = "active"
+	RouteGuestStatusExpired RouteGuestStatus = "expired"
+	RouteGuestStatusRevoked RouteGuestStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the RouteGuestStatus enum.
+func (e RouteGuestStatus) Valid() bool {
+	switch e {
+	case RouteGuestStatusActive:
+		return true
+	case RouteGuestStatusExpired:
+		return true
+	case RouteGuestStatusRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RouteSessionsRevokedOk.
+const (
+	RouteSessionsRevokedOkTrue RouteSessionsRevokedOk = true
+)
+
+// Valid indicates whether the value is a known member of the RouteSessionsRevokedOk enum.
+func (e RouteSessionsRevokedOk) Valid() bool {
+	switch e {
+	case RouteSessionsRevokedOkTrue:
 		return true
 	default:
 		return false
@@ -1162,6 +1738,8 @@ func (e SamlApplicationSettingsType) Valid() bool {
 // Defines values for SaveNotificationSettingsPreferencesCategory.
 const (
 	SaveNotificationSettingsPreferencesCategoryAccount    SaveNotificationSettingsPreferencesCategory = "account"
+	SaveNotificationSettingsPreferencesCategoryAlerts     SaveNotificationSettingsPreferencesCategory = "alerts"
+	SaveNotificationSettingsPreferencesCategoryConnect    SaveNotificationSettingsPreferencesCategory = "connect"
 	SaveNotificationSettingsPreferencesCategoryMailbox    SaveNotificationSettingsPreferencesCategory = "mailbox"
 	SaveNotificationSettingsPreferencesCategoryMembership SaveNotificationSettingsPreferencesCategory = "membership"
 	SaveNotificationSettingsPreferencesCategorySecurity   SaveNotificationSettingsPreferencesCategory = "security"
@@ -1172,6 +1750,10 @@ const (
 func (e SaveNotificationSettingsPreferencesCategory) Valid() bool {
 	switch e {
 	case SaveNotificationSettingsPreferencesCategoryAccount:
+		return true
+	case SaveNotificationSettingsPreferencesCategoryAlerts:
+		return true
+	case SaveNotificationSettingsPreferencesCategoryConnect:
 		return true
 	case SaveNotificationSettingsPreferencesCategoryMailbox:
 		return true
@@ -1432,6 +2014,21 @@ func (e UpdateUserStatus) Valid() bool {
 	}
 }
 
+// Defines values for UpstreamNetworkRemovedOk.
+const (
+	UpstreamNetworkRemovedOkTrue UpstreamNetworkRemovedOk = true
+)
+
+// Valid indicates whether the value is a known member of the UpstreamNetworkRemovedOk enum.
+func (e UpstreamNetworkRemovedOk) Valid() bool {
+	switch e {
+	case UpstreamNetworkRemovedOkTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserNasTier.
 const (
 	UserNasTierADMIN       UserNasTier = "ADMIN"
@@ -1474,6 +2071,48 @@ func (e UserStatus) Valid() bool {
 	}
 }
 
+// Defines values for UserListItemNasTier.
+const (
+	UserListItemNasTierADMIN       UserListItemNasTier = "ADMIN"
+	UserListItemNasTierLessThannil UserListItemNasTier = "<nil>"
+	UserListItemNasTierMEMBER      UserListItemNasTier = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the UserListItemNasTier enum.
+func (e UserListItemNasTier) Valid() bool {
+	switch e {
+	case UserListItemNasTierADMIN:
+		return true
+	case UserListItemNasTierLessThannil:
+		return true
+	case UserListItemNasTierMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserListItemStatus.
+const (
+	UserListItemStatusACTIVE   UserListItemStatus = "ACTIVE"
+	UserListItemStatusDISABLED UserListItemStatus = "DISABLED"
+	UserListItemStatusPENDING  UserListItemStatus = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the UserListItemStatus enum.
+func (e UserListItemStatus) Valid() bool {
+	switch e {
+	case UserListItemStatusACTIVE:
+		return true
+	case UserListItemStatusDISABLED:
+		return true
+	case UserListItemStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserSecurityIdentities.
 const (
 	UserSecurityIdentitiesDiscord UserSecurityIdentities = "discord"
@@ -1486,6 +2125,51 @@ func (e UserSecurityIdentities) Valid() bool {
 	case UserSecurityIdentitiesDiscord:
 		return true
 	case UserSecurityIdentitiesGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect.
+const (
+	PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffectALLOW PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect = "ALLOW"
+	PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffectDENY  PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect = "DENY"
+)
+
+// Valid indicates whether the value is a known member of the PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect enum.
+func (e PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect) Valid() bool {
+	switch e {
+	case PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffectALLOW:
+		return true
+	case PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffectDENY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1AdminAppRoutesIdGuestsParamsStatus.
+const (
+	GetApiV1AdminAppRoutesIdGuestsParamsStatusActive   GetApiV1AdminAppRoutesIdGuestsParamsStatus = "active"
+	GetApiV1AdminAppRoutesIdGuestsParamsStatusAll      GetApiV1AdminAppRoutesIdGuestsParamsStatus = "all"
+	GetApiV1AdminAppRoutesIdGuestsParamsStatusExpired  GetApiV1AdminAppRoutesIdGuestsParamsStatus = "expired"
+	GetApiV1AdminAppRoutesIdGuestsParamsStatusExpiring GetApiV1AdminAppRoutesIdGuestsParamsStatus = "expiring"
+	GetApiV1AdminAppRoutesIdGuestsParamsStatusRevoked  GetApiV1AdminAppRoutesIdGuestsParamsStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1AdminAppRoutesIdGuestsParamsStatus enum.
+func (e GetApiV1AdminAppRoutesIdGuestsParamsStatus) Valid() bool {
+	switch e {
+	case GetApiV1AdminAppRoutesIdGuestsParamsStatusActive:
+		return true
+	case GetApiV1AdminAppRoutesIdGuestsParamsStatusAll:
+		return true
+	case GetApiV1AdminAppRoutesIdGuestsParamsStatusExpired:
+		return true
+	case GetApiV1AdminAppRoutesIdGuestsParamsStatusExpiring:
+		return true
+	case GetApiV1AdminAppRoutesIdGuestsParamsStatusRevoked:
 		return true
 	default:
 		return false
@@ -1531,6 +2215,66 @@ const (
 func (e PostApiV1AdminAppsIdIconRemoveParamsIfMatch1) Valid() bool {
 	switch e {
 	case PostApiV1AdminAppsIdIconRemoveParamsIfMatch1None:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1AdminUsersParamsStatus.
+const (
+	GetApiV1AdminUsersParamsStatusACTIVE   GetApiV1AdminUsersParamsStatus = "ACTIVE"
+	GetApiV1AdminUsersParamsStatusDISABLED GetApiV1AdminUsersParamsStatus = "DISABLED"
+	GetApiV1AdminUsersParamsStatusPENDING  GetApiV1AdminUsersParamsStatus = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1AdminUsersParamsStatus enum.
+func (e GetApiV1AdminUsersParamsStatus) Valid() bool {
+	switch e {
+	case GetApiV1AdminUsersParamsStatusACTIVE:
+		return true
+	case GetApiV1AdminUsersParamsStatusDISABLED:
+		return true
+	case GetApiV1AdminUsersParamsStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1AdminUsersParamsPasskey.
+const (
+	No  GetApiV1AdminUsersParamsPasskey = "no"
+	Yes GetApiV1AdminUsersParamsPasskey = "yes"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1AdminUsersParamsPasskey enum.
+func (e GetApiV1AdminUsersParamsPasskey) Valid() bool {
+	switch e {
+	case No:
+		return true
+	case Yes:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1AdminUsersParamsSort.
+const (
+	Name   GetApiV1AdminUsersParamsSort = "name"
+	Newest GetApiV1AdminUsersParamsSort = "newest"
+	Oldest GetApiV1AdminUsersParamsSort = "oldest"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1AdminUsersParamsSort enum.
+func (e GetApiV1AdminUsersParamsSort) Valid() bool {
+	switch e {
+	case Name:
+		return true
+	case Newest:
+		return true
+	case Oldest:
 		return true
 	default:
 		return false
@@ -1596,8 +2340,10 @@ const (
 	PostApiV1MeClientErrorsJSONBodyRouteAccount               PostApiV1MeClientErrorsJSONBodyRoute = "/account"
 	PostApiV1MeClientErrorsJSONBodyRouteAccountnas            PostApiV1MeClientErrorsJSONBodyRoute = "/account/nas"
 	PostApiV1MeClientErrorsJSONBodyRouteAccountnotifications  PostApiV1MeClientErrorsJSONBodyRoute = "/account/notifications"
+	PostApiV1MeClientErrorsJSONBodyRouteAdmin                 PostApiV1MeClientErrorsJSONBodyRoute = "/admin"
 	PostApiV1MeClientErrorsJSONBodyRouteAdminapps             PostApiV1MeClientErrorsJSONBodyRoute = "/admin/apps"
 	PostApiV1MeClientErrorsJSONBodyRouteAdminaudit            PostApiV1MeClientErrorsJSONBodyRoute = "/admin/audit"
+	PostApiV1MeClientErrorsJSONBodyRouteAdminconnect          PostApiV1MeClientErrorsJSONBodyRoute = "/admin/connect"
 	PostApiV1MeClientErrorsJSONBodyRouteAdminmailboxes        PostApiV1MeClientErrorsJSONBodyRoute = "/admin/mailboxes"
 	PostApiV1MeClientErrorsJSONBodyRouteAdminnas              PostApiV1MeClientErrorsJSONBodyRoute = "/admin/nas"
 	PostApiV1MeClientErrorsJSONBodyRouteAdminroutes           PostApiV1MeClientErrorsJSONBodyRoute = "/admin/routes"
@@ -1605,9 +2351,11 @@ const (
 	PostApiV1MeClientErrorsJSONBodyRouteAdminsystem           PostApiV1MeClientErrorsJSONBodyRoute = "/admin/system"
 	PostApiV1MeClientErrorsJSONBodyRouteAdmintokens           PostApiV1MeClientErrorsJSONBodyRoute = "/admin/tokens"
 	PostApiV1MeClientErrorsJSONBodyRouteAdminusers            PostApiV1MeClientErrorsJSONBodyRoute = "/admin/users"
-	PostApiV1MeClientErrorsJSONBodyRouteApps                  PostApiV1MeClientErrorsJSONBodyRoute = "/apps"
 	PostApiV1MeClientErrorsJSONBodyRouteCli                   PostApiV1MeClientErrorsJSONBodyRoute = "/cli"
 	PostApiV1MeClientErrorsJSONBodyRouteClidevices            PostApiV1MeClientErrorsJSONBodyRoute = "/cli/devices"
+	PostApiV1MeClientErrorsJSONBodyRouteConnect               PostApiV1MeClientErrorsJSONBodyRoute = "/connect"
+	PostApiV1MeClientErrorsJSONBodyRouteDocsgateway           PostApiV1MeClientErrorsJSONBodyRoute = "/docs/gateway"
+	PostApiV1MeClientErrorsJSONBodyRouteEmpty                 PostApiV1MeClientErrorsJSONBodyRoute = "/"
 	PostApiV1MeClientErrorsJSONBodyRouteMailbox               PostApiV1MeClientErrorsJSONBodyRoute = "/mailbox"
 	PostApiV1MeClientErrorsJSONBodyRouteNotifications         PostApiV1MeClientErrorsJSONBodyRoute = "/notifications"
 	PostApiV1MeClientErrorsJSONBodyRouteSecurity              PostApiV1MeClientErrorsJSONBodyRoute = "/security"
@@ -1615,7 +2363,10 @@ const (
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritylinked        PostApiV1MeClientErrorsJSONBodyRoute = "/security/linked"
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritypasskeys      PostApiV1MeClientErrorsJSONBodyRoute = "/security/passkeys"
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritysessions      PostApiV1MeClientErrorsJSONBodyRoute = "/security/sessions"
+	PostApiV1MeClientErrorsJSONBodyRouteSecuritysigning       PostApiV1MeClientErrorsJSONBodyRoute = "/security/signing"
 	PostApiV1MeClientErrorsJSONBodyRouteSecuritytokens        PostApiV1MeClientErrorsJSONBodyRoute = "/security/tokens"
+	PostApiV1MeClientErrorsJSONBodyRouteServicesapps          PostApiV1MeClientErrorsJSONBodyRoute = "/services/apps"
+	PostApiV1MeClientErrorsJSONBodyRouteServicesroutes        PostApiV1MeClientErrorsJSONBodyRoute = "/services/routes"
 	PostApiV1MeClientErrorsJSONBodyRouteStatus                PostApiV1MeClientErrorsJSONBodyRoute = "/status"
 )
 
@@ -1628,9 +2379,13 @@ func (e PostApiV1MeClientErrorsJSONBodyRoute) Valid() bool {
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteAccountnotifications:
 		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteAdmin:
+		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteAdminapps:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteAdminaudit:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteAdminconnect:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteAdminmailboxes:
 		return true
@@ -1646,11 +2401,15 @@ func (e PostApiV1MeClientErrorsJSONBodyRoute) Valid() bool {
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteAdminusers:
 		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteApps:
-		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteCli:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteClidevices:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteConnect:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteDocsgateway:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteEmpty:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteMailbox:
 		return true
@@ -1666,7 +2425,13 @@ func (e PostApiV1MeClientErrorsJSONBodyRoute) Valid() bool {
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteSecuritysessions:
 		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteSecuritysigning:
+		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteSecuritytokens:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteServicesapps:
+		return true
+	case PostApiV1MeClientErrorsJSONBodyRouteServicesroutes:
 		return true
 	case PostApiV1MeClientErrorsJSONBodyRouteStatus:
 		return true
@@ -1780,43 +2545,92 @@ func (e PostApiV1MePasskeysVerifyJSONBodyCredentialType) Valid() bool {
 	}
 }
 
-// Defines values for PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialType.
-const (
-	PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialTypePublicKey PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialType = "public-key"
-)
+// AccessPreview defines model for AccessPreview.
+type AccessPreview struct {
+	Audience    string               `json:"audience"`
+	Identity    bool                 `json:"identity"`
+	Outcome     AccessPreviewOutcome `json:"outcome"`
+	Reasons     []string             `json:"reasons"`
+	Requirement string               `json:"requirement"`
+	Rule        *struct {
+		Id      openapi_types.UUID `json:"id"`
+		Methods []string           `json:"methods"`
+		Prefix  string             `json:"prefix"`
+	} `json:"rule"`
+	Subject struct {
+		Kind AccessPreviewSubjectKind `json:"kind"`
+		Name *string                  `json:"name"`
+	} `json:"subject"`
+}
 
-// Valid indicates whether the value is a known member of the PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialType enum.
-func (e PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialType) Valid() bool {
-	switch e {
-	case PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialTypePublicKey:
-		return true
-	default:
-		return false
-	}
+// AccessPreviewOutcome defines model for AccessPreview.Outcome.
+type AccessPreviewOutcome string
+
+// AccessPreviewSubjectKind defines model for AccessPreview.Subject.Kind.
+type AccessPreviewSubjectKind string
+
+// AccessPreviewInput defines model for AccessPreviewInput.
+type AccessPreviewInput struct {
+	Method *AccessPreviewInputMethod `json:"method,omitempty"`
+	Path   *string                   `json:"path,omitempty"`
+	Who    AccessPreviewInput_Who    `json:"who"`
+}
+
+// AccessPreviewInputMethod defines model for AccessPreviewInput.Method.
+type AccessPreviewInputMethod string
+
+// AccessPreviewInputWho0 defines model for AccessPreviewInput.Who.0.
+type AccessPreviewInputWho0 struct {
+	UserId openapi_types.UUID `json:"userId"`
+}
+
+// AccessPreviewInputWho1 defines model for AccessPreviewInput.Who.1.
+type AccessPreviewInputWho1 struct {
+	Email openapi_types.Email `json:"email"`
+}
+
+// AccessPreviewInputWho2 defines model for AccessPreviewInput.Who.2.
+type AccessPreviewInputWho2 struct {
+	Anonymous AccessPreviewInputWho2Anonymous `json:"anonymous"`
+}
+
+// AccessPreviewInputWho2Anonymous defines model for AccessPreviewInput.Who.2.Anonymous.
+type AccessPreviewInputWho2Anonymous bool
+
+// AccessPreviewInput_Who defines model for AccessPreviewInput.Who.
+type AccessPreviewInput_Who struct {
+	union json.RawMessage
 }
 
 // AccessToken defines model for AccessToken.
 type AccessToken struct {
-	CreatedAt  time.Time          `json:"createdAt"`
-	ExpiresAt  *time.Time         `json:"expiresAt"`
-	Id         openapi_types.UUID `json:"id"`
-	Kind       AccessTokenKind    `json:"kind"`
-	LastUsedAt *time.Time         `json:"lastUsedAt"`
-	Name       string             `json:"name"`
-	Owner      *struct {
+	CreatedAt          time.Time          `json:"createdAt"`
+	DirectoryRateLimit *int               `json:"directoryRateLimit"`
+	ExpiresAt          *time.Time         `json:"expiresAt"`
+	Id                 openapi_types.UUID `json:"id"`
+	Kind               AccessTokenKind    `json:"kind"`
+	LastUsedAt         *time.Time         `json:"lastUsedAt"`
+	Name               string             `json:"name"`
+	Owner              *struct {
 		DisplayName string             `json:"displayName"`
 		Id          openapi_types.UUID `json:"id"`
 		Username    string             `json:"username"`
 	} `json:"owner"`
-	Prefix    string             `json:"prefix"`
-	RateLimit *int               `json:"rateLimit"`
-	RevokedAt *time.Time         `json:"revokedAt"`
-	Routes    []AccessTokenRoute `json:"routes"`
-	UseCount  int                `json:"useCount"`
+	Prefix             string              `json:"prefix"`
+	PreviousValidUntil *time.Time          `json:"previousValidUntil"`
+	RateLimit          *int                `json:"rateLimit"`
+	RevokedAt          *time.Time          `json:"revokedAt"`
+	RotatedAt          *time.Time          `json:"rotatedAt"`
+	Routes             []AccessTokenRoute  `json:"routes"`
+	Scopes             []AccessTokenScopes `json:"scopes"`
+	UseCount           int                 `json:"useCount"`
 }
 
 // AccessTokenKind defines model for AccessToken.Kind.
 type AccessTokenKind string
+
+// AccessTokenScopes defines model for AccessToken.Scopes.
+type AccessTokenScopes string
 
 // AccessTokenList defines model for AccessTokenList.
 type AccessTokenList struct {
@@ -1829,6 +2643,14 @@ type AccessTokenRoute struct {
 	Hostname string             `json:"hostname"`
 	Id       openapi_types.UUID `json:"id"`
 	Name     string             `json:"name"`
+}
+
+// AddRouteGuests defines model for AddRouteGuests.
+type AddRouteGuests struct {
+	Emails    []string   `json:"emails"`
+	ExpiresAt *time.Time `json:"expiresAt"`
+	Note      *string    `json:"note"`
+	Notify    bool       `json:"notify"`
 }
 
 // AdminApplication defines model for AdminApplication.
@@ -1936,30 +2758,33 @@ type AppDeletionSsoProtocol string
 
 // AppRoute defines model for AppRoute.
 type AppRoute struct {
-	Access         AppRouteAccess     `json:"access"`
-	AccessRoles    []string           `json:"accessRoles"`
-	ApplicationId  openapi_types.UUID `json:"applicationId"`
-	Category       string             `json:"category"`
-	DirectoryRoles []string           `json:"directoryRoles"`
-	Enabled        bool               `json:"enabled"`
-	Hostname       string             `json:"hostname"`
-	HostnameLabel  string             `json:"hostnameLabel"`
-	Id             openapi_types.UUID `json:"id"`
-	Ingress        AppRouteIngress    `json:"ingress"`
-	Lease          *AppRouteLease     `json:"lease"`
-	Listed         bool               `json:"listed"`
-	Name           string             `json:"name"`
-	Revision       int                `json:"revision"`
+	Access         AppRouteAccess       `json:"access"`
+	AccessPolicy   AppRouteAccessPolicy `json:"accessPolicy"`
+	AccessRoles    []string             `json:"accessRoles"`
+	ApplicationId  openapi_types.UUID   `json:"applicationId"`
+	Category       string               `json:"category"`
+	DirectoryRoles []string             `json:"directoryRoles"`
+	Enabled        bool                 `json:"enabled"`
+	Hostname       string               `json:"hostname"`
+	HostnameLabel  string               `json:"hostnameLabel"`
+	Id             openapi_types.UUID   `json:"id"`
+	Ingress        AppRouteIngress      `json:"ingress"`
+	Lease          *AppRouteLease       `json:"lease"`
+	Listed         bool                 `json:"listed"`
+	Machine        *AppRouteMachine     `json:"machine"`
+	Name           string               `json:"name"`
+	Revision       int                  `json:"revision"`
 	Rules          []struct {
-		Id      openapi_types.UUID     `json:"id"`
-		Methods []AppRouteRulesMethods `json:"methods"`
-		Mode    AppRouteRulesMode      `json:"mode"`
-		Prefix  string                 `json:"prefix"`
+		Audience *AppRouteRulesAudience `json:"audience,omitempty"`
+		Id       openapi_types.UUID     `json:"id"`
+		Methods  []AppRouteRulesMethods `json:"methods"`
+		Mode     AppRouteRulesMode      `json:"mode"`
+		Prefix   string                 `json:"prefix"`
 	} `json:"rules"`
-	SourceAllowlist []string         `json:"sourceAllowlist"`
-	TokenHeader     *string          `json:"tokenHeader"`
-	UpdatedAt       time.Time        `json:"updatedAt"`
-	Upstream        AppRouteUpstream `json:"upstream"`
+	SourceAllowlist []string          `json:"sourceAllowlist"`
+	TokenHeader     *string           `json:"tokenHeader"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
+	Upstream        *AppRouteUpstream `json:"upstream"`
 }
 
 // AppRouteAccess defines model for AppRoute.Access.
@@ -1968,11 +2793,89 @@ type AppRouteAccess string
 // AppRouteIngress defines model for AppRoute.Ingress.
 type AppRouteIngress string
 
+// AppRouteRulesAudience defines model for AppRoute.Rules.Audience.
+type AppRouteRulesAudience string
+
 // AppRouteRulesMethods defines model for AppRoute.Rules.Methods.
 type AppRouteRulesMethods string
 
 // AppRouteRulesMode defines model for AppRoute.Rules.Mode.
 type AppRouteRulesMode string
+
+// AppRouteAccessPolicy defines model for AppRouteAccessPolicy.
+type AppRouteAccessPolicy struct {
+	Externals struct {
+		Enabled bool `json:"enabled"`
+	} `json:"externals"`
+	Members struct {
+		Enabled   bool `json:"enabled"`
+		RolesOnly bool `json:"rolesOnly"`
+	} `json:"members"`
+	Mode AppRouteAccessPolicyMode `json:"mode"`
+}
+
+// AppRouteAccessPolicyMode defines model for AppRouteAccessPolicy.Mode.
+type AppRouteAccessPolicyMode string
+
+// AppRouteChanged defines model for AppRouteChanged.
+type AppRouteChanged struct {
+	Access         AppRouteChangedAccess  `json:"access"`
+	AccessPolicy   AppRouteAccessPolicy   `json:"accessPolicy"`
+	AccessRoles    []string               `json:"accessRoles"`
+	ApplicationId  openapi_types.UUID     `json:"applicationId"`
+	Category       string                 `json:"category"`
+	DirectoryRoles []string               `json:"directoryRoles"`
+	Enabled        bool                   `json:"enabled"`
+	Hostname       string                 `json:"hostname"`
+	HostnameLabel  string                 `json:"hostnameLabel"`
+	Id             openapi_types.UUID     `json:"id"`
+	Ingress        AppRouteChangedIngress `json:"ingress"`
+	Lease          *AppRouteLease         `json:"lease"`
+	Listed         bool                   `json:"listed"`
+	Machine        *AppRouteMachine       `json:"machine"`
+	Name           string                 `json:"name"`
+	Receipt        RouteChangeReceipt     `json:"receipt"`
+	Revision       int                    `json:"revision"`
+	Rules          []struct {
+		Audience *AppRouteChangedRulesAudience `json:"audience,omitempty"`
+		Id       openapi_types.UUID            `json:"id"`
+		Methods  []AppRouteChangedRulesMethods `json:"methods"`
+		Mode     AppRouteChangedRulesMode      `json:"mode"`
+		Prefix   string                        `json:"prefix"`
+	} `json:"rules"`
+	SourceAllowlist []string          `json:"sourceAllowlist"`
+	TokenHeader     *string           `json:"tokenHeader"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
+	Upstream        *AppRouteUpstream `json:"upstream"`
+}
+
+// AppRouteChangedAccess defines model for AppRouteChanged.Access.
+type AppRouteChangedAccess string
+
+// AppRouteChangedIngress defines model for AppRouteChanged.Ingress.
+type AppRouteChangedIngress string
+
+// AppRouteChangedRulesAudience defines model for AppRouteChanged.Rules.Audience.
+type AppRouteChangedRulesAudience string
+
+// AppRouteChangedRulesMethods defines model for AppRouteChanged.Rules.Methods.
+type AppRouteChangedRulesMethods string
+
+// AppRouteChangedRulesMode defines model for AppRouteChanged.Rules.Mode.
+type AppRouteChangedRulesMode string
+
+// AppRouteConflict defines model for AppRouteConflict.
+type AppRouteConflict struct {
+	At *time.Time `json:"at"`
+	By *struct {
+		Name string `json:"name"`
+	} `json:"by"`
+	ConflictingFields []string              `json:"conflictingFields"`
+	Error             AppRouteConflictError `json:"error"`
+}
+
+// AppRouteConflictError defines model for AppRouteConflict.Error.
+type AppRouteConflictError string
 
 // AppRouteGone defines model for AppRouteGone.
 type AppRouteGone struct {
@@ -1986,23 +2889,31 @@ type AppRouteGoneError string
 // AppRouteGoneReason defines model for AppRouteGone.Reason.
 type AppRouteGoneReason string
 
+// AppRouteHistory defines model for AppRouteHistory.
+type AppRouteHistory struct {
+	NextCursor *int               `json:"nextCursor"`
+	Revisions  []AppRouteRevision `json:"revisions"`
+}
+
 // AppRouteInput defines model for AppRouteInput.
 type AppRouteInput struct {
-	Access          AppRouteInputAccess   `json:"access"`
-	AccessRoles     []string              `json:"accessRoles"`
-	Category        *string               `json:"category,omitempty"`
-	DirectoryRoles  []string              `json:"directoryRoles"`
-	Enabled         bool                  `json:"enabled"`
-	HostnameLabel   string                `json:"hostnameLabel"`
-	Ingress         *AppRouteInputIngress `json:"ingress,omitempty"`
-	Lease           *AppRouteInputLease   `json:"lease,omitempty"`
-	LeaseDevice     *string               `json:"leaseDevice,omitempty"`
-	Listed          bool                  `json:"listed"`
-	Name            string                `json:"name"`
-	Rules           *[]AppRouteRule       `json:"rules,omitempty"`
-	SourceAllowlist []string              `json:"sourceAllowlist"`
-	TokenHeader     *string               `json:"tokenHeader"`
-	Upstream        AppRouteUpstream      `json:"upstream"`
+	Access          *AppRouteInputAccess   `json:"access,omitempty"`
+	AccessPolicy    *AppRouteAccessPolicy  `json:"accessPolicy,omitempty"`
+	AccessRoles     []string               `json:"accessRoles"`
+	Category        *string                `json:"category,omitempty"`
+	DirectoryRoles  []string               `json:"directoryRoles"`
+	Enabled         bool                   `json:"enabled"`
+	HostnameLabel   string                 `json:"hostnameLabel"`
+	Ingress         *AppRouteInputIngress  `json:"ingress,omitempty"`
+	Lease           *AppRouteInputLease    `json:"lease,omitempty"`
+	LeaseDevice     *string                `json:"leaseDevice,omitempty"`
+	Listed          bool                   `json:"listed"`
+	Machine         *AppRouteMachineTarget `json:"machine"`
+	Name            string                 `json:"name"`
+	Rules           *[]AppRouteRule        `json:"rules,omitempty"`
+	SourceAllowlist []string               `json:"sourceAllowlist"`
+	TokenHeader     *string                `json:"tokenHeader"`
+	Upstream        *AppRouteUpstream      `json:"upstream"`
 }
 
 // AppRouteInputAccess defines model for AppRouteInput.Access.
@@ -2025,18 +2936,84 @@ type AppRouteLease struct {
 // AppRouteLeaseKind defines model for AppRouteLease.Kind.
 type AppRouteLeaseKind string
 
+// AppRouteMachine defines model for AppRouteMachine.
+type AppRouteMachine struct {
+	DirectCandidate *string             `json:"directCandidate"`
+	MachineId       openapi_types.UUID  `json:"machineId"`
+	Mode            AppRouteMachineMode `json:"mode"`
+	Service         string              `json:"service"`
+}
+
+// AppRouteMachineMode defines model for AppRouteMachine.Mode.
+type AppRouteMachineMode string
+
+// AppRouteMachineTarget defines model for AppRouteMachineTarget.
+type AppRouteMachineTarget struct {
+	MachineId openapi_types.UUID        `json:"machineId"`
+	Mode      AppRouteMachineTargetMode `json:"mode"`
+	Service   string                    `json:"service"`
+}
+
+// AppRouteMachineTargetMode defines model for AppRouteMachineTarget.Mode.
+type AppRouteMachineTargetMode string
+
+// AppRouteRevision defines model for AppRouteRevision.
+type AppRouteRevision struct {
+	Actor *struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"actor"`
+	Changed   []string               `json:"changed"`
+	CreatedAt time.Time              `json:"createdAt"`
+	Revision  int                    `json:"revision"`
+	Snapshot  *AppRouteSnapshot      `json:"snapshot"`
+	Source    AppRouteRevisionSource `json:"source"`
+}
+
+// AppRouteRevisionSource defines model for AppRouteRevision.Source.
+type AppRouteRevisionSource string
+
 // AppRouteRule defines model for AppRouteRule.
 type AppRouteRule struct {
-	Methods []AppRouteRuleMethods `json:"methods"`
-	Mode    AppRouteRuleMode      `json:"mode"`
-	Prefix  string                `json:"prefix"`
+	Audience *AppRouteRuleAudience `json:"audience,omitempty"`
+	Methods  []AppRouteRuleMethods `json:"methods"`
+	Mode     AppRouteRuleMode      `json:"mode"`
+	Prefix   string                `json:"prefix"`
 }
+
+// AppRouteRuleAudience defines model for AppRouteRule.Audience.
+type AppRouteRuleAudience string
 
 // AppRouteRuleMethods defines model for AppRouteRule.Methods.
 type AppRouteRuleMethods string
 
 // AppRouteRuleMode defines model for AppRouteRule.Mode.
 type AppRouteRuleMode string
+
+// AppRouteSnapshot defines model for AppRouteSnapshot.
+type AppRouteSnapshot struct {
+	Access          AppRouteAccessPolicy    `json:"access"`
+	AccessRoles     []string                `json:"accessRoles"`
+	Category        string                  `json:"category"`
+	DirectoryRoles  []string                `json:"directoryRoles"`
+	Enabled         bool                    `json:"enabled"`
+	HostnameLabel   string                  `json:"hostnameLabel"`
+	Ingress         AppRouteSnapshotIngress `json:"ingress"`
+	Listed          bool                    `json:"listed"`
+	Machine         *AppRouteMachineTarget  `json:"machine"`
+	Name            string                  `json:"name"`
+	Rules           []AppRouteRule          `json:"rules"`
+	SourceAllowlist []string                `json:"sourceAllowlist"`
+	TokenHeader     *string                 `json:"tokenHeader"`
+	Upstream        *AppRouteUpstream       `json:"upstream"`
+	V               AppRouteSnapshotV       `json:"v"`
+}
+
+// AppRouteSnapshotIngress defines model for AppRouteSnapshot.Ingress.
+type AppRouteSnapshotIngress string
+
+// AppRouteSnapshotV defines model for AppRouteSnapshot.V.
+type AppRouteSnapshotV float32
 
 // AppRouteUpstream defines model for AppRouteUpstream.
 type AppRouteUpstream struct {
@@ -2052,25 +3029,19 @@ type AppRouteUpstreamScheme string
 // AppRoutesOverview defines model for AppRoutesOverview.
 type AppRoutesOverview struct {
 	AllowAnyUpstream bool              `json:"allowAnyUpstream"`
-	Changes          []GatewayChange   `json:"changes"`
 	Configured       bool              `json:"configured"`
 	Gateways         []GatewayAgent    `json:"gateways"`
 	InternalSuffix   *string           `json:"internalSuffix"`
 	Networks         []UpstreamNetwork `json:"networks"`
-	OthersPending    bool              `json:"othersPending"`
-	Published        *struct {
-		PublishedAt time.Time `json:"publishedAt"`
-		Version     int       `json:"version"`
-	} `json:"published"`
-	Roles []struct {
+	Roles            []struct {
 		Key   string `json:"key"`
 		Label string `json:"label"`
 	} `json:"roles"`
-	Routes                []AppRoute `json:"routes"`
-	Suffix                *string    `json:"suffix"`
-	UpstreamPolicyChanged bool       `json:"upstreamPolicyChanged"`
-	WanAddress            *string    `json:"wanAddress"`
-	WanConfigured         bool       `json:"wanConfigured"`
+	Routes        []AppRoute  `json:"routes"`
+	Suffix        *string     `json:"suffix"`
+	Sync          GatewaySync `json:"sync"`
+	WanAddress    *string     `json:"wanAddress"`
+	WanConfigured bool        `json:"wanConfigured"`
 }
 
 // Application defines model for Application.
@@ -2192,6 +3163,23 @@ type CliConfig struct {
 // CliConfigClientId defines model for CliConfig.ClientId.
 type CliConfigClientId string
 
+// ConnectToken defines model for ConnectToken.
+type ConnectToken struct {
+	AccessToken string                `json:"access_token"`
+	ExpiresAt   time.Time             `json:"expires_at"`
+	ExpiresIn   int                   `json:"expires_in"`
+	Resource    string                `json:"resource"`
+	TokenType   ConnectTokenTokenType `json:"token_type"`
+}
+
+// ConnectTokenTokenType defines model for ConnectToken.TokenType.
+type ConnectTokenTokenType string
+
+// ConnectTokenRequest defines model for ConnectTokenRequest.
+type ConnectTokenRequest struct {
+	Resource string `json:"resource"`
+}
+
 // CreateApplication defines model for CreateApplication.
 type CreateApplication struct {
 	Category    string  `json:"category"`
@@ -2296,6 +3284,32 @@ type EmailChanged struct {
 	Email string `json:"email"`
 }
 
+// ExternalPattern defines model for ExternalPattern.
+type ExternalPattern struct {
+	Broad   bool                  `json:"broad"`
+	Effect  ExternalPatternEffect `json:"effect"`
+	Id      openapi_types.UUID    `json:"id"`
+	Note    *string               `json:"note"`
+	Pattern string                `json:"pattern"`
+}
+
+// ExternalPatternEffect defines model for ExternalPattern.Effect.
+type ExternalPatternEffect string
+
+// ExternalSettings defines model for ExternalSettings.
+type ExternalSettings struct {
+	ContactEmail          *openapi_types.Email     `json:"contactEmail"`
+	DefaultGrantDays      *int                     `json:"defaultGrantDays"`
+	DefaultSessionSeconds int                      `json:"defaultSessionSeconds"`
+	MaxSessionSeconds     int                      `json:"maxSessionSeconds"`
+	NameMode              ExternalSettingsNameMode `json:"nameMode"`
+	RequestAccess         bool                     `json:"requestAccess"`
+	WelcomeText           *string                  `json:"welcomeText"`
+}
+
+// ExternalSettingsNameMode defines model for ExternalSettings.NameMode.
+type ExternalSettingsNameMode string
+
 // GatewayAgent defines model for GatewayAgent.
 type GatewayAgent struct {
 	AgentId             string     `json:"agentId"`
@@ -2306,21 +3320,15 @@ type GatewayAgent struct {
 	Online              bool       `json:"online"`
 }
 
-// GatewayChange defines model for GatewayChange.
-type GatewayChange struct {
-	Details []struct {
-		Field string  `json:"field"`
-		From  *string `json:"from"`
-		To    *string `json:"to"`
-	} `json:"details"`
-	Fields   []string           `json:"fields"`
-	Hostname string             `json:"hostname"`
-	Kind     GatewayChangeKind  `json:"kind"`
-	RouteId  openapi_types.UUID `json:"routeId"`
+// GatewayConfigInvalid defines model for GatewayConfigInvalid.
+type GatewayConfigInvalid struct {
+	Error   GatewayConfigInvalidError `json:"error"`
+	Problem string                    `json:"problem"`
+	RouteId *openapi_types.UUID       `json:"routeId"`
 }
 
-// GatewayChangeKind defines model for GatewayChange.Kind.
-type GatewayChangeKind string
+// GatewayConfigInvalidError defines model for GatewayConfigInvalid.Error.
+type GatewayConfigInvalidError string
 
 // GatewayProbe defines model for GatewayProbe.
 type GatewayProbe struct {
@@ -2389,6 +3397,30 @@ type GatewayProbeRateLimited struct {
 // GatewayProbeRateLimitedError defines model for GatewayProbeRateLimited.Error.
 type GatewayProbeRateLimitedError string
 
+// GatewaySync defines model for GatewaySync.
+type GatewaySync struct {
+	Agents []struct {
+		AccessGeneration *int      `json:"accessGeneration"`
+		AgentId          string    `json:"agentId"`
+		AppliedVersion   *int      `json:"appliedVersion"`
+		LastError        *string   `json:"lastError"`
+		LastSeenAt       time.Time `json:"lastSeenAt"`
+		Online           bool      `json:"online"`
+		RouteErrors      []struct {
+			Code    string             `json:"code"`
+			RouteId openapi_types.UUID `json:"routeId"`
+		} `json:"routeErrors"`
+	} `json:"agents"`
+	ConfigAt      *time.Time `json:"configAt"`
+	ConfigVersion *int       `json:"configVersion"`
+	Cursor        string     `json:"cursor"`
+	Generation    int        `json:"generation"`
+	NotServed     []struct {
+		Code    string             `json:"code"`
+		RouteId openapi_types.UUID `json:"routeId"`
+	} `json:"notServed"`
+}
+
 // LinkedIdentity defines model for LinkedIdentity.
 type LinkedIdentity struct {
 	CreatedAt  time.Time              `json:"createdAt"`
@@ -2425,10 +3457,38 @@ type NasAccountStatus string
 // NasAccountTier defines model for NasAccount.Tier.
 type NasAccountTier string
 
-// NasPassword defines model for NasPassword.
-type NasPassword struct {
+// NasPasswordChange defines model for NasPasswordChange.
+type NasPasswordChange struct {
 	Password string `json:"password"`
-	Version  int    `json:"version"`
+	Vault    *struct {
+		ChallengeId openapi_types.UUID                 `json:"challengeId"`
+		Credential  NasPasswordChange_Vault_Credential `json:"credential"`
+		Sealed      NasPasswordSealed                  `json:"sealed"`
+	} `json:"vault,omitempty"`
+	Version int `json:"version"`
+}
+
+// NasPasswordChange_Vault_Credential_Response defines model for NasPasswordChange.Vault.Credential.Response.
+type NasPasswordChange_Vault_Credential_Response struct {
+	AttestationObject    *string        `json:"attestationObject,omitempty"`
+	AuthenticatorData    *string        `json:"authenticatorData,omitempty"`
+	ClientDataJSON       string         `json:"clientDataJSON"`
+	Signature            *string        `json:"signature,omitempty"`
+	Transports           *[]string      `json:"transports,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// NasPasswordChangeVaultCredentialType defines model for NasPasswordChange.Vault.Credential.Type.
+type NasPasswordChangeVaultCredentialType string
+
+// NasPasswordChange_Vault_Credential defines model for NasPasswordChange.Vault.Credential.
+type NasPasswordChange_Vault_Credential struct {
+	ClientExtensionResults map[string]any                              `json:"clientExtensionResults"`
+	Id                     string                                      `json:"id"`
+	RawId                  string                                      `json:"rawId"`
+	Response               NasPasswordChange_Vault_Credential_Response `json:"response"`
+	Type                   NasPasswordChangeVaultCredentialType        `json:"type"`
+	AdditionalProperties   map[string]any                              `json:"-"`
 }
 
 // NasPasswordSealed defines model for NasPasswordSealed.
@@ -2465,6 +3525,18 @@ type NewAccessToken struct {
 	Name      string               `json:"name"`
 	RouteIds  []openapi_types.UUID `json:"routeIds"`
 }
+
+// NewRouteServiceToken defines model for NewRouteServiceToken.
+type NewRouteServiceToken struct {
+	DirectoryRateLimit *int                         `json:"directoryRateLimit"`
+	ExpiresAt          *time.Time                   `json:"expiresAt"`
+	Name               string                       `json:"name"`
+	RateLimit          *int                         `json:"rateLimit"`
+	Scopes             []NewRouteServiceTokenScopes `json:"scopes"`
+}
+
+// NewRouteServiceTokenScopes defines model for NewRouteServiceToken.Scopes.
+type NewRouteServiceTokenScopes string
 
 // NotificationSettings defines model for NotificationSettings.
 type NotificationSettings struct {
@@ -2551,13 +3623,48 @@ type OnboardingOutcome string
 
 // Passkey defines model for Passkey.
 type Passkey struct {
-	BackedUp   bool               `json:"backedUp"`
-	CreatedAt  time.Time          `json:"createdAt"`
-	DeviceType string             `json:"deviceType"`
-	Id         openapi_types.UUID `json:"id"`
-	LastUsedAt *time.Time         `json:"lastUsedAt"`
-	Nickname   *string            `json:"nickname"`
-	Provider   *PasskeyProvider   `json:"provider"`
+	BackedUp     bool               `json:"backedUp"`
+	CanSign      bool               `json:"canSign"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	CredentialId string             `json:"credentialId"`
+	DeviceType   string             `json:"deviceType"`
+	Id           openapi_types.UUID `json:"id"`
+	LastUsedAt   *time.Time         `json:"lastUsedAt"`
+	Nickname     *string            `json:"nickname"`
+	Provider     *PasskeyProvider   `json:"provider"`
+	PublicKey    string             `json:"publicKey"`
+}
+
+// PasskeyAssertion defines model for PasskeyAssertion.
+type PasskeyAssertion struct {
+	ChallengeId openapi_types.UUID          `json:"challengeId"`
+	Credential  PasskeyAssertion_Credential `json:"credential"`
+
+	// SessionKey Optional. base64url of the canonical JCS bytes of a `hsulab.session-key/1` document; the assertion's challenge is then base64url(SHA-256(those bytes)) and the document's nonce is this challenge's value.
+	SessionKey *string `json:"sessionKey,omitempty"`
+}
+
+// PasskeyAssertion_Credential_Response defines model for PasskeyAssertion.Credential.Response.
+type PasskeyAssertion_Credential_Response struct {
+	AttestationObject    *string        `json:"attestationObject,omitempty"`
+	AuthenticatorData    *string        `json:"authenticatorData,omitempty"`
+	ClientDataJSON       string         `json:"clientDataJSON"`
+	Signature            *string        `json:"signature,omitempty"`
+	Transports           *[]string      `json:"transports,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// PasskeyAssertionCredentialType defines model for PasskeyAssertion.Credential.Type.
+type PasskeyAssertionCredentialType string
+
+// PasskeyAssertion_Credential defines model for PasskeyAssertion.Credential.
+type PasskeyAssertion_Credential struct {
+	ClientExtensionResults map[string]any                       `json:"clientExtensionResults"`
+	Id                     string                               `json:"id"`
+	RawId                  string                               `json:"rawId"`
+	Response               PasskeyAssertion_Credential_Response `json:"response"`
+	Type                   PasskeyAssertionCredentialType       `json:"type"`
+	AdditionalProperties   map[string]any                       `json:"-"`
 }
 
 // PasskeyProvider defines model for PasskeyProvider.
@@ -2652,15 +3759,93 @@ type ResetMfa struct {
 	Reason string `json:"reason"`
 }
 
+// RevertAppRoute defines model for RevertAppRoute.
+type RevertAppRoute struct {
+	ExpectedRevision int `json:"expectedRevision"`
+	ToRevision       int `json:"toRevision"`
+}
+
+// RotateAccessToken defines model for RotateAccessToken.
+type RotateAccessToken struct {
+	OverlapHours *int `json:"overlapHours,omitempty"`
+}
+
+// RouteAccessRequest defines model for RouteAccessRequest.
+type RouteAccessRequest struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	Email     string             `json:"email"`
+	Id        openapi_types.UUID `json:"id"`
+	Message   *string            `json:"message"`
+	Name      *string            `json:"name"`
+}
+
+// RouteChangeReceipt defines model for RouteChangeReceipt.
+type RouteChangeReceipt struct {
+	ConfigVersion *int `json:"configVersion"`
+	Generation    int  `json:"generation"`
+	Revision      int  `json:"revision"`
+}
+
 // RouteDeleted defines model for RouteDeleted.
 type RouteDeleted struct {
 	GatewayVersion *int           `json:"gatewayVersion"`
 	Ok             RouteDeletedOk `json:"ok"`
-	RemovalPending bool           `json:"removalPending"`
+	Receipt        *struct {
+		ConfigVersion *int `json:"configVersion"`
+		Generation    int  `json:"generation"`
+		Revision      int  `json:"revision"`
+	} `json:"receipt"`
+	RemovalPending bool `json:"removalPending"`
 }
 
 // RouteDeletedOk defines model for RouteDeleted.Ok.
 type RouteDeletedOk bool
+
+// RouteExternals defines model for RouteExternals.
+type RouteExternals struct {
+	Counts struct {
+		Guests   int `json:"guests"`
+		Pending  int `json:"pending"`
+		SignedIn int `json:"signedIn"`
+	} `json:"counts"`
+	Patterns []ExternalPattern `json:"patterns"`
+	Settings ExternalSettings  `json:"settings"`
+}
+
+// RouteGuest defines model for RouteGuest.
+type RouteGuest struct {
+	CreatedAt    time.Time          `json:"createdAt"`
+	Email        string             `json:"email"`
+	ExpiresAt    *time.Time         `json:"expiresAt"`
+	Id           openapi_types.UUID `json:"id"`
+	LastSignInAt *time.Time         `json:"lastSignInAt"`
+	Name         *string            `json:"name"`
+	Note         *string            `json:"note"`
+	Sessions     int                `json:"sessions"`
+	Source       RouteGuestSource   `json:"source"`
+	Status       RouteGuestStatus   `json:"status"`
+}
+
+// RouteGuestSource defines model for RouteGuest.Source.
+type RouteGuestSource string
+
+// RouteGuestStatus defines model for RouteGuest.Status.
+type RouteGuestStatus string
+
+// RouteServiceTokens defines model for RouteServiceTokens.
+type RouteServiceTokens struct {
+	Items []AccessToken `json:"items"`
+}
+
+// RouteSessionsRevoked defines model for RouteSessionsRevoked.
+type RouteSessionsRevoked struct {
+	Guests  int                    `json:"guests"`
+	Members int                    `json:"members"`
+	Ok      RouteSessionsRevokedOk `json:"ok"`
+}
+
+// RouteSessionsRevokedOk defines model for RouteSessionsRevoked.Ok.
+type RouteSessionsRevokedOk bool
 
 // RouteSsoLink defines model for RouteSsoLink.
 type RouteSsoLink struct {
@@ -2736,6 +3921,7 @@ type TotpSetup struct {
 // UpdateAppRoute defines model for UpdateAppRoute.
 type UpdateAppRoute struct {
 	Access           *UpdateAppRouteAccess  `json:"access,omitempty"`
+	AccessPolicy     *AppRouteAccessPolicy  `json:"accessPolicy,omitempty"`
 	AccessRoles      *[]string              `json:"accessRoles,omitempty"`
 	Category         *string                `json:"category,omitempty"`
 	DirectoryRoles   *[]string              `json:"directoryRoles,omitempty"`
@@ -2744,11 +3930,12 @@ type UpdateAppRoute struct {
 	HostnameLabel    *string                `json:"hostnameLabel,omitempty"`
 	Ingress          *UpdateAppRouteIngress `json:"ingress,omitempty"`
 	Listed           *bool                  `json:"listed,omitempty"`
+	Machine          *AppRouteMachineTarget `json:"machine"`
 	Name             *string                `json:"name,omitempty"`
 	Rules            *[]AppRouteRule        `json:"rules,omitempty"`
 	SourceAllowlist  *[]string              `json:"sourceAllowlist,omitempty"`
 	TokenHeader      *string                `json:"tokenHeader"`
-	Upstream         *AppRouteUpstream      `json:"upstream,omitempty"`
+	Upstream         *AppRouteUpstream      `json:"upstream"`
 }
 
 // UpdateAppRouteAccess defines model for UpdateAppRoute.Access.
@@ -2793,6 +3980,12 @@ type UpdateApplicationLink struct {
 	Url   *string   `json:"url,omitempty"`
 }
 
+// UpdateRouteGuest defines model for UpdateRouteGuest.
+type UpdateRouteGuest struct {
+	ExpiresAt *time.Time `json:"expiresAt"`
+	Note      *string    `json:"note"`
+}
+
 // UpdateUser defines model for UpdateUser.
 type UpdateUser struct {
 	ExpectedNasTier *UpdateUserExpectedNasTier `json:"expectedNasTier"`
@@ -2822,11 +4015,36 @@ type UpstreamNetwork struct {
 	Routes int                `json:"routes"`
 }
 
+// UpstreamNetworkDeletion defines model for UpstreamNetworkDeletion.
+type UpstreamNetworkDeletion struct {
+	Network UpstreamNetwork `json:"network"`
+	Relayed []struct {
+		Hostname string             `json:"hostname"`
+		Id       openapi_types.UUID `json:"id"`
+	} `json:"relayed"`
+	Unserved []struct {
+		Hostname string             `json:"hostname"`
+		Id       openapi_types.UUID `json:"id"`
+	} `json:"unserved"`
+}
+
 // UpstreamNetworkInput defines model for UpstreamNetworkInput.
 type UpstreamNetworkInput struct {
 	Cidr  string `json:"cidr"`
 	Label string `json:"label"`
 }
+
+// UpstreamNetworkRemoved defines model for UpstreamNetworkRemoved.
+type UpstreamNetworkRemoved struct {
+	Ok       UpstreamNetworkRemovedOk `json:"ok"`
+	Unserved []struct {
+		Hostname string             `json:"hostname"`
+		Id       openapi_types.UUID `json:"id"`
+	} `json:"unserved"`
+}
+
+// UpstreamNetworkRemovedOk defines model for UpstreamNetworkRemoved.Ok.
+type UpstreamNetworkRemovedOk bool
 
 // User defines model for User.
 type User struct {
@@ -2846,10 +4064,35 @@ type UserNasTier string
 // UserStatus defines model for User.Status.
 type UserStatus string
 
+// UserListItem defines model for UserListItem.
+type UserListItem struct {
+	CreatedAt   time.Time            `json:"createdAt"`
+	DisplayName string               `json:"displayName"`
+	Email       openapi_types.Email  `json:"email"`
+	Id          openapi_types.UUID   `json:"id"`
+	NasTier     *UserListItemNasTier `json:"nasTier"`
+
+	// Passkeys Registered passkeys
+	Passkeys         int                `json:"passkeys"`
+	RecoveryRequired *bool              `json:"recoveryRequired,omitempty"`
+	Roles            []string           `json:"roles"`
+	Status           UserListItemStatus `json:"status"`
+	Username         string             `json:"username"`
+}
+
+// UserListItemNasTier defines model for UserListItem.NasTier.
+type UserListItemNasTier string
+
+// UserListItemStatus defines model for UserListItem.Status.
+type UserListItemStatus string
+
 // UserPage defines model for UserPage.
 type UserPage struct {
-	Items      []User              `json:"items"`
+	Items      []UserListItem      `json:"items"`
 	NextCursor *openapi_types.UUID `json:"nextCursor"`
+
+	// Total Accounts matching the filters, all pages
+	Total int `json:"total"`
 }
 
 // UserSecurity defines model for UserSecurity.
@@ -2863,6 +4106,51 @@ type UserSecurity struct {
 
 // UserSecurityIdentities defines model for UserSecurity.Identities.
 type UserSecurityIdentities string
+
+// GetApiV1AdminAppRoutesSyncParams defines parameters for GetApiV1AdminAppRoutesSync.
+type GetApiV1AdminAppRoutesSyncParams struct {
+	Since *string `form:"since,omitempty" json:"since,omitempty"`
+}
+
+// PatchApiV1AdminAppRoutesId409JSONResponseBody defines the 409 response body for PatchApiV1AdminAppRoutesId for application/json ContentType.
+type PatchApiV1AdminAppRoutesId409JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// PostApiV1AdminAppRoutesIdAccessRequestsRequestIdApproveJSONBody defines body for PostApiV1AdminAppRoutesIdAccessRequestsRequestIdApprove for application/json ContentType.
+type PostApiV1AdminAppRoutesIdAccessRequestsRequestIdApproveJSONBody struct {
+	ExpiresAt *time.Time `json:"expiresAt"`
+}
+
+// PostApiV1AdminAppRoutesIdExternalsPatternsJSONBody defines body for PostApiV1AdminAppRoutesIdExternalsPatterns for application/json ContentType.
+type PostApiV1AdminAppRoutesIdExternalsPatternsJSONBody struct {
+	Effect  PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect `json:"effect"`
+	Note    *string                                                  `json:"note"`
+	Pattern string                                                   `json:"pattern"`
+}
+
+// PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect defines model for PostApiV1AdminAppRoutesIdExternalsPatternsJSONBody.Effect.
+type PostApiV1AdminAppRoutesIdExternalsPatternsJSONBodyEffect string
+
+// GetApiV1AdminAppRoutesIdGuestsParams defines parameters for GetApiV1AdminAppRoutesIdGuests.
+type GetApiV1AdminAppRoutesIdGuestsParams struct {
+	Status *GetApiV1AdminAppRoutesIdGuestsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Q      *string                                     `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// GetApiV1AdminAppRoutesIdGuestsParamsStatus defines parameters for GetApiV1AdminAppRoutesIdGuests.
+type GetApiV1AdminAppRoutesIdGuestsParamsStatus string
+
+// GetApiV1AdminAppRoutesIdHistoryParams defines parameters for GetApiV1AdminAppRoutesIdHistory.
+type GetApiV1AdminAppRoutesIdHistoryParams struct {
+	// Cursor `nextCursor` of the previous page: revisions older than this one.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// PostApiV1AdminAppRoutesIdRevert409JSONResponseBody defines the 409 response body for PostApiV1AdminAppRoutesIdRevert for application/json ContentType.
+type PostApiV1AdminAppRoutesIdRevert409JSONResponseBody struct {
+	union json.RawMessage
+}
 
 // GetApiV1AdminAppsParams defines parameters for GetApiV1AdminApps.
 type GetApiV1AdminAppsParams struct {
@@ -2922,9 +4210,22 @@ type PostApiV1AdminAppsIdSsoSecretJSONBody struct {
 
 // GetApiV1AdminUsersParams defines parameters for GetApiV1AdminUsers.
 type GetApiV1AdminUsersParams struct {
-	Query  *string             `form:"query,omitempty" json:"query,omitempty"`
-	Before *openapi_types.UUID `form:"before,omitempty" json:"before,omitempty"`
+	Query   *string                          `form:"query,omitempty" json:"query,omitempty"`
+	Before  *openapi_types.UUID              `form:"before,omitempty" json:"before,omitempty"`
+	Status  *GetApiV1AdminUsersParamsStatus  `form:"status,omitempty" json:"status,omitempty"`
+	Role    *string                          `form:"role,omitempty" json:"role,omitempty"`
+	Passkey *GetApiV1AdminUsersParamsPasskey `form:"passkey,omitempty" json:"passkey,omitempty"`
+	Sort    *GetApiV1AdminUsersParamsSort    `form:"sort,omitempty" json:"sort,omitempty"`
 }
+
+// GetApiV1AdminUsersParamsStatus defines parameters for GetApiV1AdminUsers.
+type GetApiV1AdminUsersParamsStatus string
+
+// GetApiV1AdminUsersParamsPasskey defines parameters for GetApiV1AdminUsers.
+type GetApiV1AdminUsersParamsPasskey string
+
+// GetApiV1AdminUsersParamsSort defines parameters for GetApiV1AdminUsers.
+type GetApiV1AdminUsersParamsSort string
 
 // PostApiV1MeClientErrorsJSONBody defines body for PostApiV1MeClientErrors for application/json ContentType.
 type PostApiV1MeClientErrorsJSONBody struct {
@@ -3058,35 +4359,6 @@ type PatchApiV1MePushSubscriptionsIdJSONBody struct {
 	Label string `json:"label"`
 }
 
-// PostApiV1MeReauthPasskeyVerifyJSONBody defines body for PostApiV1MeReauthPasskeyVerify for application/json ContentType.
-type PostApiV1MeReauthPasskeyVerifyJSONBody struct {
-	ChallengeId openapi_types.UUID                                `json:"challengeId"`
-	Credential  PostApiV1MeReauthPasskeyVerifyJSONBody_Credential `json:"credential"`
-}
-
-// PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response defines model for PostApiV1MeReauthPasskeyVerifyJSONBody.Credential.Response.
-type PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response struct {
-	AttestationObject    *string        `json:"attestationObject,omitempty"`
-	AuthenticatorData    *string        `json:"authenticatorData,omitempty"`
-	ClientDataJSON       string         `json:"clientDataJSON"`
-	Signature            *string        `json:"signature,omitempty"`
-	Transports           *[]string      `json:"transports,omitempty"`
-	AdditionalProperties map[string]any `json:"-"`
-}
-
-// PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialType defines model for PostApiV1MeReauthPasskeyVerifyJSONBody.Credential.Type.
-type PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialType string
-
-// PostApiV1MeReauthPasskeyVerifyJSONBody_Credential defines model for PostApiV1MeReauthPasskeyVerifyJSONBody.Credential.
-type PostApiV1MeReauthPasskeyVerifyJSONBody_Credential struct {
-	ClientExtensionResults map[string]any                                             `json:"clientExtensionResults"`
-	Id                     string                                                     `json:"id"`
-	RawId                  string                                                     `json:"rawId"`
-	Response               PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response `json:"response"`
-	Type                   PostApiV1MeReauthPasskeyVerifyJSONBodyCredentialType       `json:"type"`
-	AdditionalProperties   map[string]any                                             `json:"-"`
-}
-
 // PostApiV1AdminAppRoutesJSONRequestBody defines body for PostApiV1AdminAppRoutes for application/json ContentType.
 type PostApiV1AdminAppRoutesJSONRequestBody = AppRouteInput
 
@@ -3097,13 +4369,42 @@ type PostApiV1AdminAppRoutesNetworksJSONRequestBody = UpstreamNetworkInput
 type PostApiV1AdminAppRoutesProbeJSONRequestBody = GatewayProbeInput
 
 // PostApiV1AdminAppRoutesPublishJSONRequestBody defines body for PostApiV1AdminAppRoutesPublish for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type PostApiV1AdminAppRoutesPublishJSONRequestBody = PublishGatewayConfig
 
 // PatchApiV1AdminAppRoutesIdJSONRequestBody defines body for PatchApiV1AdminAppRoutesId for application/json ContentType.
 type PatchApiV1AdminAppRoutesIdJSONRequestBody = UpdateAppRoute
 
+// PostApiV1AdminAppRoutesIdAccessPreviewJSONRequestBody defines body for PostApiV1AdminAppRoutesIdAccessPreview for application/json ContentType.
+type PostApiV1AdminAppRoutesIdAccessPreviewJSONRequestBody = AccessPreviewInput
+
+// PostApiV1AdminAppRoutesIdAccessRequestsRequestIdApproveJSONRequestBody defines body for PostApiV1AdminAppRoutesIdAccessRequestsRequestIdApprove for application/json ContentType.
+type PostApiV1AdminAppRoutesIdAccessRequestsRequestIdApproveJSONRequestBody PostApiV1AdminAppRoutesIdAccessRequestsRequestIdApproveJSONBody
+
 // PostApiV1AdminAppRoutesIdDeleteJSONRequestBody defines body for PostApiV1AdminAppRoutesIdDelete for application/json ContentType.
 type PostApiV1AdminAppRoutesIdDeleteJSONRequestBody = DeleteAppRoute
+
+// PutApiV1AdminAppRoutesIdExternalsJSONRequestBody defines body for PutApiV1AdminAppRoutesIdExternals for application/json ContentType.
+type PutApiV1AdminAppRoutesIdExternalsJSONRequestBody = ExternalSettings
+
+// PostApiV1AdminAppRoutesIdExternalsPatternsJSONRequestBody defines body for PostApiV1AdminAppRoutesIdExternalsPatterns for application/json ContentType.
+type PostApiV1AdminAppRoutesIdExternalsPatternsJSONRequestBody PostApiV1AdminAppRoutesIdExternalsPatternsJSONBody
+
+// PostApiV1AdminAppRoutesIdGuestsJSONRequestBody defines body for PostApiV1AdminAppRoutesIdGuests for application/json ContentType.
+type PostApiV1AdminAppRoutesIdGuestsJSONRequestBody = AddRouteGuests
+
+// PatchApiV1AdminAppRoutesIdGuestsGrantIdJSONRequestBody defines body for PatchApiV1AdminAppRoutesIdGuestsGrantId for application/json ContentType.
+type PatchApiV1AdminAppRoutesIdGuestsGrantIdJSONRequestBody = UpdateRouteGuest
+
+// PostApiV1AdminAppRoutesIdRevertJSONRequestBody defines body for PostApiV1AdminAppRoutesIdRevert for application/json ContentType.
+type PostApiV1AdminAppRoutesIdRevertJSONRequestBody = RevertAppRoute
+
+// PostApiV1AdminAppRoutesIdServiceTokensJSONRequestBody defines body for PostApiV1AdminAppRoutesIdServiceTokens for application/json ContentType.
+type PostApiV1AdminAppRoutesIdServiceTokensJSONRequestBody = NewRouteServiceToken
+
+// PostApiV1AdminAppRoutesIdServiceTokensTokenIdRotateJSONRequestBody defines body for PostApiV1AdminAppRoutesIdServiceTokensTokenIdRotate for application/json ContentType.
+type PostApiV1AdminAppRoutesIdServiceTokensTokenIdRotateJSONRequestBody = RotateAccessToken
 
 // PostApiV1AdminAppRoutesIdSsoJSONRequestBody defines body for PostApiV1AdminAppRoutesIdSso for application/json ContentType.
 type PostApiV1AdminAppRoutesIdSsoJSONRequestBody = RouteSsoLink
@@ -3156,6 +4457,9 @@ type PostApiV1MeAccessTokensJSONRequestBody = NewAccessToken
 // PostApiV1MeClientErrorsJSONRequestBody defines body for PostApiV1MeClientErrors for application/json ContentType.
 type PostApiV1MeClientErrorsJSONRequestBody PostApiV1MeClientErrorsJSONBody
 
+// PostApiV1MeConnectTokenJSONRequestBody defines body for PostApiV1MeConnectToken for application/json ContentType.
+type PostApiV1MeConnectTokenJSONRequestBody = ConnectTokenRequest
+
 // PutApiV1MeDirectorySettingsJSONRequestBody defines body for PutApiV1MeDirectorySettings for application/json ContentType.
 type PutApiV1MeDirectorySettingsJSONRequestBody = DirectorySettings
 
@@ -3169,7 +4473,7 @@ type PostApiV1MeEmailVerifyJSONRequestBody PostApiV1MeEmailVerifyJSONBody
 type PostApiV1MeMfaTotpConfirmJSONRequestBody = TotpCode
 
 // PutApiV1MeNasPasswordJSONRequestBody defines body for PutApiV1MeNasPassword for application/json ContentType.
-type PutApiV1MeNasPasswordJSONRequestBody = NasPassword
+type PutApiV1MeNasPasswordJSONRequestBody = NasPasswordChange
 
 // PostApiV1MeNasPasswordStrengthJSONRequestBody defines body for PostApiV1MeNasPasswordStrength for application/json ContentType.
 type PostApiV1MeNasPasswordStrengthJSONRequestBody PostApiV1MeNasPasswordStrengthJSONBody
@@ -3205,10 +4509,502 @@ type PostApiV1MeReauthEmailVerifyJSONRequestBody = ReauthEmail
 type PostApiV1MeReauthMfaVerifyJSONRequestBody = ReauthMfa
 
 // PostApiV1MeReauthPasskeyVerifyJSONRequestBody defines body for PostApiV1MeReauthPasskeyVerify for application/json ContentType.
-type PostApiV1MeReauthPasskeyVerifyJSONRequestBody PostApiV1MeReauthPasskeyVerifyJSONBody
+type PostApiV1MeReauthPasskeyVerifyJSONRequestBody = PasskeyAssertion
 
 // PostApiV1MeUsernameJSONRequestBody defines body for PostApiV1MeUsername for application/json ContentType.
 type PostApiV1MeUsernameJSONRequestBody = ChangeUsername
+
+// Getter for additional properties for NasPasswordChange_Vault_Credential_Response. Returns the specified
+// element and whether it was found
+func (a NasPasswordChange_Vault_Credential_Response) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for NasPasswordChange_Vault_Credential_Response
+func (a *NasPasswordChange_Vault_Credential_Response) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for NasPasswordChange_Vault_Credential_Response to handle AdditionalProperties
+func (a *NasPasswordChange_Vault_Credential_Response) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["attestationObject"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.AttestationObject)
+		if err != nil {
+			return fmt.Errorf("error reading 'attestationObject': %w", err)
+		}
+		delete(object, "attestationObject")
+	}
+
+	if raw, found := object["authenticatorData"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.AuthenticatorData)
+		if err != nil {
+			return fmt.Errorf("error reading 'authenticatorData': %w", err)
+		}
+		delete(object, "authenticatorData")
+	}
+
+	if raw, found := object["clientDataJSON"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ClientDataJSON)
+		if err != nil {
+			return fmt.Errorf("error reading 'clientDataJSON': %w", err)
+		}
+		delete(object, "clientDataJSON")
+	}
+
+	if raw, found := object["signature"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Signature)
+		if err != nil {
+			return fmt.Errorf("error reading 'signature': %w", err)
+		}
+		delete(object, "signature")
+	}
+
+	if raw, found := object["transports"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Transports)
+		if err != nil {
+			return fmt.Errorf("error reading 'transports': %w", err)
+		}
+		delete(object, "transports")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for NasPasswordChange_Vault_Credential_Response to handle AdditionalProperties
+func (a NasPasswordChange_Vault_Credential_Response) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.AttestationObject != nil {
+		object["attestationObject"], err = runtime.JSONMarshal(a.AttestationObject)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'attestationObject': %w", err)
+		}
+	}
+
+	if a.AuthenticatorData != nil {
+		object["authenticatorData"], err = runtime.JSONMarshal(a.AuthenticatorData)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'authenticatorData': %w", err)
+		}
+	}
+
+	object["clientDataJSON"], err = runtime.JSONMarshal(a.ClientDataJSON)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'clientDataJSON': %w", err)
+	}
+
+	if a.Signature != nil {
+		object["signature"], err = runtime.JSONMarshal(a.Signature)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'signature': %w", err)
+		}
+	}
+
+	if a.Transports != nil {
+		object["transports"], err = runtime.JSONMarshal(a.Transports)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'transports': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for NasPasswordChange_Vault_Credential. Returns the specified
+// element and whether it was found
+func (a NasPasswordChange_Vault_Credential) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for NasPasswordChange_Vault_Credential
+func (a *NasPasswordChange_Vault_Credential) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for NasPasswordChange_Vault_Credential to handle AdditionalProperties
+func (a *NasPasswordChange_Vault_Credential) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["clientExtensionResults"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ClientExtensionResults)
+		if err != nil {
+			return fmt.Errorf("error reading 'clientExtensionResults': %w", err)
+		}
+		delete(object, "clientExtensionResults")
+	}
+
+	if raw, found := object["id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Id)
+		if err != nil {
+			return fmt.Errorf("error reading 'id': %w", err)
+		}
+		delete(object, "id")
+	}
+
+	if raw, found := object["rawId"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.RawId)
+		if err != nil {
+			return fmt.Errorf("error reading 'rawId': %w", err)
+		}
+		delete(object, "rawId")
+	}
+
+	if raw, found := object["response"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Response)
+		if err != nil {
+			return fmt.Errorf("error reading 'response': %w", err)
+		}
+		delete(object, "response")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for NasPasswordChange_Vault_Credential to handle AdditionalProperties
+func (a NasPasswordChange_Vault_Credential) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.ClientExtensionResults != nil {
+		object["clientExtensionResults"], err = runtime.JSONMarshal(a.ClientExtensionResults)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'clientExtensionResults': %w", err)
+		}
+	}
+
+	object["id"], err = runtime.JSONMarshal(a.Id)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'id': %w", err)
+	}
+
+	object["rawId"], err = runtime.JSONMarshal(a.RawId)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'rawId': %w", err)
+	}
+
+	object["response"], err = runtime.JSONMarshal(a.Response)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'response': %w", err)
+	}
+
+	object["type"], err = runtime.JSONMarshal(a.Type)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'type': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for PasskeyAssertion_Credential_Response. Returns the specified
+// element and whether it was found
+func (a PasskeyAssertion_Credential_Response) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for PasskeyAssertion_Credential_Response
+func (a *PasskeyAssertion_Credential_Response) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for PasskeyAssertion_Credential_Response to handle AdditionalProperties
+func (a *PasskeyAssertion_Credential_Response) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["attestationObject"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.AttestationObject)
+		if err != nil {
+			return fmt.Errorf("error reading 'attestationObject': %w", err)
+		}
+		delete(object, "attestationObject")
+	}
+
+	if raw, found := object["authenticatorData"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.AuthenticatorData)
+		if err != nil {
+			return fmt.Errorf("error reading 'authenticatorData': %w", err)
+		}
+		delete(object, "authenticatorData")
+	}
+
+	if raw, found := object["clientDataJSON"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ClientDataJSON)
+		if err != nil {
+			return fmt.Errorf("error reading 'clientDataJSON': %w", err)
+		}
+		delete(object, "clientDataJSON")
+	}
+
+	if raw, found := object["signature"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Signature)
+		if err != nil {
+			return fmt.Errorf("error reading 'signature': %w", err)
+		}
+		delete(object, "signature")
+	}
+
+	if raw, found := object["transports"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Transports)
+		if err != nil {
+			return fmt.Errorf("error reading 'transports': %w", err)
+		}
+		delete(object, "transports")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for PasskeyAssertion_Credential_Response to handle AdditionalProperties
+func (a PasskeyAssertion_Credential_Response) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.AttestationObject != nil {
+		object["attestationObject"], err = runtime.JSONMarshal(a.AttestationObject)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'attestationObject': %w", err)
+		}
+	}
+
+	if a.AuthenticatorData != nil {
+		object["authenticatorData"], err = runtime.JSONMarshal(a.AuthenticatorData)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'authenticatorData': %w", err)
+		}
+	}
+
+	object["clientDataJSON"], err = runtime.JSONMarshal(a.ClientDataJSON)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'clientDataJSON': %w", err)
+	}
+
+	if a.Signature != nil {
+		object["signature"], err = runtime.JSONMarshal(a.Signature)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'signature': %w", err)
+		}
+	}
+
+	if a.Transports != nil {
+		object["transports"], err = runtime.JSONMarshal(a.Transports)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'transports': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
+// Getter for additional properties for PasskeyAssertion_Credential. Returns the specified
+// element and whether it was found
+func (a PasskeyAssertion_Credential) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for PasskeyAssertion_Credential
+func (a *PasskeyAssertion_Credential) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for PasskeyAssertion_Credential to handle AdditionalProperties
+func (a *PasskeyAssertion_Credential) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["clientExtensionResults"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ClientExtensionResults)
+		if err != nil {
+			return fmt.Errorf("error reading 'clientExtensionResults': %w", err)
+		}
+		delete(object, "clientExtensionResults")
+	}
+
+	if raw, found := object["id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Id)
+		if err != nil {
+			return fmt.Errorf("error reading 'id': %w", err)
+		}
+		delete(object, "id")
+	}
+
+	if raw, found := object["rawId"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.RawId)
+		if err != nil {
+			return fmt.Errorf("error reading 'rawId': %w", err)
+		}
+		delete(object, "rawId")
+	}
+
+	if raw, found := object["response"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Response)
+		if err != nil {
+			return fmt.Errorf("error reading 'response': %w", err)
+		}
+		delete(object, "response")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for PasskeyAssertion_Credential to handle AdditionalProperties
+func (a PasskeyAssertion_Credential) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.ClientExtensionResults != nil {
+		object["clientExtensionResults"], err = runtime.JSONMarshal(a.ClientExtensionResults)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'clientExtensionResults': %w", err)
+		}
+	}
+
+	object["id"], err = runtime.JSONMarshal(a.Id)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'id': %w", err)
+	}
+
+	object["rawId"], err = runtime.JSONMarshal(a.RawId)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'rawId': %w", err)
+	}
+
+	object["response"], err = runtime.JSONMarshal(a.Response)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'response': %w", err)
+	}
+
+	object["type"], err = runtime.JSONMarshal(a.Type)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'type': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // Getter for additional properties for PostApiV1MeNasPasswordRevealJSONBody_Credential_Response. Returns the specified
 // element and whether it was found
@@ -3948,250 +5744,92 @@ func (a PostApiV1MePasskeysVerifyJSONBody_Credential) MarshalJSON() ([]byte, err
 	return runtime.JSONMarshal(object)
 }
 
-// Getter for additional properties for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response. Returns the specified
-// element and whether it was found
-func (a PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
+// AsAccessPreviewInputWho0 returns the union data inside the AccessPreviewInput_Who as a AccessPreviewInputWho0
+func (t AccessPreviewInput_Who) AsAccessPreviewInputWho0() (AccessPreviewInputWho0, error) {
+	var body AccessPreviewInputWho0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
 }
 
-// Setter for additional properties for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response
-func (a *PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
+// FromAccessPreviewInputWho0 overwrites any union data inside the AccessPreviewInput_Who as the provided AccessPreviewInputWho0
+func (t *AccessPreviewInput_Who) FromAccessPreviewInputWho0(v AccessPreviewInputWho0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
 }
 
-// Override default JSON handling for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response to handle AdditionalProperties
-func (a *PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
+// MergeAccessPreviewInputWho0 performs a merge with any union data inside the AccessPreviewInput_Who, using the provided AccessPreviewInputWho0
+func (t *AccessPreviewInput_Who) MergeAccessPreviewInputWho0(v AccessPreviewInputWho0) error {
+	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
 	}
 
-	if raw, found := object["attestationObject"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AttestationObject)
-		if err != nil {
-			return fmt.Errorf("error reading 'attestationObject': %w", err)
-		}
-		delete(object, "attestationObject")
-	}
-
-	if raw, found := object["authenticatorData"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AuthenticatorData)
-		if err != nil {
-			return fmt.Errorf("error reading 'authenticatorData': %w", err)
-		}
-		delete(object, "authenticatorData")
-	}
-
-	if raw, found := object["clientDataJSON"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientDataJSON)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientDataJSON': %w", err)
-		}
-		delete(object, "clientDataJSON")
-	}
-
-	if raw, found := object["signature"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Signature)
-		if err != nil {
-			return fmt.Errorf("error reading 'signature': %w", err)
-		}
-		delete(object, "signature")
-	}
-
-	if raw, found := object["transports"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Transports)
-		if err != nil {
-			return fmt.Errorf("error reading 'transports': %w", err)
-		}
-		delete(object, "transports")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
 }
 
-// Override default JSON handling for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response to handle AdditionalProperties
-func (a PostApiV1MeReauthPasskeyVerifyJSONBody_Credential_Response) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.AttestationObject != nil {
-		object["attestationObject"], err = runtime.JSONMarshal(a.AttestationObject)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'attestationObject': %w", err)
-		}
-	}
-
-	if a.AuthenticatorData != nil {
-		object["authenticatorData"], err = runtime.JSONMarshal(a.AuthenticatorData)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'authenticatorData': %w", err)
-		}
-	}
-
-	object["clientDataJSON"], err = runtime.JSONMarshal(a.ClientDataJSON)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'clientDataJSON': %w", err)
-	}
-
-	if a.Signature != nil {
-		object["signature"], err = runtime.JSONMarshal(a.Signature)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'signature': %w", err)
-		}
-	}
-
-	if a.Transports != nil {
-		object["transports"], err = runtime.JSONMarshal(a.Transports)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'transports': %w", err)
-		}
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
+// AsAccessPreviewInputWho1 returns the union data inside the AccessPreviewInput_Who as a AccessPreviewInputWho1
+func (t AccessPreviewInput_Who) AsAccessPreviewInputWho1() (AccessPreviewInputWho1, error) {
+	var body AccessPreviewInputWho1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
 }
 
-// Getter for additional properties for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential. Returns the specified
-// element and whether it was found
-func (a PostApiV1MeReauthPasskeyVerifyJSONBody_Credential) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
+// FromAccessPreviewInputWho1 overwrites any union data inside the AccessPreviewInput_Who as the provided AccessPreviewInputWho1
+func (t *AccessPreviewInput_Who) FromAccessPreviewInputWho1(v AccessPreviewInputWho1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
 }
 
-// Setter for additional properties for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential
-func (a *PostApiV1MeReauthPasskeyVerifyJSONBody_Credential) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential to handle AdditionalProperties
-func (a *PostApiV1MeReauthPasskeyVerifyJSONBody_Credential) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
+// MergeAccessPreviewInputWho1 performs a merge with any union data inside the AccessPreviewInput_Who, using the provided AccessPreviewInputWho1
+func (t *AccessPreviewInput_Who) MergeAccessPreviewInputWho1(v AccessPreviewInputWho1) error {
+	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
 	}
 
-	if raw, found := object["clientExtensionResults"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientExtensionResults)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientExtensionResults': %w", err)
-		}
-		delete(object, "clientExtensionResults")
-	}
-
-	if raw, found := object["id"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Id)
-		if err != nil {
-			return fmt.Errorf("error reading 'id': %w", err)
-		}
-		delete(object, "id")
-	}
-
-	if raw, found := object["rawId"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.RawId)
-		if err != nil {
-			return fmt.Errorf("error reading 'rawId': %w", err)
-		}
-		delete(object, "rawId")
-	}
-
-	if raw, found := object["response"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Response)
-		if err != nil {
-			return fmt.Errorf("error reading 'response': %w", err)
-		}
-		delete(object, "response")
-	}
-
-	if raw, found := object["type"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Type)
-		if err != nil {
-			return fmt.Errorf("error reading 'type': %w", err)
-		}
-		delete(object, "type")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
 }
 
-// Override default JSON handling for PostApiV1MeReauthPasskeyVerifyJSONBody_Credential to handle AdditionalProperties
-func (a PostApiV1MeReauthPasskeyVerifyJSONBody_Credential) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
+// AsAccessPreviewInputWho2 returns the union data inside the AccessPreviewInput_Who as a AccessPreviewInputWho2
+func (t AccessPreviewInput_Who) AsAccessPreviewInputWho2() (AccessPreviewInputWho2, error) {
+	var body AccessPreviewInputWho2
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
 
-	if a.ClientExtensionResults != nil {
-		object["clientExtensionResults"], err = runtime.JSONMarshal(a.ClientExtensionResults)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'clientExtensionResults': %w", err)
-		}
-	}
+// FromAccessPreviewInputWho2 overwrites any union data inside the AccessPreviewInput_Who as the provided AccessPreviewInputWho2
+func (t *AccessPreviewInput_Who) FromAccessPreviewInputWho2(v AccessPreviewInputWho2) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
 
-	object["id"], err = runtime.JSONMarshal(a.Id)
+// MergeAccessPreviewInputWho2 performs a merge with any union data inside the AccessPreviewInput_Who, using the provided AccessPreviewInputWho2
+func (t *AccessPreviewInput_Who) MergeAccessPreviewInputWho2(v AccessPreviewInputWho2) error {
+	b, err := runtime.JSONMarshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'id': %w", err)
+		return err
 	}
 
-	object["rawId"], err = runtime.JSONMarshal(a.RawId)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'rawId': %w", err)
-	}
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
 
-	object["response"], err = runtime.JSONMarshal(a.Response)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'response': %w", err)
-	}
+func (t AccessPreviewInput_Who) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
 
-	object["type"], err = runtime.JSONMarshal(a.Type)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'type': %w", err)
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
+func (t *AccessPreviewInput_Who) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
 }
 
 // AsOidcApplicationSettings returns the union data inside the ApplicationSso_Settings as a OidcApplicationSettings
@@ -4353,6 +5991,130 @@ func (t ApplicationSsoSettings) MarshalJSON() ([]byte, error) {
 }
 
 func (t *ApplicationSsoSettings) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsAppRouteConflict returns the union data inside the PatchApiV1AdminAppRoutesId409JSONResponseBody as a AppRouteConflict
+func (t PatchApiV1AdminAppRoutesId409JSONResponseBody) AsAppRouteConflict() (AppRouteConflict, error) {
+	var body AppRouteConflict
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAppRouteConflict overwrites any union data inside the PatchApiV1AdminAppRoutesId409JSONResponseBody as the provided AppRouteConflict
+func (t *PatchApiV1AdminAppRoutesId409JSONResponseBody) FromAppRouteConflict(v AppRouteConflict) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeAppRouteConflict performs a merge with any union data inside the PatchApiV1AdminAppRoutesId409JSONResponseBody, using the provided AppRouteConflict
+func (t *PatchApiV1AdminAppRoutesId409JSONResponseBody) MergeAppRouteConflict(v AppRouteConflict) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsApiError returns the union data inside the PatchApiV1AdminAppRoutesId409JSONResponseBody as a ApiError
+func (t PatchApiV1AdminAppRoutesId409JSONResponseBody) AsApiError() (ApiError, error) {
+	var body ApiError
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromApiError overwrites any union data inside the PatchApiV1AdminAppRoutesId409JSONResponseBody as the provided ApiError
+func (t *PatchApiV1AdminAppRoutesId409JSONResponseBody) FromApiError(v ApiError) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeApiError performs a merge with any union data inside the PatchApiV1AdminAppRoutesId409JSONResponseBody, using the provided ApiError
+func (t *PatchApiV1AdminAppRoutesId409JSONResponseBody) MergeApiError(v ApiError) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PatchApiV1AdminAppRoutesId409JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PatchApiV1AdminAppRoutesId409JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsAppRouteConflict returns the union data inside the PostApiV1AdminAppRoutesIdRevert409JSONResponseBody as a AppRouteConflict
+func (t PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) AsAppRouteConflict() (AppRouteConflict, error) {
+	var body AppRouteConflict
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAppRouteConflict overwrites any union data inside the PostApiV1AdminAppRoutesIdRevert409JSONResponseBody as the provided AppRouteConflict
+func (t *PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) FromAppRouteConflict(v AppRouteConflict) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeAppRouteConflict performs a merge with any union data inside the PostApiV1AdminAppRoutesIdRevert409JSONResponseBody, using the provided AppRouteConflict
+func (t *PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) MergeAppRouteConflict(v AppRouteConflict) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsApiError returns the union data inside the PostApiV1AdminAppRoutesIdRevert409JSONResponseBody as a ApiError
+func (t PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) AsApiError() (ApiError, error) {
+	var body ApiError
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromApiError overwrites any union data inside the PostApiV1AdminAppRoutesIdRevert409JSONResponseBody as the provided ApiError
+func (t *PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) FromApiError(v ApiError) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeApiError performs a merge with any union data inside the PostApiV1AdminAppRoutesIdRevert409JSONResponseBody, using the provided ApiError
+func (t *PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) MergeApiError(v ApiError) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

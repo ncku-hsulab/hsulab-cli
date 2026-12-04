@@ -10,8 +10,8 @@ hsulab route update <id|hostname|label> [flags]
 
 ```
   hsulab route update heron-0c41f7aa --access roles --role member
-  hsulab route update notebook --upstream 10.70.20.15:8888 --publish
-  hsulab route update notebook --disable --publish
+  hsulab route update notebook --upstream 10.70.20.15:8888
+  hsulab route update notebook --disable
 ```
 
 ### Options
@@ -29,7 +29,6 @@ hsulab route update <id|hostname|label> [flags]
       --listed[=true|false]      show it in the Portal's app directory
       --name string              display name
       --protocol string          upstream protocol: http or https
-      --publish[=true|false]     publish the gateway configuration afterwards
       --role strings             role allowed when --access roles (repeatable)
       --rule stringArray         path rule PREFIX[:METHODS]=MODE, MODE is public, sso, sso-or-token or token (repeatable)
       --subdomain string         new hostname label

@@ -1,6 +1,168 @@
 {
   "components": {
     "schemas": {
+      "AccessPreview": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "allowed_anonymous",
+              "sign_in_required",
+              "token_required",
+              "denied"
+            ]
+          },
+          "identity": {
+            "type": "boolean"
+          },
+          "requirement": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "rule": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "prefix",
+              "methods"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subject": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "anonymous",
+                  "member",
+                  "guest"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ]
+          }
+        },
+        "required": [
+          "outcome",
+          "identity",
+          "requirement",
+          "audience",
+          "rule",
+          "reasons",
+          "subject"
+        ]
+      },
+      "AccessPreviewInput": {
+        "type": "object",
+        "properties": {
+          "who": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "userId"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "anonymous": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "required": [
+                  "anonymous"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "default": "/"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "OPTIONS"
+            ],
+            "default": "GET"
+          }
+        },
+        "required": [
+          "who"
+        ],
+        "additionalProperties": false
+      },
       "AccessToken": {
         "type": "object",
         "properties": {
@@ -50,7 +212,23 @@
               "$ref": "#/components/schemas/AccessTokenRoute"
             }
           },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "GATEWAY",
+                "DIRECTORY"
+              ]
+            }
+          },
           "rateLimit": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "directoryRateLimit": {
             "type": [
               "integer",
               "null"
@@ -80,6 +258,20 @@
           "useCount": {
             "type": "integer"
           },
+          "rotatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "previousValidUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -92,11 +284,15 @@
           "kind",
           "owner",
           "routes",
+          "scopes",
           "rateLimit",
+          "directoryRateLimit",
           "expiresAt",
           "revokedAt",
           "lastUsedAt",
           "useCount",
+          "rotatedAt",
+          "previousValidUntil",
           "createdAt"
         ]
       },
@@ -140,6 +336,43 @@
           "name",
           "hostname"
         ]
+      },
+      "AddRouteGuests": {
+        "type": "object",
+        "properties": {
+          "emails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 320
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "emails",
+          "expiresAt",
+          "notify"
+        ],
+        "additionalProperties": false
       },
       "AdminApplication": {
         "allOf": [
@@ -493,8 +726,21 @@
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "enabled": {
             "type": "boolean"
+          },
+          "accessPolicy": {
+            "$ref": "#/components/schemas/AppRouteAccessPolicy"
           },
           "access": {
             "type": "string",
@@ -574,7 +820,9 @@
           "hostname",
           "ingress",
           "upstream",
+          "machine",
           "enabled",
+          "accessPolicy",
           "access",
           "accessRoles",
           "sourceAllowlist",
@@ -585,6 +833,114 @@
           "tokenHeader",
           "lease",
           "updatedAt"
+        ]
+      },
+      "AppRouteAccessPolicy": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "SIGN_IN"
+            ]
+          },
+          "members": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "rolesOnly": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled",
+              "rolesOnly"
+            ],
+            "additionalProperties": false
+          },
+          "externals": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "mode",
+          "members",
+          "externals"
+        ],
+        "additionalProperties": false
+      },
+      "AppRouteChanged": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppRoute"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "receipt": {
+                "$ref": "#/components/schemas/RouteChangeReceipt"
+              }
+            },
+            "required": [
+              "receipt"
+            ]
+          }
+        ]
+      },
+      "AppRouteConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "route_revision_conflict"
+            ]
+          },
+          "conflictingFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "by": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "error",
+          "conflictingFields",
+          "by",
+          "at"
         ]
       },
       "AppRouteGone": {
@@ -609,6 +965,27 @@
           "reason"
         ]
       },
+      "AppRouteHistory": {
+        "type": "object",
+        "properties": {
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppRouteRevision"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "revisions",
+          "nextCursor"
+        ]
+      },
       "AppRouteInput": {
         "type": "object",
         "properties": {
@@ -628,13 +1005,26 @@
               "INTERNAL",
               "WAN"
             ],
-            "default": "INTERNAL"
+            "default": "WAN"
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachineTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "enabled": {
             "type": "boolean"
+          },
+          "accessPolicy": {
+            "$ref": "#/components/schemas/AppRouteAccessPolicy"
           },
           "access": {
             "type": "string",
@@ -711,7 +1101,6 @@
           "hostnameLabel",
           "upstream",
           "enabled",
-          "access",
           "accessRoles",
           "sourceAllowlist",
           "listed",
@@ -760,6 +1149,116 @@
           "device"
         ]
       },
+      "AppRouteMachine": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppRouteMachineTarget"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "directCandidate": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "directCandidate"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AppRouteMachineTarget": {
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "DIRECT",
+              "TUNNEL"
+            ]
+          }
+        },
+        "required": [
+          "machineId",
+          "service",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "AppRouteRevision": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "WEB",
+              "CLI",
+              "LEASE",
+              "REVERT",
+              "SYSTEM",
+              "MIGRATION",
+              "MACHINE"
+            ]
+          },
+          "actor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/AppRouteSnapshot"
+          }
+        },
+        "required": [
+          "revision",
+          "changed",
+          "source",
+          "actor",
+          "createdAt",
+          "snapshot"
+        ]
+      },
       "AppRouteRule": {
         "type": "object",
         "properties": {
@@ -792,6 +1291,15 @@
               "SSO_OR_TOKEN",
               "TOKEN"
             ]
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "ANY",
+              "MEMBERS",
+              "EXTERNALS"
+            ],
+            "default": "ANY"
           }
         },
         "required": [
@@ -801,8 +1309,110 @@
         ],
         "additionalProperties": false
       },
+      "AppRouteSnapshot": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "v": {
+            "type": "number",
+            "enum": [
+              2
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "hostnameLabel": {
+            "type": "string"
+          },
+          "ingress": {
+            "type": "string",
+            "enum": [
+              "INTERNAL",
+              "WAN"
+            ]
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/AppRouteUpstream"
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachineTarget"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "access": {
+            "$ref": "#/components/schemas/AppRouteAccessPolicy"
+          },
+          "accessRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourceAllowlist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "listed": {
+            "type": "boolean"
+          },
+          "directoryRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "category": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppRouteRule"
+            }
+          },
+          "tokenHeader": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "v",
+          "name",
+          "hostnameLabel",
+          "ingress",
+          "upstream",
+          "enabled",
+          "access",
+          "accessRoles",
+          "sourceAllowlist",
+          "listed",
+          "directoryRoles",
+          "category",
+          "rules",
+          "tokenHeader"
+        ]
+      },
       "AppRouteUpstream": {
-        "type": "object",
+        "type": [
+          "object",
+          "null"
+        ],
         "properties": {
           "scheme": {
             "type": "string",
@@ -852,9 +1462,6 @@
           "allowAnyUpstream": {
             "type": "boolean"
           },
-          "upstreamPolicyChanged": {
-            "type": "boolean"
-          },
           "suffix": {
             "type": [
               "string",
@@ -897,39 +1504,14 @@
               "$ref": "#/components/schemas/AppRoute"
             }
           },
-          "published": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "properties": {
-              "version": {
-                "type": "integer"
-              },
-              "publishedAt": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "required": [
-              "version",
-              "publishedAt"
-            ]
-          },
-          "changes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GatewayChange"
-            }
-          },
-          "othersPending": {
-            "type": "boolean"
-          },
           "gateways": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GatewayAgent"
             }
+          },
+          "sync": {
+            "$ref": "#/components/schemas/GatewaySync"
           }
         },
         "required": [
@@ -937,16 +1519,13 @@
           "wanAddress",
           "wanConfigured",
           "allowAnyUpstream",
-          "upstreamPolicyChanged",
           "suffix",
           "internalSuffix",
           "roles",
           "networks",
           "routes",
-          "published",
-          "changes",
-          "othersPending",
-          "gateways"
+          "gateways",
+          "sync"
         ]
       },
       "Application": {
@@ -1353,6 +1932,51 @@
           "websiteApiBase"
         ]
       },
+      "ConnectToken": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "expires_at",
+          "resource"
+        ]
+      },
+      "ConnectTokenRequest": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string",
+            "maxLength": 200,
+            "format": "uri"
+          }
+        },
+        "required": [
+          "resource"
+        ],
+        "additionalProperties": false
+      },
       "CreateApplication": {
         "type": "object",
         "properties": {
@@ -1618,6 +2242,100 @@
           "email"
         ]
       },
+      "ExternalPattern": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "DENY"
+            ]
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "broad": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "effect",
+          "pattern",
+          "note",
+          "broad"
+        ]
+      },
+      "ExternalSettings": {
+        "type": "object",
+        "properties": {
+          "requestAccess": {
+            "type": "boolean"
+          },
+          "maxSessionSeconds": {
+            "type": "integer",
+            "minimum": 3600,
+            "maximum": 2592000
+          },
+          "defaultSessionSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2592000
+          },
+          "nameMode": {
+            "type": "string",
+            "enum": [
+              "OFF",
+              "OPTIONAL",
+              "REQUIRED"
+            ]
+          },
+          "welcomeText": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254,
+            "format": "email"
+          },
+          "defaultGrantDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 3650
+          }
+        },
+        "required": [
+          "requestAccess",
+          "maxSessionSeconds",
+          "defaultSessionSeconds",
+          "nameMode",
+          "welcomeText",
+          "contactEmail",
+          "defaultGrantDays"
+        ],
+        "additionalProperties": false
+      },
       "GatewayAgent": {
         "type": "object",
         "properties": {
@@ -1660,65 +2378,30 @@
           "online"
         ]
       },
-      "GatewayChange": {
+      "GatewayConfigInvalid": {
         "type": "object",
         "properties": {
-          "routeId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "hostname": {
-            "type": "string"
-          },
-          "kind": {
+          "error": {
             "type": "string",
             "enum": [
-              "added",
-              "removed",
-              "changed"
+              "gateway_config_invalid"
             ]
           },
-          "fields": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "problem": {
+            "type": "string"
           },
-          "details": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "field": {
-                  "type": "string"
-                },
-                "from": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "to": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "field",
-                "from",
-                "to"
-              ]
-            }
+          "routeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
-          "routeId",
-          "hostname",
-          "kind",
-          "fields",
-          "details"
+          "error",
+          "problem",
+          "routeId"
         ]
       },
       "GatewayProbe": {
@@ -1926,6 +2609,122 @@
           "retryAfter"
         ]
       },
+      "GatewaySync": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "configVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "configAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "online": {
+                  "type": "boolean"
+                },
+                "appliedVersion": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "accessGeneration": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "lastSeenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "routeErrors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "routeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "code": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "routeId",
+                      "code"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "agentId",
+                "online",
+                "appliedVersion",
+                "accessGeneration",
+                "lastSeenAt",
+                "lastError",
+                "routeErrors"
+              ]
+            }
+          },
+          "notServed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "routeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "routeId",
+                "code"
+              ]
+            }
+          }
+        },
+        "required": [
+          "cursor",
+          "configVersion",
+          "configAt",
+          "generation",
+          "agents",
+          "notServed"
+        ]
+      },
       "LinkedIdentity": {
         "type": "object",
         "properties": {
@@ -2038,7 +2837,7 @@
           "errorCode"
         ]
       },
-      "NasPassword": {
+      "NasPasswordChange": {
         "type": "object",
         "properties": {
           "version": {
@@ -2049,6 +2848,83 @@
             "type": "string",
             "minLength": 16,
             "maxLength": 127
+          },
+          "vault": {
+            "type": "object",
+            "properties": {
+              "challengeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "credential": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "public-key"
+                    ]
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string"
+                      },
+                      "attestationObject": {
+                        "type": "string"
+                      },
+                      "authenticatorData": {
+                        "type": "string"
+                      },
+                      "signature": {
+                        "type": "string"
+                      },
+                      "transports": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "clientDataJSON"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "id",
+                  "rawId",
+                  "type",
+                  "response",
+                  "clientExtensionResults"
+                ],
+                "additionalProperties": {}
+              },
+              "sealed": {
+                "$ref": "#/components/schemas/NasPasswordSealed"
+              }
+            },
+            "required": [
+              "challengeId",
+              "credential",
+              "sealed"
+            ]
           }
         },
         "required": [
@@ -2183,6 +3059,59 @@
         ],
         "additionalProperties": false
       },
+      "NewRouteServiceToken": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "GATEWAY",
+                "DIRECTORY"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "rateLimit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000,
+            "default": null
+          },
+          "directoryRateLimit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 60,
+            "maximum": 6000,
+            "default": null
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "default": null
+          }
+        },
+        "required": [
+          "name",
+          "scopes"
+        ],
+        "additionalProperties": false
+      },
       "NotificationSettings": {
         "type": "object",
         "properties": {
@@ -2198,6 +3127,8 @@
                     "security",
                     "membership",
                     "mailbox",
+                    "connect",
+                    "alerts",
                     "system"
                   ]
                 },
@@ -2484,6 +3415,15 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "credentialId": {
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string"
+          },
+          "canSign": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2493,7 +3433,90 @@
           "deviceType",
           "backedUp",
           "createdAt",
-          "lastUsedAt"
+          "lastUsedAt",
+          "credentialId",
+          "publicKey",
+          "canSign"
+        ]
+      },
+      "PasskeyAssertion": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credential": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "rawId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "public-key"
+                ]
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string"
+                  },
+                  "attestationObject": {
+                    "type": "string"
+                  },
+                  "authenticatorData": {
+                    "type": "string"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "clientDataJSON"
+                ],
+                "additionalProperties": {}
+              },
+              "clientExtensionResults": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response",
+              "clientExtensionResults"
+            ],
+            "additionalProperties": {}
+          },
+          "sessionKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Optional. base64url of the canonical JCS bytes of a `hsulab.session-key/1` document; the assertion's challenge is then base64url(SHA-256(those bytes)) and the document's nonce is this challenge's value."
+          }
+        },
+        "required": [
+          "challengeId",
+          "credential"
         ]
       },
       "PasskeyProvider": {
@@ -2529,11 +3552,7 @@
             ],
             "exclusiveMinimum": 0
           }
-        },
-        "required": [
-          "expectedVersion"
-        ],
-        "additionalProperties": false
+        }
       },
       "PublishedGatewayConfig": {
         "type": "object",
@@ -2777,6 +3796,96 @@
           "reason"
         ]
       },
+      "RevertAppRoute": {
+        "type": "object",
+        "properties": {
+          "toRevision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "toRevision",
+          "expectedRevision"
+        ],
+        "additionalProperties": false
+      },
+      "RotateAccessToken": {
+        "type": "object",
+        "properties": {
+          "overlapHours": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24,
+            "default": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "RouteAccessRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "message",
+          "createdAt"
+        ]
+      },
+      "RouteChangeReceipt": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "configVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "exclusiveMinimum": 0
+          },
+          "generation": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "revision",
+          "configVersion",
+          "generation"
+        ]
+      },
       "RouteDeleted": {
         "type": "object",
         "properties": {
@@ -2794,12 +3903,174 @@
           },
           "removalPending": {
             "type": "boolean"
+          },
+          "receipt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RouteChangeReceipt"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
           }
         },
         "required": [
           "ok",
           "gatewayVersion",
-          "removalPending"
+          "removalPending",
+          "receipt"
+        ]
+      },
+      "RouteExternals": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/ExternalSettings"
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExternalPattern"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "guests": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "signedIn": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "guests",
+              "pending",
+              "signedIn"
+            ]
+          }
+        },
+        "required": [
+          "settings",
+          "patterns",
+          "counts"
+        ]
+      },
+      "RouteGuest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "LIST",
+              "PATTERN",
+              "REQUEST",
+              "INVITE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSignInAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "source",
+          "status",
+          "expiresAt",
+          "lastSignInAt",
+          "sessions",
+          "note",
+          "createdAt"
+        ]
+      },
+      "RouteServiceTokens": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessToken"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "RouteSessionsRevoked": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "members": {
+            "type": "integer"
+          },
+          "guests": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "members",
+          "guests"
         ]
       },
       "RouteSsoLink": {
@@ -2865,6 +4136,8 @@
                     "security",
                     "membership",
                     "mailbox",
+                    "connect",
+                    "alerts",
                     "system"
                   ]
                 },
@@ -2887,7 +4160,7 @@
               ],
               "additionalProperties": false
             },
-            "maxItems": 15
+            "maxItems": 21
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
@@ -3013,8 +4286,21 @@
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppRouteMachineTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "enabled": {
             "type": "boolean"
+          },
+          "accessPolicy": {
+            "$ref": "#/components/schemas/AppRouteAccessPolicy"
           },
           "access": {
             "type": "string",
@@ -3204,6 +4490,26 @@
         },
         "additionalProperties": false
       },
+      "UpdateRouteGuest": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateUser": {
         "type": "object",
         "properties": {
@@ -3285,6 +4591,57 @@
           "routes"
         ]
       },
+      "UpstreamNetworkDeletion": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "$ref": "#/components/schemas/UpstreamNetwork"
+          },
+          "unserved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname"
+              ]
+            }
+          },
+          "relayed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname"
+              ]
+            }
+          }
+        },
+        "required": [
+          "network",
+          "unserved",
+          "relayed"
+        ]
+      },
       "UpstreamNetworkInput": {
         "type": "object",
         "properties": {
@@ -3304,6 +4661,40 @@
           "label"
         ],
         "additionalProperties": false
+      },
+      "UpstreamNetworkRemoved": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "unserved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname"
+              ]
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "unserved"
+        ]
       },
       "User": {
         "type": "object",
@@ -3360,13 +4751,37 @@
           "roles"
         ]
       },
+      "UserListItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "passkeys": {
+                "type": "integer",
+                "description": "Registered passkeys"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "passkeys",
+              "createdAt"
+            ]
+          }
+        ]
+      },
       "UserPage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/User"
+              "$ref": "#/components/schemas/UserListItem"
             }
           },
           "nextCursor": {
@@ -3375,11 +4790,16 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Accounts matching the filters, all pages"
           }
         },
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "total"
         ]
       },
       "UserSecurity": {
@@ -3497,6 +4917,7 @@
         }
       },
       "post": {
+        "description": "Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -3513,7 +4934,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AppRoute"
+                  "$ref": "#/components/schemas/AppRouteChanged"
                 }
               }
             }
@@ -3548,12 +4969,32 @@
               }
             }
           },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "409": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConfigInvalid"
                 }
               }
             }
@@ -3623,12 +5064,23 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/v1/admin/app-routes/networks/{id}/delete": {
       "post": {
+        "description": "Removes an approved network, never refused while routes use it: routes no other network covers stay saved but are left out of the gateway configuration (sync status network_not_approved), as GET …/deletion lists.",
         "parameters": [
           {
             "schema": {
@@ -3646,7 +5098,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ok"
+                  "$ref": "#/components/schemas/UpstreamNetworkRemoved"
                 }
               }
             }
@@ -3681,7 +5133,65 @@
               }
             }
           },
-          "409": {
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/networks/{id}/deletion": {
+      "get": {
+        "description": "What removing this approved network changes. Nothing changes.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamNetworkDeletion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -3821,7 +5331,8 @@
     },
     "/api/v1/admin/app-routes/publish": {
       "post": {
-        "description": "Publishes the whole desired configuration. Members may publish only when every pending change belongs to their own apps; otherwise 409 others_pending.",
+        "deprecated": true,
+        "description": "Deprecated no-op, kept so older CLIs keep working: every route change takes effect when it is saved. Answers with the current configuration version (compiling first when a deployment setting changed).",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -3872,8 +5383,49 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/sync": {
+      "get": {
+        "description": "Where the gateways stand: the newest configuration version and access generation, and what each agent acked. With `since` (a previous `cursor`) it waits up to 20 s for a change and answers 204 when there was none.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "required": false,
+            "name": "since",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewaySync"
+                }
+              }
+            }
           },
-          "409": {
+          "204": {
+            "description": "Nothing changed while waiting"
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -3888,6 +5440,7 @@
     },
     "/api/v1/admin/app-routes/{id}": {
       "patch": {
+        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.",
         "parameters": [
           {
             "schema": {
@@ -3915,7 +5468,668 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AppRoute"
+                  "$ref": "#/components/schemas/AppRouteChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AppRouteConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/access-preview": {
+      "post": {
+        "description": "What the gateway would decide for this person, path and method right now, with the reasons in order. Uses the same rule matcher as the gateway.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessPreviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/access-requests": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RouteAccessRequest"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/access-requests/{requestId}/approve": {
+      "post": {
+        "description": "Adds the person to the guest list and emails them the app's address.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "requestId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expiresAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/access-requests/{requestId}/decline": {
+      "post": {
+        "description": "Declines; the person may ask again after 7 days.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "requestId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/delete": {
+      "post": {
+        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Like every change it takes effect at once.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAppRoute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/externals": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteExternals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "description": "External people's sign-in settings for the route; the stay is at most 30 days.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteExternals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/externals/patterns": {
+      "post": {
+        "description": "Adds an allow or deny rule: `*@example.edu`, `*@*.example.edu` or one address. `*@*` and single-label domains are refused.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "effect": {
+                    "type": "string",
+                    "enum": [
+                      "ALLOW",
+                      "DENY"
+                    ]
+                  },
+                  "pattern": {
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "effect",
+                  "pattern"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteExternals"
                 }
               }
             }
@@ -3973,9 +6187,187 @@
         }
       }
     },
-    "/api/v1/admin/app-routes/{id}/delete": {
+    "/api/v1/admin/app-routes/{id}/externals/patterns/{patternId}/delete": {
       "post": {
-        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. The removal takes effect at once: it alone is published on top of the last published configuration, leaving other pending changes unpublished.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "patternId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteExternals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/guests": {
+      "get": {
+        "description": "The guest list: everyone admitted, by invitation, approval, pattern or by hand.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "active",
+                "expiring",
+                "expired",
+                "revoked"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RouteGuest"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "description": "Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.",
         "parameters": [
           {
             "schema": {
@@ -3992,7 +6384,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeleteAppRoute"
+                "$ref": "#/components/schemas/AddRouteGuests"
               }
             }
           }
@@ -4003,7 +6395,443 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RouteDeleted"
+                  "type": "object",
+                  "properties": {
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "existing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "invalid": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "added",
+                    "existing",
+                    "invalid",
+                    "members"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/guests/{grantId}": {
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "grantId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRouteGuest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/guests/{grantId}/delete": {
+      "post": {
+        "description": "Removes the entry (and its sessions). A pattern may let the person in again; revoke to keep them out.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "grantId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/guests/{grantId}/restore": {
+      "post": {
+        "description": "Lets a revoked guest in again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "grantId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/guests/{grantId}/revoke": {
+      "post": {
+        "description": "Revokes the guest: signed out at once, and kept as a denial (a pattern cannot let them back in).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "grantId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/guests/{grantId}/sessions/revoke": {
+      "post": {
+        "description": "Signs the guest out of this app on every device.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "grantId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -4112,6 +6940,543 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AppRouteGone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/history": {
+      "get": {
+        "description": "The route's revisions, newest first, 20 at a time (up to 50 are kept, for 180 days).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,9}$",
+              "description": "`nextCursor` of the previous page: revisions older than this one."
+            },
+            "required": false,
+            "description": "`nextCursor` of the previous page: revisions older than this one.",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRouteHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/revert": {
+      "post": {
+        "description": "復原 and 還原成這個版本: puts the fields changed after `toRevision` back as they were then, as a new revision that takes effect at once. Validated again like any change (networks and blocks may have changed since). 409 when the route is no longer at `expectedRevision`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevertAppRoute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRouteChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AppRouteConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/service-tokens": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteServiceTokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "description": "Creates a service token for this route; the secret is shown once.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRouteServiceToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccessToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "tokenId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "tokenId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateAccessToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccessToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/app-routes/{id}/sessions/revoke": {
+      "post": {
+        "description": "「登出所有人」: ends every member and external person's session on this app at once; they sign in again on the next visit.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteSessionsRevoked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -4472,7 +7837,7 @@
     },
     "/api/v1/admin/apps/{id}/delete": {
       "post": {
-        "description": "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too and its removal is published at once (only that removal).",
+        "description": "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too, which takes effect at once like every route change.",
         "parameters": [
           {
             "schema": {
@@ -5905,6 +9270,7 @@
     },
     "/api/v1/admin/users": {
       "get": {
+        "description": "Accounts, 50 per page. Filters combine; `total` counts every matching account. With `sort=name` or `oldest` the cursor still pages through the same order.",
         "parameters": [
           {
             "schema": {
@@ -5922,6 +9288,54 @@
             },
             "required": false,
             "name": "before",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACTIVE",
+                "DISABLED"
+              ]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9:_-]{0,39}$"
+            },
+            "required": false,
+            "name": "role",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ]
+            },
+            "required": false,
+            "name": "passkey",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest",
+                "name"
+              ],
+              "default": "newest"
+            },
+            "required": false,
+            "name": "sort",
             "in": "query"
           }
         ],
@@ -6858,7 +10272,6 @@
                   "route": {
                     "type": "string",
                     "enum": [
-                      "/apps",
                       "/mailbox",
                       "/account",
                       "/account/nas",
@@ -6881,7 +10294,15 @@
                       "/status",
                       "/cli",
                       "/cli/devices",
-                      "/admin/audit"
+                      "/admin/audit",
+                      "/docs/gateway",
+                      "/connect",
+                      "/security/signing",
+                      "/",
+                      "/services/apps",
+                      "/services/routes",
+                      "/admin",
+                      "/admin/connect"
                     ]
                   },
                   "code": {
@@ -6957,6 +10378,86 @@
             }
           },
           "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/connect-token": {
+      "post": {
+        "tags": [
+          "connect-bridge"
+        ],
+        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -7672,7 +11173,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NasPassword"
+                "$ref": "#/components/schemas/NasPasswordChange"
               }
             }
           }
@@ -9266,82 +12767,13 @@
     },
     "/api/v1/me/reauth/passkey/verify": {
       "post": {
+        "description": "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2), with the same checks and errors as Passkey sign-in; its `expiresAt` may not outlive this session.",
         "requestBody": {
           "description": "OK",
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "challengeId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "credential": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 4096
-                      },
-                      "rawId": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 4096
-                      },
-                      "type": {
-                        "type": "string",
-                        "enum": [
-                          "public-key"
-                        ]
-                      },
-                      "response": {
-                        "type": "object",
-                        "properties": {
-                          "clientDataJSON": {
-                            "type": "string"
-                          },
-                          "attestationObject": {
-                            "type": "string"
-                          },
-                          "authenticatorData": {
-                            "type": "string"
-                          },
-                          "signature": {
-                            "type": "string"
-                          },
-                          "transports": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "required": [
-                          "clientDataJSON"
-                        ],
-                        "additionalProperties": {}
-                      },
-                      "clientExtensionResults": {
-                        "type": "object",
-                        "additionalProperties": {}
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "rawId",
-                      "type",
-                      "response",
-                      "clientExtensionResults"
-                    ],
-                    "additionalProperties": {}
-                  }
-                },
-                "required": [
-                  "challengeId",
-                  "credential"
-                ]
+                "$ref": "#/components/schemas/PasskeyAssertion"
               }
             }
           }

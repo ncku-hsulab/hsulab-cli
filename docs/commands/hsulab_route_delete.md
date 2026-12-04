@@ -4,8 +4,7 @@ Delete a route; the gateway stops serving it at once
 
 ### Synopsis
 
-Delete a route and its 應用目錄 entry. The removal takes effect immediately: the Portal
-publishes only this removal to the gateway, without anyone's other pending changes.
+Delete a route and its 應用目錄 entry. The removal takes effect immediately.
 
 A linked single sign-on application is kept (as its own entry) unless --delete-sso is given.
 For a route this computer exposes with `hsulab expose`, prefer `hsulab expose stop`, which

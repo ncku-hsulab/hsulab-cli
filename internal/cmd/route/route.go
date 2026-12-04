@@ -27,14 +27,14 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 upstream service. Members see and manage the routes they own; administrators see all.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
-(*.apps.hsulab.net) are public. Creating and changing routes takes effect after
-` + "`hsulab route publish`" + ` (or --publish); deleting takes effect immediately.
+(*.apps.hsulab.net) are public. Creating, changing and deleting a route takes effect when it
+is saved.
 
 To publish a service on this computer, ` + "`hsulab expose`" + ` is quicker: it creates, checks and
 publishes the route, and ` + "`hsulab expose stop`" + ` removes it again.`,
 		Example: `  hsulab route list
   hsulab route get notebook
-  hsulab route update notebook --access roles --role member --publish
+  hsulab route update notebook --access roles --role member
   hsulab route delete notebook`,
 	}
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newUpdateCmd(f), newDeleteCmd(f), newPublishCmd(f),
@@ -105,10 +105,6 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 					t.Row(r.Hostname, fmt.Sprintf("%s://%s:%d", r.Upstream.Scheme, r.Upstream.Host, r.Upstream.Port),
 						describeAccess(r), strings.ToLower(string(r.Ingress)), strconv.FormatBool(r.Enabled), r.Id.String())
 				}
-				if len(overview.Changes) > 0 {
-					t.Row("", "", "", "", "", "")
-					t.Row(msg.T("unpublished_changes", len(overview.Changes)), "", "", "", "", "")
-				}
 			})
 		},
 	}
@@ -169,7 +165,6 @@ type updateOptions struct {
 	insecure bool
 	enable   bool
 	disable  bool
-	publish  bool
 	access   accessFlags
 }
 
@@ -179,8 +174,8 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "update <id|hostname|label>",
 		Short: "Change a route; only the given flags are changed",
 		Example: `  hsulab route update heron-0c41f7aa --access roles --role member
-  hsulab route update notebook --upstream 10.70.20.15:8888 --publish
-  hsulab route update notebook --disable --publish`,
+  hsulab route update notebook --upstream 10.70.20.15:8888
+  hsulab route update notebook --disable`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, err := portalService(f)
@@ -243,7 +238,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return withHostnameHint(err, routeSuffix(overview, ingressAfter(r, patch)))
 			}
-			return printChange(f, cmd.Context(), svc, updated, opts.publish)
+			return printChange(f, updated)
 		},
 	}
 	flags := cmd.Flags()
@@ -254,33 +249,22 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	flags.BoolVar(&opts.insecure, "insecure", false, "accept an invalid upstream TLS certificate")
 	flags.BoolVar(&opts.enable, "enable", false, "enable the route")
 	flags.BoolVar(&opts.disable, "disable", false, "disable the route")
-	flags.BoolVar(&opts.publish, "publish", false, "publish the gateway configuration afterwards")
+	flags.Bool("publish", false, "no effect: route changes take effect when they are saved")
+	_ = flags.MarkHidden("publish")
 	opts.access.register(cmd, false)
 	return cmd
 }
 
-func printChange(f *cmdutil.Factory, ctx context.Context, svc service, r *portal.AppRoute, publish bool) error {
-	result := map[string]any{"route": r}
-	var outcome *publishOutcome
-	if publish {
-		outcome = publishAfterChange(ctx, svc)
-		result["published"] = outcome
-	}
+func printChange(f *cmdutil.Factory, r *routeChanged) error {
+	outcome := applied(r)
 	printer, err := f.Printer()
 	if err != nil {
 		return err
 	}
-	return printer.Print(result, func(t *output.Table) {
+	return printer.Print(map[string]any{"route": r.AppRoute, "published": outcome}, func(t *output.Table) {
 		t.Field(msg.T("label_updated"), r.Hostname)
 		t.Field(msg.T("label_revision"), strconv.Itoa(r.Revision))
-		switch {
-		case outcome == nil:
-			t.Field(msg.T("label_published"), msg.T("published_run_publish"))
-		case outcome.Done:
-			t.Field(msg.T("label_published"), msg.T("published_version", outcome.Version))
-		default:
-			t.Field(msg.T("label_published"), msg.T("published_no", outcome.Reason))
-		}
+		printApplied(t, outcome)
 	})
 }
 
@@ -289,8 +273,7 @@ func newDeleteCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <id|hostname|label>",
 		Short: "Delete a route; the gateway stops serving it at once",
-		Long: `Delete a route and its 應用目錄 entry. The removal takes effect immediately: the Portal
-publishes only this removal to the gateway, without anyone's other pending changes.
+		Long: `Delete a route and its 應用目錄 entry. The removal takes effect immediately.
 
 A linked single sign-on application is kept (as its own entry) unless --delete-sso is given.
 For a route this computer exposes with ` + "`hsulab expose`" + `, prefer ` + "`hsulab expose stop`" + `, which
@@ -341,57 +324,20 @@ also stops the local process or background agent.`,
 	return cmd
 }
 
+// newPublishCmd is kept so existing scripts keep working: since Gateway v2 every route change takes effect
+// when it is saved, and the Portal answers publish with the current configuration version.
 func newPublishCmd(f *cmdutil.Factory) *cobra.Command {
-	var yes bool
 	cmd := &cobra.Command{
-		Use:   "publish",
-		Short: "Publish pending route changes to the gateway",
-		Long: `Publish every pending route change as a new signed gateway configuration. Members can
-publish only when all pending changes are their own.`,
-		Args: cobra.NoArgs,
+		Use:    "publish",
+		Short:  "No effect: route changes take effect when they are saved",
+		Hidden: true,
+		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			svc, err := portalService(f)
-			if err != nil {
-				return err
-			}
-			overview, err := svc.overview(cmd.Context())
-			if err != nil {
-				return err
-			}
-			if len(overview.Changes) == 0 && !overview.UpstreamPolicyChanged {
-				printer, err := f.Printer()
-				if err != nil {
-					return err
-				}
-				return printer.Print(map[string]any{"published": false, "reason": "no pending changes"}, func(t *output.Table) {
-					t.Field(msg.T("label_published"), msg.T("nothing_to_publish"))
-				})
-			}
-			summary := make([]string, 0, len(overview.Changes))
-			for _, c := range overview.Changes {
-				summary = append(summary, fmt.Sprintf("  %s %s", strings.ToLower(string(c.Kind)), c.Hostname))
-			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_publish", strings.Join(summary, "\n"))); err != nil {
-				return err
-			}
-			var expected *int
-			if overview.Published != nil {
-				expected = &overview.Published.Version
-			}
-			published, err := svc.publish(cmd.Context(), expected)
-			if err != nil {
-				return err
-			}
-			printer, err := f.Printer()
-			if err != nil {
-				return err
-			}
-			return printer.Print(published, func(t *output.Table) {
-				t.Field(msg.T("label_published"), msg.T("published_version_routes", published.Version, published.Routes))
-			})
+			cmdutil.Status(f.IOStreams, "%s", msg.T("publish_noop"))
+			return nil
 		},
 	}
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	cmd.Flags().BoolP("yes", "y", false, "no effect")
 	return cmd
 }
 

@@ -25,7 +25,7 @@ type fakePortal struct {
 	network    string
 	created    map[string]any
 	creates    int
-	published  bool
+	publishes  int // calls to the deprecated publish endpoint; expose must make none
 	probeOK    bool
 	taken      map[string]bool
 	heartbeats int
@@ -80,10 +80,11 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if p.created != nil && !p.deleted && !p.gone {
 			routes = "[" + p.routeJSON() + "]"
 		}
-		_, _ = io.WriteString(w, `{"allowAnyUpstream":false,"changes":[],"configured":true,"gateways":[{"agentId":"g","appliedVersion":4,"certificateNotAfter":null,"lastError":null,"lastSeenAt":"2026-11-28T00:00:00Z","online":true}],"internalSuffix":"int.hsulab.net",
+		_, _ = io.WriteString(w, `{"allowAnyUpstream":false,"configured":true,"gateways":[{"agentId":"g","appliedVersion":4,"certificateNotAfter":null,"lastError":null,"lastSeenAt":"2026-11-28T00:00:00Z","online":true}],"internalSuffix":"int.hsulab.net",
 			"networks":[{"cidr":"`+p.network+`","id":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a11","label":"lab","routes":0}],
-			"othersPending":false,"published":{"publishedAt":"2026-11-28T00:00:00Z","version":4},"roles":[],"routes":`+routes+`,
-			"suffix":"apps.hsulab.net","upstreamPolicyChanged":false,"wanAddress":null,"wanConfigured":`+strconv.FormatBool(p.wan)+`}`)
+			"roles":[],"routes":`+routes+`,
+			"sync":{"cursor":"c1","configVersion":4,"configAt":"2026-11-28T00:00:00Z","generation":1,"agents":[],"notServed":[]},
+			"suffix":"apps.hsulab.net","wanAddress":null,"wanConfigured":`+strconv.FormatBool(p.wan)+`}`)
 	case r.Method == http.MethodPost && r.URL.Path == basePath+"/probe":
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, `{"id":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a99"}`)
@@ -104,7 +105,8 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.created, p.deleted = body, false
 		p.creates++
-		_, _ = io.WriteString(w, p.routeJSON())
+		route := p.routeJSON()
+		_, _ = io.WriteString(w, route[:len(route)-1]+`,"receipt":{"revision":1,"configVersion":5,"generation":1}}`)
 	case r.Method == http.MethodPost && r.URL.Path == basePath+"/"+fakeRouteID+"/heartbeat":
 		p.heartbeats++
 		switch {
@@ -127,14 +129,7 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.deleted = true
 		_, _ = io.WriteString(w, `{"ok":true,"gatewayVersion":6,"removalPending":false}`)
 	case r.Method == http.MethodPost && r.URL.Path == basePath+"/publish":
-		body := map[string]any{}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		if body["expectedVersion"] != float64(4) {
-			w.WriteHeader(http.StatusConflict)
-			_, _ = io.WriteString(w, `{"error":"gateway_version_conflict"}`)
-			return
-		}
-		p.published = true
+		p.publishes++
 		_, _ = io.WriteString(w, `{"routes":1,"version":5}`)
 	default:
 		w.WriteHeader(http.StatusNotFound)
@@ -254,9 +249,7 @@ func TestExposeChecksCreatesAndPublishes(t *testing.T) {
 	if err := run.wait(t); err != nil {
 		t.Fatalf("expose failed: %v\n%s", err, run.stderr)
 	}
-	if !portal.published {
-		t.Fatal("route was not published")
-	}
+	assertApplied(t, portal, env.Out.Bytes())
 	label, _ := portal.created["hostnameLabel"].(string)
 	if parts := strings.Split(label, "-"); len(parts) != 2 || len(parts[1]) != 8 {
 		t.Fatalf("generated label %q is not <word>-<8 hex>", label)
@@ -388,5 +381,19 @@ func TestParseRules(t *testing.T) {
 		if _, err := parseRules([]string{bad}); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// assertApplied checks that expose reported the change as live from its receipt, without publishing.
+func assertApplied(t *testing.T, p *fakePortal, out []byte) {
+	t.Helper()
+	var result struct {
+		Published *publishOutcome `json:"published"`
+	}
+	if err := json.Unmarshal(out, &result); err != nil || result.Published == nil || !result.Published.Done || result.Published.Version != 5 {
+		t.Fatalf("the change must be reported live as configuration v5: %s", out)
+	}
+	if p.publishes != 0 {
+		t.Fatalf("expose must not call the deprecated publish endpoint (%d calls)", p.publishes)
 	}
 }

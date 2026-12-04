@@ -84,7 +84,6 @@ hsulab expose <port> [flags]
       --insecure[=true|false]     accept an invalid TLS certificate from an https upstream
       --listed[=true|false]       show it in the Portal's app directory
       --name string               display name (default: the hostname label)
-      --no-publish[=true|false]   save the route without publishing the gateway configuration
       --probe-path string         path requested when probing the service (default "/")
       --protocol string           upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades) (default "http")
       --role strings              role allowed when --access roles (repeatable)

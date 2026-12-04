@@ -130,7 +130,7 @@ func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 	if err != nil {
 		return err
 	}
-	input.Access = access
+	input.Access = &access
 	input.AccessRoles = nonNil(a.roles)
 	input.SourceAllowlist = nonNil(a.allow)
 	input.Listed = a.listed

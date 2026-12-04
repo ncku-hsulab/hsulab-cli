@@ -137,7 +137,8 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	flags.StringVar(&opts.name, "name", "", "display name (default: the hostname label)")
 	flags.StringVar(&opts.path, "probe-path", "/", "path requested when probing the service")
 	flags.BoolVar(&opts.insecure, "insecure", false, "accept an invalid TLS certificate from an https upstream")
-	flags.BoolVar(&opts.noPublish, "no-publish", false, "save the route without publishing the gateway configuration")
+	flags.BoolVar(&opts.noPublish, "no-publish", false, "no effect: route changes take effect when they are saved")
+	_ = flags.MarkHidden("no-publish")
 	flags.BoolVar(&opts.skipProbe, "skip-probe", false, "skip the local and gateway reachability checks")
 	flags.BoolVar(&opts.disabled, "disabled", false, "create the route disabled")
 	flags.BoolVar(&opts.service, "service", false, "permanent: keep the route and run a background agent on this computer instead of staying in the foreground")
@@ -259,17 +260,12 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	}
 	device := deviceName()
 	input.Lease, input.LeaseDevice = &lease, &device
-	input.Upstream = portal.AppRouteUpstream{Host: candidate.Address.String(), Port: opts.port, Scheme: scheme, Insecure: opts.insecure}
+	input.Upstream = &portal.AppRouteUpstream{Host: candidate.Address.String(), Port: opts.port, Scheme: scheme, Insecure: opts.insecure}
 	created, err := createWithLabel(ctx, svc, &input, opts)
 	if err != nil {
 		return withHostnameHint(err, suffix)
 	}
-	result := exposeResult{Route: *created, URL: routeURL(*created), Lease: string(lease), Checks: checks, Network: &candidate, Gateway: overview.Gateways}
-	if opts.noPublish {
-		result.Published = &publishOutcome{Reason: "--no-publish"}
-	} else {
-		result.Published = publishAfterChange(ctx, svc)
-	}
+	result := exposeResult{Route: created.AppRoute, URL: routeURL(created.AppRoute), Lease: string(lease), Checks: checks, Network: &candidate, Gateway: overview.Gateways, Published: applied(created)}
 	target := exposeTarget{routeID: created.Id.String(), host: candidate.Address, port: opts.port, hostname: created.Hostname}
 	if test != nil {
 		test.server.SetAudience(created.Hostname)
@@ -299,13 +295,8 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		t.Field(msg.T("label_url"), result.URL)
 		t.Field(msg.T("label_upstream"), fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
 		t.Field(msg.T("label_works_on"), reachableFrom(created.Ingress))
-		t.Field(msg.T("label_access"), describeAccess(*created))
-		switch {
-		case result.Published.Done:
-			t.Field(msg.T("label_published"), msg.T("published_version", result.Published.Version))
-		default:
-			t.Field(msg.T("label_published"), msg.T("published_no", result.Published.Reason))
-		}
+		t.Field(msg.T("label_access"), describeAccess(created.AppRoute))
+		printApplied(t, result.Published)
 		if result.Agent != nil {
 			t.Field(msg.T("label_kind"), msg.T("kind_permanent", result.Agent.Manager, result.Agent.Name))
 			t.Field(msg.T("label_agent_file"), result.Agent.Path)
@@ -442,7 +433,7 @@ func wsNote(websocket bool) string {
 }
 
 // createWithLabel creates the route, generating labels until one is free when none was given.
-func createWithLabel(ctx context.Context, svc service, input *portal.AppRouteInput, opts *exposeOptions) (*portal.AppRoute, error) {
+func createWithLabel(ctx context.Context, svc service, input *portal.AppRouteInput, opts *exposeOptions) (*routeChanged, error) {
 	attempts := 1
 	if opts.subdomain == "" {
 		attempts = 5
@@ -470,26 +461,13 @@ func createWithLabel(ctx context.Context, svc service, input *portal.AppRouteInp
 	return nil, errors.New("could not find a free hostname label")
 }
 
-// publishAfterChange publishes the gateway configuration. A refusal is reported, not fatal:
-// the route is saved and can be published later with `hsulab route publish`.
-func publishAfterChange(ctx context.Context, svc service) *publishOutcome {
-	overview, err := svc.overview(ctx)
-	if err != nil {
-		return &publishOutcome{Reason: err.Error()}
+// printApplied shows whether a saved change is live at the gateway.
+func printApplied(t *output.Table, o *publishOutcome) {
+	if o.Done {
+		t.Field(msg.T("label_published"), msg.T("published_version", o.Version))
+		return
 	}
-	var expected *int
-	if overview.Published != nil {
-		expected = &overview.Published.Version
-	}
-	published, err := svc.publish(ctx, expected)
-	switch {
-	case err == nil:
-		return &publishOutcome{Done: true, Version: published.Version}
-	case api.IsCode(err, "others_pending"):
-		return &publishOutcome{Reason: "someone else has unpublished changes; an administrator must publish"}
-	default:
-		return &publishOutcome{Reason: err.Error()}
-	}
+	t.Field(msg.T("label_published"), msg.T("published_no", o.Reason))
 }
 
 // exposeUsage answers a bare `hsulab expose`.

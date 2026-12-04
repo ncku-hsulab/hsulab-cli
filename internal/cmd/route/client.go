@@ -4,7 +4,6 @@ package route
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -24,15 +23,31 @@ func (s service) overview(ctx context.Context) (*portal.AppRoutesOverview, error
 	return out, s.client.Do(ctx, api.Request{Method: http.MethodGet, Path: basePath}, out)
 }
 
-func (s service) create(ctx context.Context, input portal.AppRouteInput) (*portal.AppRoute, error) {
-	out := &portal.AppRoute{}
+// routeChanged is the Portal's answer to a create or update: the route and, since Gateway v2, the receipt
+// of the change, which takes effect when it is saved.
+type routeChanged struct {
+	portal.AppRoute
+	Receipt *portal.RouteChangeReceipt `json:"receipt,omitempty"`
+}
+
+func (s service) create(ctx context.Context, input portal.AppRouteInput) (*routeChanged, error) {
+	out := &routeChanged{}
 	return out, s.client.Do(ctx, api.Request{Method: http.MethodPost, Path: basePath, Body: input}, out)
 }
 
 // update sends a partial change. patch holds only the fields to change plus expectedRevision.
-func (s service) update(ctx context.Context, id string, patch map[string]any) (*portal.AppRoute, error) {
-	out := &portal.AppRoute{}
+func (s service) update(ctx context.Context, id string, patch map[string]any) (*routeChanged, error) {
+	out := &routeChanged{}
 	return out, s.client.Do(ctx, api.Request{Method: http.MethodPatch, Path: basePath + "/" + id, Body: patch}, out)
+}
+
+// applied reports where a saved change stands at the gateway, from its receipt. Changes take effect when
+// they are saved (Gateway v2); a missing configuration version means no gateway configuration exists yet.
+func applied(r *routeChanged) *publishOutcome {
+	if r.Receipt == nil || r.Receipt.ConfigVersion == nil {
+		return &publishOutcome{Reason: msg.T("not_applied_yet")}
+	}
+	return &publishOutcome{Done: true, Version: *r.Receipt.ConfigVersion}
 }
 
 // remove deletes a route. The Portal removes it from the gateway at once (only that removal is
@@ -42,50 +57,23 @@ func (s service) remove(ctx context.Context, id string, deleteSSO bool) error {
 	return err
 }
 
-// routeDeleted is the Portal's answer; Legacy is set when an older Portal answered only
-// {"ok":true} and the removal still needs `hsulab route publish`.
-type routeDeleted struct {
-	portal.RouteDeleted
-	Legacy bool `json:"legacy,omitempty"`
-}
-
-func (s service) removeRoute(ctx context.Context, id string, deleteSSO bool) (*routeDeleted, error) {
-	raw := map[string]json.RawMessage{}
-	if err := s.client.Do(ctx, api.Request{
+func (s service) removeRoute(ctx context.Context, id string, deleteSSO bool) (*portal.RouteDeleted, error) {
+	out := &portal.RouteDeleted{}
+	return out, s.client.Do(ctx, api.Request{
 		Method: http.MethodPost, Path: basePath + "/" + id + "/delete",
 		Body: portal.DeleteAppRoute{DeleteSso: &deleteSSO},
-	}, &raw); err != nil {
-		return nil, err
-	}
-	out := &routeDeleted{}
-	if _, ok := raw["removalPending"]; !ok {
-		out.Legacy = true
-		return out, nil
-	}
-	_ = json.Unmarshal(raw["gatewayVersion"], &out.GatewayVersion)
-	_ = json.Unmarshal(raw["removalPending"], &out.RemovalPending)
-	return out, nil
+	}, out)
 }
 
 // gatewayRemoval describes where a deleted route stands at the gateway.
-func gatewayRemoval(d *routeDeleted) string {
+func gatewayRemoval(d *portal.RouteDeleted) string {
 	switch {
-	case d.Legacy:
-		return msg.T("removal_legacy")
 	case d.RemovalPending:
 		return msg.T("removal_pending")
 	case d.GatewayVersion != nil:
 		return msg.T("gateway_removed", *d.GatewayVersion)
 	}
 	return msg.T("removal_never_published")
-}
-
-func (s service) publish(ctx context.Context, expected *int) (*portal.PublishedGatewayConfig, error) {
-	out := &portal.PublishedGatewayConfig{}
-	return out, s.client.Do(ctx, api.Request{
-		Method: http.MethodPost, Path: basePath + "/publish",
-		Body: portal.PublishGatewayConfig{ExpectedVersion: expected},
-	}, out)
 }
 
 func (s service) linkSSO(ctx context.Context, id, applicationID string) error {

@@ -93,9 +93,7 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	if err := json.Unmarshal(env.Out.Bytes(), &result); err != nil || result.Agent == nil || result.Agent.Path != unitPath || result.Lease != "service" {
 		t.Fatalf("output: %s", env.Out)
 	}
-	if !portal.published {
-		t.Fatal("the route must be published")
-	}
+	assertApplied(t, portal, env.Out.Bytes())
 
 	// list: this computer's service, with the Portal's last-seen time.
 	if err := env.Run(NewExposeCmd, "list"); err != nil {
