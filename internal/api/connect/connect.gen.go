@@ -878,6 +878,102 @@ func (e ServiceViewProtocol) Valid() bool {
 	}
 }
 
+// Defines values for SigningRequestStatus.
+const (
+	SigningRequestStatusDENIED  SigningRequestStatus = "DENIED"
+	SigningRequestStatusEXPIRED SigningRequestStatus = "EXPIRED"
+	SigningRequestStatusPENDING SigningRequestStatus = "PENDING"
+	SigningRequestStatusSIGNED  SigningRequestStatus = "SIGNED"
+)
+
+// Valid indicates whether the value is a known member of the SigningRequestStatus enum.
+func (e SigningRequestStatus) Valid() bool {
+	switch e {
+	case SigningRequestStatusDENIED:
+		return true
+	case SigningRequestStatusEXPIRED:
+		return true
+	case SigningRequestStatusPENDING:
+		return true
+	case SigningRequestStatusSIGNED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SigningRequestDecisionStatus.
+const (
+	SigningRequestDecisionStatusDENIED SigningRequestDecisionStatus = "DENIED"
+	SigningRequestDecisionStatusSIGNED SigningRequestDecisionStatus = "SIGNED"
+)
+
+// Valid indicates whether the value is a known member of the SigningRequestDecisionStatus enum.
+func (e SigningRequestDecisionStatus) Valid() bool {
+	switch e {
+	case SigningRequestDecisionStatusDENIED:
+		return true
+	case SigningRequestDecisionStatusSIGNED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePendingDeviceLinkJSONBodyKind.
+const (
+	CreatePendingDeviceLinkJSONBodyKindCLI     CreatePendingDeviceLinkJSONBodyKind = "CLI"
+	CreatePendingDeviceLinkJSONBodyKindPASSKEY CreatePendingDeviceLinkJSONBodyKind = "PASSKEY"
+)
+
+// Valid indicates whether the value is a known member of the CreatePendingDeviceLinkJSONBodyKind enum.
+func (e CreatePendingDeviceLinkJSONBodyKind) Valid() bool {
+	switch e {
+	case CreatePendingDeviceLinkJSONBodyKindCLI:
+		return true
+	case CreatePendingDeviceLinkJSONBodyKindPASSKEY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPendingDeviceLinks200JSONResponseBodyItemsKind.
+const (
+	ListPendingDeviceLinks200JSONResponseBodyItemsKindCLI     ListPendingDeviceLinks200JSONResponseBodyItemsKind = "CLI"
+	ListPendingDeviceLinks200JSONResponseBodyItemsKindPASSKEY ListPendingDeviceLinks200JSONResponseBodyItemsKind = "PASSKEY"
+)
+
+// Valid indicates whether the value is a known member of the ListPendingDeviceLinks200JSONResponseBodyItemsKind enum.
+func (e ListPendingDeviceLinks200JSONResponseBodyItemsKind) Valid() bool {
+	switch e {
+	case ListPendingDeviceLinks200JSONResponseBodyItemsKindCLI:
+		return true
+	case ListPendingDeviceLinks200JSONResponseBodyItemsKindPASSKEY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPendingDeviceLink200JSONResponseBodyKind.
+const (
+	GetPendingDeviceLink200JSONResponseBodyKindCLI     GetPendingDeviceLink200JSONResponseBodyKind = "CLI"
+	GetPendingDeviceLink200JSONResponseBodyKindPASSKEY GetPendingDeviceLink200JSONResponseBodyKind = "PASSKEY"
+)
+
+// Valid indicates whether the value is a known member of the GetPendingDeviceLink200JSONResponseBodyKind enum.
+func (e GetPendingDeviceLink200JSONResponseBodyKind) Valid() bool {
+	switch e {
+	case GetPendingDeviceLink200JSONResponseBodyKindCLI:
+		return true
+	case GetPendingDeviceLink200JSONResponseBodyKindPASSKEY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetPendingDeviceLink200JSONResponseBodyStatus.
 const (
 	GetPendingDeviceLink200JSONResponseBodyStatusEXPIRED GetPendingDeviceLink200JSONResponseBodyStatus = "EXPIRED"
@@ -935,6 +1031,21 @@ func (e PreviewEnrollment200JSONResponseBodyKind) Valid() bool {
 	}
 }
 
+// Defines values for Healthz200JSONResponseBodyOk.
+const (
+	Healthz200JSONResponseBodyOkTrue Healthz200JSONResponseBodyOk = true
+)
+
+// Valid indicates whether the value is a known member of the Healthz200JSONResponseBodyOk enum.
+func (e Healthz200JSONResponseBodyOk) Valid() bool {
+	switch e {
+	case Healthz200JSONResponseBodyOkTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListMachinesParamsScope.
 const (
 	All  ListMachinesParamsScope = "all"
@@ -955,13 +1066,13 @@ func (e ListMachinesParamsScope) Valid() bool {
 
 // Defines values for CancelMachineCommand200JSONResponseBodyCanceled.
 const (
-	True CancelMachineCommand200JSONResponseBodyCanceled = true
+	CancelMachineCommand200JSONResponseBodyCanceledTrue CancelMachineCommand200JSONResponseBodyCanceled = true
 )
 
 // Valid indicates whether the value is a known member of the CancelMachineCommand200JSONResponseBodyCanceled enum.
 func (e CancelMachineCommand200JSONResponseBodyCanceled) Valid() bool {
 	switch e {
-	case True:
+	case CancelMachineCommand200JSONResponseBodyCanceledTrue:
 		return true
 	default:
 		return false
@@ -1114,6 +1225,9 @@ type AccessRequest struct {
 	RequesterUserId openapi_types.UUID  `json:"requesterUserId"`
 	SshAccounts     []string            `json:"sshAccounts"`
 	Status          AccessRequestStatus `json:"status"`
+
+	// UndoUntil End of the window in which the decider can undo a denial (deny time + 10 s). Present only while it is in the future; null otherwise.
+	UndoUntil *time.Time `json:"undoUntil"`
 }
 
 // AccessRequestPermissions defines model for AccessRequest.Permissions.
@@ -1246,6 +1360,13 @@ type ApproveRequestBody struct {
 	Policy Envelope `json:"policy"`
 }
 
+// ChainProof defines model for ChainProof.
+type ChainProof struct {
+	// Delegation A `hsulab.session-key/1` envelope signed by a Passkey of this chain (PROTOCOL.md 12.3.4).
+	Delegation *Envelope  `json:"delegation,omitempty"`
+	Links      []Envelope `json:"links"`
+}
+
 // ChainRootRequest A passkey signs its own chain root on the dashboard's 簽名裝置 page. The payload is the canonical
 // `hsulab.chain-root/1` document `{type, userId, credentialId, publicKey, issuedAt}`, signed by that passkey
 // with WebAuthn (UP and UV). `userId` must equal the signed-in person, and `issuedAt` must be within five
@@ -1312,6 +1433,16 @@ type CreateEnrollmentRequestKind string
 type CreateJoinTokenRequest struct {
 	// Document Signed join-token/1 document (type `hsulab.join-token/1`), carrying `tokenHash`.
 	Document Envelope `json:"document"`
+}
+
+// CreateSigningRequest defines model for CreateSigningRequest.
+type CreateSigningRequest struct {
+	// DocumentKind The payload's `type`, for example `hsulab.machine-policy/1`.
+	DocumentKind string              `json:"documentKind"`
+	MachineId    *openapi_types.UUID `json:"machineId,omitempty"`
+
+	// Payload base64url of canonical JCS bytes, at most 64 KiB.
+	Payload string `json:"payload"`
 }
 
 // DeleteMachineRequest Removing a machine that has local accounts (dashboard update pass, 2026-11-30). The machine is removed only
@@ -1578,9 +1709,7 @@ type EnrollmentApprovalTransport string
 // Envelope Signed envelope (PROTOCOL.md section 3). The payload is the signed document; `chains` prove signing keys belong to pinned chains (section 3.1).
 type Envelope struct {
 	// Chains Device-link chains proving that signing keys are members of pinned chains (PROTOCOL.md section 3.1).
-	Chains *[]struct {
-		Links []Envelope `json:"links"`
-	} `json:"chains,omitempty"`
+	Chains *[]ChainProof `json:"chains,omitempty"`
 
 	// Payload base64url of the JCS bytes that were signed.
 	Payload    string                     `json:"payload"`
@@ -1978,6 +2107,15 @@ type MetricsSample struct {
 	T                    time.Time `json:"t"`
 }
 
+// P256Signature A browser session key's signature (PROTOCOL.md 12.3.3): ECDSA P-256, SHA-256, r||s.
+type P256Signature struct {
+	KeyId string `json:"keyId"`
+
+	// Signature base64url, 64 bytes r||s over the payload bytes.
+	Signature string `json:"signature"`
+	Type      any    `json:"type"`
+}
+
 // PasskeyLinkDraft defines model for PasskeyLinkDraft.
 type PasskeyLinkDraft struct {
 	ChainSeq  int    `json:"chainSeq"`
@@ -2103,10 +2241,25 @@ type Reduction struct {
 // ReductionKind defines model for Reduction.Kind.
 type ReductionKind string
 
-// ResetChainRequest defines model for ResetChainRequest.
+// RegisterSessionKeyRequest defines model for RegisterSessionKeyRequest.
+type RegisterSessionKeyRequest struct {
+	// Delegation The `hsulab.session-key/1` envelope, one WebAuthn signature by the sign-in Passkey.
+	Delegation Envelope `json:"delegation"`
+
+	// PasskeyRoot Required on an empty chain only - the Passkey that signed, as Portal lists it.
+	PasskeyRoot *struct {
+		CredentialId string `json:"credentialId"`
+		PublicKey    string `json:"publicKey"`
+	} `json:"passkeyRoot,omitempty"`
+}
+
+// ResetChainRequest Exactly one of `root` and `chainRoot`.
 type ResetChainRequest struct {
+	// ChainRoot Passkey-signed chain root (`hsulab.chain-root/1` with `issuedAt`).
+	ChainRoot *Envelope `json:"chainRoot,omitempty"`
+
 	// Root Self-signed CLI root link (`hsulab.device-link/1`, chain sequence 0).
-	Root Envelope `json:"root"`
+	Root *Envelope `json:"root,omitempty"`
 }
 
 // RevokeDeviceKeyRequest defines model for RevokeDeviceKeyRequest.
@@ -2164,6 +2317,38 @@ type ServiceView struct {
 // ServiceViewProtocol defines model for ServiceView.Protocol.
 type ServiceViewProtocol string
 
+// SessionKey A browser session key (PROTOCOL.md 12.3.1). Not a chain member.
+type SessionKey struct {
+	// Current Registered by this token's sign-in (sid).
+	Current    bool               `json:"current"`
+	ExpiresAt  time.Time          `json:"expiresAt"`
+	Id         openapi_types.UUID `json:"id"`
+	IssuedAt   time.Time          `json:"issuedAt"`
+	KeyId      string             `json:"keyId"`
+	Label      string             `json:"label"`
+	LastUsedAt *time.Time         `json:"lastUsedAt"`
+}
+
+// SessionKeyRegistered defines model for SessionKeyRegistered.
+type SessionKeyRegistered struct {
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+	IssuedAt  time.Time          `json:"issuedAt"`
+	KeyId     string             `json:"keyId"`
+	Label     string             `json:"label"`
+}
+
+// SignSigningRequest defines model for SignSigningRequest.
+type SignSigningRequest struct {
+	Chains    *[]ChainProof                `json:"chains,omitempty"`
+	Signature SignSigningRequest_Signature `json:"signature"`
+}
+
+// SignSigningRequest_Signature defines model for SignSigningRequest.Signature.
+type SignSigningRequest_Signature struct {
+	union json.RawMessage
+}
+
 // SignerChain A pinned signer, the device-link chain of one user. Any active key that is a member of the chain whose root is `chainRootKeyId` may sign (PROTOCOL.md section 4.1).
 type SignerChain struct {
 	ChainRootKeyId string             `json:"chainRootKeyId"`
@@ -2176,6 +2361,45 @@ type SignerInfo struct {
 	Name           string             `json:"name"`
 	UserId         openapi_types.UUID `json:"userId"`
 }
+
+// SigningRequest defines model for SigningRequest.
+type SigningRequest struct {
+	Chains    *[]ChainProof `json:"chains,omitempty"`
+	CreatedAt time.Time     `json:"createdAt"`
+
+	// Current Created by this token's sign-in.
+	Current bool `json:"current"`
+
+	// DeviceLabel The requesting browser's session key label, or 另一個瀏覽器.
+	DeviceLabel  string              `json:"deviceLabel"`
+	DocumentKind string              `json:"documentKind"`
+	ExpiresAt    time.Time           `json:"expiresAt"`
+	Id           openapi_types.UUID  `json:"id"`
+	MachineId    *openapi_types.UUID `json:"machineId,omitempty"`
+	MachineName  *string             `json:"machineName,omitempty"`
+
+	// Payload base64url of the canonical payload to sign.
+	Payload   string                    `json:"payload"`
+	Signature *SigningRequest_Signature `json:"signature,omitempty"`
+	Status    SigningRequestStatus      `json:"status"`
+}
+
+// SigningRequest_Signature defines model for SigningRequest.Signature.
+type SigningRequest_Signature struct {
+	union json.RawMessage
+}
+
+// SigningRequestStatus defines model for SigningRequest.Status.
+type SigningRequestStatus string
+
+// SigningRequestDecision defines model for SigningRequestDecision.
+type SigningRequestDecision struct {
+	Id     openapi_types.UUID           `json:"id"`
+	Status SigningRequestDecisionStatus `json:"status"`
+}
+
+// SigningRequestDecisionStatus defines model for SigningRequestDecision.Status.
+type SigningRequestDecisionStatus string
 
 // SshCertificate defines model for SshCertificate.
 type SshCertificate struct {
@@ -2269,14 +2493,20 @@ type CreateDeviceKeyJSONBody struct {
 
 // CreatePendingDeviceLinkJSONBody defines body for CreatePendingDeviceLink for application/json ContentType.
 type CreatePendingDeviceLinkJSONBody struct {
-	Label string `json:"label"`
+	// CredentialId base64url WebAuthn credential ID. PASSKEY only.
+	CredentialId *string                              `json:"credentialId,omitempty"`
+	Kind         *CreatePendingDeviceLinkJSONBodyKind `json:"kind,omitempty"`
+	Label        string                               `json:"label"`
 
-	// NoiseKey base64url X25519 Noise key (32 bytes).
-	NoiseKey string `json:"noiseKey"`
+	// NoiseKey base64url X25519 Noise key (32 bytes). Required for CLI, absent for PASSKEY.
+	NoiseKey *string `json:"noiseKey,omitempty"`
 
-	// PublicKey base64url Ed25519 public key (32 bytes).
+	// PublicKey base64url Ed25519 public key (32 bytes), or the passkey's COSE_Key.
 	PublicKey string `json:"publicKey"`
 }
+
+// CreatePendingDeviceLinkJSONBodyKind defines model for CreatePendingDeviceLinkJSONBody.Kind.
+type CreatePendingDeviceLinkJSONBodyKind string
 
 // LinkPendingDeviceKeyJSONBody defines body for LinkPendingDeviceKey for application/json ContentType.
 type LinkPendingDeviceKeyJSONBody struct {
@@ -2289,6 +2519,12 @@ type LinkPendingDeviceKeyJSONBody struct {
 		PublicKey string `json:"publicKey"`
 	} `json:"passkeyRoot,omitempty"`
 }
+
+// ListPendingDeviceLinks200JSONResponseBodyItemsKind defines model for ListPendingDeviceLinks200JSONResponseBody.Items.Kind.
+type ListPendingDeviceLinks200JSONResponseBodyItemsKind string
+
+// GetPendingDeviceLink200JSONResponseBodyKind defines model for GetPendingDeviceLink200JSONResponseBody.Kind.
+type GetPendingDeviceLink200JSONResponseBodyKind string
 
 // GetPendingDeviceLink200JSONResponseBodyStatus defines model for GetPendingDeviceLink200JSONResponseBody.Status.
 type GetPendingDeviceLink200JSONResponseBodyStatus string
@@ -2308,6 +2544,9 @@ type PreviewEnrollment200JSONResponseBodyKind string
 type GetEnrollmentParams struct {
 	XEnrollmentSecret *string `json:"X-Enrollment-Secret,omitempty"`
 }
+
+// Healthz200JSONResponseBodyOk defines model for Healthz200JSONResponseBody.Ok.
+type Healthz200JSONResponseBodyOk bool
 
 // ListMachinesParams defines parameters for ListMachines.
 type ListMachinesParams struct {
@@ -2465,6 +2704,15 @@ type ApproveAccessRequestJSONRequestBody = ApproveRequestBody
 // DenyAccessRequestJSONRequestBody defines body for DenyAccessRequest for application/json ContentType.
 type DenyAccessRequestJSONRequestBody = DenyRequestBody
 
+// RegisterSessionKeyJSONRequestBody defines body for RegisterSessionKey for application/json ContentType.
+type RegisterSessionKeyJSONRequestBody = RegisterSessionKeyRequest
+
+// CreateSigningRequestJSONRequestBody defines body for CreateSigningRequest for application/json ContentType.
+type CreateSigningRequestJSONRequestBody = CreateSigningRequest
+
+// SignSigningRequestJSONRequestBody defines body for SignSigningRequest for application/json ContentType.
+type SignSigningRequestJSONRequestBody = SignSigningRequest
+
 // CreateSshCertificateJSONRequestBody defines body for CreateSshCertificate for application/json ContentType.
 type CreateSshCertificateJSONRequestBody = SshCertificateRequest
 
@@ -2520,12 +2768,214 @@ func (t *Envelope_Signatures_Item) MergeWebAuthnSignature(v WebAuthnSignature) e
 	return err
 }
 
+// AsP256Signature returns the union data inside the Envelope_Signatures_Item as a P256Signature
+func (t Envelope_Signatures_Item) AsP256Signature() (P256Signature, error) {
+	var body P256Signature
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromP256Signature overwrites any union data inside the Envelope_Signatures_Item as the provided P256Signature
+func (t *Envelope_Signatures_Item) FromP256Signature(v P256Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeP256Signature performs a merge with any union data inside the Envelope_Signatures_Item, using the provided P256Signature
+func (t *Envelope_Signatures_Item) MergeP256Signature(v P256Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Envelope_Signatures_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
 func (t *Envelope_Signatures_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsEd25519Signature returns the union data inside the SignSigningRequest_Signature as a Ed25519Signature
+func (t SignSigningRequest_Signature) AsEd25519Signature() (Ed25519Signature, error) {
+	var body Ed25519Signature
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEd25519Signature overwrites any union data inside the SignSigningRequest_Signature as the provided Ed25519Signature
+func (t *SignSigningRequest_Signature) FromEd25519Signature(v Ed25519Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEd25519Signature performs a merge with any union data inside the SignSigningRequest_Signature, using the provided Ed25519Signature
+func (t *SignSigningRequest_Signature) MergeEd25519Signature(v Ed25519Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsWebAuthnSignature returns the union data inside the SignSigningRequest_Signature as a WebAuthnSignature
+func (t SignSigningRequest_Signature) AsWebAuthnSignature() (WebAuthnSignature, error) {
+	var body WebAuthnSignature
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWebAuthnSignature overwrites any union data inside the SignSigningRequest_Signature as the provided WebAuthnSignature
+func (t *SignSigningRequest_Signature) FromWebAuthnSignature(v WebAuthnSignature) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWebAuthnSignature performs a merge with any union data inside the SignSigningRequest_Signature, using the provided WebAuthnSignature
+func (t *SignSigningRequest_Signature) MergeWebAuthnSignature(v WebAuthnSignature) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsP256Signature returns the union data inside the SignSigningRequest_Signature as a P256Signature
+func (t SignSigningRequest_Signature) AsP256Signature() (P256Signature, error) {
+	var body P256Signature
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromP256Signature overwrites any union data inside the SignSigningRequest_Signature as the provided P256Signature
+func (t *SignSigningRequest_Signature) FromP256Signature(v P256Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeP256Signature performs a merge with any union data inside the SignSigningRequest_Signature, using the provided P256Signature
+func (t *SignSigningRequest_Signature) MergeP256Signature(v P256Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t SignSigningRequest_Signature) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *SignSigningRequest_Signature) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsEd25519Signature returns the union data inside the SigningRequest_Signature as a Ed25519Signature
+func (t SigningRequest_Signature) AsEd25519Signature() (Ed25519Signature, error) {
+	var body Ed25519Signature
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEd25519Signature overwrites any union data inside the SigningRequest_Signature as the provided Ed25519Signature
+func (t *SigningRequest_Signature) FromEd25519Signature(v Ed25519Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEd25519Signature performs a merge with any union data inside the SigningRequest_Signature, using the provided Ed25519Signature
+func (t *SigningRequest_Signature) MergeEd25519Signature(v Ed25519Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsWebAuthnSignature returns the union data inside the SigningRequest_Signature as a WebAuthnSignature
+func (t SigningRequest_Signature) AsWebAuthnSignature() (WebAuthnSignature, error) {
+	var body WebAuthnSignature
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWebAuthnSignature overwrites any union data inside the SigningRequest_Signature as the provided WebAuthnSignature
+func (t *SigningRequest_Signature) FromWebAuthnSignature(v WebAuthnSignature) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWebAuthnSignature performs a merge with any union data inside the SigningRequest_Signature, using the provided WebAuthnSignature
+func (t *SigningRequest_Signature) MergeWebAuthnSignature(v WebAuthnSignature) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsP256Signature returns the union data inside the SigningRequest_Signature as a P256Signature
+func (t SigningRequest_Signature) AsP256Signature() (P256Signature, error) {
+	var body P256Signature
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromP256Signature overwrites any union data inside the SigningRequest_Signature as the provided P256Signature
+func (t *SigningRequest_Signature) FromP256Signature(v P256Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeP256Signature performs a merge with any union data inside the SigningRequest_Signature, using the provided P256Signature
+func (t *SigningRequest_Signature) MergeP256Signature(v P256Signature) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t SigningRequest_Signature) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *SigningRequest_Signature) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -2741,14 +3191,26 @@ type ClientInterface interface {
 	// Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
 	PasskeyLinkDraft(ctx context.Context, body PasskeyLinkDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreatePendingDeviceLinkWithBody Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	// CreatePendingDeviceLinkWithBody Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+	// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+	// `credentialId`), for a chain that exists. Another signing device approves it, for example
+	// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+	// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
 	CreatePendingDeviceLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreatePendingDeviceLink Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	// CreatePendingDeviceLink Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+	// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+	// `credentialId`), for a chain that exists. Another signing device approves it, for example
+	// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+	// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2779,22 +3241,28 @@ type ClientInterface interface {
 	// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
 	LinkPendingDeviceKey(ctx context.Context, code string, body LinkPendingDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ResetDeviceChainWithBody Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+	// ResetDeviceChainWithBody Start a new device chain after the caller lost the old one. Requires a recent verification.
 	//
-	// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-	// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-	// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+	// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+	// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+	// and the new root starts a new generation.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /device-keys/reset (the `ResetDeviceChain` operationId).
 	ResetDeviceChainWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ResetDeviceChain Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+	// ResetDeviceChain Start a new device chain after the caller lost the old one. Requires a recent verification.
 	//
-	// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-	// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-	// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+	// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+	// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+	// and the new root starts a new generation.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2824,6 +3292,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
 	RevocationPreview(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPendingDeviceLinks The caller's open device-link requests, newest first (at most 20).
+	//
+	// The dashboard continues a CLI sign-in on the page that approved it: the CLI asks for a code right after its
+	// tokens arrive, and the page picks the request whose `keyId` is the key the CLI sent (signing UX, 2026-12-03).
+	//
+	// Corresponds with GET /device-link-requests (the `ListPendingDeviceLinks` operationId).
+	ListPendingDeviceLinks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPendingDeviceLink Status of a pending device link. For a pending request, the draft that the signer must sign.
 	//
@@ -2911,6 +3387,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /enrollments/{id}/approve (the `ApproveEnrollment` operationId).
 	ApproveEnrollment(ctx context.Context, id Id, body ApproveEnrollmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Healthz Liveness for the Portal dashboard. Unauthenticated, no database call.
+	//
+	// Served at the root, not under `/api/v1`. Answers 200 `{"ok": true}` with `Cache-Control: no-store`.
+	// The CORS policy is the one every route uses (the Portal dashboard origin only).
+	//
+	// Corresponds with GET /healthz (the `Healthz` operationId).
+	Healthz(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListJoinTokens Join tokens issued by the caller.
 	//
@@ -3322,6 +3806,8 @@ type ClientInterface interface {
 
 	// DenyAccessRequestWithBody Deny a pending request (dashboard session, or a one-time push action token).
 	//
+	// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+	// undo the denial until then (see `undo-deny`).
 	// Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 	// push notification (D4). An action token is single use, bound to this request and its
 	// recipient, and valid until the request expires. It needs no Authorization header.
@@ -3333,6 +3819,8 @@ type ClientInterface interface {
 
 	// DenyAccessRequest Deny a pending request (dashboard session, or a one-time push action token).
 	//
+	// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+	// undo the denial until then (see `undo-deny`).
 	// Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 	// push notification (D4). An action token is single use, bound to this request and its
 	// recipient, and valid until the request expires. It needs no Authorization header.
@@ -3341,6 +3829,113 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /requests/{id}/deny (the `DenyAccessRequest` operationId).
 	DenyAccessRequest(ctx context.Context, id Id, body DenyAccessRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UndoDenyAccessRequest Take back a denial, inside its undo window (the user who denied it only).
+	//
+	// A denial carries `undoUntil` (10 s after the deny). Inside that window the decider can undo it: the
+	// request is PENDING again with its original `expiresAt`, and the requester's denial notification is
+	// removed before it is sent. The notification is sent only after the window ends. A repeat undo by the
+	// same decider returns the same PENDING state. After the window: 409 `undo_expired`. Not denied, or
+	// undone by someone else: 409 `request_not_denied`. Denied by another user: 403 `not_the_decider`.
+	//
+	// Corresponds with POST /requests/{id}/undo-deny (the `UndoDenyAccessRequest` operationId).
+	UndoDenyAccessRequest(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterSessionKeyWithBody Register this browser's session key from the delegation its sign-in Passkey signed.
+	//
+	// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+	// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+	// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+	// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+	// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+	// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+	// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+	RegisterSessionKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterSessionKey Register this browser's session key from the delegation its sign-in Passkey signed.
+	//
+	// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+	// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+	// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+	// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+	// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+	// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+	// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+	RegisterSessionKey(ctx context.Context, body RegisterSessionKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeSessionKey Revoke one of the caller's browser session keys. It goes out on the revocation feed.
+	//
+	// Corresponds with POST /session-keys/{id}/revoke (the `RevokeSessionKey` operationId).
+	RevokeSessionKey(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSigningRequests The caller's open signing requests, newest first (at most 20).
+	//
+	// Corresponds with GET /signing-requests (the `ListSigningRequests` operationId).
+	ListSigningRequests(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSigningRequestWithBody Ask the caller's other devices to sign a payload (approval on another device).
+	//
+	// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+	// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+	// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+	CreateSigningRequestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSigningRequest Ask the caller's other devices to sign a payload (approval on another device).
+	//
+	// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+	// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+	// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+	CreateSigningRequest(ctx context.Context, body CreateSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSigningRequest One signing request of the caller; with the signature and chains once SIGNED. Other people get 404.
+	//
+	// Corresponds with GET /signing-requests/{id} (the `GetSigningRequest` operationId).
+	GetSigningRequest(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DenySigningRequest Close a signing request without signing (any session of the person, the requester included).
+	//
+	// Corresponds with POST /signing-requests/{id}/deny (the `DenySigningRequest` operationId).
+	DenySigningRequest(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SignSigningRequestWithBody Answer a signing request with a signature made on this device.
+	//
+	// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+	// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+	// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+	// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+	SignSigningRequestWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SignSigningRequest Answer a signing request with a signature made on this device.
+	//
+	// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+	// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+	// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+	// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+	SignSigningRequest(ctx context.Context, id Id, body SignSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSshCaPublicKey Public key of the active Portal-certificate CA (OpenSSH format). No authentication.
 	//
@@ -3469,7 +4064,13 @@ func (c *Client) PasskeyLinkDraft(ctx context.Context, body PasskeyLinkDraftJSON
 	return c.Client.Do(req)
 }
 
-// CreatePendingDeviceLinkWithBody Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+// CreatePendingDeviceLinkWithBody Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+//
+// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+// `credentialId`), for a chain that exists. Another signing device approves it, for example
+// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3486,7 +4087,13 @@ func (c *Client) CreatePendingDeviceLinkWithBody(ctx context.Context, contentTyp
 	return c.Client.Do(req)
 }
 
-// CreatePendingDeviceLink Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+// CreatePendingDeviceLink Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+//
+// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+// `credentialId`), for a chain that exists. Another signing device approves it, for example
+// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3547,11 +4154,14 @@ func (c *Client) LinkPendingDeviceKey(ctx context.Context, code string, body Lin
 	return c.Client.Do(req)
 }
 
-// ResetDeviceChainWithBody Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+// ResetDeviceChainWithBody Start a new device chain after the caller lost the old one. Requires a recent verification.
 //
-// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+// and the new root starts a new generation.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3568,11 +4178,14 @@ func (c *Client) ResetDeviceChainWithBody(ctx context.Context, contentType strin
 	return c.Client.Do(req)
 }
 
-// ResetDeviceChain Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+// ResetDeviceChain Start a new device chain after the caller lost the old one. Requires a recent verification.
 //
-// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+// and the new root starts a new generation.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3643,6 +4256,24 @@ func (c *Client) RevokeDeviceKey(ctx context.Context, id Id, body RevokeDeviceKe
 // Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
 func (c *Client) RevocationPreview(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevocationPreviewRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPendingDeviceLinks The caller's open device-link requests, newest first (at most 20).
+//
+// The dashboard continues a CLI sign-in on the page that approved it: the CLI asks for a code right after its
+// tokens arrive, and the page picks the request whose `keyId` is the key the CLI sent (signing UX, 2026-12-03).
+//
+// Corresponds with GET /device-link-requests (the `ListPendingDeviceLinks` operationId).
+func (c *Client) ListPendingDeviceLinks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPendingDeviceLinksRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3800,6 +4431,24 @@ func (c *Client) ApproveEnrollmentWithBody(ctx context.Context, id Id, contentTy
 // Corresponds with POST /enrollments/{id}/approve (the `ApproveEnrollment` operationId).
 func (c *Client) ApproveEnrollment(ctx context.Context, id Id, body ApproveEnrollmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewApproveEnrollmentRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Healthz Liveness for the Portal dashboard. Unauthenticated, no database call.
+//
+// Served at the root, not under `/api/v1`. Answers 200 `{"ok": true}` with `Cache-Control: no-store`.
+// The CORS policy is the one every route uses (the Portal dashboard origin only).
+//
+// Corresponds with GET /healthz (the `Healthz` operationId).
+func (c *Client) Healthz(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHealthzRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -4700,6 +5349,8 @@ func (c *Client) CancelAccessRequest(ctx context.Context, id Id, reqEditors ...R
 
 // DenyAccessRequestWithBody Deny a pending request (dashboard session, or a one-time push action token).
 //
+// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+// undo the denial until then (see `undo-deny`).
 // Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 // push notification (D4). An action token is single use, bound to this request and its
 // recipient, and valid until the request expires. It needs no Authorization header.
@@ -4721,6 +5372,8 @@ func (c *Client) DenyAccessRequestWithBody(ctx context.Context, id Id, contentTy
 
 // DenyAccessRequest Deny a pending request (dashboard session, or a one-time push action token).
 //
+// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+// undo the denial until then (see `undo-deny`).
 // Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 // push notification (D4). An action token is single use, bound to this request and its
 // recipient, and valid until the request expires. It needs no Authorization header.
@@ -4730,6 +5383,223 @@ func (c *Client) DenyAccessRequestWithBody(ctx context.Context, id Id, contentTy
 // Corresponds with POST /requests/{id}/deny (the `DenyAccessRequest` operationId).
 func (c *Client) DenyAccessRequest(ctx context.Context, id Id, body DenyAccessRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDenyAccessRequestRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UndoDenyAccessRequest Take back a denial, inside its undo window (the user who denied it only).
+//
+// A denial carries `undoUntil` (10 s after the deny). Inside that window the decider can undo it: the
+// request is PENDING again with its original `expiresAt`, and the requester's denial notification is
+// removed before it is sent. The notification is sent only after the window ends. A repeat undo by the
+// same decider returns the same PENDING state. After the window: 409 `undo_expired`. Not denied, or
+// undone by someone else: 409 `request_not_denied`. Denied by another user: 403 `not_the_decider`.
+//
+// Corresponds with POST /requests/{id}/undo-deny (the `UndoDenyAccessRequest` operationId).
+func (c *Client) UndoDenyAccessRequest(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUndoDenyAccessRequestRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterSessionKeyWithBody Register this browser's session key from the delegation its sign-in Passkey signed.
+//
+// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+func (c *Client) RegisterSessionKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterSessionKeyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterSessionKey Register this browser's session key from the delegation its sign-in Passkey signed.
+//
+// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+func (c *Client) RegisterSessionKey(ctx context.Context, body RegisterSessionKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterSessionKeyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeSessionKey Revoke one of the caller's browser session keys. It goes out on the revocation feed.
+//
+// Corresponds with POST /session-keys/{id}/revoke (the `RevokeSessionKey` operationId).
+func (c *Client) RevokeSessionKey(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeSessionKeyRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSigningRequests The caller's open signing requests, newest first (at most 20).
+//
+// Corresponds with GET /signing-requests (the `ListSigningRequests` operationId).
+func (c *Client) ListSigningRequests(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSigningRequestsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSigningRequestWithBody Ask the caller's other devices to sign a payload (approval on another device).
+//
+// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+func (c *Client) CreateSigningRequestWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSigningRequestRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSigningRequest Ask the caller's other devices to sign a payload (approval on another device).
+//
+// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+func (c *Client) CreateSigningRequest(ctx context.Context, body CreateSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSigningRequestRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSigningRequest One signing request of the caller; with the signature and chains once SIGNED. Other people get 404.
+//
+// Corresponds with GET /signing-requests/{id} (the `GetSigningRequest` operationId).
+func (c *Client) GetSigningRequest(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSigningRequestRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DenySigningRequest Close a signing request without signing (any session of the person, the requester included).
+//
+// Corresponds with POST /signing-requests/{id}/deny (the `DenySigningRequest` operationId).
+func (c *Client) DenySigningRequest(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDenySigningRequestRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SignSigningRequestWithBody Answer a signing request with a signature made on this device.
+//
+// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+func (c *Client) SignSigningRequestWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSignSigningRequestRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SignSigningRequest Answer a signing request with a signature made on this device.
+//
+// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+func (c *Client) SignSigningRequest(ctx context.Context, id Id, body SignSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSignSigningRequestRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5146,6 +6016,33 @@ func NewRevocationPreviewRequest(server string, id Id) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListPendingDeviceLinksRequest constructs an http.Request for the ListPendingDeviceLinks method
+func NewListPendingDeviceLinksRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/device-link-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPendingDeviceLinkRequest constructs an http.Request for the GetPendingDeviceLink method
 func NewGetPendingDeviceLinkRequest(server string, code string) (*http.Request, error) {
 	var err error
@@ -5373,6 +6270,33 @@ func NewApproveEnrollmentRequestWithBody(server string, id Id, contentType strin
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewHealthzRequest constructs an http.Request for the Healthz method
+func NewHealthzRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/healthz"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -6944,6 +7868,296 @@ func NewDenyAccessRequestRequestWithBody(server string, id Id, contentType strin
 	return req, nil
 }
 
+// NewUndoDenyAccessRequestRequest constructs an http.Request for the UndoDenyAccessRequest method
+func NewUndoDenyAccessRequestRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/requests/" + pathParam0 + "/undo-deny"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRegisterSessionKeyRequest calls the generic RegisterSessionKey builder with application/json body
+func NewRegisterSessionKeyRequest(server string, body RegisterSessionKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRegisterSessionKeyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRegisterSessionKeyRequestWithBody constructs an http.Request for the RegisterSessionKey method, with any body, and a specified content type
+func NewRegisterSessionKeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/session-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeSessionKeyRequest constructs an http.Request for the RevokeSessionKey method
+func NewRevokeSessionKeyRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/session-keys/" + pathParam0 + "/revoke"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListSigningRequestsRequest constructs an http.Request for the ListSigningRequests method
+func NewListSigningRequestsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/signing-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSigningRequestRequest calls the generic CreateSigningRequest builder with application/json body
+func NewCreateSigningRequestRequest(server string, body CreateSigningRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSigningRequestRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateSigningRequestRequestWithBody constructs an http.Request for the CreateSigningRequest method, with any body, and a specified content type
+func NewCreateSigningRequestRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/signing-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetSigningRequestRequest constructs an http.Request for the GetSigningRequest method
+func NewGetSigningRequestRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/signing-requests/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDenySigningRequestRequest constructs an http.Request for the DenySigningRequest method
+func NewDenySigningRequestRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/signing-requests/" + pathParam0 + "/deny"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSignSigningRequestRequest calls the generic SignSigningRequest builder with application/json body
+func NewSignSigningRequestRequest(server string, id Id, body SignSigningRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSignSigningRequestRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewSignSigningRequestRequestWithBody constructs an http.Request for the SignSigningRequest method, with any body, and a specified content type
+func NewSignSigningRequestRequestWithBody(server string, id Id, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/signing-requests/" + pathParam0 + "/signature"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetSshCaPublicKeyRequest constructs an http.Request for the GetSshCaPublicKey method
 func NewGetSshCaPublicKeyRequest(server string) (*http.Request, error) {
 	var err error
@@ -7106,14 +8320,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
 	PasskeyLinkDraftWithResponse(ctx context.Context, body PasskeyLinkDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*PasskeyLinkDraftResponse, error)
 
-	// CreatePendingDeviceLinkWithBodyWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	// CreatePendingDeviceLinkWithBodyWithResponse Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+	// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+	// `credentialId`), for a chain that exists. Another signing device approves it, for example
+	// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+	// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /device-keys/pending (the `CreatePendingDeviceLink` operationId).
 	CreatePendingDeviceLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePendingDeviceLinkResponse, error)
 
-	// CreatePendingDeviceLinkWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+	// CreatePendingDeviceLinkWithResponse Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+	//
+	// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+	// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+	// `credentialId`), for a chain that exists. Another signing device approves it, for example
+	// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+	// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7144,22 +8370,28 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /device-keys/pending/{code}/link (the `LinkPendingDeviceKey` operationId).
 	LinkPendingDeviceKeyWithResponse(ctx context.Context, code string, body LinkPendingDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*LinkPendingDeviceKeyResponse, error)
 
-	// ResetDeviceChainWithBodyWithResponse Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+	// ResetDeviceChainWithBodyWithResponse Start a new device chain after the caller lost the old one. Requires a recent verification.
 	//
-	// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-	// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-	// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+	// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+	// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+	// and the new root starts a new generation.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /device-keys/reset (the `ResetDeviceChain` operationId).
 	ResetDeviceChainWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResetDeviceChainResponse, error)
 
-	// ResetDeviceChainWithResponse Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+	// ResetDeviceChainWithResponse Start a new device chain after the caller lost the old one. Requires a recent verification.
 	//
-	// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-	// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-	// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+	// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+	// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+	// and the new root starts a new generation.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7193,6 +8425,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
 	RevocationPreviewWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*RevocationPreviewResponse, error)
+
+	// ListPendingDeviceLinksWithResponse The caller's open device-link requests, newest first (at most 20).
+	//
+	// The dashboard continues a CLI sign-in on the page that approved it: the CLI asks for a code right after its
+	// tokens arrive, and the page picks the request whose `keyId` is the key the CLI sent (signing UX, 2026-12-03).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /device-link-requests (the `ListPendingDeviceLinks` operationId).
+	ListPendingDeviceLinksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPendingDeviceLinksResponse, error)
 
 	// GetPendingDeviceLinkWithResponse Status of a pending device link. For a pending request, the draft that the signer must sign.
 	//
@@ -7286,6 +8528,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /enrollments/{id}/approve (the `ApproveEnrollment` operationId).
 	ApproveEnrollmentWithResponse(ctx context.Context, id Id, body ApproveEnrollmentJSONRequestBody, reqEditors ...RequestEditorFn) (*ApproveEnrollmentResponse, error)
+
+	// HealthzWithResponse Liveness for the Portal dashboard. Unauthenticated, no database call.
+	//
+	// Served at the root, not under `/api/v1`. Answers 200 `{"ok": true}` with `Cache-Control: no-store`.
+	// The CORS policy is the one every route uses (the Portal dashboard origin only).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /healthz (the `Healthz` operationId).
+	HealthzWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*HealthzResponse, error)
 
 	// ListJoinTokensWithResponse Join tokens issued by the caller.
 	//
@@ -7737,6 +8989,8 @@ type ClientWithResponsesInterface interface {
 
 	// DenyAccessRequestWithBodyWithResponse Deny a pending request (dashboard session, or a one-time push action token).
 	//
+	// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+	// undo the denial until then (see `undo-deny`).
 	// Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 	// push notification (D4). An action token is single use, bound to this request and its
 	// recipient, and valid until the request expires. It needs no Authorization header.
@@ -7748,6 +9002,8 @@ type ClientWithResponsesInterface interface {
 
 	// DenyAccessRequestWithResponse Deny a pending request (dashboard session, or a one-time push action token).
 	//
+	// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+	// undo the denial until then (see `undo-deny`).
 	// Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 	// push notification (D4). An action token is single use, bound to this request and its
 	// recipient, and valid until the request expires. It needs no Authorization header.
@@ -7756,6 +9012,123 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /requests/{id}/deny (the `DenyAccessRequest` operationId).
 	DenyAccessRequestWithResponse(ctx context.Context, id Id, body DenyAccessRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*DenyAccessRequestResponse, error)
+
+	// UndoDenyAccessRequestWithResponse Take back a denial, inside its undo window (the user who denied it only).
+	//
+	// A denial carries `undoUntil` (10 s after the deny). Inside that window the decider can undo it: the
+	// request is PENDING again with its original `expiresAt`, and the requester's denial notification is
+	// removed before it is sent. The notification is sent only after the window ends. A repeat undo by the
+	// same decider returns the same PENDING state. After the window: 409 `undo_expired`. Not denied, or
+	// undone by someone else: 409 `request_not_denied`. Denied by another user: 403 `not_the_decider`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /requests/{id}/undo-deny (the `UndoDenyAccessRequest` operationId).
+	UndoDenyAccessRequestWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*UndoDenyAccessRequestResponse, error)
+
+	// RegisterSessionKeyWithBodyWithResponse Register this browser's session key from the delegation its sign-in Passkey signed.
+	//
+	// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+	// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+	// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+	// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+	// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+	// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+	// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+	RegisterSessionKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterSessionKeyResponse, error)
+
+	// RegisterSessionKeyWithResponse Register this browser's session key from the delegation its sign-in Passkey signed.
+	//
+	// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+	// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+	// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+	// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+	// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+	// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+	// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+	RegisterSessionKeyWithResponse(ctx context.Context, body RegisterSessionKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSessionKeyResponse, error)
+
+	// RevokeSessionKeyWithResponse Revoke one of the caller's browser session keys. It goes out on the revocation feed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /session-keys/{id}/revoke (the `RevokeSessionKey` operationId).
+	RevokeSessionKeyWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*RevokeSessionKeyResponse, error)
+
+	// ListSigningRequestsWithResponse The caller's open signing requests, newest first (at most 20).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /signing-requests (the `ListSigningRequests` operationId).
+	ListSigningRequestsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSigningRequestsResponse, error)
+
+	// CreateSigningRequestWithBodyWithResponse Ask the caller's other devices to sign a payload (approval on another device).
+	//
+	// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+	// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+	// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+	CreateSigningRequestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSigningRequestResponse, error)
+
+	// CreateSigningRequestWithResponse Ask the caller's other devices to sign a payload (approval on another device).
+	//
+	// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+	// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+	// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+	CreateSigningRequestWithResponse(ctx context.Context, body CreateSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSigningRequestResponse, error)
+
+	// GetSigningRequestWithResponse One signing request of the caller; with the signature and chains once SIGNED. Other people get 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /signing-requests/{id} (the `GetSigningRequest` operationId).
+	GetSigningRequestWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*GetSigningRequestResponse, error)
+
+	// DenySigningRequestWithResponse Close a signing request without signing (any session of the person, the requester included).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /signing-requests/{id}/deny (the `DenySigningRequest` operationId).
+	DenySigningRequestWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*DenySigningRequestResponse, error)
+
+	// SignSigningRequestWithBodyWithResponse Answer a signing request with a signature made on this device.
+	//
+	// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+	// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+	// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+	// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+	SignSigningRequestWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignSigningRequestResponse, error)
+
+	// SignSigningRequestWithResponse Answer a signing request with a signature made on this device.
+	//
+	// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+	// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+	// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+	// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+	SignSigningRequestWithResponse(ctx context.Context, id Id, body SignSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*SignSigningRequestResponse, error)
 
 	// GetSshCaPublicKeyWithResponse Public key of the active Portal-certificate CA (OpenSSH format). No authentication.
 	//
@@ -7793,9 +9166,12 @@ type ListDeviceKeysResponse struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		// ChainRootKeyId sha256:... key ID of the chain root (empty when the chain is empty)
-		ChainRootKeyId string             `json:"chainRootKeyId"`
-		Items          []DeviceKey        `json:"items"`
-		UserId         openapi_types.UUID `json:"userId"`
+		ChainRootKeyId string      `json:"chainRootKeyId"`
+		Items          []DeviceKey `json:"items"`
+
+		// SessionKeys The caller's live, unexpired browser session keys (not chain members), newest first.
+		SessionKeys []SessionKey       `json:"sessionKeys"`
+		UserId      openapi_types.UUID `json:"userId"`
 	}
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
@@ -7806,9 +9182,12 @@ type ListDeviceKeysResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListDeviceKeysResponse) GetJSON200() *struct {
 	// ChainRootKeyId sha256:... key ID of the chain root (empty when the chain is empty)
-	ChainRootKeyId string             `json:"chainRootKeyId"`
-	Items          []DeviceKey        `json:"items"`
-	UserId         openapi_types.UUID `json:"userId"`
+	ChainRootKeyId string      `json:"chainRootKeyId"`
+	Items          []DeviceKey `json:"items"`
+
+	// SessionKeys The caller's live, unexpired browser session keys (not chain members), newest first.
+	SessionKeys []SessionKey       `json:"sessionKeys"`
+	UserId      openapi_types.UUID `json:"userId"`
 } {
 	return r.JSON200
 }
@@ -8463,6 +9842,79 @@ func (r RevocationPreviewResponse) ContentType() string {
 	return ""
 }
 
+type ListPendingDeviceLinksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Items []struct {
+			Code      string                                             `json:"code"`
+			ExpiresAt time.Time                                          `json:"expiresAt"`
+			KeyId     string                                             `json:"keyId"`
+			Kind      ListPendingDeviceLinks200JSONResponseBodyItemsKind `json:"kind"`
+			Label     string                                             `json:"label"`
+			Words     []string                                           `json:"words"`
+		} `json:"items"`
+	}
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPendingDeviceLinksResponse) GetJSON200() *struct {
+	Items []struct {
+		Code      string                                             `json:"code"`
+		ExpiresAt time.Time                                          `json:"expiresAt"`
+		KeyId     string                                             `json:"keyId"`
+		Kind      ListPendingDeviceLinks200JSONResponseBodyItemsKind `json:"kind"`
+		Label     string                                             `json:"label"`
+		Words     []string                                           `json:"words"`
+	} `json:"items"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListPendingDeviceLinksResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListPendingDeviceLinksResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPendingDeviceLinksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPendingDeviceLinksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPendingDeviceLinksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPendingDeviceLinksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPendingDeviceLinkResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -8471,6 +9923,8 @@ type GetPendingDeviceLinkResponse struct {
 		Code      string                                        `json:"code"`
 		Draft     *map[string]any                               `json:"draft,omitempty"`
 		ExpiresAt time.Time                                     `json:"expiresAt"`
+		KeyId     string                                        `json:"keyId"`
+		Kind      GetPendingDeviceLink200JSONResponseBodyKind   `json:"kind"`
 		Label     string                                        `json:"label"`
 		LinkedAt  *time.Time                                    `json:"linkedAt,omitempty"`
 		PublicKey string                                        `json:"publicKey"`
@@ -8490,6 +9944,8 @@ func (r GetPendingDeviceLinkResponse) GetJSON200() *struct {
 	Code      string                                        `json:"code"`
 	Draft     *map[string]any                               `json:"draft,omitempty"`
 	ExpiresAt time.Time                                     `json:"expiresAt"`
+	KeyId     string                                        `json:"keyId"`
+	Kind      GetPendingDeviceLink200JSONResponseBodyKind   `json:"kind"`
 	Label     string                                        `json:"label"`
 	LinkedAt  *time.Time                                    `json:"linkedAt,omitempty"`
 	PublicKey string                                        `json:"publicKey"`
@@ -8914,6 +10370,58 @@ func (r ApproveEnrollmentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ApproveEnrollmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// HealthzResponse200Headers the declared response headers of an HTTP 200 response for Healthz
+type HealthzResponse200Headers struct {
+	CacheControl *string
+}
+
+type HealthzResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Ok Healthz200JSONResponseBodyOk `json:"ok"`
+	}
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *HealthzResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r HealthzResponse) GetJSON200() *struct {
+	Ok Healthz200JSONResponseBodyOk `json:"ok"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r HealthzResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HealthzResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HealthzResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HealthzResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11666,6 +13174,611 @@ func (r DenyAccessRequestResponse) ContentType() string {
 	return ""
 }
 
+type UndoDenyAccessRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AccessRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UndoDenyAccessRequestResponse) GetJSON200() *AccessRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UndoDenyAccessRequestResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UndoDenyAccessRequestResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UndoDenyAccessRequestResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UndoDenyAccessRequestResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UndoDenyAccessRequestResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UndoDenyAccessRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UndoDenyAccessRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UndoDenyAccessRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UndoDenyAccessRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RegisterSessionKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SessionKeyRegistered
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RegisterSessionKeyResponse) GetJSON201() *SessionKeyRegistered {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RegisterSessionKeyResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RegisterSessionKeyResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RegisterSessionKeyResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RegisterSessionKeyResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RegisterSessionKeyResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RegisterSessionKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RegisterSessionKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RegisterSessionKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RegisterSessionKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeSessionKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Id        openapi_types.UUID `json:"id"`
+		KeyId     string             `json:"keyId"`
+		RevokedAt time.Time          `json:"revokedAt"`
+	}
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RevokeSessionKeyResponse) GetJSON200() *struct {
+	Id        openapi_types.UUID `json:"id"`
+	KeyId     string             `json:"keyId"`
+	RevokedAt time.Time          `json:"revokedAt"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RevokeSessionKeyResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeSessionKeyResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RevokeSessionKeyResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeSessionKeyResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeSessionKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeSessionKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeSessionKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeSessionKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSigningRequestsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Items []SigningRequest `json:"items"`
+	}
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSigningRequestsResponse) GetJSON200() *struct {
+	Items []SigningRequest `json:"items"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListSigningRequestsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSigningRequestsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSigningRequestsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSigningRequestsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSigningRequestsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSigningRequestsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateSigningRequestResponse429Headers the declared response headers of an HTTP 429 response for CreateSigningRequest
+type CreateSigningRequestResponse429Headers struct {
+	RetryAfter int
+}
+
+type CreateSigningRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *struct {
+		ExpiresAt time.Time          `json:"expiresAt"`
+		Id        openapi_types.UUID `json:"id"`
+	}
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *CreateSigningRequestResponse429Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSigningRequestResponse) GetJSON201() *struct {
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+} {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSigningRequestResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateSigningRequestResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSigningRequestResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSigningRequestResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateSigningRequestResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CreateSigningRequestResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSigningRequestResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSigningRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSigningRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSigningRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSigningRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSigningRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SigningRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSigningRequestResponse) GetJSON200() *SigningRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetSigningRequestResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSigningRequestResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSigningRequestResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSigningRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSigningRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSigningRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSigningRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DenySigningRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SigningRequestDecision
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DenySigningRequestResponse) GetJSON200() *SigningRequestDecision {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DenySigningRequestResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DenySigningRequestResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DenySigningRequestResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DenySigningRequestResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DenySigningRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DenySigningRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DenySigningRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DenySigningRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SignSigningRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SigningRequestDecision
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SignSigningRequestResponse) GetJSON200() *SigningRequestDecision {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SignSigningRequestResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SignSigningRequestResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SignSigningRequestResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SignSigningRequestResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SignSigningRequestResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SignSigningRequestResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SignSigningRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SignSigningRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SignSigningRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SignSigningRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetSshCaPublicKeyResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11906,7 +14019,13 @@ func (c *ClientWithResponses) PasskeyLinkDraftWithResponse(ctx context.Context, 
 	return ParsePasskeyLinkDraftResponse(rsp)
 }
 
-// CreatePendingDeviceLinkWithBodyWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+// CreatePendingDeviceLinkWithBodyWithResponse Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+//
+// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+// `credentialId`), for a chain that exists. Another signing device approves it, for example
+// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11919,7 +14038,13 @@ func (c *ClientWithResponses) CreatePendingDeviceLinkWithBodyWithResponse(ctx co
 	return ParseCreatePendingDeviceLinkResponse(rsp)
 }
 
-// CreatePendingDeviceLinkWithResponse Ask for a code to link this computer's key (PK-1). The code is single-use and lives 10 minutes.
+// CreatePendingDeviceLinkWithResponse Ask for a code to link a key (PK-1). The code is single-use and lives 10 minutes.
+//
+// `kind` CLI (the default): this computer's Ed25519 key with its Noise key. `kind` PASSKEY (signing UX,
+// 2026-12-03): one of the caller's registered signing passkeys (`publicKey` is its COSE_Key, with
+// `credentialId`), for a chain that exists. Another signing device approves it, for example
+// `hsulab device approve <code>`, so a chain started by the CLI gains a passkey. An empty chain answers
+// 409 `chain_empty` (the passkey roots it itself); an unregistered passkey answers 422 `passkey_not_registered`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11968,11 +14093,14 @@ func (c *ClientWithResponses) LinkPendingDeviceKeyWithResponse(ctx context.Conte
 	return ParseLinkPendingDeviceKeyResponse(rsp)
 }
 
-// ResetDeviceChainWithBodyWithResponse Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+// ResetDeviceChainWithBodyWithResponse Start a new device chain after the caller lost the old one. Requires a recent verification.
 //
-// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+// and the new root starts a new generation.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11985,11 +14113,14 @@ func (c *ClientWithResponses) ResetDeviceChainWithBodyWithResponse(ctx context.C
 	return ParseResetDeviceChainResponse(rsp)
 }
 
-// ResetDeviceChainWithResponse Start a new device chain after the caller lost the old one. Requires a recent sign-in.
+// ResetDeviceChainWithResponse Start a new device chain after the caller lost the old one. Requires a recent verification.
 //
-// The caller must have signed in within the last 5 minutes. A token whose `auth_time` is absent or
-// older is refused with 403 `recent_verification_required`. Every key of the live chain is revoked
-// (with its bound and introduced grants). The new self-signed CLI root in `root` starts a new generation.
+// Exactly one of `root` and `chainRoot`. `root` is a self-signed CLI root link; the caller must have
+// signed in within the last 5 minutes (a token whose `auth_time` is absent or older is refused with 403
+// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
+// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
+// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
+// and the new root starts a new generation.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -12052,6 +14183,22 @@ func (c *ClientWithResponses) RevocationPreviewWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseRevocationPreviewResponse(rsp)
+}
+
+// ListPendingDeviceLinksWithResponse The caller's open device-link requests, newest first (at most 20).
+//
+// The dashboard continues a CLI sign-in on the page that approved it: the CLI asks for a code right after its
+// tokens arrive, and the page picks the request whose `keyId` is the key the CLI sent (signing UX, 2026-12-03).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /device-link-requests (the `ListPendingDeviceLinks` operationId).
+func (c *ClientWithResponses) ListPendingDeviceLinksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPendingDeviceLinksResponse, error) {
+	rsp, err := c.ListPendingDeviceLinks(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPendingDeviceLinksResponse(rsp)
 }
 
 // GetPendingDeviceLinkWithResponse Status of a pending device link. For a pending request, the draft that the signer must sign.
@@ -12187,6 +14334,22 @@ func (c *ClientWithResponses) ApproveEnrollmentWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseApproveEnrollmentResponse(rsp)
+}
+
+// HealthzWithResponse Liveness for the Portal dashboard. Unauthenticated, no database call.
+//
+// Served at the root, not under `/api/v1`. Answers 200 `{"ok": true}` with `Cache-Control: no-store`.
+// The CORS policy is the one every route uses (the Portal dashboard origin only).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /healthz (the `Healthz` operationId).
+func (c *ClientWithResponses) HealthzWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*HealthzResponse, error) {
+	rsp, err := c.Healthz(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHealthzResponse(rsp)
 }
 
 // ListJoinTokensWithResponse Join tokens issued by the caller.
@@ -12927,6 +15090,8 @@ func (c *ClientWithResponses) CancelAccessRequestWithResponse(ctx context.Contex
 
 // DenyAccessRequestWithBodyWithResponse Deny a pending request (dashboard session, or a one-time push action token).
 //
+// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+// undo the denial until then (see `undo-deny`).
 // Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 // push notification (D4). An action token is single use, bound to this request and its
 // recipient, and valid until the request expires. It needs no Authorization header.
@@ -12944,6 +15109,8 @@ func (c *ClientWithResponses) DenyAccessRequestWithBodyWithResponse(ctx context.
 
 // DenyAccessRequestWithResponse Deny a pending request (dashboard session, or a one-time push action token).
 //
+// The response carries `undoUntil`: the requester is told only after that time, and the decider can
+// undo the denial until then (see `undo-deny`).
 // Accepts either the normal Bearer JWT, or a body `{"actionToken": ...}` issued by Connect in a
 // push notification (D4). An action token is single use, bound to this request and its
 // recipient, and valid until the request expires. It needs no Authorization header.
@@ -12957,6 +15124,189 @@ func (c *ClientWithResponses) DenyAccessRequestWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseDenyAccessRequestResponse(rsp)
+}
+
+// UndoDenyAccessRequestWithResponse Take back a denial, inside its undo window (the user who denied it only).
+//
+// A denial carries `undoUntil` (10 s after the deny). Inside that window the decider can undo it: the
+// request is PENDING again with its original `expiresAt`, and the requester's denial notification is
+// removed before it is sent. The notification is sent only after the window ends. A repeat undo by the
+// same decider returns the same PENDING state. After the window: 409 `undo_expired`. Not denied, or
+// undone by someone else: 409 `request_not_denied`. Denied by another user: 403 `not_the_decider`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /requests/{id}/undo-deny (the `UndoDenyAccessRequest` operationId).
+func (c *ClientWithResponses) UndoDenyAccessRequestWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*UndoDenyAccessRequestResponse, error) {
+	rsp, err := c.UndoDenyAccessRequest(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUndoDenyAccessRequestResponse(rsp)
+}
+
+// RegisterSessionKeyWithBodyWithResponse Register this browser's session key from the delegation its sign-in Passkey signed.
+//
+// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+func (c *ClientWithResponses) RegisterSessionKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterSessionKeyResponse, error) {
+	rsp, err := c.RegisterSessionKeyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterSessionKeyResponse(rsp)
+}
+
+// RegisterSessionKeyWithResponse Register this browser's session key from the delegation its sign-in Passkey signed.
+//
+// PROTOCOL.md 12.3.5 and 12.3.9. `delegation` is the `hsulab.session-key/1` envelope with exactly one WebAuthn
+// signature. The Passkey must be an active member of the caller's chain (else 422 `passkey_not_in_chain`).
+// On an empty chain, a registered Passkey of the caller roots the chain with it: the body then carries
+// `passkeyRoot` (as for `POST /device-keys`), Connect stores the implicit passkey root and queues
+// `connect.chain_created` (method `passkey`). `issuedAt` must be within 5 minutes of the clock
+// (`issued_at_not_recent`). The token's `sid` is stored with the key. A second delegation for the same key
+// replaces the first (a re-bind); a revoked key cannot be registered again (409 `session_key_revoked`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /session-keys (the `RegisterSessionKey` operationId).
+func (c *ClientWithResponses) RegisterSessionKeyWithResponse(ctx context.Context, body RegisterSessionKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSessionKeyResponse, error) {
+	rsp, err := c.RegisterSessionKey(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterSessionKeyResponse(rsp)
+}
+
+// RevokeSessionKeyWithResponse Revoke one of the caller's browser session keys. It goes out on the revocation feed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /session-keys/{id}/revoke (the `RevokeSessionKey` operationId).
+func (c *ClientWithResponses) RevokeSessionKeyWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*RevokeSessionKeyResponse, error) {
+	rsp, err := c.RevokeSessionKey(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeSessionKeyResponse(rsp)
+}
+
+// ListSigningRequestsWithResponse The caller's open signing requests, newest first (at most 20).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /signing-requests (the `ListSigningRequests` operationId).
+func (c *ClientWithResponses) ListSigningRequestsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListSigningRequestsResponse, error) {
+	rsp, err := c.ListSigningRequests(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSigningRequestsResponse(rsp)
+}
+
+// CreateSigningRequestWithBodyWithResponse Ask the caller's other devices to sign a payload (approval on another device).
+//
+// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+func (c *ClientWithResponses) CreateSigningRequestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSigningRequestResponse, error) {
+	rsp, err := c.CreateSigningRequestWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSigningRequestResponse(rsp)
+}
+
+// CreateSigningRequestWithResponse Ask the caller's other devices to sign a payload (approval on another device).
+//
+// PROTOCOL.md 12.3.6 and 12.3.9. `payload` is base64url of canonical JCS bytes, at most 64 KiB; `documentKind`
+// is the payload's `type`. A request lives 5 minutes; at most 3 are open per person (409
+// `signing_requests_limit`). Queues `connect.signing_request` to the caller, excluding this session from push.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /signing-requests (the `CreateSigningRequest` operationId).
+func (c *ClientWithResponses) CreateSigningRequestWithResponse(ctx context.Context, body CreateSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSigningRequestResponse, error) {
+	rsp, err := c.CreateSigningRequest(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSigningRequestResponse(rsp)
+}
+
+// GetSigningRequestWithResponse One signing request of the caller; with the signature and chains once SIGNED. Other people get 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /signing-requests/{id} (the `GetSigningRequest` operationId).
+func (c *ClientWithResponses) GetSigningRequestWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*GetSigningRequestResponse, error) {
+	rsp, err := c.GetSigningRequest(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSigningRequestResponse(rsp)
+}
+
+// DenySigningRequestWithResponse Close a signing request without signing (any session of the person, the requester included).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /signing-requests/{id}/deny (the `DenySigningRequest` operationId).
+func (c *ClientWithResponses) DenySigningRequestWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*DenySigningRequestResponse, error) {
+	rsp, err := c.DenySigningRequest(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDenySigningRequestResponse(rsp)
+}
+
+// SignSigningRequestWithBodyWithResponse Answer a signing request with a signature made on this device.
+//
+// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+func (c *ClientWithResponses) SignSigningRequestWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignSigningRequestResponse, error) {
+	rsp, err := c.SignSigningRequestWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSignSigningRequestResponse(rsp)
+}
+
+// SignSigningRequestWithResponse Answer a signing request with a signature made on this device.
+//
+// The caller is the same person, from another session than the requester (409 `same_session`). The signature
+// must verify over the stored payload against the caller's own chain, pinned at its current root, with the
+// proofs in `chains` (a session key needs its delegation there); otherwise 422 with the verifier's code. A
+// `p256` signature must be by a session key registered under this token's `sid`. Connect never signs.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /signing-requests/{id}/signature (the `SignSigningRequest` operationId).
+func (c *ClientWithResponses) SignSigningRequestWithResponse(ctx context.Context, id Id, body SignSigningRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*SignSigningRequestResponse, error) {
+	rsp, err := c.SignSigningRequest(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSignSigningRequestResponse(rsp)
 }
 
 // GetSshCaPublicKeyWithResponse Public key of the active Portal-certificate CA (OpenSSH format). No authentication.
@@ -13023,9 +15373,12 @@ func ParseListDeviceKeysResponse(rsp *http.Response) (*ListDeviceKeysResponse, e
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			// ChainRootKeyId sha256:... key ID of the chain root (empty when the chain is empty)
-			ChainRootKeyId string             `json:"chainRootKeyId"`
-			Items          []DeviceKey        `json:"items"`
-			UserId         openapi_types.UUID `json:"userId"`
+			ChainRootKeyId string      `json:"chainRootKeyId"`
+			Items          []DeviceKey `json:"items"`
+
+			// SessionKeys The caller's live, unexpired browser session keys (not chain members), newest first.
+			SessionKeys []SessionKey       `json:"sessionKeys"`
+			UserId      openapi_types.UUID `json:"userId"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -13523,6 +15876,55 @@ func ParseRevocationPreviewResponse(rsp *http.Response) (*RevocationPreviewRespo
 	return response, nil
 }
 
+// ParseListPendingDeviceLinksResponse parses an HTTP response from a ListPendingDeviceLinksWithResponse call
+func ParseListPendingDeviceLinksResponse(rsp *http.Response) (*ListPendingDeviceLinksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPendingDeviceLinksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []struct {
+				Code      string                                             `json:"code"`
+				ExpiresAt time.Time                                          `json:"expiresAt"`
+				KeyId     string                                             `json:"keyId"`
+				Kind      ListPendingDeviceLinks200JSONResponseBodyItemsKind `json:"kind"`
+				Label     string                                             `json:"label"`
+				Words     []string                                           `json:"words"`
+			} `json:"items"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetPendingDeviceLinkResponse parses an HTTP response from a GetPendingDeviceLinkWithResponse call
 func ParseGetPendingDeviceLinkResponse(rsp *http.Response) (*GetPendingDeviceLinkResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13542,6 +15944,8 @@ func ParseGetPendingDeviceLinkResponse(rsp *http.Response) (*GetPendingDeviceLin
 			Code      string                                        `json:"code"`
 			Draft     *map[string]any                               `json:"draft,omitempty"`
 			ExpiresAt time.Time                                     `json:"expiresAt"`
+			KeyId     string                                        `json:"keyId"`
+			Kind      GetPendingDeviceLink200JSONResponseBodyKind   `json:"kind"`
 			Label     string                                        `json:"label"`
 			LinkedAt  *time.Time                                    `json:"linkedAt,omitempty"`
 			PublicKey string                                        `json:"publicKey"`
@@ -13871,6 +16275,47 @@ func ParseApproveEnrollmentResponse(rsp *http.Response) (*ApproveEnrollmentRespo
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseHealthzResponse parses an HTTP response from a HealthzWithResponse call
+func ParseHealthzResponse(rsp *http.Response) (*HealthzResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HealthzResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Ok Healthz200JSONResponseBodyOk `json:"ok"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers HealthzResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil
@@ -16067,6 +18512,488 @@ func ParseDenyAccessRequestResponse(rsp *http.Response) (*DenyAccessRequestRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUndoDenyAccessRequestResponse parses an HTTP response from a UndoDenyAccessRequestWithResponse call
+func ParseUndoDenyAccessRequestResponse(rsp *http.Response) (*UndoDenyAccessRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UndoDenyAccessRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AccessRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRegisterSessionKeyResponse parses an HTTP response from a RegisterSessionKeyWithResponse call
+func ParseRegisterSessionKeyResponse(rsp *http.Response) (*RegisterSessionKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RegisterSessionKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SessionKeyRegistered
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeSessionKeyResponse parses an HTTP response from a RevokeSessionKeyWithResponse call
+func ParseRevokeSessionKeyResponse(rsp *http.Response) (*RevokeSessionKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeSessionKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Id        openapi_types.UUID `json:"id"`
+			KeyId     string             `json:"keyId"`
+			RevokedAt time.Time          `json:"revokedAt"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSigningRequestsResponse parses an HTTP response from a ListSigningRequestsWithResponse call
+func ParseListSigningRequestsResponse(rsp *http.Response) (*ListSigningRequestsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSigningRequestsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []SigningRequest `json:"items"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSigningRequestResponse parses an HTTP response from a CreateSigningRequestWithResponse call
+func ParseCreateSigningRequestResponse(rsp *http.Response) (*CreateSigningRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSigningRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest struct {
+			ExpiresAt time.Time          `json:"expiresAt"`
+			Id        openapi_types.UUID `json:"id"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers CreateSigningRequestResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSigningRequestResponse parses an HTTP response from a GetSigningRequestWithResponse call
+func ParseGetSigningRequestResponse(rsp *http.Response) (*GetSigningRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSigningRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigningRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDenySigningRequestResponse parses an HTTP response from a DenySigningRequestWithResponse call
+func ParseDenySigningRequestResponse(rsp *http.Response) (*DenySigningRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DenySigningRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigningRequestDecision
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSignSigningRequestResponse parses an HTTP response from a SignSigningRequestWithResponse call
+func ParseSignSigningRequestResponse(rsp *http.Response) (*SignSigningRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SignSigningRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SigningRequestDecision
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
