@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/automation"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/authcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
@@ -23,6 +24,9 @@ import (
 type addRequest struct {
 	target, name, kind, joinSecret string
 	yes, code                      bool
+	// noService (hidden, automation account only) skips the service install: hsulabd already runs in the
+	// foreground (`hsulab daemon run`), as in a container without systemd.
+	noService bool
 }
 
 func newAddCmd(f *cmdutil.Factory) *cobra.Command {
@@ -49,6 +53,8 @@ computer does this once. Installing hsulabd on this computer asks for administra
 	cmd.Flags().StringVar(&req.joinSecret, "join-secret", "", "LAB only: the secret of a signed join token (its administrator signers approve the machine)")
 	cmd.Flags().BoolVarP(&req.yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.Flags().BoolVar(&req.code, "code", false, "enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)")
+	cmd.Flags().BoolVar(&req.noService, "no-service", false, "automation account only: use the hsulabd already running here instead of installing the service")
+	_ = cmd.Flags().MarkHidden("no-service")
 	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions([]string{"PERSONAL", "LAB"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }
@@ -120,13 +126,22 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	if req.name != "" && !validMachineName(req.name) {
 		return clierr.UsageError("%s", msg.T("name_rule"))
 	}
+	account, err := automation.FromEnv()
+	if err != nil {
+		return err
+	}
+	if err := checkNoService(req, account != nil); err != nil {
+		return err
+	}
 	if req.code {
 		return runCodeEnrollment(ctx, f, req)
 	}
 	if done, err := reexecAsOwner(ctx); done || err != nil {
 		return err
 	}
-	if req.target == "" && req.joinSecret == "" {
+	// The automation account signs in with its key, so there is nothing to choose: it enrolls this computer
+	// unless --ssh says otherwise.
+	if req.target == "" && req.joinSecret == "" && account == nil {
 		choice, err := chooseGuided(ctx, f, req)
 		if err != nil {
 			return err
@@ -178,7 +193,13 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 		if err != nil {
 			return err
 		}
-		runner = &localRunner{exe: exe, portal: portal, streams: streams}
+		local := &localRunner{exe: exe, portal: portal, streams: streams, noService: req.noService}
+		runner = local
+		if req.noService {
+			if err := local.checkDaemon(ctx); err != nil {
+				return err
+			}
+		}
 		if req.name == "" {
 			def = defaultLocalName()
 		}
@@ -326,6 +347,26 @@ func checkLocalPrivileges(streams *iostreams.IOStreams) error {
 	}
 	return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("noninteractive_admin"), Hint: msg.T("noninteractive_hint")}
 }
+
+// checkNoService accepts --no-service only for the automation account, on this computer, as root: it talks to an
+// hsulabd that was started by hand (`hsulab daemon run`), which runs as root.
+func checkNoService(req addRequest, automationAccount bool) error {
+	if !req.noService {
+		return nil
+	}
+	switch {
+	case !automationAccount:
+		return clierr.UsageError("%s", msg.T("no_service_automation_only"))
+	case req.target != "" || req.code:
+		return clierr.UsageError("%s", msg.T("no_service_local_only"))
+	case runtime.GOOS == "windows" || euid() != 0:
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("no_service_needs_root")}
+	}
+	return nil
+}
+
+// euid is the effective user ID; tests replace it.
+var euid = os.Geteuid
 
 // localDeviceLabel names this computer in the person's device list.
 func localDeviceLabel() string {

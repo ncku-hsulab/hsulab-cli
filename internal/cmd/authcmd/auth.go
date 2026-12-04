@@ -18,6 +18,7 @@ import (
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
+	"github.com/ncku-hsulab/hsulab-cli/internal/automation"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
@@ -159,7 +160,18 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	var result *auth.LoginResult
 	var linkKey *devicekey.Key
 	noDisplay := isHeadless()
-	if opts.device || (!opts.web && noDisplay) {
+	account, err := automation.FromEnv()
+	if err != nil {
+		return err
+	}
+	switch {
+	case account != nil:
+		// The automation account signs its own login document: no browser and no code. Every sign-in is fresh, so
+		// re-verification works the same way.
+		if result, err = automationLogin(ctx, f, server, manager.Portal, account); err != nil {
+			return err
+		}
+	case opts.device || (!opts.web && noDisplay):
 		request.LoginHint = opts.user
 		if request.LoginHint == "" {
 			if creds, err := manager.Credentials(); err == nil {
@@ -190,7 +202,7 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 		if err != nil {
 			return loginError(err)
 		}
-	} else {
+	default:
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
 		// D6 connect_key: a browser sign-in tells Portal this computer's new key, so Portal can offer link 1 of an
@@ -340,8 +352,33 @@ func ensureSignedInWith(streams *iostreams.IOStreams, usable bool, login func() 
 	if usable {
 		return nil
 	}
-	cmdutil.Status(streams, "%s", msg.T("not_signed_in_opening"))
+	if automation.Requested() {
+		cmdutil.Status(streams, "%s", msg.T("not_signed_in_automation"))
+	} else {
+		cmdutil.Status(streams, "%s", msg.T("not_signed_in_opening"))
+	}
 	return login()
+}
+
+// automationLogin signs in with the automation key named by the environment.
+func automationLogin(ctx context.Context, f *cmdutil.Factory, server auth.ServerConfig, portal string, account *automation.Account) (*auth.LoginResult, error) {
+	key, err := account.Key()
+	if err != nil {
+		return nil, err
+	}
+	cmdutil.Status(f.IOStreams, "%s", msg.T("automation_signing_in", account.Username))
+	result, err := auth.AutomationLogin(ctx, f.HTTP(), server, portal, account.Username, key, f.Now())
+	if err == nil {
+		return result, nil
+	}
+	var oe *auth.OAuthError
+	switch {
+	case errors.As(err, &oe) && oe.Code == "rate_limited":
+		return nil, &clierr.Error{Exit: clierr.ExitRateLimited, Code: "rate_limited", Message: msg.T("automation_rate_limited"), Err: err}
+	case errors.As(err, &oe) && oe.Code == "invalid_grant":
+		return nil, &clierr.Error{Exit: clierr.ExitAuth, Code: "invalid_grant", Message: msg.T("automation_refused", account.Username), Hint: msg.T("automation_refused_hint"), Err: err}
+	}
+	return nil, loginError(err)
 }
 
 // LoginInline runs the same sign-in as `hsulab auth login`, with its defaults.

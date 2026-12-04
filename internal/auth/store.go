@@ -18,6 +18,7 @@ import (
 
 	"github.com/zalando/go-keyring"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/automation"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 )
 
@@ -67,14 +68,20 @@ type Store interface {
 var ErrNoCredentials = errors.New("no stored credentials")
 
 // NewStore picks the keychain when it works, otherwise the file store.
-// $HSULAB_CREDENTIAL_STORE=file forces the file store.
+// $HSULAB_CREDENTIAL_STORE=file and the automation account's variables force the file store.
 func NewStore() (Store, error) {
+	if _, err := automation.FromEnv(); err != nil {
+		return nil, err
+	}
 	dir, err := config.Dir()
 	if err != nil {
 		return nil, err
 	}
 	file := &fileStore{path: filepath.Join(dir, "credentials.json")}
 	switch {
+	case automation.Requested():
+		file.reason = "automation account"
+		return file, nil
 	case os.Getenv("HSULAB_CREDENTIAL_STORE") == "file":
 		file.reason = "HSULAB_CREDENTIAL_STORE=file"
 		return file, nil

@@ -286,9 +286,11 @@ func boolText(b bool) string {
 
 func uintText(v uint64) string { return strconv.FormatUint(v, 10) }
 
-// newRunCmd is the hidden service entry point.
+// newRunCmd is the hidden service entry point. Without a service manager (a container), it is started by hand;
+// --portal then records the Portal origin that `daemon install --portal` would have recorded.
 func newRunCmd() *cobra.Command {
-	return &cobra.Command{
+	var portal string
+	cmd := &cobra.Command{
 		Use:    "run",
 		Short:  "Run hsulabd in the foreground (used by the service manager)",
 		Hidden: true,
@@ -298,11 +300,21 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if portal != "" {
+				if _, err := verifierFor(portal); err != nil {
+					return &clierr.Error{Exit: clierr.ExitInvalid, Code: "bad_portal", Message: err.Error()}
+				}
+				if err := recordPortal(layoutFor(h), portal); err != nil {
+					return err
+				}
+			}
 			return serviceMain(cmd.Context(), func(ctx context.Context) error {
 				return runDaemon(ctx, h, layoutFor(h), newLogger())
 			})
 		},
 	}
+	cmd.Flags().StringVar(&portal, "portal", "", "Portal origin this daemon trusts, recorded before it starts (default: the recorded one, else production)")
+	return cmd
 }
 
 // recordOwner writes the owner into the settings file, keeping any enrollment already there.

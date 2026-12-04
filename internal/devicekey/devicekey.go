@@ -19,6 +19,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/automation"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 )
@@ -38,10 +39,16 @@ type keyRecord struct {
 
 const keyringService = "hsulab-connect-device-key"
 
+// useKeychain reports whether the key may live in the OS keychain: not with HSULAB_CREDENTIAL_STORE=file, and never
+// for the automation account, whose key is a file under the settings directory.
+func useKeychain() bool {
+	return os.Getenv("HSULAB_CREDENTIAL_STORE") != "file" && !automation.Requested()
+}
+
 // Load returns the CLI device key, creating it on first use. The keychain is used when
 // it works; the file fallback follows the same rules as the Portal credentials.
 func Load(portal string) (*Key, error) {
-	if os.Getenv("HSULAB_CREDENTIAL_STORE") != "file" {
+	if useKeychain() {
 		secret, err := keyring.Get(keyringService, portal)
 		switch {
 		case err == nil:
@@ -197,7 +204,7 @@ func Replace(portal string, k *Key) error {
 	if err != nil {
 		return err
 	}
-	if os.Getenv("HSULAB_CREDENTIAL_STORE") != "file" {
+	if useKeychain() {
 		if err := keyring.Set(keyringService, portal, string(data)); err == nil {
 			return nil
 		}

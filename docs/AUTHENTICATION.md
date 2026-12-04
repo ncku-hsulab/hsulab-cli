@@ -66,10 +66,41 @@ Manager holds at most 2560 bytes per item, so credentials larger than 2 KiB are 
 numbered items (`<portal>#1`, `<portal>#2`, …) and the main item records how many there are. Where no keychain is
 available, typically on headless servers, they are stored in `credentials.json` in the settings
 directory with permissions `0600`; `hsulab auth status` shows which store is in use.
-`HSULAB_CREDENTIAL_STORE=file` forces the file store.
+`HSULAB_CREDENTIAL_STORE=file` forces the file store; so do the automation variables below.
 
 The settings directory is `$HSULAB_CONFIG_DIR`, else `$XDG_CONFIG_HOME/hsulab`, else
 `~/.config/hsulab` (`%AppData%\hsulab` on Windows).
+
+## Automation test account
+
+An automation account (created by an administrator in the Portal) signs in with an Ed25519 key instead
+of a browser, for end-to-end tests. Set both `HSULAB_AUTOMATION_KEY=/path/to/key.pem` and
+`HSULAB_AUTOMATION_USER=<username>`; one without the other is a usage error. Then `hsulab auth login`,
+the automatic sign-in before commands such as `machine add`, and re-verification:
+
+1. `POST /api/v1/cli/automation/challenge` with `{"username", "keyId"}`;
+2. sign the JCS (RFC 8785) bytes of `{"type": "hsulab.automation-login/1", "origin", "username",
+   "keyId", "challenge", "issuedAt"}` (UTC, whole seconds) with the key;
+3. call the token endpoint with `grant_type=urn:hsulab:params:oauth:grant-type:automation-key`,
+   `client_id`, `challenge_id`, `assertion` and `signature` (both base64url), every `resource` and the
+   normal `scope`.
+
+The result is stored like any sign-in, so refresh and revocation are unchanged. Every sign-in is fresh,
+which also serves as re-verification. With either variable set, credentials and the device key are
+files under the settings directory and the OS keychain is never touched.
+
+The key file is PKCS#8 PEM (mode `0600`); its public key is the base64url of the raw 32 bytes and its
+key ID is `sha256:` plus the hex SHA-256 of those bytes. The hidden `hsulab automation keygen [--out
+PATH]` creates one and never overwrites a file.
+
+In a container without systemd, start the daemon by hand and enroll with the hidden `--no-service`,
+which only the automation account may use, as root:
+
+```sh
+export HSULAB_CONFIG_DIR=/hsulab HSULAB_AUTOMATION_KEY=/secrets/robot.pem HSULAB_AUTOMATION_USER=robot
+hsulab daemon run &              # add --portal ORIGIN for a non-production Portal
+hsulab machine add --no-service --name ci1 --yes
+```
 
 ## Accepted risks
 

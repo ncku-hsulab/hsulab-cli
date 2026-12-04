@@ -21,6 +21,10 @@ var sudoCommand = func(ctx context.Context, args ...string) *exec.Cmd {
 	return exec.CommandContext(ctx, "sudo", args...) //nolint:gosec // args are fixed templates plus this executable
 }
 
+// rootCommand runs this executable directly when the CLI already runs as root, where sudo may not even exist (a
+// container). It is a variable so tests can run a stand-in.
+var rootCommand = exec.CommandContext
+
 // localRunner runs the same steps as the SSH runner, on this computer, through sudo. Its privileged
 // steps are this executable again ("sudo -- hsulab daemon …"), so the person's Portal sign-in and device
 // key stay with the user process, and only the daemon commands run as root. It satisfies sshRunner, so
@@ -31,6 +35,9 @@ type localRunner struct {
 	streams   *iostreams.IOStreams
 	announced bool
 	installed bool // set once `daemon install` succeeded in this run
+	// noService uses the hsulabd already running in the foreground: the install and its rollback are skipped, so
+	// a daemon this run did not install is never removed.
+	noService bool
 }
 
 // localDaemonArgs maps the fixed remote command templates to this executable's arguments.
@@ -61,6 +68,10 @@ var sudoPassedEnv = map[string]bool{
 	"HSULAB_CREDENTIAL_STORE":   true,
 	"HSULAB_NO_UPDATE_NOTIFIER": true,
 	"HSULAB_DEBUG":              true,
+	// The automation account's sign-in, for the re-run as the sudo user (reexecAsOwner). The key is a path; the
+	// daemon steps do not read it.
+	"HSULAB_AUTOMATION_KEY":  true,
+	"HSULAB_AUTOMATION_USER": true,
 }
 
 // hsulabEnv is the environment that decides which Connect, Portal and CA the child uses, and where its config is:
@@ -104,14 +115,23 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 	if err != nil {
 		return nil, err
 	}
+	if l.noService && (isInstallCommand(command) || command == remoteUninstall) {
+		return nil, nil
+	}
 	if isInstallCommand(command) && l.portal != "" {
 		args = append(args, "--portal", l.portal)
 	}
-	if isInstallCommand(command) && !l.announced {
+	asRoot := euid() == 0
+	if isInstallCommand(command) && !l.announced && !asRoot {
 		l.announced = true
 		cmdutil.Status(l.streams, "%s", msg.T("install_sudo_needed"))
 	}
-	cmd := sudoCommand(ctx, sudoArgs(l.exe, args, hsulabEnv())...)
+	var cmd *exec.Cmd
+	if asRoot {
+		cmd = rootCommand(ctx, l.exe, args...)
+	} else {
+		cmd = sudoCommand(ctx, sudoArgs(l.exe, args, hsulabEnv())...)
+	}
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -133,6 +153,14 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 		l.installed = true
 	}
 	return out.Bytes(), nil
+}
+
+// checkDaemon makes sure the hand-started hsulabd answers before anything is enrolled (--no-service).
+func (l *localRunner) checkDaemon(ctx context.Context) error {
+	if _, err := l.Run(ctx, "", remoteIdentity, nil, false); err != nil {
+		return &clierr.Error{Exit: clierr.ExitNotFound, Code: "daemon_not_running", Message: msg.T("no_service_daemon_down"), Hint: msg.T("no_service_daemon_hint"), Err: err}
+	}
+	return nil
 }
 
 // lastLine returns the last non-empty line of s, which is the useful part of a failed command's output.
