@@ -241,11 +241,24 @@ hsulab expose 8080 --ingress internal         # lab network / VPN only (*.int.hs
 hsulab expose --test                          # built-in "who am I" page: shows the identity headers
 hsulab expose 3000 --subdomain notebook --access roles --role member
 hsulab expose 8888 --service --subdomain jupyter   # permanent route + background agent
+hsulab expose 8000 --via direct               # on a Connect machine: skip Connect, gateway connects directly
 hsulab expose list                            # this computer's exposures
 hsulab expose stop jupyter                    # delete the route, stop/uninstall the agent (asks)
 ```
 
-`expose` first checks that this machine has an address in an approved network, whether the port
+How the gateway reaches the service (`--via`, default `auto`): on a computer enrolled with HsuLab
+Connect (`hsulab machine add`, hsulabd running) and without `--host`, `expose` goes **through
+Connect**. It signs the port as a public service in the machine's policy (an `expose-<port>`
+service, or an existing service on that port with public routes turned on) with this computer's
+device key, waits for hsulabd to load it, and targets the route at that service. This works behind
+NAT and for a service bound to `127.0.0.1`, needs no approved network and skips the gateway probe.
+When the exposure stops (Ctrl-C, `expose stop`, or the agent removing itself) the service is taken
+back unless another route still uses it. Connect forwards plain HTTP: an `https` upstream goes
+directly. Use `--via direct` to force the old path; `--via connect` fails with `not_enrolled` (exit 6)
+on a computer that is not an enrolled machine. `--yes` is accepted and does nothing: `expose`
+never asks.
+
+Direct: `expose` first checks that this machine has an address in an approved network, whether the port
 accepts connections on that address (not only `127.0.0.1`: bind the service to `0.0.0.0` or that
 address), and asks the gateway to connect. It creates the route and publishes the gateway
 configuration unless `--no-publish`. Defaults: public internet (`--ingress wan`) with sign-in
@@ -367,6 +380,15 @@ Connect. Machines are enrolled by a person, not by you.
   and the removal is queued until the machine reports a result (24 hours at most). The machine
   runs each `removalId` once and keeps its result. Deleting is irreversible. Ask first and
   show the size; use `--keep-home` when the person wants the files kept.
+- `hsulab machine service list [machine]` lists a machine's services (protocol, port, whether a
+  public app route may use it, and the routes that do). `add --name web --port 8000 [--protocol
+  http|tcp|udp] [--public-route]`, `update --name web [--port] [--protocol] [--public-route=false]`
+  and `remove --name web` sign the machine's next policy version with this computer's device key
+  and upload it, like the dashboard. They work on the machine itself and on any computer the owner
+  authorized; leave out `[machine]` on an enrolled machine to mean this one. Only the owner's
+  approved devices can sign (Connect refuses others). Turning `--public-route` off stops the routes
+  that use the service and removing it deletes them: both ask first (`--yes` skips). `hsulab app
+  create --kind hosted --via connect --service <name>` needs the service to be public first.
 - `hsulab machine requests list` shows the access requests you can decide; `--outgoing` shows the
   ones you made. `hsulab machine requests approve <request-id>` shows who asks, the machine, the
   permissions, the SSH accounts, the end of the grant, the requester's device words, its host and

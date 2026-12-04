@@ -172,6 +172,7 @@ func stopExposure(ctx context.Context, f *cmdutil.Factory, r *exposeRecord) erro
 	if err := (service{client: client}).remove(ctx, r.RouteID, false); err != nil && !api.IsCode(err, "not_found") {
 		return err
 	}
+	unpublish(ctx, f, r.Connect, r.Hostname)
 	if r.Kind == kindService && r.Agent != nil {
 		host, err := currentAgentHost()
 		if err != nil {
@@ -278,7 +279,7 @@ func runAgent(ctx context.Context, f *cmdutil.Factory, target exposeTarget, log 
 		switch {
 		case errors.As(err, &gone):
 			say("%s", msg.T("agent_removing", capitalize(gone.describe())))
-			return uninstallSelf(ctx, target, say)
+			return uninstallSelf(ctx, f, target, say)
 		case ctx.Err() != nil:
 			continue
 		case err != nil:
@@ -324,14 +325,23 @@ func agentBackoff(err error, failures int) time.Duration {
 }
 
 // uninstallSelf removes this agent's record and definition once the route is gone.
-func uninstallSelf(ctx context.Context, target exposeTarget, say func(string, ...any)) error {
+func uninstallSelf(ctx context.Context, f *cmdutil.Factory, target exposeTarget, say func(string, ...any)) error {
 	host, err := currentAgentHost()
 	if err != nil {
 		return err
 	}
 	unit := host.unitFor(target.hostname)
-	if r, err := loadRecord(target.routeID); err == nil && r.Agent != nil {
-		unit = r.Agent
+	if r, err := loadRecord(target.routeID); err == nil {
+		if r.Agent != nil {
+			unit = r.Agent
+		}
+		if r.Connect != nil {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
+			if err := unpublishService(cleanup, f, *r.Connect, r.Hostname); err != nil {
+				say("%s", msg.T("connect_unpublish_failed", r.Connect.Service, r.Connect.MachineName, clierr.AsError(err).Error()))
+			}
+			cancel()
+		}
 	}
 	_ = removeRecord(target.routeID)
 	if err := host.uninstall(context.WithoutCancel(ctx), unit, true); err != nil {

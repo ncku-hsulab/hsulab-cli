@@ -35,7 +35,16 @@ Who may open it (--access):
 
 The name (--subdomain) defaults to a generated "<word>-<8 hex>" label such as heron-0c41f7aa.
 
-Before creating anything, the CLI picks this computer's address inside a network the Portal
+How the gateway reaches the service (--via):
+  auto (default)      HsuLab Connect when this computer is an enrolled machine (hsulab machine
+                      add) and --host is not given, otherwise a direct connection
+  connect             through this computer's hsulabd and the Connect relay: works behind NAT
+                      and for services bound to 127.0.0.1. The CLI signs the port as a public
+                      service in the machine's policy (an expose-<port> service, removed again
+                      when the exposure stops) with this computer's device key.
+  direct              the gateway connects to this computer's address (below)
+
+Direct: before creating anything, the CLI picks this computer's address inside a network the Portal
 approved for upstreams, checks that the port accepts connections on that address (a service
 bound only to 127.0.0.1 cannot be reached: bind it to 0.0.0.0), and asks the gateway to
 connect. WebSocket upgrades are proxied; --protocol ws also checks the upgrade handshake.
@@ -94,6 +103,8 @@ hsulab expose <port> [flags]
       --subdomain string          name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)
       --test[=true|false]         expose a built-in "who am I" test page (no port needed; temporary)
       --token-header string       header that carries access tokens for token rules (default Authorization)
+      --via string                how the gateway reaches the service: auto, connect (HsuLab Connect) or direct (default "auto")
+  -y, --yes[=true|false]          accepted for scripts; expose never asks
 ```
 
 ### Options inherited from parent commands

@@ -38,6 +38,8 @@ type fakePortal struct {
 	wan bool
 	// jwks is served at the gateway keys path, without authentication.
 	jwks string
+	// notPublic makes this many creates answer service_not_public first (the Portal has not learned the service yet).
+	notPublic int
 }
 
 func (p *fakePortal) state() (created map[string]any, creates, heartbeats int, deleted bool) {
@@ -98,6 +100,12 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body := map[string]any{}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		label, _ := body["hostnameLabel"].(string)
+		if p.notPublic > 0 {
+			p.notPublic--
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = io.WriteString(w, `{"error":"service_not_public"}`)
+			return
+		}
 		if p.taken[label] {
 			w.WriteHeader(http.StatusConflict)
 			_, _ = io.WriteString(w, `{"error":"hostname_exists"}`)

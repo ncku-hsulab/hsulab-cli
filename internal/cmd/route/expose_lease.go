@@ -38,6 +38,8 @@ type exposeTarget struct {
 	hostname string
 	host     netip.Addr
 	port     int
+	// connect is set when the route goes through HsuLab Connect to this machine's hsulabd.
+	connect *connectService
 }
 
 func (t exposeTarget) address() string {

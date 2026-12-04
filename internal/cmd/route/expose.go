@@ -33,6 +33,8 @@ type exposeOptions struct {
 	disabled  bool
 	service   bool
 	test      bool
+	via       string
+	yes       bool
 	// ingressSet is true when --ingress was given (the default may fall back, a choice may not).
 	ingressSet bool
 	access     accessFlags
@@ -75,7 +77,16 @@ Who may open it (--access):
 
 The name (--subdomain) defaults to a generated "<word>-<8 hex>" label such as heron-0c41f7aa.
 
-Before creating anything, the CLI picks this computer's address inside a network the Portal
+How the gateway reaches the service (--via):
+  auto (default)      HsuLab Connect when this computer is an enrolled machine (hsulab machine
+                      add) and --host is not given, otherwise a direct connection
+  connect             through this computer's hsulabd and the Connect relay: works behind NAT
+                      and for services bound to 127.0.0.1. The CLI signs the port as a public
+                      service in the machine's policy (an expose-<port> service, removed again
+                      when the exposure stops) with this computer's device key.
+  direct              the gateway connects to this computer's address (below)
+
+Direct: before creating anything, the CLI picks this computer's address inside a network the Portal
 approved for upstreams, checks that the port accepts connections on that address (a service
 bound only to 127.0.0.1 cannot be reached: bind it to 0.0.0.0), and asks the gateway to
 connect. WebSocket upgrades are proxied; --protocol ws also checks the upgrade handshake.
@@ -143,6 +154,9 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	flags.BoolVar(&opts.disabled, "disabled", false, "create the route disabled")
 	flags.BoolVar(&opts.service, "service", false, "permanent: keep the route and run a background agent on this computer instead of staying in the foreground")
 	flags.BoolVar(&opts.test, "test", false, "expose a built-in \"who am I\" test page (no port needed; temporary)")
+	flags.StringVar(&opts.via, "via", "auto", "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct")
+	flags.BoolVarP(&opts.yes, "yes", "y", false, "accepted for scripts; expose never asks")
+	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"auto", "connect", "direct"}, cobra.ShellCompDirectiveNoFileComp))
 	opts.access.register(cmd, true)
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"http", "https", "ws", "wss"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
@@ -158,6 +172,8 @@ type exposeResult struct {
 	Network   *netcheck.Candidate   `json:"network,omitempty"`
 	Gateway   []portal.GatewayAgent `json:"gateways,omitempty"`
 	Agent     *agentUnit            `json:"agent,omitempty"`
+	Via       string                `json:"via"`
+	Connect   *connectService       `json:"connect,omitempty"`
 }
 
 type publishOutcome struct {
@@ -223,8 +239,14 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		}
 	}
 
-	candidate, err := chooseUpstream(overview, opts.host)
+	via, machineID, err := chooseVia(ctx, f, opts, scheme)
 	if err != nil {
+		return err
+	}
+	var candidate netcheck.Candidate
+	if via == viaConnect {
+		candidate = netcheck.Candidate{Address: netip.AddrFrom4([4]byte{127, 0, 0, 1}), Approved: true}
+	} else if candidate, err = chooseUpstream(overview, opts.host); err != nil {
 		return err
 	}
 	var test *testServer
@@ -239,12 +261,19 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		}
 	}
 	checks := &reachability{}
-	if !opts.skipProbe {
+	switch {
+	case via == viaConnect:
+		// hsulabd connects to 127.0.0.1; the gateway never connects to this computer.
+		checks.LocalListening = netcheck.Listening(ctx, candidate.Address, opts.port)
+		if !checks.LocalListening {
+			checks.ProbeSkipped = "nothing listens yet"
+		}
+	case opts.skipProbe:
+		checks.ProbeSkipped = "--skip-probe"
+	default:
 		if err := checkReachable(ctx, f, svc, candidate, opts, scheme, websocket, checks); err != nil {
 			return err
 		}
-	} else {
-		checks.ProbeSkipped = "--skip-probe"
 	}
 
 	// A service host is prepared before the route exists, so an unsupported platform fails early.
@@ -260,13 +289,29 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	}
 	device := deviceName()
 	input.Lease, input.LeaseDevice = &lease, &device
-	input.Upstream = &portal.AppRouteUpstream{Host: candidate.Address.String(), Port: opts.port, Scheme: scheme, Insecure: opts.insecure}
-	created, err := createWithLabel(ctx, svc, &input, opts)
-	if err != nil {
-		return withHostnameHint(err, suffix)
+	var published *connectService
+	var created *routeChanged
+	if via == viaConnect {
+		if published, err = publishPort(ctx, f, machineID, opts.port); err != nil {
+			return err
+		}
+		input.Machine = &portal.AppRouteMachineTarget{MachineId: machineUUID(published), Service: published.Service, Mode: portal.AppRouteMachineTargetModeAUTO}
+		created, err = createConnectRoute(ctx, svc, &input, opts)
+		if err != nil {
+			unpublish(ctx, f, published, "")
+			return withHostnameHint(err, suffix)
+		}
+	} else {
+		input.Upstream = &portal.AppRouteUpstream{Host: candidate.Address.String(), Port: opts.port, Scheme: scheme, Insecure: opts.insecure}
+		if created, err = createWithLabel(ctx, svc, &input, opts); err != nil {
+			return withHostnameHint(err, suffix)
+		}
 	}
-	result := exposeResult{Route: created.AppRoute, URL: routeURL(created.AppRoute), Lease: string(lease), Checks: checks, Network: &candidate, Gateway: overview.Gateways, Published: applied(created)}
-	target := exposeTarget{routeID: created.Id.String(), host: candidate.Address, port: opts.port, hostname: created.Hostname}
+	result := exposeResult{Route: created.AppRoute, URL: routeURL(created.AppRoute), Lease: string(lease), Checks: checks, Gateway: overview.Gateways, Published: applied(created), Via: via, Connect: published}
+	if via == viaDirect {
+		result.Network = &candidate
+	}
+	target := exposeTarget{routeID: created.Id.String(), host: candidate.Address, port: opts.port, hostname: created.Hostname, connect: published}
 	if test != nil {
 		test.server.SetAudience(created.Hostname)
 	}
@@ -276,12 +321,13 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		if err != nil {
 			// Nothing would keep the route alive or remove it later: take it back.
 			_ = svc.remove(context.WithoutCancel(ctx), target.routeID, false)
+			unpublish(ctx, f, published, created.Hostname)
 			return &clierr.Error{Exit: clierr.ExitError, Code: "agent_install_failed", Message: msg.T("agent_install_failed", err), Err: err}
 		}
 		result.Agent = unit
 		if err := saveRecord(exposeRecord{
 			RouteID: target.routeID, Hostname: created.Hostname, URL: result.URL, Kind: kindService,
-			Upstream: target.address(), Device: device, CreatedAt: time.Now().UTC(), Agent: unit,
+			Upstream: target.address(), Device: device, CreatedAt: time.Now().UTC(), Agent: unit, Connect: published,
 		}); err != nil {
 			cmdutil.Status(f.IOStreams, "%s", msg.T("record_failed", err))
 		}
@@ -293,7 +339,11 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	}
 	if err := printer.Print(result, func(t *output.Table) {
 		t.Field(msg.T("label_url"), result.URL)
-		t.Field(msg.T("label_upstream"), fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
+		if published != nil {
+			t.Field(msg.T("label_upstream"), msg.T("upstream_connect", published.MachineName, published.Service, opts.port))
+		} else {
+			t.Field(msg.T("label_upstream"), fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
+		}
 		t.Field(msg.T("label_works_on"), reachableFrom(created.Ingress))
 		t.Field(msg.T("label_access"), describeAccess(created.AppRoute))
 		printApplied(t, result.Published)
@@ -316,7 +366,9 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		cmdutil.Status(f.IOStreams, "%s", msg.T("agent_keeps", result.URL, created.HostnameLabel))
 		return nil
 	}
-	return runTemporary(ctx, f, svc, target, checks.LocalListening, opts.host == "")
+	err = runTemporary(ctx, f, svc, target, checks.LocalListening, opts.host == "")
+	unpublish(ctx, f, published, created.Hostname)
+	return err
 }
 
 func parseProtocol(protocol string) (portal.AppRouteUpstreamScheme, bool, error) {

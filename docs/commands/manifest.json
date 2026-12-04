@@ -1044,6 +1044,17 @@
           "name": "token-header",
           "usage": "header that carries access tokens for token rules (default Authorization)",
           "default": ""
+        },
+        {
+          "name": "via",
+          "usage": "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct",
+          "default": "auto"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "accepted for scripts; expose never asks",
+          "default": "false"
         }
       ],
       "operations": [
@@ -1284,6 +1295,108 @@
           "name": "yes",
           "shorthand": "y",
           "usage": "confirm without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine service",
+      "use": "service",
+      "short": "List and change the services a machine publishes",
+      "aliases": [
+        "services"
+      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine service add",
+      "use": "add [machine] --name \u003cname\u003e --port \u003cport\u003e",
+      "short": "Publish a service on a machine",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "name",
+          "usage": "service name: lowercase letters, digits and hyphens, at most 40 characters",
+          "default": ""
+        },
+        {
+          "name": "port",
+          "usage": "port on the machine",
+          "default": "0"
+        },
+        {
+          "name": "protocol",
+          "usage": "http, tcp or udp",
+          "default": "http"
+        },
+        {
+          "name": "public-route",
+          "usage": "let a public app route send web traffic to it (hsulab expose, app create --via connect)",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine service list",
+      "use": "list [machine]",
+      "short": "List a machine's services",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine service remove",
+      "use": "remove [machine] --name \u003cname\u003e",
+      "short": "Stop publishing a service",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "name",
+          "usage": "service name",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine service update",
+      "use": "update [machine] --name \u003cname\u003e [--port] [--protocol] [--public-route]",
+      "short": "Change a service's port, protocol or public-route setting",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "name",
+          "usage": "service name: lowercase letters, digits and hyphens, at most 40 characters",
+          "default": ""
+        },
+        {
+          "name": "port",
+          "usage": "port on the machine",
+          "default": "0"
+        },
+        {
+          "name": "protocol",
+          "usage": "http, tcp or udp",
+          "default": "http"
+        },
+        {
+          "name": "public-route",
+          "usage": "let a public app route send web traffic to it (hsulab expose, app create --via connect)",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before stopping app routes that use the service",
           "default": "false"
         }
       ],

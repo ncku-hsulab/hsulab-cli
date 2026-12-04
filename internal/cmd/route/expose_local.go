@@ -32,6 +32,8 @@ type exposeRecord struct {
 	PID       int        `json:"pid,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
 	Agent     *agentUnit `json:"agent,omitempty"`
+	// Connect is the machine service the route uses, put back when the exposure stops.
+	Connect *connectService `json:"connect,omitempty"`
 }
 
 var routeIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)

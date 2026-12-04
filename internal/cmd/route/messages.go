@@ -219,4 +219,18 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"no_network":                  {En: "No approved network %s", Zh: "沒有核准的網段 %s"},
 	"label_linked":                {En: "Linked", Zh: "已連結"},
 	"label_unlinked":              {En: "Unlinked", Zh: "已取消連結"},
+	// expose_connect.go
+	"connect_with_host":           {En: "--host is for --via direct; with --via connect the service runs on this computer", Zh: "--host 只用於 --via direct；--via connect 的服務一定在這台電腦上"},
+	"connect_https":               {En: "HsuLab Connect forwards plain HTTP; for an https upstream use --via direct", Zh: "HsuLab Connect 只轉送一般 HTTP；https 上游請用 --via direct"},
+	"connect_not_enrolled":        {En: "This computer isn't an enrolled HsuLab Connect machine, or hsulabd isn't running", Zh: "這台電腦還不是 HsuLab Connect 機器，或 hsulabd 沒有在執行"},
+	"hint_connect_not_enrolled":   {En: "Add it with hsulab machine add, or use --via direct", Zh: "用 hsulab machine add 加入，或改用 --via direct"},
+	"note_https_direct":           {En: "An https upstream goes directly: HsuLab Connect forwards plain HTTP only.", Zh: "https 上游會直接連線：HsuLab Connect 只轉送一般 HTTP。"},
+	"note_via_connect":            {En: "This computer is a HsuLab Connect machine, so the gateway reaches it through Connect (works behind NAT). For a direct connection add --via direct.", Zh: "這台電腦是 HsuLab Connect 機器，閘道會經 Connect 連到它（NAT 後面也能用）。要直接連線請加 --via direct。"},
+	"bad_via":                     {En: "Unknown --via %s; use auto, connect or direct", Zh: "不認得 --via %s，請用 auto、connect 或 direct"},
+	"hint_connect_publish_failed": {En: "Check the machine with hsulab machine service list, or use --via direct", Zh: "用 hsulab machine service list 檢查機器，或改用 --via direct"},
+	"connect_signed":              {En: "Signed %s (port %d) as a public service of %s.", Zh: "已將 %s（埠 %d）簽署為 %s 的公開服務。"},
+	"connect_policy_slow":         {En: "hsulabd hasn't loaded the new policy yet; the URL may answer 502 for a moment.", Zh: "hsulabd 還沒載入新政策，網址可能會短暫回應 502。"},
+	"connect_unpublish_failed":    {En: "Couldn't remove service %s from %s: %s. Remove it with hsulab machine service remove.", Zh: "無法移除服務 %s（機器 %s）：%s。請用 hsulab machine service remove 移除。"},
+	"connect_unpublished":         {En: "Removed public service %s from %s.", Zh: "已移除公開服務 %s（機器 %s）。"},
+	"upstream_connect":            {En: "HsuLab Connect → %s / %s (port %d)", Zh: "HsuLab Connect → %s / %s（埠 %d）"},
 })
