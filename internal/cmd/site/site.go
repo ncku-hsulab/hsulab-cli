@@ -25,14 +25,15 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "site",
 		Short: "Write and manage website content",
-		Long: `Write and manage website content: blog posts, news, custom pages and publications.
+		Long: `Write and manage website content: blog posts, news, custom pages, publications and
+your own public profile.
 
 Content files are Markdown (or HTML) with YAML front matter that uses the website API's
 field names. Run ` + "`hsulab site schema`" + ` for the allowed HTML and ` + "`hsulab site validate`" + ` to
 check a file before uploading. Permissions are the website's: members write their own blog
 posts, editors and administrators manage everything.`,
 	}
-	cmd.AddCommand(newContentCmd(f), newPublicationCmd(f), newTaxonomyCmd(f),
+	cmd.AddCommand(newContentCmd(f), newPublicationCmd(f), newProfileCmd(f), newTaxonomyCmd(f),
 		newMediaCmd(f), newSchemaCmd(f), newValidateCmd(f), newRenderCmd(f))
 	return cmd
 }

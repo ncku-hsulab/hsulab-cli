@@ -131,6 +131,16 @@ created or updated, and the reference is rewritten to the uploaded image; extern
 refused, and publishing needs alt text for every image. `hsulab site media upload` uploads a
 single image. See [Website content](docs/CONTENT.md#images).
 
+Keep your own public page up to date:
+
+```sh
+hsulab site profile get --export profile.md   # edit, then:
+hsulab site profile update profile.md
+hsulab site profile photo set me.jpg --kind portrait
+```
+
+See [Your public profile](docs/CONTENT.md#your-public-profile).
+
 Reach any endpoint that has no dedicated command yet:
 
 ```sh

@@ -1987,6 +1987,121 @@
       ]
     },
     {
+      "path": "hsulab site profile",
+      "use": "profile",
+      "short": "Your own public page: details, biography and photos",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site profile get",
+      "use": "get",
+      "short": "Show your public profile, or export it as profile.md",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "export",
+          "usage": "write the profile as a file (front matter + HTML biography); - for stdout",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/profile"
+      ]
+    },
+    {
+      "path": "hsulab site profile photo",
+      "use": "photo",
+      "short": "Set or remove your avatar and portrait",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab site profile photo remove",
+      "use": "remove",
+      "short": "Remove your avatar or portrait",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "kind",
+          "usage": "avatar or portrait",
+          "default": "avatar"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/profile/photos/{kind}/remove"
+      ]
+    },
+    {
+      "path": "hsulab site profile photo set",
+      "use": "set \u003cimage\u003e",
+      "short": "Upload your avatar or portrait",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "crop",
+          "usage": "area to keep as x,y,width,height fractions of the image (default: centered)",
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "usage": "avatar (square) or portrait (3:4)",
+          "default": "avatar"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/profile/photos/{kind}"
+      ]
+    },
+    {
+      "path": "hsulab site profile update",
+      "use": "update [\u003cprofile.md\u003e]",
+      "short": "Save your public profile from a file; absent fields keep their values",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "dry-run",
+          "usage": "check the file, also with the website, without uploading or saving",
+          "default": "false"
+        },
+        {
+          "name": "file",
+          "usage": "profile file, - for stdin (or pass it as the argument)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/profile",
+        "PATCH /api/v1/profile",
+        "POST /api/v1/media",
+        "POST /api/v1/rich-text/validate"
+      ]
+    },
+    {
+      "path": "hsulab site profile validate",
+      "use": "validate \u003cprofile.md|-\u003e",
+      "short": "Check a profile file without uploading or saving",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "remote",
+          "usage": "also validate with the website (requires sign-in)",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/rich-text/validate"
+      ]
+    },
+    {
       "path": "hsulab site publication",
       "use": "publication",
       "short": "Papers, research updates and projects",

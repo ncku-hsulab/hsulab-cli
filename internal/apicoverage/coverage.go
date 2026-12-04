@@ -40,9 +40,13 @@ var Site = map[string][]string{
 	"POST /api/v1/publications/{id}/delete":       {"hsulab site publication delete"},
 	"POST /api/v1/publications/{id}/author-links": {"hsulab site publication link-author"},
 	"POST /api/v1/publications/{id}/doi-confirm":  {"hsulab site publication confirm-doi"},
-	"POST /api/v1/media":                          {"hsulab site media upload", "hsulab site content create", "hsulab site content update", "hsulab site publication create", "hsulab site publication update"},
+	"POST /api/v1/media":                          {"hsulab site media upload", "hsulab site content create", "hsulab site content update", "hsulab site publication create", "hsulab site publication update", "hsulab site profile update"},
+	"GET /api/v1/profile":                         {"hsulab site profile get", "hsulab site profile update"},
+	"PATCH /api/v1/profile":                       {"hsulab site profile update"},
+	"POST /api/v1/profile/photos/{kind}":          {"hsulab site profile photo set"},
+	"POST /api/v1/profile/photos/{kind}/remove":   {"hsulab site profile photo remove"},
 	"GET /api/v1/rich-text/schema":                {"hsulab site schema"},
-	"POST /api/v1/rich-text/validate":             {"hsulab site validate"},
+	"POST /api/v1/rich-text/validate":             {"hsulab site validate", "hsulab site profile validate", "hsulab site profile update"},
 }
 
 // SiteExceptions are website operations deliberately without a command.

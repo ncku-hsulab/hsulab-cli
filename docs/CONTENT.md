@@ -121,3 +121,57 @@ The new rack layout:
 as already uploaded, or refused) without uploading, and checks local files for size and format.
 `hsulab site media upload fig.png --alt "…"` uploads one image and prints its URL with ready
 `<img>` and Markdown snippets, for HTML written by hand.
+
+## Your public profile
+
+`hsulab site profile` edits the signed-in member's own public page (「我的公開頁」): name and
+title, contact details, the biography (with images) and the photos. It acts on your account only.
+
+```markdown
+---
+version: 7              # written by get --export; update refuses with exit 5 if it changed meanwhile
+displayName: 王小明
+title: 博士班研究生
+displayNameEn: Hsiao-Ming Wang
+titleEn: PhD student
+publicEmail: hm@example.edu
+secondaryEmail: null
+websiteUrl: https://hm.example.edu
+office: 工程館 501
+officeEn: Engineering Bldg. 501
+researchInterests: 醫學影像、表徵學習
+researchInterestsEn: medical imaging, representation learning
+bioHtmlEn: |             # the English biography, HTML; local images are uploaded too
+  <p>I work on …</p>
+---
+我研究醫學影像……
+
+![實驗室合照](./lab.jpg)
+```
+
+- Front-matter keys are the API's field names (`OwnProfileUpdate`); unknown keys are refused. The
+  body is the biography (`bioHtml`), in Markdown or HTML like any content body.
+- Fields left out keep their values; `null` clears one. An empty body keeps the biography; to clear
+  it, write `bioHtml: null` and leave the body empty.
+- `get --export` writes `format: html` and the stored HTML so the file round-trips unchanged;
+  delete that line to write the body in Markdown.
+- Images follow [Images](#images), with one difference: the page is public as soon as it is saved,
+  so every image needs alt text before saving (`alt_required`, exit 6), not only before publishing.
+  Biography images are visible to visitors while your profile is listed in the directory.
+- Photos, works, directory listing and the page address are not in the file. Works follow the
+  authors of each publication and blog post; listing and address are set by administrators.
+
+```sh
+hsulab site profile get                               # summary; -o json for every field
+hsulab site profile get --export profile.md
+hsulab site profile validate profile.md --remote      # rules, local files, alt text, website check
+hsulab site profile update profile.md --dry-run       # the same, without uploading or saving
+hsulab site profile update profile.md
+hsulab site profile photo set me.jpg                  # avatar: square, 512 px
+hsulab site profile photo set me.jpg --kind portrait --crop 0.25,0,0.5,1
+hsulab site profile photo remove --kind portrait
+```
+
+`--crop x,y,width,height` keeps that area, as fractions of the image after EXIF rotation; without
+it the website keeps the largest centered area at the photo's aspect ratio (avatar 1:1, portrait
+3:4). Photos are JPEG, PNG, WebP, GIF or HEIC up to 8 MB, re-encoded as WebP without metadata.

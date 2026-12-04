@@ -587,6 +587,24 @@ func (e ErrorError) Valid() bool {
 	}
 }
 
+// Defines values for OwnProfileWorksPostsLocale.
+const (
+	EN OwnProfileWorksPostsLocale = "EN"
+	ZH OwnProfileWorksPostsLocale = "ZH"
+)
+
+// Valid indicates whether the value is a known member of the OwnProfileWorksPostsLocale enum.
+func (e OwnProfileWorksPostsLocale) Valid() bool {
+	switch e {
+	case EN:
+		return true
+	case ZH:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostOptionsPublicationsType.
 const (
 	PostOptionsPublicationsTypeCONFERENCEPAPER PostOptionsPublicationsType = "CONFERENCE_PAPER"
@@ -608,6 +626,42 @@ func (e PostOptionsPublicationsType) Valid() bool {
 	case PostOptionsPublicationsTypeRESEARCH:
 		return true
 	case PostOptionsPublicationsTypeRESEARCHUPDATE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProfilePhotoKind.
+const (
+	ProfilePhotoKindAvatar   ProfilePhotoKind = "avatar"
+	ProfilePhotoKindPortrait ProfilePhotoKind = "portrait"
+)
+
+// Valid indicates whether the value is a known member of the ProfilePhotoKind enum.
+func (e ProfilePhotoKind) Valid() bool {
+	switch e {
+	case ProfilePhotoKindAvatar:
+		return true
+	case ProfilePhotoKindPortrait:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProfilePhotoRemovalKind.
+const (
+	ProfilePhotoRemovalKindAvatar   ProfilePhotoRemovalKind = "avatar"
+	ProfilePhotoRemovalKindPortrait ProfilePhotoRemovalKind = "portrait"
+)
+
+// Valid indicates whether the value is a known member of the ProfilePhotoRemovalKind enum.
+func (e ProfilePhotoRemovalKind) Valid() bool {
+	switch e {
+	case ProfilePhotoRemovalKindAvatar:
+		return true
+	case ProfilePhotoRemovalKindPortrait:
 		return true
 	default:
 		return false
@@ -1190,6 +1244,42 @@ func (e UnpublishContentParamsKind) Valid() bool {
 	}
 }
 
+// Defines values for SetProfilePhotoParamsKind.
+const (
+	SetProfilePhotoParamsKindAvatar   SetProfilePhotoParamsKind = "avatar"
+	SetProfilePhotoParamsKindPortrait SetProfilePhotoParamsKind = "portrait"
+)
+
+// Valid indicates whether the value is a known member of the SetProfilePhotoParamsKind enum.
+func (e SetProfilePhotoParamsKind) Valid() bool {
+	switch e {
+	case SetProfilePhotoParamsKindAvatar:
+		return true
+	case SetProfilePhotoParamsKindPortrait:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RemoveProfilePhotoParamsKind.
+const (
+	RemoveProfilePhotoParamsKindAvatar   RemoveProfilePhotoParamsKind = "avatar"
+	RemoveProfilePhotoParamsKindPortrait RemoveProfilePhotoParamsKind = "portrait"
+)
+
+// Valid indicates whether the value is a known member of the RemoveProfilePhotoParamsKind enum.
+func (e RemoveProfilePhotoParamsKind) Valid() bool {
+	switch e {
+	case RemoveProfilePhotoParamsKindAvatar:
+		return true
+	case RemoveProfilePhotoParamsKindPortrait:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListPublicationsParamsStatus.
 const (
 	ListPublicationsParamsStatusAll       ListPublicationsParamsStatus = "all"
@@ -1605,6 +1695,80 @@ type MediaUploadForm struct {
 // OpenApiDocument defines model for OpenApiDocument.
 type OpenApiDocument map[string]any
 
+// OwnProfile defines model for OwnProfile.
+type OwnProfile struct {
+	BioHtml       *string `json:"bioHtml"`
+	BioHtmlEn     *string `json:"bioHtmlEn"`
+	DisplayName   string  `json:"displayName"`
+	DisplayNameEn *string `json:"displayNameEn"`
+	Id            string  `json:"id"`
+	IsListed      bool    `json:"isListed"`
+	Office        *string `json:"office"`
+	OfficeEn      *string `json:"officeEn"`
+	Photos        struct {
+		Avatar *struct {
+			UpdatedAt time.Time `json:"updatedAt"`
+			Url       string    `json:"url"`
+		} `json:"avatar"`
+		Portrait *struct {
+			UpdatedAt time.Time `json:"updatedAt"`
+			Url       string    `json:"url"`
+		} `json:"portrait"`
+	} `json:"photos"`
+	PublicEmail         *string `json:"publicEmail"`
+	ResearchInterests   *string `json:"researchInterests"`
+	ResearchInterestsEn *string `json:"researchInterestsEn"`
+	SecondaryEmail      *string `json:"secondaryEmail"`
+	Slug                string  `json:"slug"`
+	Title               *string `json:"title"`
+	TitleEn             *string `json:"titleEn"`
+	Url                 *string `json:"url"`
+	Version             int     `json:"version"`
+	WebsiteUrl          *string `json:"websiteUrl"`
+	Works               struct {
+		Posts []struct {
+			Id          string                     `json:"id"`
+			Locale      OwnProfileWorksPostsLocale `json:"locale"`
+			PublishedAt *time.Time                 `json:"publishedAt"`
+			Slug        string                     `json:"slug"`
+			Title       string                     `json:"title"`
+		} `json:"posts"`
+		Publications []struct {
+			Id    string `json:"id"`
+			Title string `json:"title"`
+			Venue string `json:"venue"`
+			Year  int    `json:"year"`
+		} `json:"publications"`
+	} `json:"works"`
+}
+
+// OwnProfileWorksPostsLocale defines model for OwnProfile.Works.Posts.Locale.
+type OwnProfileWorksPostsLocale string
+
+// OwnProfileChange defines model for OwnProfileChange.
+type OwnProfileChange struct {
+	Id      string `json:"id"`
+	Version int    `json:"version"`
+}
+
+// OwnProfileUpdate defines model for OwnProfileUpdate.
+type OwnProfileUpdate struct {
+	BioHtml             *string              `json:"bioHtml"`
+	BioHtmlEn           *string              `json:"bioHtmlEn"`
+	DisplayName         *string              `json:"displayName,omitempty"`
+	DisplayNameEn       *string              `json:"displayNameEn"`
+	Office              *string              `json:"office"`
+	OfficeEn            *string              `json:"officeEn"`
+	PublicEmail         *openapi_types.Email `json:"publicEmail"`
+	ResearchInterests   *string              `json:"researchInterests"`
+	ResearchInterestsEn *string              `json:"researchInterestsEn"`
+	SecondaryEmail      *openapi_types.Email `json:"secondaryEmail"`
+	Title               *string              `json:"title"`
+	TitleEn             *string              `json:"titleEn"`
+	Version             int                  `json:"version"`
+	WebsiteUrl          *string              `json:"websiteUrl"`
+}
+
 // PostOptions defines model for PostOptions.
 type PostOptions struct {
 	Categories []struct {
@@ -1638,6 +1802,36 @@ type PostOptions struct {
 
 // PostOptionsPublicationsType defines model for PostOptions.Publications.Type.
 type PostOptionsPublicationsType string
+
+// ProfilePhoto defines model for ProfilePhoto.
+type ProfilePhoto struct {
+	Kind      ProfilePhotoKind `json:"kind"`
+	UpdatedAt time.Time        `json:"updatedAt"`
+	Url       string           `json:"url"`
+}
+
+// ProfilePhotoKind defines model for ProfilePhoto.Kind.
+type ProfilePhotoKind string
+
+// ProfilePhotoForm defines model for ProfilePhotoForm.
+type ProfilePhotoForm struct {
+	// Crop JSON {"x","y","width","height"}: the area to keep, as fractions (0–1) of the image after EXIF rotation. Omitted: the largest centred area at the kind's aspect ratio (avatar 1:1, portrait 3:4).
+	Crop *string `json:"crop,omitempty"`
+
+	// File One JPEG, PNG, WebP, GIF or HEIC image of at most 8388608 bytes.
+	File openapi_types.File `json:"file"`
+}
+
+// ProfilePhotoRemoval defines model for ProfilePhotoRemoval.
+type ProfilePhotoRemoval struct {
+	Kind ProfilePhotoRemovalKind `json:"kind"`
+}
+
+// ProfilePhotoRemovalKind defines model for ProfilePhotoRemoval.Kind.
+type ProfilePhotoRemovalKind string
+
+// ProfilePhotoRemove defines model for ProfilePhotoRemove.
+type ProfilePhotoRemove = map[string]any
 
 // Publication defines model for Publication.
 type Publication struct {
@@ -2052,6 +2246,12 @@ type TranslateContentParamsKind string
 // UnpublishContentParamsKind defines parameters for UnpublishContent.
 type UnpublishContentParamsKind string
 
+// SetProfilePhotoParamsKind defines parameters for SetProfilePhoto.
+type SetProfilePhotoParamsKind string
+
+// RemoveProfilePhotoParamsKind defines parameters for RemoveProfilePhoto.
+type RemoveProfilePhotoParamsKind string
+
 // ListPublicationsParams defines parameters for ListPublications.
 type ListPublicationsParams struct {
 	Query    *string                         `form:"query,omitempty" json:"query,omitempty"`
@@ -2115,6 +2315,15 @@ type UnpublishContentJSONRequestBody = ContentVersion
 
 // UploadMediaMultipartRequestBody defines body for UploadMedia for multipart/form-data ContentType.
 type UploadMediaMultipartRequestBody = MediaUploadForm
+
+// UpdateProfileJSONRequestBody defines body for UpdateProfile for application/json ContentType.
+type UpdateProfileJSONRequestBody = OwnProfileUpdate
+
+// SetProfilePhotoMultipartRequestBody defines body for SetProfilePhoto for multipart/form-data ContentType.
+type SetProfilePhotoMultipartRequestBody = ProfilePhotoForm
+
+// RemoveProfilePhotoJSONRequestBody defines body for RemoveProfilePhoto for application/json ContentType.
+type RemoveProfilePhotoJSONRequestBody = ProfilePhotoRemove
 
 // CreatePublicationJSONRequestBody defines body for CreatePublication for application/json ContentType.
 type CreatePublicationJSONRequestBody = PublicationCreate

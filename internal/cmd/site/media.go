@@ -443,8 +443,8 @@ func explainAltRequired(err error, up *uploader, saved string) error {
 	var names []string
 	for _, img := range details.Images {
 		name := msg.T("alt_image", img.Position)
-		if img.Field == "bodyEn" {
-			name += msg.T("alt_image_of_body_en")
+		if img.Field != "" && img.Field != "body" && img.Field != "bioHtml" {
+			name += msg.T("alt_image_of_field", img.Field)
 		}
 		label := "/media/content/" + img.ID
 		if up != nil && up.labels[img.ID] != "" {

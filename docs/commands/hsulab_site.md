@@ -4,7 +4,8 @@ Write and manage website content
 
 ### Synopsis
 
-Write and manage website content: blog posts, news, custom pages and publications.
+Write and manage website content: blog posts, news, custom pages, publications and
+your own public profile.
 
 Content files are Markdown (or HTML) with YAML front matter that uses the website API's
 field names. Run `hsulab site schema` for the allowed HTML and `hsulab site validate` to
@@ -29,6 +30,7 @@ posts, editors and administrators manage everything.
 * [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
 * [hsulab site content](hsulab_site_content.md)	 - Blog posts, news and custom pages
 * [hsulab site media](hsulab_site_media.md)	 - Images for rich-text bodies
+* [hsulab site profile](hsulab_site_profile.md)	 - Your own public page: details, biography and photos
 * [hsulab site publication](hsulab_site_publication.md)	 - Papers, research updates and projects
 * [hsulab site render](hsulab_site_render.md)	 - Convert a Markdown content file to the stored HTML and print it
 * [hsulab site schema](hsulab_site_schema.md)	 - Print the rich-text schema: allowed HTML elements, attributes, styles and links

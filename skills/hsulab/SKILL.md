@@ -1,6 +1,6 @@
 ---
 name: hsulab
-description: Use the `hsulab` CLI to work on the HsuLab lab website and Portal. Use it when the user asks to write, edit, publish or delete website content (blog posts, news, custom pages, publications/papers), to expose a local service or manage Portal app routes, gateway probes and upstream networks, to manage Portal applications and their OIDC/SAML single sign-on, or to administer Portal user accounts and roles.
+description: Use the `hsulab` CLI to work on the HsuLab lab website and Portal. Use it when the user asks to write, edit, publish or delete website content (blog posts, news, custom pages, publications/papers), to update their own public profile page (bio, contact details, photos), to expose a local service or manage Portal app routes, gateway probes and upstream networks, to manage Portal applications and their OIDC/SAML single sign-on, or to administer Portal user accounts and roles.
 ---
 
 # hsulab CLI
@@ -21,6 +21,8 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
    OK in chat:
    - publishing or unpublishing (`site content publish|unpublish`, `site publication
      publish|unpublish|showcase`, `--publish` on create/update), deleting anything;
+   - saving the user's public profile (`site profile update`, `site profile photo set|remove`):
+     it is public at once, there is no draft;
    - letting external people in: `--externals`, `--access external`, `route externals allow`,
      `route guests add` (`--invite` emails them), `route requests approve`;
    - access changes: `--access public`, roles, `--allow`, path `--rule`s, `route publish`,
@@ -206,6 +208,29 @@ hsulab site publication members                          # memberId values
 
 Editing works like content: `site publication get <id> --export paper.html`, then
 `site publication update --file paper.html`.
+
+### The user's own public profile
+
+`site profile` edits only the signed-in member's page (「我的公開頁」); there is no way, and no
+need, to name a member.
+
+```sh
+hsulab site profile get                              # name, page URL, photos, works
+hsulab site profile get --export profile.md          # front matter + HTML biography, with version
+hsulab site profile update profile.md --dry-run      # checks locally and with the website; saves nothing
+hsulab site profile update profile.md                # uploads local images, then saves
+hsulab site profile photo set me.jpg                 # avatar (square); --kind portrait for 3:4
+hsulab site profile photo remove --kind portrait     # asks first; --yes after the user's OK
+```
+
+1. Export, edit only what the user asked for, and keep `version`. Fields left out of the file
+   keep their values; `null` clears one. The body is the biography (`bioHtml`, Markdown or HTML);
+   `bioHtmlEn` is the English one as HTML. An empty body leaves the biography unchanged.
+2. Every image needs alt text before saving (exit 6 otherwise): the page is public when saved.
+3. Show the user the changed fields and get an OK, then `update`. Exit 5 means the profile changed
+   meanwhile: export again and reapply the edit.
+4. Works (publications, blog posts) follow authorship; change them with `site publication` and
+   `site content`. Directory listing and the page address are set by administrators.
 
 ## Portal: routes and gateway
 
