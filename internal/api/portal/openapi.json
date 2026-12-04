@@ -692,6 +692,37 @@
           "warnings"
         ]
       },
+      "AppOwnerCandidates": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "username": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "username"
+              ]
+            }
+          }
+        },
+        "required": [
+          "people"
+        ]
+      },
       "AppRoute": {
         "type": "object",
         "properties": {
@@ -3740,6 +3771,9 @@
           "recentUntil": {
             "type": "string",
             "format": "date-time"
+          },
+          "sessionKeyBound": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8735,6 +8769,73 @@
         }
       }
     },
+    "/api/v1/admin/apps/{id}/owner-candidates": {
+      "get": {
+        "description": "People the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "query",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppOwnerCandidates"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/apps/{id}/sso": {
       "get": {
         "parameters": [
@@ -12742,11 +12843,16 @@
                       "required": [
                         "challenge"
                       ]
+                    },
+                    "sessionExpiresAt": {
+                      "type": "string",
+                      "format": "date-time"
                     }
                   },
                   "required": [
                     "challengeId",
-                    "options"
+                    "options",
+                    "sessionExpiresAt"
                   ]
                 }
               }
@@ -12787,7 +12893,7 @@
     },
     "/api/v1/me/reauth/passkey/verify": {
       "post": {
-        "description": "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2), with the same checks and errors as Passkey sign-in; its `expiresAt` may not outlive this session.",
+        "description": "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2); its `expiresAt` may not outlive this session (`sessionExpiresAt` of the options). The re-bind is optional: when the document names this challenge but is refused, or the Passkey cannot sign, re-verification still succeeds with `sessionKeyBound: false`. `invalid_session_key` only when the document does not name this challenge.",
         "requestBody": {
           "description": "OK",
           "content": {

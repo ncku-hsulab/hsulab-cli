@@ -2756,6 +2756,15 @@ type AppDeletionAppType string
 // AppDeletionSsoProtocol defines model for AppDeletion.Sso.Protocol.
 type AppDeletionSsoProtocol string
 
+// AppOwnerCandidates defines model for AppOwnerCandidates.
+type AppOwnerCandidates struct {
+	People []struct {
+		Id       openapi_types.UUID `json:"id"`
+		Name     string             `json:"name"`
+		Username string             `json:"username"`
+	} `json:"people"`
+}
+
 // AppRoute defines model for AppRoute.
 type AppRoute struct {
 	Access         AppRouteAccess       `json:"access"`
@@ -3734,8 +3743,9 @@ type ReauthMfa struct {
 
 // ReauthResult defines model for ReauthResult.
 type ReauthResult struct {
-	RecentUntil time.Time          `json:"recentUntil"`
-	UserId      openapi_types.UUID `json:"userId"`
+	RecentUntil     time.Time          `json:"recentUntil"`
+	SessionKeyBound *bool              `json:"sessionKeyBound,omitempty"`
+	UserId          openapi_types.UUID `json:"userId"`
 }
 
 // ReauthStatus defines model for ReauthStatus.
@@ -4191,6 +4201,11 @@ type PostApiV1AdminAppsIdIconRemoveParamsIfMatch1 string
 // PostApiV1AdminAppsIdIconRemoveParamsIfMatch defines parameters for PostApiV1AdminAppsIdIconRemove.
 type PostApiV1AdminAppsIdIconRemoveParamsIfMatch struct {
 	union json.RawMessage
+}
+
+// GetApiV1AdminAppsIdOwnerCandidatesParams defines parameters for GetApiV1AdminAppsIdOwnerCandidates.
+type GetApiV1AdminAppsIdOwnerCandidatesParams struct {
+	Query *string `form:"query,omitempty" json:"query,omitempty"`
 }
 
 // PostApiV1AdminAppsIdSsoRevokeJSONBody defines body for PostApiV1AdminAppsIdSsoRevoke for application/json ContentType.

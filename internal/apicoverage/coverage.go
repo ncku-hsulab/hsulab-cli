@@ -123,6 +123,7 @@ var PortalExceptions = []Exception{
 	{"* /api/v1/me/onboarding", "web-only: Portal onboarding state"},
 	{"* /api/v1/me/directory-settings", "not in CLI scope (2026-12-04 decision): admin/settings"},
 	{"* /api/v1/me/notification-preferences", "not in CLI scope (2026-12-04 decision): admin/settings"},
+	{"GET /api/v1/admin/apps/{id}/owner-candidates", "not in CLI scope (2026-12-04 decision): admin/settings"},
 	// Server internals.
 	{"POST /api/v1/admin/app-routes/publish", "deprecated no-op; hidden `route publish` does not call it"},
 	{"GET /api/v1/admin/app-routes/sync", "gateway agent status for the admin console"},
