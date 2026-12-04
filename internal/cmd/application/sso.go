@@ -10,6 +10,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
@@ -87,13 +88,14 @@ func newSSOGetCmd(f *cmdutil.Factory) *cobra.Command {
 func newSetOIDCCmd(f *cmdutil.Factory) *cobra.Command {
 	var redirects, postLogout, scopes []string
 	var authMethod, signing string
-	var noPKCE bool
+	var noPKCE, enable bool
 	cmd := &cobra.Command{
 		Use:   "set-oidc <app>",
 		Short: "Configure OpenID Connect for an application",
 		Long: `Replace the application's OIDC settings. Callback URLs must match exactly (https, or http
-only on localhost). Public clients (--auth-method none) cannot receive refresh tokens.`,
-		Example: `  hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+only on localhost). Public clients (--auth-method none) cannot receive refresh tokens.
+A disabled application rejects every sign-in; --enable enables it after saving.`,
+		Example: `  hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth --enable
   hsulab app sso set-oidc my-spa --auth-method none --redirect-uri http://localhost:5173/callback`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -102,10 +104,11 @@ only on localhost). Public clients (--auth-method none) cannot receive refresh t
 			if err := union.FromOidcApplicationSettings(settings); err != nil {
 				return err
 			}
-			return saveSSO(cmd.Context(), f, args[0], union)
+			return saveSSO(cmd.Context(), f, args[0], union, enable)
 		},
 	}
 	flags := cmd.Flags()
+	flags.BoolVar(&enable, "enable", false, "enable the application after saving (no effect when it is already enabled)")
 	flags.StringSliceVar(&redirects, "redirect-uri", nil, "exact callback URL (repeatable, required)")
 	flags.StringSliceVar(&postLogout, "post-logout-uri", nil, "exact post-logout URL (repeatable)")
 	flags.StringSliceVar(&scopes, "scope", []string{"openid", "profile", "email", "roles"}, "allowed scopes")
@@ -118,11 +121,12 @@ only on localhost). Public clients (--auth-method none) cannot receive refresh t
 
 func newSetSAMLCmd(f *cmdutil.Factory) *cobra.Command {
 	var metadata, nameID string
-	var encrypted bool
+	var encrypted, enable bool
 	cmd := &cobra.Command{
 		Use:     "set-saml <app>",
 		Short:   "Configure SAML for an application from its service-provider metadata",
-		Example: `  hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username`,
+		Long:    `Replace the application's SAML settings. A disabled application rejects every sign-in; --enable enables it after saving.`,
+		Example: `  hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username --enable`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			xml, err := cmdutil.ReadInput(f.IOStreams, metadata)
@@ -134,10 +138,11 @@ func newSetSAMLCmd(f *cmdutil.Factory) *cobra.Command {
 			if err := union.FromSamlApplicationSettings(settings); err != nil {
 				return err
 			}
-			return saveSSO(cmd.Context(), f, args[0], union)
+			return saveSSO(cmd.Context(), f, args[0], union, enable)
 		},
 	}
 	flags := cmd.Flags()
+	flags.BoolVar(&enable, "enable", false, "enable the application after saving (no effect when it is already enabled)")
 	flags.StringVar(&metadata, "metadata", "", "SP metadata XML, @file or - for stdin (required)")
 	flags.StringVar(&nameID, "name-id", "subject", "NameID: subject, username or email")
 	flags.BoolVar(&encrypted, "encrypted", false, "encrypt assertions")
@@ -145,7 +150,15 @@ func newSetSAMLCmd(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-func saveSSO(ctx context.Context, f *cmdutil.Factory, ref string, settings portal.ApplicationSsoSettings) error {
+// savedSSO is the saved settings with the application's enabled state and, while it is
+// disabled, the command that enables it.
+type savedSSO struct {
+	*portal.ApplicationSso
+	Enabled bool   `json:"enabled"`
+	Next    string `json:"next,omitempty"`
+}
+
+func saveSSO(ctx context.Context, f *cmdutil.Factory, ref string, settings portal.ApplicationSsoSettings, enable bool) error {
 	svc, err := newService(f)
 	if err != nil {
 		return err
@@ -162,11 +175,24 @@ func saveSSO(ctx context.Context, f *cmdutil.Factory, ref string, settings porta
 	if err != nil {
 		return err
 	}
+	result := savedSSO{ApplicationSso: saved, Enabled: a.Enabled}
+	if enable && !a.Enabled {
+		if err := svc.client.Do(ctx, api.Request{Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/enable"}, nil); err != nil {
+			failed := *clierr.AsError(err)
+			failed.Message = msg.T("saved_enable_failed", failed.Error())
+			failed.Hint = "hsulab app enable " + a.Slug
+			return &failed
+		}
+		result.Enabled = true
+	}
+	if !result.Enabled {
+		result.Next = "hsulab app enable " + a.Slug
+	}
 	printer, err := f.Printer()
 	if err != nil {
 		return err
 	}
-	return printer.Print(saved, func(t *output.Table) {
+	return printer.Print(result, func(t *output.Table) {
 		t.Field(msg.T("label_saved"), a.Name)
 		if saved.ClientId != nil {
 			t.Field("Client ID", *saved.ClientId)
@@ -178,6 +204,8 @@ func saveSSO(ctx context.Context, f *cmdutil.Factory, ref string, settings porta
 			t.Field("IdP metadata", *saved.MetadataUrl)
 		}
 		t.Field(msg.T("label_version"), strconv.Itoa(saved.Version))
+		enabled := result.Enabled
+		appStatus{Enabled: &enabled, Next: result.Next}.print(t)
 	})
 }
 

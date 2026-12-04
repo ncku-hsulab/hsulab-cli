@@ -338,8 +338,9 @@ hsulab app create --kind hosted --via direct --slug notebook --name Notebook --u
 hsulab app create --kind hosted --via direct --slug grafana-ui --name Grafana --upstream grafana.monitoring.svc:80   # a Service in the cluster
 hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" \
   --machine gpu-01 --service jupyter --access roles --role member
-hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
-hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username
+hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth --enable
+hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username --enable
+hsulab app enable wiki                        # bookmarks and others, once they are ready
 hsulab app sso get grafana                    # issuer, discovery URL, client ID or SAML metadata
 hsulab app update grafana --listed --category 監控 --directory-role member
 hsulab app order grafana notebook wiki        # each after the previous in its section (one change per app; reports what moved)
@@ -352,6 +353,13 @@ hsulab app favorite grafana                   # pin in your 我的應用 (--off 
 hsulab app token create --name backup --route notebook --expires 720h   # personal access token, shown once
 hsulab app token list                         # --admin: every token, scopes, rate limits, rotate
 ```
+
+New applications may start disabled; an SSO app always does, and while disabled every sign-in
+lands on the Portal's generic "invalid or expired request" page. `app create` prints the status
+and `next` (both also in JSON): an SSO app without settings is finished with
+`set-oidc`/`set-saml … --enable`, anything else with `app enable`. `--enable` does nothing when the
+app is already enabled; if enabling fails the settings are still saved and the hint is
+`hsulab app enable <slug>`.
 
 `set-oidc`, `set-saml`, `secret`, `rotate` and `revoke` change how a service signs people in and may
 break existing integrations: ask first, and expect `recent_login_required` (the hint says to run

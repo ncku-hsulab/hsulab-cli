@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -51,7 +52,12 @@ func newCreateCmd(f *cmdutil.Factory) *cobra.Command {
 --role is who may use it (sso: who may sign in; bookmark: who sees it; hosted: with
 --access roles). 顯示在應用目錄 (--listed), 類別 (--category) and --directory-role place it in
 the app directory; 位置 is set with hsulab app order. You become
-its owner; hand it on with ` + "`hsulab app owner set`" + `.`,
+its owner; hand it on with ` + "`hsulab app owner set`" + `.
+
+A new application may start disabled (an SSO app always does: every sign-in fails until it is
+enabled). The result shows its status and, while disabled, the next step: for an SSO app
+without settings ` + "`hsulab app sso set-oidc|set-saml … --enable`" + `, otherwise
+` + "`hsulab app enable`" + `. JSON output carries ` + "`enabled`" + ` and ` + "`next`" + `.`,
 		Example: `  hsulab app create --kind bookmark --slug wiki --name Wiki --url https://wiki.example.org --role member
   hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana \
     --url https://grafana.apps.hsulab.net --role member \
@@ -191,24 +197,69 @@ func createApp(cmd *cobra.Command, f *cmdutil.Factory, o *createOptions, kind st
 			return err
 		}
 	}
+	// The create response has no enabled state; read it back so the next step is right.
+	status := readStatus(cmd.Context(), svc, created.Id.String())
+	status.Next = nextStep(created.Slug, created.Type, input.ProtocolSettings != nil, status.Enabled)
 	printer, err := f.Printer()
 	if err != nil {
 		return err
 	}
-	out := map[string]any{"application": created, "kind": kind}
+	out := map[string]any{"application": created, "kind": kind, "enabled": status.Enabled, "next": status.Next}
 	return printer.Print(out, func(t *output.Table) {
 		t.Field(msg.T("label_created"), created.Name+" ("+created.Slug+")")
 		t.Field(msg.T("label_kind"), kind)
 		t.Field("ID", created.Id.String())
+		status.print(t)
 		switch created.Type {
 		case portal.ApplicationTypeOIDC:
-			t.Field(msg.T("label_next"), msg.T("next_oidc", created.Slug))
+			t.Field(msg.T("label_sso_info"), msg.T("info_oidc", created.Slug))
 		case portal.ApplicationTypeSAML:
-			t.Field(msg.T("label_next"), msg.T("next_saml", created.Slug))
-		default:
-			t.Field(msg.T("label_next"), msg.T("next_enable", created.Slug))
+			t.Field(msg.T("label_sso_info"), msg.T("info_saml", created.Slug))
 		}
 	})
+}
+
+// appStatus is whether an application is enabled and, while it is not, the command that makes
+// it usable. Enabled is nil when the state could not be read.
+type appStatus struct {
+	Enabled *bool
+	Next    string
+}
+
+func readStatus(ctx context.Context, svc service, id string) appStatus {
+	a, err := svc.find(ctx, id)
+	if err != nil {
+		return appStatus{}
+	}
+	return appStatus{Enabled: &a.Enabled}
+}
+
+// nextStep is what makes a new application usable: nothing when it is enabled; an SSO app
+// without settings needs them first, and set-oidc/set-saml --enable saves and enables in one
+// step; anything else is enabled directly.
+func nextStep(slug string, appType portal.ApplicationType, settingsGiven bool, enabled *bool) string {
+	switch {
+	case enabled != nil && *enabled:
+		return ""
+	case appType == portal.ApplicationTypeOIDC && !settingsGiven:
+		return "hsulab app sso set-oidc " + slug + " --redirect-uri <url> --enable"
+	case appType == portal.ApplicationTypeSAML && !settingsGiven:
+		return "hsulab app sso set-saml " + slug + " --metadata @sp-metadata.xml --enable"
+	}
+	return "hsulab app enable " + slug
+}
+
+func (s appStatus) print(t *output.Table) {
+	switch {
+	case s.Enabled == nil:
+	case *s.Enabled:
+		t.Field(msg.T("label_status"), msg.T("status_enabled"))
+	default:
+		t.Field(msg.T("label_status"), msg.T("status_disabled"))
+	}
+	if s.Next != "" {
+		t.Field(msg.T("label_next"), s.Next)
+	}
 }
 
 var ssoOnlyFlags = []string{"redirect-uri", "post-logout-uri", "scope", "auth-method", "signing-alg", "no-pkce", "metadata", "name-id", "encrypted"}
@@ -289,6 +340,10 @@ func createHosted(cmd *cobra.Command, f *cmdutil.Factory, o *createOptions) erro
 			return err
 		}
 	}
+	status := readStatus(cmd.Context(), svc, created.ApplicationID)
+	if slug != "" {
+		status.Next = nextStep(slug, "", true, status.Enabled)
+	}
 	printer, err := f.Printer()
 	if err != nil {
 		return err
@@ -296,6 +351,7 @@ func createHosted(cmd *cobra.Command, f *cmdutil.Factory, o *createOptions) erro
 	result := map[string]any{
 		"application": map[string]string{"id": created.ApplicationID, "slug": slug},
 		"route":       created.Route, "url": created.URL, "via": created.Via, "published": created.Published,
+		"enabled": status.Enabled, "next": status.Next,
 	}
 	return printer.Print(result, func(t *output.Table) {
 		t.Field(msg.T("label_created"), created.Route.Name+" ("+slug+")")
@@ -303,5 +359,6 @@ func createHosted(cmd *cobra.Command, f *cmdutil.Factory, o *createOptions) erro
 		t.Field(msg.T("label_url"), created.URL)
 		t.Field(msg.T("label_upstream"), route.UpstreamText(created.Route))
 		t.Field("ID", created.ApplicationID)
+		status.print(t)
 	})
 }

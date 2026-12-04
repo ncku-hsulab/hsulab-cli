@@ -6,6 +6,7 @@ Configure OpenID Connect for an application
 
 Replace the application's OIDC settings. Callback URLs must match exactly (https, or http
 only on localhost). Public clients (--auth-method none) cannot receive refresh tokens.
+A disabled application rejects every sign-in; --enable enables it after saving.
 
 ```
 hsulab app sso set-oidc <app> [flags]
@@ -14,7 +15,7 @@ hsulab app sso set-oidc <app> [flags]
 ### Examples
 
 ```
-  hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+  hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth --enable
   hsulab app sso set-oidc my-spa --auth-method none --redirect-uri http://localhost:5173/callback
 ```
 
@@ -22,6 +23,7 @@ hsulab app sso set-oidc <app> [flags]
 
 ```
       --auth-method string        client_secret_basic, client_secret_post or none (default "client_secret_basic")
+      --enable[=true|false]       enable the application after saving (no effect when it is already enabled)
   -h, --help[=true|false]         help for set-oidc
       --no-pkce[=true|false]      do not require PKCE (confidential HTTPS clients only)
       --post-logout-uri strings   exact post-logout URL (repeatable)

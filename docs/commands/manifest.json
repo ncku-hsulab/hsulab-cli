@@ -714,6 +714,11 @@
           "default": "client_secret_basic"
         },
         {
+          "name": "enable",
+          "usage": "enable the application after saving (no effect when it is already enabled)",
+          "default": "false"
+        },
+        {
           "name": "no-pkce",
           "usage": "do not require PKCE (confidential HTTPS clients only)",
           "default": "false"
@@ -750,6 +755,11 @@
       "short": "Configure SAML for an application from its service-provider metadata",
       "aliases": [],
       "flags": [
+        {
+          "name": "enable",
+          "usage": "enable the application after saving (no effect when it is already enabled)",
+          "default": "false"
+        },
         {
           "name": "encrypted",
           "usage": "encrypt assertions",

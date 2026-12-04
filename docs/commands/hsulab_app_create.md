@@ -27,6 +27,11 @@ Create an application of one of the Portal's three kinds:
 the app directory; 位置 is set with hsulab app order. You become
 its owner; hand it on with `hsulab app owner set`.
 
+A new application may start disabled (an SSO app always does: every sign-in fails until it is
+enabled). The result shows its status and, while disabled, the next step: for an SSO app
+without settings `hsulab app sso set-oidc|set-saml … --enable`, otherwise
+`hsulab app enable`. JSON output carries `enabled` and `next`.
+
 ```
 hsulab app create --kind bookmark|sso|hosted [flags]
 ```
