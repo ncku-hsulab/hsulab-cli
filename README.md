@@ -106,6 +106,9 @@ Manage routes, applications and accounts:
 ```sh
 hsulab route list
 hsulab route update notebook --access sso
+hsulab route update notebook --externals             # also let external people sign in by email
+hsulab route guests add notebook ada@example.edu --invite
+hsulab route requests approve notebook cy@example.edu
 hsulab route delete notebook                         # removed from the gateway immediately
 hsulab app delete grafana                            # shows what goes with it, then asks
 hsulab app create --type oidc --slug grafana --name Grafana --category Monitoring \

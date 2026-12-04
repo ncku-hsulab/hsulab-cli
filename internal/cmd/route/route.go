@@ -35,10 +35,12 @@ publishes the route, and ` + "`hsulab expose stop`" + ` removes it again.`,
 		Example: `  hsulab route list
   hsulab route get notebook
   hsulab route update notebook --access roles --role member
+  hsulab route update notebook --externals
+  hsulab route guests add notebook ada@example.edu --invite
   hsulab route delete notebook`,
 	}
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newUpdateCmd(f), newDeleteCmd(f), newPublishCmd(f),
-		newProbeCmd(f), newNetworkCmd(f), newSSOCmd(f))
+		newProbeCmd(f), newNetworkCmd(f), newSSOCmd(f), newExternalsCmd(f), newGuestsCmd(f), newRequestsCmd(f))
 	return cmd
 }
 
@@ -228,7 +230,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				}
 				patch["upstream"] = upstream
 			}
-			if err := opts.access.patch(cmd, patch); err != nil {
+			if err := opts.access.patch(cmd, r.AccessPolicy, patch); err != nil {
 				return err
 			}
 			if len(patch) == 1 {

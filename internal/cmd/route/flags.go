@@ -22,6 +22,7 @@ type accessFlags struct {
 	ingress        string
 	rules          []string
 	tokenHeader    string
+	externals      bool
 }
 
 func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
@@ -30,18 +31,22 @@ func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
 	if defaults {
 		accessDefault, ingressDefault = "sso", "wan"
 	}
-	flags.StringVar(&a.access, "access", accessDefault, "who may open it: public, sso (any signed-in account) or roles (--role required)")
+	flags.StringVar(&a.access, "access", accessDefault, "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)")
+	flags.BoolVar(&a.externals, "externals", false, "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)")
 	flags.StringSliceVar(&a.roles, "role", nil, "role allowed when --access roles (repeatable)")
 	flags.StringSliceVar(&a.allow, "allow", nil, "source IP or CIDR allowed to connect (repeatable; default anywhere)")
 	flags.BoolVar(&a.listed, "listed", false, "show it in the Portal's app directory")
 	flags.StringSliceVar(&a.directoryRoles, "directory-role", nil, "roles that see it in the directory (with --listed)")
 	flags.StringVar(&a.category, "category", "", "directory category")
 	flags.StringVar(&a.ingress, "ingress", ingressDefault, "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)")
-	flags.StringArrayVar(&a.rules, "rule", nil, "path rule PREFIX[:METHODS]=MODE, MODE is public, sso, sso-or-token or token (repeatable)")
+	flags.StringArrayVar(&a.rules, "rule", nil, "path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)")
 	flags.StringVar(&a.tokenHeader, "token-header", "", "header that carries access tokens for token rules (default Authorization)")
-	_ = cmd.RegisterFlagCompletionFunc("access", cobra.FixedCompletions([]string{"public", "sso", "roles"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("access", cobra.FixedCompletions([]string{"public", "sso", "roles", "external"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("ingress", cobra.FixedCompletions([]string{"internal", "wan"}, cobra.ShellCompDirectiveNoFileComp))
 }
+
+// accessExternal is --access external: only external people, no members.
+const accessExternal portal.AppRouteInputAccess = "EXTERNAL"
 
 func parseAccess(value string) (portal.AppRouteInputAccess, error) {
 	switch strings.ToLower(value) {
@@ -51,8 +56,36 @@ func parseAccess(value string) (portal.AppRouteInputAccess, error) {
 		return portal.AppRouteInputAccessSSO, nil
 	case "roles", "sso-roles", "sso_roles":
 		return portal.AppRouteInputAccessSSOROLES, nil
+	case "external", "externals":
+		return accessExternal, nil
 	}
 	return "", clierr.UsageError("%s", msg.T("bad_access", value))
+}
+
+// withAccess is base with --access applied: who may open the route (Gateway v2 access policy).
+func withAccess(base portal.AppRouteAccessPolicy, access portal.AppRouteInputAccess) portal.AppRouteAccessPolicy {
+	policy := base
+	policy.Mode = portal.AppRouteAccessPolicyModeSIGNIN
+	policy.Members.Enabled, policy.Members.RolesOnly = true, false
+	switch access {
+	case portal.AppRouteInputAccessPUBLIC:
+		policy.Mode = portal.AppRouteAccessPolicyModePUBLIC
+	case portal.AppRouteInputAccessSSOROLES:
+		policy.Members.RolesOnly = true
+	case accessExternal:
+		policy.Members.Enabled = false
+		policy.Externals.Enabled = true
+	}
+	return policy
+}
+
+// policyOf is the access policy a new route gets from --access and --externals.
+func policyOf(access portal.AppRouteInputAccess, externals bool) portal.AppRouteAccessPolicy {
+	policy := withAccess(portal.AppRouteAccessPolicy{}, access)
+	if externals {
+		policy.Externals.Enabled = true
+	}
+	return policy
 }
 
 func parseIngress(value string) (portal.AppRouteInputIngress, error) {
@@ -78,6 +111,18 @@ func parseRules(values []string) ([]portal.AppRouteRule, error) {
 			return nil, clierr.UsageError("%s", msg.T("bad_rule_prefix", value))
 		}
 		rule := portal.AppRouteRule{Prefix: prefix, Methods: []portal.AppRouteRuleMethods{}}
+		mode, audience, _ := strings.Cut(mode, "@")
+		switch strings.ToLower(audience) {
+		case "":
+		case "members", "member":
+			members := portal.AppRouteRuleAudienceMEMBERS
+			rule.Audience = &members
+		case "externals", "external":
+			externals := portal.AppRouteRuleAudienceEXTERNALS
+			rule.Audience = &externals
+		default:
+			return nil, clierr.UsageError("%s", msg.T("bad_rule_audience", value))
+		}
 		switch strings.ToLower(strings.ReplaceAll(mode, "_", "-")) {
 		case "public":
 			rule.Mode = portal.AppRouteRuleModePUBLIC
@@ -122,6 +167,12 @@ func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 	if access != portal.AppRouteInputAccessSSOROLES && len(a.roles) > 0 {
 		return clierr.UsageError("%s", msg.T("role_needs_roles"))
 	}
+	if access == accessExternal || a.externals {
+		policy := policyOf(access, a.externals)
+		input.AccessPolicy = &policy
+	} else {
+		input.Access = &access
+	}
 	ingress, err := parseIngress(a.ingress)
 	if err != nil {
 		return err
@@ -130,7 +181,6 @@ func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 	if err != nil {
 		return err
 	}
-	input.Access = &access
 	input.AccessRoles = nonNil(a.roles)
 	input.SourceAllowlist = nonNil(a.allow)
 	input.Listed = a.listed
@@ -146,15 +196,29 @@ func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 	return nil
 }
 
-// patch collects only the flags the user changed, for `route update`.
-func (a *accessFlags) patch(cmd *cobra.Command, patch map[string]any) error {
+// patch collects only the flags the user changed, for `route update`. Who may open the route is
+// sent as the whole access policy, the current one with --access and --externals applied.
+func (a *accessFlags) patch(cmd *cobra.Command, current portal.AppRouteAccessPolicy, patch map[string]any) error {
 	changed := cmd.Flags().Changed
-	if changed("access") {
-		access, err := parseAccess(a.access)
-		if err != nil {
-			return err
+	if changed("access") || changed("externals") {
+		policy := current
+		if changed("access") {
+			access, err := parseAccess(a.access)
+			if err != nil {
+				return err
+			}
+			if access == accessExternal && changed("externals") && !a.externals {
+				return clierr.UsageError("%s", msg.T("external_needs_externals"))
+			}
+			policy = withAccess(current, access)
 		}
-		patch["access"] = access
+		if changed("externals") {
+			if !a.externals && !policy.Members.Enabled {
+				return clierr.UsageError("%s", msg.T("externals_only_route"))
+			}
+			policy.Externals.Enabled = a.externals
+		}
+		patch["accessPolicy"] = policy
 	}
 	if changed("role") {
 		patch["accessRoles"] = nonNil(a.roles)

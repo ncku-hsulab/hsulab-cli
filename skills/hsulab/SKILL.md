@@ -21,6 +21,8 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
    OK in chat:
    - publishing or unpublishing (`site content publish|unpublish`, `site publication
      publish|unpublish|showcase`, `--publish` on create/update), deleting anything;
+   - letting external people in: `--externals`, `--access external`, `route externals allow`,
+     `route guests add` (`--invite` emails them), `route requests approve`;
    - access changes: `--access public`, roles, `--allow`, path `--rule`s, `route publish`,
      `route update --publish`, `user update` roles or `--nas`, `user disable|enable|reset-mfa`,
      `user create` (sends an invitation email);
@@ -251,6 +253,23 @@ hsulab route publish                          # shows the pending changes, then 
 hsulab route delete notebook                  # removed from the gateway at once; --delete-sso also removes the linked app
 hsulab app delete grafana                     # shows what goes with it, then asks; a route-backed app takes its route along; first-party apps (NAS, Portal, deployment-configured) show warnings and need the slug typed
 ```
+
+External people (people without a HsuLab account) sign in to a route by an email code when it
+lets them in: `--externals` next to members, or `--access external` for them only. Who may sign
+in is the guest list plus allow rules; the route's owner (or an administrator) manages both.
+
+```sh
+hsulab route update notebook --externals               # members and external people
+hsulab route externals show notebook                   # on/off, allow/deny rules, counts
+hsulab route externals allow notebook '*@ncku.edu.tw'  # deny rules win over allow rules
+hsulab route guests list notebook --status active
+hsulab route guests add notebook ada@example.edu --expires 30d --invite
+hsulab route guests revoke notebook ada@example.edu    # ends access, signs them out everywhere
+hsulab route requests list notebook
+hsulab route requests approve notebook cy@example.edu --expires 2w
+```
+
+Path rules can target one group: `--rule /admin=sso@members`, `--rule /share=sso@externals`.
 
 Deleting a route (or a route-backed app) takes effect immediately; `route publish` is only for
 creating and changing routes. For a route this computer exposes, use `hsulab expose stop`.

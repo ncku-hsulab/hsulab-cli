@@ -1,0 +1,41 @@
+## hsulab route externals
+
+See or change which email addresses may sign in to a route as external people
+
+### Synopsis
+
+Allow and deny rules for external people: *@example.edu, *@*.example.edu or one address. A
+deny rule wins over an allow rule; *@* and single-label domains are refused. People on the
+guest list (`hsulab route guests`) may sign in whatever the rules say.
+The sign-in page, durations and requests are set on the route's 存取 page in the Portal.
+
+### Examples
+
+```
+  hsulab route externals show notebook
+  hsulab route externals allow notebook '*@ncku.edu.tw'
+  hsulab route externals deny notebook 'intern@ncku.edu.tw'
+  hsulab route externals remove notebook 'intern@ncku.edu.tw'
+```
+
+### Options
+
+```
+  -h, --help[=true|false]   help for externals
+```
+
+### Options inherited from parent commands
+
+```
+      --jq string       filter JSON output with a jq expression
+  -o, --output string   output format: table, json or yaml
+```
+
+### SEE ALSO
+
+* [hsulab route](hsulab_route.md)	 - Manage Portal app routes (gateway hostnames)
+* [hsulab route externals allow](hsulab_route_externals_allow.md)	 - Let addresses that match sign in
+* [hsulab route externals deny](hsulab_route_externals_deny.md)	 - Keep addresses that match out, even if an allow rule matches
+* [hsulab route externals remove](hsulab_route_externals_remove.md)	 - Remove an allow or deny rule
+* [hsulab route externals show](hsulab_route_externals_show.md)	 - Show whether external people may sign in, the rules and the guest counts
+

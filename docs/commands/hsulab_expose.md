@@ -73,11 +73,12 @@ hsulab expose <port> [flags]
 ### Options
 
 ```
-      --access string             who may open it: public, sso (any signed-in account) or roles (--role required) (default "sso")
+      --access string             who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only) (default "sso")
       --allow strings             source IP or CIDR allowed to connect (repeatable; default anywhere)
       --category string           directory category
       --directory-role strings    roles that see it in the directory (with --listed)
       --disabled[=true|false]     create the route disabled
+      --externals[=true|false]    also let external people sign in (by email; manage them with hsulab route externals and `hsulab route guests`)
   -h, --help[=true|false]         help for expose
       --host string               upstream IP address (default: this machine's address in an approved network)
       --ingress string            where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net) (default "wan")
@@ -87,7 +88,7 @@ hsulab expose <port> [flags]
       --probe-path string         path requested when probing the service (default "/")
       --protocol string           upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades) (default "http")
       --role strings              role allowed when --access roles (repeatable)
-      --rule stringArray          path rule PREFIX[:METHODS]=MODE, MODE is public, sso, sso-or-token or token (repeatable)
+      --rule stringArray          path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)
       --service[=true|false]      permanent: keep the route and run a background agent on this computer instead of staying in the foreground
       --skip-probe[=true|false]   skip the local and gateway reachability checks
       --subdomain string          name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)

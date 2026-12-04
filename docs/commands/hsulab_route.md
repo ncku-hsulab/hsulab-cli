@@ -20,6 +20,8 @@ publishes the route, and `hsulab expose stop` removes it again.
   hsulab route list
   hsulab route get notebook
   hsulab route update notebook --access roles --role member
+  hsulab route update notebook --externals
+  hsulab route guests add notebook ada@example.edu --invite
   hsulab route delete notebook
 ```
 
@@ -40,10 +42,13 @@ publishes the route, and `hsulab expose stop` removes it again.
 
 * [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
 * [hsulab route delete](hsulab_route_delete.md)	 - Delete a route; the gateway stops serving it at once
+* [hsulab route externals](hsulab_route_externals.md)	 - See or change which email addresses may sign in to a route as external people
 * [hsulab route get](hsulab_route_get.md)	 - Show one route
+* [hsulab route guests](hsulab_route_guests.md)	 - List, add or remove the external people admitted to a route
 * [hsulab route list](hsulab_route_list.md)	 - List routes and the publication state
 * [hsulab route network](hsulab_route_network.md)	 - List or manage networks approved for upstreams (adding and removing: administrators)
 * [hsulab route probe](hsulab_route_probe.md)	 - Ask the gateway whether it can reach an upstream
+* [hsulab route requests](hsulab_route_requests.md)	 - Approve or decline external people asking for access to a route
 * [hsulab route sso](hsulab_route_sso.md)	 - Link a route to the single sign-on application its service uses
 * [hsulab route update](hsulab_route_update.md)	 - Change a route; only the given flags are changed
 
