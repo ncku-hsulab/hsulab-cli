@@ -7,7 +7,11 @@ Read `README.md` and `docs/ARCHITECTURE.md` first. When this checkout sits besid
 - The servers own business rules and authorization. Do not add client-side permission checks or
   re-implement server validation; extend the Portal or website API (and its OpenAPI contract)
   instead, then run `mise run sync-contracts`.
-- Generated files (`internal/api/*/…gen.go`, `internal/api/*/openapi.json`, `docs/commands/`) are
+- Every member-facing website/Portal operation gets a CLI command or an allowlist entry with a
+  reason: map it in `internal/apicoverage` (`Site`/`Portal`, or the `…Exceptions` lists). Its
+  test fails on unmapped, stale or nonexistent-command entries; `hsulab api` never counts.
+- Generated files (`internal/api/*/…gen.go`, `internal/api/*/openapi.json`, `internal/richtext/schema.json`,
+  `docs/commands/` including `manifest.json`) are
   never edited by hand.
 - Keep each feature in its own `internal/cmd/<feature>` package; share code through `internal/`
   infrastructure packages only once a second feature needs it.
