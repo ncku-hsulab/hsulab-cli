@@ -410,7 +410,7 @@ func newProbeCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			if !reachable(probe, websocket) {
-				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "gateway_cannot_reach", Message: msg.T("no_gateway_reached", args[0])}
+				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "gateway_cannot_reach", Message: msg.T("no_gateway_reached", args[0]), Hint: probeHint(probe)}
 			}
 			return nil
 		},

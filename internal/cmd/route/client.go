@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
@@ -149,6 +150,11 @@ func reachable(p *portal.GatewayProbe, websocket bool) bool {
 
 // hint explains the most informative failure among the gateways' results.
 func probeHint(p *portal.GatewayProbe) string {
+	// The Portal knows more about some targets (a cluster Service that only admits the ingress
+	// refuses the probe while the route works); its hint wins, ours is the fallback.
+	if p.Hint != nil && strings.TrimSpace(*p.Hint) != "" {
+		return *p.Hint
+	}
 	if len(p.Results) == 0 {
 		return msg.T("probe_no_answer")
 	}

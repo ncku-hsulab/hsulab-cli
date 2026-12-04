@@ -3950,6 +3950,7 @@ type GatewayConfigInvalidError string
 
 // GatewayProbe defines model for GatewayProbe.
 type GatewayProbe struct {
+	Hint    *string            `json:"hint"`
 	Id      openapi_types.UUID `json:"id"`
 	Results []struct {
 		GatewayId   string `json:"gatewayId"`
