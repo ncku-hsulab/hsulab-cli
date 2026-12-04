@@ -38,6 +38,10 @@ archives:
 checksum:
   name_template: checksums.txt
   algorithm: sha256
+  # The command manifest is listed too, so its signed checksum vouches for it like the archives.
+  extra_files:
+    - glob: docs/commands/manifest.json
+      name_template: hsulab-manifest.json
 
 # Keyless Sigstore signature over checksums.txt, bound to this repository's release workflow.
 # `hsulab update` and the install scripts verify it before installing anything.
