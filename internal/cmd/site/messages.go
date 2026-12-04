@@ -19,6 +19,7 @@ var msg = i18n.Register("site", i18n.Catalog{
 	"profile_file_needed":     {En: "Pass a profile file (export one with `hsulab site profile get --export profile.md`)", Zh: "請指定個人頁檔案（可用 hsulab site profile get --export profile.md 匯出）"},
 	"profile_alt_required":    {En: "Every biography image needs alt text", Zh: "個人介紹的每張圖片都需要替代文字"},
 	"profile_alt_hint":        {En: `Add alt text (Markdown ![description](./photo.jpg), HTML <img src="…" alt="description">) and update again; nothing was saved`, Zh: `加上替代文字（Markdown ![描述](./photo.jpg)、HTML <img src="…" alt="描述">）後再更新；這次沒有儲存`},
+	"profile_stale":           {En: "The file is from version %v; your profile is now at version %v", Zh: "檔案是第 %v 版，個人頁現在是第 %v 版"},
 	"profile_conflict_hint":   {En: "Your profile changed since the file was exported: export it again, reapply your edits, then update", Zh: "匯出後個人頁已被修改：請重新匯出、套用修改後再更新"},
 	"profile_bad_kind":        {En: "Kind must be avatar or portrait, not %q", Zh: "種類必須是 avatar 或 portrait，不是 %q"},
 	"profile_bad_crop":        {En: "--crop must be x,y,width,height as fractions from 0 to 1, e.g. 0.2,0,0.5,1", Zh: "--crop 格式是 x,y,width,height，0 到 1 的比例，例如 0.2,0,0.5,1"},

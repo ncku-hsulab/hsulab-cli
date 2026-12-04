@@ -178,12 +178,23 @@ func TestProfileRefusesMissingAltUnknownKeysAndStaleVersions(t *testing.T) {
 	writeText(t, path, "---\nversion: 7\nisListed: true\n---\n")
 	wantExit(t, env.Run(NewCmd, "profile", "update", path), clierr.ExitUsage, "usage")
 
-	writeText(t, path, "---\nversion: 3\ntitle: x\n---\n")
+	writeText(t, path, "---\nversion: 3\ntitle: x\n---\n![Lab](./lab.png)\n")
 	err = env.Run(NewCmd, "profile", "update", path)
 	wantExit(t, err, clierr.ExitConflict, "conflict")
+	if fake.uploads != 0 {
+		t.Fatal("a stale file must be refused before uploading")
+	}
 	if !strings.Contains(err.Hint, "export") {
 		t.Errorf("conflict hint: %q", err.Hint)
 	}
+	if len(fake.patches) != 0 {
+		t.Fatal("a stale file must be refused before saving")
+	}
+
+	// A file without version still meets a concurrent change at the website.
+	fake.conflict = true
+	writeText(t, path, "---\ntitle: x\n---\n![Lab](./lab.png)\n")
+	wantExit(t, env.Run(NewCmd, "profile", "update", path), clierr.ExitConflict, "conflict")
 }
 
 func TestProfileDryRunUploadsAndSavesNothing(t *testing.T) {

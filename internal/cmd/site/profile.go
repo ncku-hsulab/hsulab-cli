@@ -349,6 +349,21 @@ func newProfileUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// A file exported from an older version is refused before anything is uploaded.
+			current, err := getProfile(cmd.Context(), f)
+			if err != nil {
+				return err
+			}
+			payload["version"] = current["version"]
+			if v, ok := doc.Int("version"); ok {
+				if strconv.Itoa(v) != fmt.Sprint(current["version"]) {
+					return &clierr.Error{
+						Exit: clierr.ExitConflict, Code: "conflict",
+						Message: msg.T("profile_stale", v, current["version"]), Hint: msg.T("profile_conflict_hint"),
+					}
+				}
+				payload["version"] = v
+			}
 			up, err := newBodyUploader(f)
 			if err != nil {
 				return err
@@ -359,15 +374,6 @@ func newProfileUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 					return err
 				}
 				payload[body.field] = rewritten
-			}
-			if v, ok := doc.Int("version"); ok {
-				payload["version"] = v
-			} else {
-				current, err := getProfile(cmd.Context(), f)
-				if err != nil {
-					return err
-				}
-				payload["version"] = current["version"]
 			}
 			if _, err := call(cmd.Context(), f, http.MethodPatch, profilePath, nil, payload); err != nil {
 				return explainProfileError(err, up)
