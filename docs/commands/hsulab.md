@@ -23,7 +23,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 
 * [hsulab agent](hsulab_agent.md)	 - Help coding agents use the CLI: guide, skill and prompt
 * [hsulab api](hsulab_api.md)	 - Make an authenticated request to the Portal or website API
-* [hsulab app](hsulab_app.md)	 - Manage Portal applications and their single sign-on settings
+* [hsulab app](hsulab_app.md)	 - Manage Portal applications: bookmarks, single sign-on apps and self-hosted services
 * [hsulab approve](hsulab_approve.md)	 - Approve a signature your browser asked for
 * [hsulab auth](hsulab_auth.md)	 - Sign in to the Portal and manage the CLI's credentials
 * [hsulab completion](hsulab_completion.md)	 - Set up shell completion (zsh, bash, fish, PowerShell)

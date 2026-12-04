@@ -17,9 +17,9 @@ hsulab app update <id|slug> [flags]
       --listed[=true|false]      show in the directory
       --maintenance string       maintenance notice; empty clears it
       --name string              display name
-      --owner string             owner user ID, or none for administrators only (administrators)
-      --role strings             replace the access roles
-      --sort-order int           directory sort order
+      --owner string             owner user ID, or none for administrators only (see also hsulab app owner set)
+      --role strings             replace who may use it (sso: who may sign in)
+      --sort-order int           directory position, 0-9999 (several at once: hsulab app order)
       --url string               application URL
 ```
 
@@ -32,5 +32,5 @@ hsulab app update <id|slug> [flags]
 
 ### SEE ALSO
 
-* [hsulab app](hsulab_app.md)	 - Manage Portal applications and their single sign-on settings
+* [hsulab app](hsulab_app.md)	 - Manage Portal applications: bookmarks, single sign-on apps and self-hosted services
 

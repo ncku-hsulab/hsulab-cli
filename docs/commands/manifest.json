@@ -135,7 +135,7 @@
     {
       "path": "hsulab app",
       "use": "app",
-      "short": "Manage Portal applications and their single sign-on settings",
+      "short": "Manage Portal applications: bookmarks, single sign-on apps and self-hosted services",
       "aliases": [
         "apps"
       ],
@@ -143,15 +143,45 @@
       "operations": []
     },
     {
+      "path": "hsulab app categories",
+      "use": "categories",
+      "short": "List the directory categories (for --category)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-categories"
+      ]
+    },
+    {
       "path": "hsulab app create",
-      "use": "create",
-      "short": "Create an application",
+      "use": "create --kind bookmark|sso|hosted",
+      "short": "Create a bookmark, a single sign-on app or a self-hosted service",
       "aliases": [],
       "flags": [
         {
+          "name": "access",
+          "usage": "who may open it: public, sso (any signed-in account), roles (--role required) or external (external people only)",
+          "default": "sso"
+        },
+        {
+          "name": "allow",
+          "usage": "source IP or CIDR allowed to connect (repeatable; default anywhere)",
+          "default": "[]"
+        },
+        {
+          "name": "auth-method",
+          "usage": "sso oidc: client_secret_basic, client_secret_post or none",
+          "default": "client_secret_basic"
+        },
+        {
           "name": "category",
-          "usage": "directory category (required)",
+          "usage": "directory category (bookmark, sso: required)",
           "default": ""
+        },
+        {
+          "name": "connect-mode",
+          "usage": "hosted --via connect: auto, direct or tunnel",
+          "default": "auto"
         },
         {
           "name": "description",
@@ -160,8 +190,48 @@
         },
         {
           "name": "directory-role",
-          "usage": "role that sees it in the directory (repeatable; default: the access roles)",
+          "usage": "roles that see it in the directory (with --listed)",
           "default": "[]"
+        },
+        {
+          "name": "encrypted",
+          "usage": "sso saml: encrypt assertions",
+          "default": "false"
+        },
+        {
+          "name": "externals",
+          "usage": "also let external people sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "default": "false"
+        },
+        {
+          "name": "ingress",
+          "usage": "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)",
+          "default": "wan"
+        },
+        {
+          "name": "insecure",
+          "usage": "hosted --via direct: accept an invalid upstream TLS certificate",
+          "default": "false"
+        },
+        {
+          "name": "kind",
+          "usage": "bookmark, sso or hosted (required)",
+          "default": ""
+        },
+        {
+          "name": "listed",
+          "usage": "show it in the Portal's app directory",
+          "default": "false"
+        },
+        {
+          "name": "machine",
+          "usage": "hosted --via connect: machine name or ID (see `hsulab machine list`)",
+          "default": ""
+        },
+        {
+          "name": "metadata",
+          "usage": "sso saml: SP metadata XML, @file or - for stdin",
+          "default": ""
         },
         {
           "name": "name",
@@ -169,23 +239,83 @@
           "default": ""
         },
         {
-          "name": "role",
-          "usage": "role allowed to sign in (repeatable)",
+          "name": "name-id",
+          "usage": "sso saml: NameID subject, username or email",
+          "default": "subject"
+        },
+        {
+          "name": "no-pkce",
+          "usage": "sso oidc: do not require PKCE",
+          "default": "false"
+        },
+        {
+          "name": "post-logout-uri",
+          "usage": "sso oidc: exact post-logout URL (repeatable)",
           "default": "[]"
         },
         {
-          "name": "slug",
-          "usage": "URL-safe identifier (required)",
+          "name": "protocol",
+          "usage": "sso: oidc or saml; hosted --via direct: http (default) or https",
           "default": ""
         },
         {
-          "name": "type",
-          "usage": "bookmark, oidc, saml or forward-auth (required)",
+          "name": "redirect-uri",
+          "usage": "sso oidc: exact callback URL (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "role",
+          "usage": "who may use it (repeatable): sso: who may sign in; bookmark: who sees it; hosted: with --access roles",
+          "default": "[]"
+        },
+        {
+          "name": "rule",
+          "usage": "path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "scope",
+          "usage": "sso oidc: allowed scopes",
+          "default": "[openid,profile,email,roles]"
+        },
+        {
+          "name": "service",
+          "usage": "hosted --via connect: the service name the machine declares",
+          "default": ""
+        },
+        {
+          "name": "signing-alg",
+          "usage": "sso oidc: ES256 or RS256",
+          "default": "ES256"
+        },
+        {
+          "name": "slug",
+          "usage": "URL-safe identifier (bookmark, sso: required)",
+          "default": ""
+        },
+        {
+          "name": "subdomain",
+          "usage": "hosted: hostname label (default: --slug)",
+          "default": ""
+        },
+        {
+          "name": "token-header",
+          "usage": "header that carries access tokens for token rules (default Authorization)",
+          "default": ""
+        },
+        {
+          "name": "upstream",
+          "usage": "hosted --via direct: the service's IP:PORT",
           "default": ""
         },
         {
           "name": "url",
-          "usage": "where the application lives (required)",
+          "usage": "where it lives (bookmark, sso: required)",
+          "default": ""
+        },
+        {
+          "name": "via",
+          "usage": "hosted: how the gateway reaches the service: direct (an address it can connect to) or connect (a machine's service through HsuLab Connect)",
           "default": ""
         }
       ],
@@ -235,6 +365,23 @@
       ]
     },
     {
+      "path": "hsulab app favorite",
+      "use": "favorite \u003cslug|id\u003e",
+      "short": "Pin an application to the top of your directory (我的應用), or unpin it with --off",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "off",
+          "usage": "remove it from your favorites",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/apps",
+        "POST /api/v1/apps/{id}/favorite"
+      ]
+    },
+    {
       "path": "hsulab app get",
       "use": "get \u003cid|slug\u003e",
       "short": "Show one application",
@@ -245,13 +392,158 @@
       ]
     },
     {
+      "path": "hsulab app icon",
+      "use": "icon",
+      "short": "Set or remove an application's icon",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab app icon remove",
+      "use": "remove \u003capp\u003e",
+      "short": "Remove the icon (the directory shows the name's first letter)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/apps/{id}/icon/remove"
+      ]
+    },
+    {
+      "path": "hsulab app icon set",
+      "use": "set \u003capp\u003e \u003cfile\u003e",
+      "short": "Upload an icon (PNG, JPEG or WebP, not animated; it is fitted into a square)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/apps/{id}/icon"
+      ]
+    },
+    {
+      "path": "hsulab app links",
+      "use": "links",
+      "short": "Extra links shown under an application in 我的應用 (docs, admin page, …)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab app links add",
+      "use": "add \u003capp\u003e --label \u003ctext\u003e --url \u003curl\u003e",
+      "short": "Add a link",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "label",
+          "usage": "link text, up to 40 characters (required)",
+          "default": ""
+        },
+        {
+          "name": "role",
+          "usage": "who sees it (repeatable; default: whoever sees the app)",
+          "default": "[]"
+        },
+        {
+          "name": "url",
+          "usage": "where it goes (required)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/apps/{id}/links"
+      ]
+    },
+    {
+      "path": "hsulab app links list",
+      "use": "list \u003capp\u003e",
+      "short": "List an application's links",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/links"
+      ]
+    },
+    {
+      "path": "hsulab app links order",
+      "use": "order \u003capp\u003e \u003clink\u003e...",
+      "short": "Put the links in this order (links not named keep their place after them)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/links",
+        "PUT /api/v1/admin/apps/{id}/links/order"
+      ]
+    },
+    {
+      "path": "hsulab app links remove",
+      "use": "remove \u003capp\u003e \u003clink\u003e",
+      "short": "Remove a link",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/links",
+        "POST /api/v1/admin/apps/{id}/links/{linkId}/delete"
+      ]
+    },
+    {
+      "path": "hsulab app links update",
+      "use": "update \u003capp\u003e \u003clink\u003e",
+      "short": "Change a link; only the given flags change",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "label",
+          "usage": "link text",
+          "default": ""
+        },
+        {
+          "name": "role",
+          "usage": "replace who sees it (empty: whoever sees the app)",
+          "default": "[]"
+        },
+        {
+          "name": "url",
+          "usage": "where it goes",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/links",
+        "PATCH /api/v1/admin/apps/{id}/links/{linkId}"
+      ]
+    },
+    {
       "path": "hsulab app list",
       "use": "list",
-      "short": "List applications",
+      "short": "List applications you manage, or the ones in your directory (我的應用)",
       "aliases": [
         "ls"
       ],
       "flags": [
+        {
+          "name": "directory",
+          "usage": "list your directory (我的應用) instead, with favorites",
+          "default": "false"
+        },
+        {
+          "name": "kind",
+          "usage": "only this kind: bookmark, sso, hosted, nas or gateway",
+          "default": ""
+        },
         {
           "name": "mine",
           "usage": "only applications you own",
@@ -259,7 +551,63 @@
         }
       ],
       "operations": [
-        "GET /api/v1/admin/apps"
+        "GET /api/v1/admin/apps",
+        "GET /api/v1/apps"
+      ]
+    },
+    {
+      "path": "hsulab app order",
+      "use": "order \u003cslug\u003e...",
+      "short": "Put applications in this order in the directory",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "category",
+          "usage": "also move the apps to this category",
+          "default": ""
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab app owner",
+      "use": "owner",
+      "short": "See who an application can be handed to, and hand it on (負責人)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab app owner candidates",
+      "use": "candidates \u003capp\u003e",
+      "short": "List the people the application can be handed to",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "query",
+          "usage": "only people whose name or username contains this (the Portal lists at most 20)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/owner-candidates"
+      ]
+    },
+    {
+      "path": "hsulab app owner set",
+      "use": "set \u003capp\u003e \u003cusername|id|none\u003e",
+      "short": "Hand the application to someone (none: administrators only)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/apps/{id}/owner-candidates"
       ]
     },
     {
@@ -405,6 +753,130 @@
       ]
     },
     {
+      "path": "hsulab app token",
+      "use": "token",
+      "short": "Access tokens: let a program open your routes' token-protected paths (shown once)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "admin",
+          "usage": "all access tokens, with scopes and rate limits (administrators)",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab app token create",
+      "use": "create --name \u003cname\u003e --route \u003croute\u003e...",
+      "short": "Create an access token for one or more routes (shown once)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "directory-rate-limit",
+          "usage": "--admin: directory API requests per hour",
+          "default": "0"
+        },
+        {
+          "name": "expires",
+          "usage": "lifetime such as 720h, or a date; default never",
+          "default": ""
+        },
+        {
+          "name": "name",
+          "usage": "what the token is for (required)",
+          "default": ""
+        },
+        {
+          "name": "rate-limit",
+          "usage": "--admin: gateway requests per minute",
+          "default": "0"
+        },
+        {
+          "name": "route",
+          "usage": "route it may open: hostname, label or ID (repeatable, required)",
+          "default": "[]"
+        },
+        {
+          "name": "scope",
+          "usage": "--admin: gateway and/or directory",
+          "default": "[gateway]"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/access-tokens",
+        "GET /api/v1/me/access-tokens",
+        "POST /api/v1/admin/access-tokens",
+        "POST /api/v1/me/access-tokens"
+      ]
+    },
+    {
+      "path": "hsulab app token list",
+      "use": "list",
+      "short": "List access tokens (never the secrets)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/access-tokens",
+        "GET /api/v1/me/access-tokens"
+      ]
+    },
+    {
+      "path": "hsulab app token revoke",
+      "use": "revoke \u003ctoken\u003e",
+      "short": "Revoke a token immediately",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/access-tokens",
+        "GET /api/v1/me/access-tokens",
+        "POST /api/v1/admin/access-tokens/{id}/revoke",
+        "POST /api/v1/me/access-tokens/{id}/revoke"
+      ]
+    },
+    {
+      "path": "hsulab app token rotate",
+      "use": "rotate \u003ctoken\u003e",
+      "short": "Replace a token's secret (--admin; shown once)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/access-tokens",
+        "POST /api/v1/admin/access-tokens/{id}/rotate"
+      ]
+    },
+    {
+      "path": "hsulab app token update",
+      "use": "update \u003ctoken\u003e --rate-limit \u003cn\u003e",
+      "short": "Change a token's rate limit (--admin; 0 removes it)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "rate-limit",
+          "usage": "gateway requests per minute; 0 removes the limit",
+          "default": "0"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/access-tokens",
+        "PATCH /api/v1/admin/access-tokens/{id}"
+      ]
+    },
+    {
       "path": "hsulab app update",
       "use": "update \u003cid|slug\u003e",
       "short": "Change an application; only the given flags are changed",
@@ -447,17 +919,17 @@
         },
         {
           "name": "owner",
-          "usage": "owner user ID, or none for administrators only (administrators)",
+          "usage": "owner user ID, or none for administrators only (see also hsulab app owner set)",
           "default": ""
         },
         {
           "name": "role",
-          "usage": "replace the access roles",
+          "usage": "replace who may use it (sso: who may sign in)",
           "default": "[]"
         },
         {
           "name": "sort-order",
-          "usage": "directory sort order",
+          "usage": "directory position, 0-9999 (several at once: hsulab app order)",
           "default": "0"
         },
         {
@@ -1308,6 +1780,42 @@
       "operations": []
     },
     {
+      "path": "hsulab route check",
+      "use": "check \u003croute\u003e (--user \u003cid\u003e | --email \u003caddress\u003e | --anonymous)",
+      "short": "Ask what the gateway decides for a person, path and method, and why",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "anonymous",
+          "usage": "someone who is not signed in",
+          "default": "false"
+        },
+        {
+          "name": "email",
+          "usage": "an external person's email address",
+          "default": ""
+        },
+        {
+          "name": "method",
+          "usage": "request method",
+          "default": "GET"
+        },
+        {
+          "name": "path",
+          "usage": "request path",
+          "default": "/"
+        },
+        {
+          "name": "user",
+          "usage": "a member's user ID",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/access-preview"
+      ]
+    },
+    {
       "path": "hsulab route delete",
       "use": "delete \u003cid|hostname|label\u003e",
       "short": "Delete a route; the gateway stops serving it at once",
@@ -1369,6 +1877,52 @@
       ]
     },
     {
+      "path": "hsulab route externals settings",
+      "use": "settings \u003croute\u003e",
+      "short": "Change the sign-in page for external people: requests, stay length, name, welcome text",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "contact",
+          "usage": "contact email on the sign-in page; empty removes it",
+          "default": ""
+        },
+        {
+          "name": "default-session",
+          "usage": "stay offered by default (0: the person picks)",
+          "default": "0s"
+        },
+        {
+          "name": "grant-days",
+          "usage": "how long approved access lasts by default, in days; 0 means no end",
+          "default": "0"
+        },
+        {
+          "name": "max-session",
+          "usage": "longest stay after signing in, 1h to 720h",
+          "default": "0s"
+        },
+        {
+          "name": "name",
+          "usage": "ask for a name: off, optional or required",
+          "default": ""
+        },
+        {
+          "name": "request-access",
+          "usage": "let people not on the list ask for access",
+          "default": "false"
+        },
+        {
+          "name": "welcome",
+          "usage": "text on the sign-in page; empty removes it",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "PUT /api/v1/admin/app-routes/{id}/externals"
+      ]
+    },
+    {
       "path": "hsulab route externals show",
       "use": "show \u003croute\u003e",
       "short": "Show whether external people may sign in, the rules and the guest counts",
@@ -1380,7 +1934,7 @@
     },
     {
       "path": "hsulab route get",
-      "use": "get \u003cid|hostname|label\u003e",
+      "use": "get \u003cid|hostname|label|app\u003e",
       "short": "Show one route",
       "aliases": [],
       "flags": [],
@@ -1514,6 +2068,22 @@
       ]
     },
     {
+      "path": "hsulab route history",
+      "use": "history \u003croute\u003e",
+      "short": "List a route's saved revisions: who changed what, newest first",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "limit",
+          "usage": "how many revisions to list",
+          "default": "20"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/history"
+      ]
+    },
+    {
       "path": "hsulab route list",
       "use": "list",
       "short": "List routes and the publication state",
@@ -1567,6 +2137,7 @@
         }
       ],
       "operations": [
+        "GET /api/v1/admin/app-routes/networks/{id}/deletion",
         "POST /api/v1/admin/app-routes/networks/{id}/delete"
       ]
     },
@@ -1649,6 +2220,45 @@
       ]
     },
     {
+      "path": "hsulab route revert",
+      "use": "revert \u003croute\u003e --to \u003crevision\u003e",
+      "short": "Restore a route's settings from an earlier revision (saved as a new revision)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "to",
+          "usage": "revision to restore (see `hsulab route history`)",
+          "default": "0"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/revert"
+      ]
+    },
+    {
+      "path": "hsulab route sign-out-all",
+      "use": "sign-out-all \u003croute\u003e",
+      "short": "End every member's and external person's session on the route (登出所有人)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/sessions/revoke"
+      ]
+    },
+    {
       "path": "hsulab route sso",
       "use": "sso",
       "short": "Link a route to the single sign-on application its service uses",
@@ -1674,6 +2284,96 @@
       "flags": [],
       "operations": [
         "POST /api/v1/admin/app-routes/{id}/sso/unlink"
+      ]
+    },
+    {
+      "path": "hsulab route tokens",
+      "use": "tokens",
+      "short": "Service tokens: let a program call a route's token rules (shown once)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab route tokens create",
+      "use": "create \u003croute\u003e --name \u003cname\u003e",
+      "short": "Create a service token (shown once)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "directory-rate-limit",
+          "usage": "directory API requests per hour (default: the Portal's)",
+          "default": "0"
+        },
+        {
+          "name": "expires",
+          "usage": "lifetime such as 720h, or a date (RFC 3339); default never",
+          "default": ""
+        },
+        {
+          "name": "name",
+          "usage": "what the token is for (required)",
+          "default": ""
+        },
+        {
+          "name": "rate-limit",
+          "usage": "gateway requests per minute (default: the Portal's)",
+          "default": "0"
+        },
+        {
+          "name": "scope",
+          "usage": "gateway (call the route) and/or directory (read the app directory API)",
+          "default": "[gateway]"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/service-tokens"
+      ]
+    },
+    {
+      "path": "hsulab route tokens list",
+      "use": "list \u003croute\u003e",
+      "short": "List the route's service tokens",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/service-tokens"
+      ]
+    },
+    {
+      "path": "hsulab route tokens revoke",
+      "use": "revoke \u003croute\u003e \u003ctoken\u003e",
+      "short": "Revoke a token immediately",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/service-tokens",
+        "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke"
+      ]
+    },
+    {
+      "path": "hsulab route tokens rotate",
+      "use": "rotate \u003croute\u003e \u003ctoken\u003e",
+      "short": "Replace a token's secret (the old one keeps working briefly; shown once)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes/{id}/service-tokens",
+        "POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate"
       ]
     },
     {

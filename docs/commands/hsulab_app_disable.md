@@ -21,5 +21,5 @@ hsulab app disable <id|slug> [flags]
 
 ### SEE ALSO
 
-* [hsulab app](hsulab_app.md)	 - Manage Portal applications and their single sign-on settings
+* [hsulab app](hsulab_app.md)	 - Manage Portal applications: bookmarks, single sign-on apps and self-hosted services
 

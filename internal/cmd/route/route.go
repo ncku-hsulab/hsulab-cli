@@ -23,8 +23,11 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:     "route",
 		Aliases: []string{"routes"},
 		Short:   "Manage Portal app routes (gateway hostnames)",
-		Long: `Manage app routes: hostnames under the lab's app suffix that the gateway forwards to an
-upstream service. Members see and manage the routes they own; administrators see all.
+		Long: `Manage app routes: hostnames under the lab's app suffix that the gateway forwards to a
+self-hosted service, directly (an address) or through HsuLab Connect (a machine's service).
+Members see and manage the routes they own; administrators see all. A route can be named by
+its ID, hostname, hostname label or the slug of the app it serves; ` + "`hsulab app route`" + ` is
+the same command. Create one with ` + "`hsulab app create --kind hosted`" + ` or ` + "`hsulab expose`" + `.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
 (*.apps.hsulab.net) are public. Creating, changing and deleting a route takes effect when it
@@ -37,10 +40,12 @@ publishes the route, and ` + "`hsulab expose stop`" + ` removes it again.`,
   hsulab route update notebook --access roles --role member
   hsulab route update notebook --externals
   hsulab route guests add notebook ada@example.edu --invite
+  hsulab route history notebook
   hsulab route delete notebook`,
 	}
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newUpdateCmd(f), newDeleteCmd(f), newPublishCmd(f),
-		newProbeCmd(f), newNetworkCmd(f), newSSOCmd(f), newExternalsCmd(f), newGuestsCmd(f), newRequestsCmd(f))
+		newProbeCmd(f), newNetworkCmd(f), newSSOCmd(f), newExternalsCmd(f), newGuestsCmd(f), newRequestsCmd(f),
+		newHistoryCmd(f), newRevertCmd(f), newCheckCmd(f), newSignOutAllCmd(f), newTokensCmd(f))
 	return cmd
 }
 
@@ -79,6 +84,14 @@ func findWithOverview(ctx context.Context, svc service, ref string) (*portal.App
 			return r, overview, nil
 		}
 	}
+	// An app slug: a self-hosted service is the app its route serves.
+	if appID, ok := svc.appIDBySlug(ctx, ref); ok {
+		for i := range overview.Routes {
+			if overview.Routes[i].ApplicationId.String() == appID {
+				return &overview.Routes[i], overview, nil
+			}
+		}
+	}
 	return nil, nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_route", ref)}
 }
 
@@ -104,7 +117,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 			return printer.Print(overview, func(t *output.Table) {
 				t.Header(msg.T("col_hostname"), msg.T("col_upstream"), msg.T("col_access"), msg.T("col_ingress"), msg.T("col_enabled"), "ID")
 				for _, r := range overview.Routes {
-					t.Row(r.Hostname, fmt.Sprintf("%s://%s:%d", r.Upstream.Scheme, r.Upstream.Host, r.Upstream.Port),
+					t.Row(r.Hostname, UpstreamText(r),
 						describeAccess(r), strings.ToLower(string(r.Ingress)), strconv.FormatBool(r.Enabled), r.Id.String())
 				}
 			})
@@ -114,7 +127,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 
 func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "get <id|hostname|label>",
+		Use:   "get <id|hostname|label|app>",
 		Short: "Show one route",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -133,7 +146,7 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 			return printer.Print(r, func(t *output.Table) {
 				t.Field(msg.T("label_name"), r.Name)
 				t.Field(msg.T("label_url"), routeURL(*r))
-				t.Field(msg.T("label_upstream"), fmt.Sprintf("%s://%s:%d", r.Upstream.Scheme, r.Upstream.Host, r.Upstream.Port))
+				t.Field(msg.T("label_upstream"), UpstreamText(*r))
 				t.Field(msg.T("label_access"), describeAccess(*r))
 				t.Field(msg.T("label_ingress"), strings.ToLower(string(r.Ingress)))
 				t.Field(msg.T("label_enabled"), strconv.FormatBool(r.Enabled))
@@ -207,7 +220,10 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				patch["enabled"] = opts.enable
 			}
 			if flags.Changed("upstream") || flags.Changed("protocol") || flags.Changed("insecure") {
-				upstream := r.Upstream
+				if r.Upstream == nil {
+					return clierr.UsageError("%s", msg.T("connect_route_upstream"))
+				}
+				upstream := *r.Upstream
 				if flags.Changed("upstream") {
 					host, port, err := net.SplitHostPort(opts.upstream)
 					if err != nil {
@@ -293,9 +309,9 @@ also stops the local process or background agent.`,
 			if err != nil {
 				return err
 			}
-			question := msg.T("confirm_delete", r.Hostname, r.Upstream.Host, r.Upstream.Port)
+			question := msg.T("confirm_delete", r.Hostname, UpstreamText(*r))
 			if deleteSSO {
-				question = msg.T("confirm_delete_sso", r.Hostname, r.Upstream.Host, r.Upstream.Port)
+				question = msg.T("confirm_delete_sso", r.Hostname, UpstreamText(*r))
 			}
 			if err := cmdutil.Confirm(f.IOStreams, yes, question); err != nil {
 				return err
@@ -473,6 +489,16 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			for _, n := range overview.Networks {
 				if n.Id.String() == args[0] || n.Cidr == args[0] {
+					impact, err := svc.networkDeletion(cmd.Context(), n.Id.String())
+					if err != nil {
+						return err
+					}
+					for _, r := range impact.Unserved {
+						cmdutil.Status(f.IOStreams, "%s", msg.T("network_unserved", r.Hostname))
+					}
+					for _, r := range impact.Relayed {
+						cmdutil.Status(f.IOStreams, "%s", msg.T("network_relayed", r.Hostname))
+					}
 					if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_withdraw", n.Cidr, n.Label)); err != nil {
 						return err
 					}
@@ -483,7 +509,7 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 					if err != nil {
 						return err
 					}
-					return printer.Print(map[string]any{"removed": n.Id}, func(t *output.Table) { t.Field(msg.T("label_removed"), n.Cidr) })
+					return printer.Print(map[string]any{"removed": n.Id, "unserved": impact.Unserved, "relayed": impact.Relayed}, func(t *output.Table) { t.Field(msg.T("label_removed"), n.Cidr) })
 				}
 			}
 			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_network", args[0])}

@@ -104,43 +104,70 @@ var Portal = map[string][]string{
 	"POST /api/v1/admin/users/{id}/invitation":                                 {"hsulab user invite"},
 	"GET /api/v1/admin/users/{id}/security":                                    {"hsulab user security"},
 	"POST /api/v1/admin/users/{id}/mfa/reset":                                  {"hsulab user reset-mfa"},
+	// Apps: directory, owner, icon, links, order.
+	"GET /api/v1/apps":                                   {"hsulab app list", "hsulab app favorite"},
+	"POST /api/v1/apps/{id}/favorite":                    {"hsulab app favorite"},
+	"GET /api/v1/admin/app-categories":                   {"hsulab app categories"},
+	"GET /api/v1/admin/apps/{id}/owner-candidates":       {"hsulab app owner candidates", "hsulab app owner set"},
+	"POST /api/v1/admin/apps/{id}/icon":                  {"hsulab app icon set"},
+	"POST /api/v1/admin/apps/{id}/icon/remove":           {"hsulab app icon remove"},
+	"GET /api/v1/admin/apps/{id}/links":                  {"hsulab app links list", "hsulab app links update", "hsulab app links remove", "hsulab app links order"},
+	"POST /api/v1/admin/apps/{id}/links":                 {"hsulab app links add"},
+	"PATCH /api/v1/admin/apps/{id}/links/{linkId}":       {"hsulab app links update"},
+	"POST /api/v1/admin/apps/{id}/links/{linkId}/delete": {"hsulab app links remove"},
+	"PUT /api/v1/admin/apps/{id}/links/order":            {"hsulab app links order"},
+	// Access tokens: personal and administrator views.
+	"GET /api/v1/me/access-tokens":                 {"hsulab app token list", "hsulab app token create", "hsulab app token revoke"},
+	"POST /api/v1/me/access-tokens":                {"hsulab app token create"},
+	"POST /api/v1/me/access-tokens/{id}/revoke":    {"hsulab app token revoke"},
+	"GET /api/v1/admin/access-tokens":              {"hsulab app token list", "hsulab app token create", "hsulab app token update", "hsulab app token rotate", "hsulab app token revoke"},
+	"POST /api/v1/admin/access-tokens":             {"hsulab app token create"},
+	"PATCH /api/v1/admin/access-tokens/{id}":       {"hsulab app token update"},
+	"POST /api/v1/admin/access-tokens/{id}/rotate": {"hsulab app token rotate"},
+	"POST /api/v1/admin/access-tokens/{id}/revoke": {"hsulab app token revoke"},
+	// Routes: history, checks, sessions, service tokens, externals settings, network impact.
+	"GET /api/v1/admin/app-routes/{id}/history":                          {"hsulab route history"},
+	"POST /api/v1/admin/app-routes/{id}/revert":                          {"hsulab route revert"},
+	"POST /api/v1/admin/app-routes/{id}/access-preview":                  {"hsulab route check"},
+	"POST /api/v1/admin/app-routes/{id}/sessions/revoke":                 {"hsulab route sign-out-all"},
+	"GET /api/v1/admin/app-routes/{id}/service-tokens":                   {"hsulab route tokens list", "hsulab route tokens rotate", "hsulab route tokens revoke"},
+	"POST /api/v1/admin/app-routes/{id}/service-tokens":                  {"hsulab route tokens create"},
+	"POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": {"hsulab route tokens rotate"},
+	"POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": {"hsulab route tokens revoke"},
+	"PUT /api/v1/admin/app-routes/{id}/externals":                        {"hsulab route externals settings"},
+	"GET /api/v1/admin/app-routes/networks/{id}/deletion":                {"hsulab route network remove"},
 }
 
-// PortalExceptions are Portal operations deliberately without a command.
+// PortalExceptions are Portal operations deliberately without a command. Everything a member or
+// administrator does to apps has a command (2026-12-04 decision); what remains needs a browser,
+// is account or user administration outside apps, or is called by apps and servers, not people.
 var PortalExceptions = []Exception{
 	// Browser-only ceremonies and browser state.
-	{"* /api/v1/me/passkeys/*", "browser-only: Passkey/WebAuthn ceremony and management"},
-	{"* /api/v1/me/reauth*", "browser-only: re-authentication of the web session"},
+	{"* /api/v1/me/passkeys/*", "browser-only: Passkey creation and management is a WebAuthn ceremony"},
+	{"* /api/v1/me/reauth*", "browser-only: re-authentication of the web session (cookie only)"},
 	{"* /api/v1/me/nas*", "browser-only: NAS password vault behind a Passkey"},
 	{"* /api/v1/me/push-subscriptions*", "browser-only: Web Push subscriptions belong to a browser"},
 	{"POST /api/v1/me/client-errors", "browser-only: web client error reports"},
 	// Account settings kept in the Portal's web interface.
 	{"* /api/v1/me/mfa*", "web-only: MFA enrolment (QR code, recovery codes)"},
 	{"* /api/v1/me/sessions*", "web-only: browser session management"},
-	{"* /api/v1/me/identities*", "web-only: linked sign-in providers"},
-	{"* /api/v1/me/email*", "web-only: account email change"},
-	{"POST /api/v1/me/username", "not in CLI scope (2026-12-04 decision): admin/settings"},
+	{"* /api/v1/me/identities*", "web-only: linked identity providers (OAuth redirects)"},
+	{"* /api/v1/me/email*", "web-only: account email change (confirmation link)"},
+	{"POST /api/v1/me/username", "web-only: account username (2026-12-04 decision: account settings)"},
 	{"* /api/v1/me/onboarding", "web-only: Portal onboarding state"},
-	{"* /api/v1/me/directory-settings", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"* /api/v1/me/notification-preferences", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"GET /api/v1/admin/apps/{id}/owner-candidates", "not in CLI scope (2026-12-04 decision): admin/settings"},
+	{"* /api/v1/me/directory-settings", "web-only: Portal directory display preference"},
+	{"* /api/v1/me/notification-preferences", "web-only: Portal notification preferences"},
+	// Administration of people, outside apps.
+	{"* /api/v1/admin/users/{id}/email", "not in CLI scope (2026-12-04 decision): admin user management outside apps"},
+	{"PATCH /api/v1/admin/users/{id}/username", "not in CLI scope (2026-12-04 decision): admin user management outside apps"},
+	// Called by apps and the dashboard, not by people.
+	{"* /api/v1/apps/me*", "for apps: an app reads its own users with its access token"},
+	{"POST /api/v1/apps/{id}/opened", "dashboard telemetry: records that the directory opened an app"},
+	{"GET /api/v1/apps/{id}/icon", "public image the directory shows"},
 	// Server internals.
 	{"POST /api/v1/admin/app-routes/publish", "deprecated no-op; hidden `route publish` does not call it"},
 	{"GET /api/v1/admin/app-routes/sync", "gateway agent status for the admin console"},
-	// Outside the CLI's scope (public-facing content and existing commands), decided 2026-12-04.
-	{"* /api/v1/me/access-tokens*", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"GET /api/v1/admin/app-categories", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"GET /api/v1/admin/app-routes/networks/{id}/deletion", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"POST /api/v1/admin/app-routes/{id}/access-preview", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"PUT /api/v1/admin/app-routes/{id}/externals", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"GET /api/v1/admin/app-routes/{id}/history", "planned, Gateway v2 §7"},
-	{"POST /api/v1/admin/app-routes/{id}/revert", "planned, Gateway v2 §7"},
-	{"* /api/v1/admin/app-routes/{id}/service-tokens*", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"POST /api/v1/admin/app-routes/{id}/sessions/revoke", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"* /api/v1/admin/apps/{id}/icon*", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"* /api/v1/admin/apps/{id}/links*", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"* /api/v1/admin/users/{id}/email", "not in CLI scope (2026-12-04 decision): admin/settings"},
-	{"PATCH /api/v1/admin/users/{id}/username", "not in CLI scope (2026-12-04 decision): admin/settings"},
+	{"* /api/v1/admin/route-drafts*", "unused by any client; candidate for removal (2026-12-04 decision)"},
 }
 
 // Exception is an operation, or a pattern of operations, deliberately without a command.

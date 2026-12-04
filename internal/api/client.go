@@ -39,6 +39,8 @@ type Request struct {
 	Body   any // JSON-encoded unless it is an io.Reader
 	// ContentType overrides application/json for io.Reader bodies.
 	ContentType string
+	// Header adds request headers, such as If-Match.
+	Header http.Header
 }
 
 // Response is a raw API answer, used by `hsulab api`.
@@ -126,6 +128,11 @@ func (c *Client) send(ctx context.Context, req Request, body []byte, contentType
 	httpReq.Header.Set("User-Agent", "hsulab-cli/"+build.Version)
 	if contentType != "" {
 		httpReq.Header.Set("Content-Type", contentType)
+	}
+	for key, values := range req.Header {
+		for _, v := range values {
+			httpReq.Header.Add(key, v)
+		}
 	}
 	res, err := c.HTTP.Do(httpReq)
 	if err != nil {

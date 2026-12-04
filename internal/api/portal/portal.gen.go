@@ -826,6 +826,69 @@ func (e AppRouteUpstreamScheme) Valid() bool {
 	}
 }
 
+// Defines values for AppUserAudiences.
+const (
+	Externals AppUserAudiences = "externals"
+	Members   AppUserAudiences = "members"
+)
+
+// Valid indicates whether the value is a known member of the AppUserAudiences enum.
+func (e AppUserAudiences) Valid() bool {
+	switch e {
+	case Externals:
+		return true
+	case Members:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppUserKind.
+const (
+	AppUserKindExternal AppUserKind = "external"
+	AppUserKindMember   AppUserKind = "member"
+)
+
+// Valid indicates whether the value is a known member of the AppUserKind enum.
+func (e AppUserKind) Valid() bool {
+	switch e {
+	case AppUserKindExternal:
+		return true
+	case AppUserKindMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppUserStatus.
+const (
+	AppUserStatusActive     AppUserStatus = "active"
+	AppUserStatusDisabled   AppUserStatus = "disabled"
+	AppUserStatusExpired    AppUserStatus = "expired"
+	AppUserStatusRestricted AppUserStatus = "restricted"
+	AppUserStatusRevoked    AppUserStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the AppUserStatus enum.
+func (e AppUserStatus) Valid() bool {
+	switch e {
+	case AppUserStatusActive:
+		return true
+	case AppUserStatusDisabled:
+		return true
+	case AppUserStatusExpired:
+		return true
+	case AppUserStatusRestricted:
+		return true
+	case AppUserStatusRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApplicationType.
 const (
 	ApplicationTypeBOOKMARK    ApplicationType = "BOOKMARK"
@@ -1099,6 +1162,30 @@ func (e CreatedUserStatus) Valid() bool {
 	case CreatedUserStatusDISABLED:
 		return true
 	case CreatedUserStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DirectoryApplicationType.
+const (
+	DirectoryApplicationTypeBOOKMARK    DirectoryApplicationType = "BOOKMARK"
+	DirectoryApplicationTypeFORWARDAUTH DirectoryApplicationType = "FORWARD_AUTH"
+	DirectoryApplicationTypeOIDC        DirectoryApplicationType = "OIDC"
+	DirectoryApplicationTypeSAML        DirectoryApplicationType = "SAML"
+)
+
+// Valid indicates whether the value is a known member of the DirectoryApplicationType enum.
+func (e DirectoryApplicationType) Valid() bool {
+	switch e {
+	case DirectoryApplicationTypeBOOKMARK:
+		return true
+	case DirectoryApplicationTypeFORWARDAUTH:
+		return true
+	case DirectoryApplicationTypeOIDC:
+		return true
+	case DirectoryApplicationTypeSAML:
 		return true
 	default:
 		return false
@@ -1396,6 +1483,24 @@ func (e NewRouteServiceTokenScopes) Valid() bool {
 	}
 }
 
+// Defines values for NewServiceTokenScopes.
+const (
+	NewServiceTokenScopesDIRECTORY NewServiceTokenScopes = "DIRECTORY"
+	NewServiceTokenScopesGATEWAY   NewServiceTokenScopes = "GATEWAY"
+)
+
+// Valid indicates whether the value is a known member of the NewServiceTokenScopes enum.
+func (e NewServiceTokenScopes) Valid() bool {
+	switch e {
+	case NewServiceTokenScopesDIRECTORY:
+		return true
+	case NewServiceTokenScopesGATEWAY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSettingsCategoriesCategory.
 const (
 	NotificationSettingsCategoriesCategoryAccount    NotificationSettingsCategoriesCategory = "account"
@@ -1618,6 +1723,114 @@ func (e PasskeyProviderKind) Valid() bool {
 	case PasswordManager:
 		return true
 	case Platform:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProxyRouteDraftState.
+const (
+	DRAFTNOTPUBLISHED ProxyRouteDraftState = "DRAFT_NOT_PUBLISHED"
+)
+
+// Valid indicates whether the value is a known member of the ProxyRouteDraftState enum.
+func (e ProxyRouteDraftState) Valid() bool {
+	switch e {
+	case DRAFTNOTPUBLISHED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProxyRouteDraftPreviewBaseline.
+const (
+	EMPTYDRAFT ProxyRouteDraftPreviewBaseline = "EMPTY_DRAFT"
+	SAVEDDRAFT ProxyRouteDraftPreviewBaseline = "SAVED_DRAFT"
+)
+
+// Valid indicates whether the value is a known member of the ProxyRouteDraftPreviewBaseline enum.
+func (e ProxyRouteDraftPreviewBaseline) Valid() bool {
+	switch e {
+	case EMPTYDRAFT:
+		return true
+	case SAVEDDRAFT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProxyRouteDraftPreviewChangesField.
+const (
+	ProxyRouteDraftPreviewChangesFieldHostname ProxyRouteDraftPreviewChangesField = "hostname"
+	ProxyRouteDraftPreviewChangesFieldName     ProxyRouteDraftPreviewChangesField = "name"
+	ProxyRouteDraftPreviewChangesFieldUpstream ProxyRouteDraftPreviewChangesField = "upstream"
+)
+
+// Valid indicates whether the value is a known member of the ProxyRouteDraftPreviewChangesField enum.
+func (e ProxyRouteDraftPreviewChangesField) Valid() bool {
+	switch e {
+	case ProxyRouteDraftPreviewChangesFieldHostname:
+		return true
+	case ProxyRouteDraftPreviewChangesFieldName:
+		return true
+	case ProxyRouteDraftPreviewChangesFieldUpstream:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProxyRouteDraftPreviewNotChecked.
+const (
+	DNS                  ProxyRouteDraftPreviewNotChecked = "DNS"
+	TLS                  ProxyRouteDraftPreviewNotChecked = "TLS"
+	TRAEFIK              ProxyRouteDraftPreviewNotChecked = "TRAEFIK"
+	UPSTREAMREACHABILITY ProxyRouteDraftPreviewNotChecked = "UPSTREAM_REACHABILITY"
+)
+
+// Valid indicates whether the value is a known member of the ProxyRouteDraftPreviewNotChecked enum.
+func (e ProxyRouteDraftPreviewNotChecked) Valid() bool {
+	switch e {
+	case DNS:
+		return true
+	case TLS:
+		return true
+	case TRAEFIK:
+		return true
+	case UPSTREAMREACHABILITY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProxyRouteDraftPreviewPublishedState.
+const (
+	NOTQUERIED ProxyRouteDraftPreviewPublishedState = "NOT_QUERIED"
+)
+
+// Valid indicates whether the value is a known member of the ProxyRouteDraftPreviewPublishedState enum.
+func (e ProxyRouteDraftPreviewPublishedState) Valid() bool {
+	switch e {
+	case NOTQUERIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProxyRouteDraftPreviewWouldPublish.
+const (
+	False ProxyRouteDraftPreviewWouldPublish = false
+)
+
+// Valid indicates whether the value is a known member of the ProxyRouteDraftPreviewWouldPublish enum.
+func (e ProxyRouteDraftPreviewWouldPublish) Valid() bool {
+	switch e {
+	case False:
 		return true
 	default:
 		return false
@@ -2262,19 +2475,79 @@ func (e GetApiV1AdminUsersParamsPasskey) Valid() bool {
 
 // Defines values for GetApiV1AdminUsersParamsSort.
 const (
-	Name   GetApiV1AdminUsersParamsSort = "name"
-	Newest GetApiV1AdminUsersParamsSort = "newest"
-	Oldest GetApiV1AdminUsersParamsSort = "oldest"
+	GetApiV1AdminUsersParamsSortName   GetApiV1AdminUsersParamsSort = "name"
+	GetApiV1AdminUsersParamsSortNewest GetApiV1AdminUsersParamsSort = "newest"
+	GetApiV1AdminUsersParamsSortOldest GetApiV1AdminUsersParamsSort = "oldest"
 )
 
 // Valid indicates whether the value is a known member of the GetApiV1AdminUsersParamsSort enum.
 func (e GetApiV1AdminUsersParamsSort) Valid() bool {
 	switch e {
-	case Name:
+	case GetApiV1AdminUsersParamsSortName:
 		return true
-	case Newest:
+	case GetApiV1AdminUsersParamsSortNewest:
 		return true
-	case Oldest:
+	case GetApiV1AdminUsersParamsSortOldest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1AppsMe401JSONResponseBodyError.
+const (
+	GetApiV1AppsMe401JSONResponseBodyErrorInvalidToken GetApiV1AppsMe401JSONResponseBodyError = "invalid_token"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1AppsMe401JSONResponseBodyError enum.
+func (e GetApiV1AppsMe401JSONResponseBodyError) Valid() bool {
+	switch e {
+	case GetApiV1AppsMe401JSONResponseBodyErrorInvalidToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1AppsMeUsers401JSONResponseBodyError.
+const (
+	GetApiV1AppsMeUsers401JSONResponseBodyErrorInvalidToken GetApiV1AppsMeUsers401JSONResponseBodyError = "invalid_token"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1AppsMeUsers401JSONResponseBodyError enum.
+func (e GetApiV1AppsMeUsers401JSONResponseBodyError) Valid() bool {
+	switch e {
+	case GetApiV1AppsMeUsers401JSONResponseBodyErrorInvalidToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostApiV1AppsMeUsersLookup401JSONResponseBodyError.
+const (
+	PostApiV1AppsMeUsersLookup401JSONResponseBodyErrorInvalidToken PostApiV1AppsMeUsersLookup401JSONResponseBodyError = "invalid_token"
+)
+
+// Valid indicates whether the value is a known member of the PostApiV1AppsMeUsersLookup401JSONResponseBodyError enum.
+func (e PostApiV1AppsMeUsersLookup401JSONResponseBodyError) Valid() bool {
+	switch e {
+	case PostApiV1AppsMeUsersLookup401JSONResponseBodyErrorInvalidToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1AppsMeUsersSub401JSONResponseBodyError.
+const (
+	GetApiV1AppsMeUsersSub401JSONResponseBodyErrorInvalidToken GetApiV1AppsMeUsersSub401JSONResponseBodyError = "invalid_token"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1AppsMeUsersSub401JSONResponseBodyError enum.
+func (e GetApiV1AppsMeUsersSub401JSONResponseBodyError) Valid() bool {
+	switch e {
+	case GetApiV1AppsMeUsersSub401JSONResponseBodyErrorInvalidToken:
 		return true
 	default:
 		return false
@@ -2632,6 +2905,11 @@ type AccessTokenKind string
 // AccessTokenScopes defines model for AccessToken.Scopes.
 type AccessTokenScopes string
 
+// AccessTokenLimit defines model for AccessTokenLimit.
+type AccessTokenLimit struct {
+	RateLimit *int `json:"rateLimit"`
+}
+
 // AccessTokenList defines model for AccessTokenList.
 type AccessTokenList struct {
 	Items  []AccessToken      `json:"items"`
@@ -2755,6 +3033,43 @@ type AppDeletionAppType string
 
 // AppDeletionSsoProtocol defines model for AppDeletion.Sso.Protocol.
 type AppDeletionSsoProtocol string
+
+// AppDirectoryApp defines model for AppDirectoryApp.
+type AppDirectoryApp struct {
+	App struct {
+		Host string             `json:"host"`
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"app"`
+	Audiences struct {
+		Externals bool `json:"externals"`
+		Members   bool `json:"members"`
+	} `json:"audiences"`
+	Scopes []string `json:"scopes"`
+	Token  struct {
+		Id                 openapi_types.UUID `json:"id"`
+		PreviousValidUntil *time.Time         `json:"previousValidUntil"`
+		RotatedAt          *time.Time         `json:"rotatedAt"`
+	} `json:"token"`
+}
+
+// AppDirectoryLookup defines model for AppDirectoryLookup.
+type AppDirectoryLookup struct {
+	Emails *[]string `json:"emails,omitempty"`
+	Subs   *[]string `json:"subs,omitempty"`
+}
+
+// AppDirectoryLookupResult defines model for AppDirectoryLookupResult.
+type AppDirectoryLookupResult struct {
+	NotFound []string  `json:"notFound"`
+	Users    []AppUser `json:"users"`
+}
+
+// AppDirectoryUsers defines model for AppDirectoryUsers.
+type AppDirectoryUsers struct {
+	NextCursor *string   `json:"nextCursor"`
+	Users      []AppUser `json:"users"`
+}
 
 // AppOwnerCandidates defines model for AppOwnerCandidates.
 type AppOwnerCandidates struct {
@@ -3053,6 +3368,32 @@ type AppRoutesOverview struct {
 	WanConfigured bool        `json:"wanConfigured"`
 }
 
+// AppUser defines model for AppUser.
+type AppUser struct {
+	AccessExpiresAt   *time.Time         `json:"accessExpiresAt"`
+	Audiences         []AppUserAudiences `json:"audiences"`
+	CanOpen           bool               `json:"canOpen"`
+	Email             string             `json:"email"`
+	Kind              AppUserKind        `json:"kind"`
+	LastSeenAt        *time.Time         `json:"lastSeenAt"`
+	Name              *string            `json:"name,omitempty"`
+	Picture           *string            `json:"picture,omitempty"`
+	PreferredUsername *string            `json:"preferred_username,omitempty"`
+	Roles             *[]string          `json:"roles,omitempty"`
+	Status            AppUserStatus      `json:"status"`
+	Sub               string             `json:"sub"`
+	UpdatedAt         time.Time          `json:"updatedAt"`
+}
+
+// AppUserAudiences defines model for AppUser.Audiences.
+type AppUserAudiences string
+
+// AppUserKind defines model for AppUser.Kind.
+type AppUserKind string
+
+// AppUserStatus defines model for AppUser.Status.
+type AppUserStatus string
+
 // Application defines model for Application.
 type Application struct {
 	Category    string             `json:"category"`
@@ -3264,6 +3605,32 @@ type DeleteAppRoute struct {
 	DeleteSso *bool `json:"deleteSso,omitempty"`
 }
 
+// DirectoryApplication defines model for DirectoryApplication.
+type DirectoryApplication struct {
+	Category     string                   `json:"category"`
+	Description  string                   `json:"description"`
+	Favorite     bool                     `json:"favorite"`
+	IconId       *openapi_types.UUID      `json:"iconId"`
+	Id           openapi_types.UUID       `json:"id"`
+	LastOpenedAt *time.Time               `json:"lastOpenedAt"`
+	Links        []DirectoryLink          `json:"links"`
+	Maintenance  *ApplicationMaintenance  `json:"maintenance"`
+	Name         string                   `json:"name"`
+	Slug         string                   `json:"slug"`
+	Type         DirectoryApplicationType `json:"type"`
+	Url          string                   `json:"url"`
+}
+
+// DirectoryApplicationType defines model for DirectoryApplication.Type.
+type DirectoryApplicationType string
+
+// DirectoryLink defines model for DirectoryLink.
+type DirectoryLink struct {
+	Id    openapi_types.UUID `json:"id"`
+	Label string             `json:"label"`
+	Url   string             `json:"url"`
+}
+
 // DirectorySettings defines model for DirectorySettings.
 type DirectorySettings struct {
 	ShowRecent bool `json:"showRecent"`
@@ -3318,6 +3685,11 @@ type ExternalSettings struct {
 
 // ExternalSettingsNameMode defines model for ExternalSettings.NameMode.
 type ExternalSettingsNameMode string
+
+// FavoriteApplication defines model for FavoriteApplication.
+type FavoriteApplication struct {
+	Favorite bool `json:"favorite"`
+}
 
 // GatewayAgent defines model for GatewayAgent.
 type GatewayAgent struct {
@@ -3551,6 +3923,19 @@ type NewRouteServiceToken struct {
 // NewRouteServiceTokenScopes defines model for NewRouteServiceToken.Scopes.
 type NewRouteServiceTokenScopes string
 
+// NewServiceToken defines model for NewServiceToken.
+type NewServiceToken struct {
+	DirectoryRateLimit *int                     `json:"directoryRateLimit"`
+	ExpiresAt          *time.Time               `json:"expiresAt"`
+	Name               string                   `json:"name"`
+	RateLimit          *int                     `json:"rateLimit"`
+	RouteIds           []openapi_types.UUID     `json:"routeIds"`
+	Scopes             *[]NewServiceTokenScopes `json:"scopes,omitempty"`
+}
+
+// NewServiceTokenScopes defines model for NewServiceToken.Scopes.
+type NewServiceTokenScopes string
+
 // NotificationSettings defines model for NotificationSettings.
 type NotificationSettings struct {
 	Categories []struct {
@@ -3686,6 +4071,82 @@ type PasskeyProvider struct {
 
 // PasskeyProviderKind defines model for PasskeyProvider.Kind.
 type PasskeyProviderKind string
+
+// PreviewProxyRouteDraft defines model for PreviewProxyRouteDraft.
+type PreviewProxyRouteDraft struct {
+	HostnameLabel string              `json:"hostnameLabel"`
+	Id            *openapi_types.UUID `json:"id,omitempty"`
+	Name          string              `json:"name"`
+	Suffix        string              `json:"suffix"`
+	UpstreamKey   string              `json:"upstreamKey"`
+}
+
+// ProxyRouteDraft defines model for ProxyRouteDraft.
+type ProxyRouteDraft struct {
+	CreatedAt      time.Time            `json:"createdAt"`
+	Hostname       string               `json:"hostname"`
+	HostnameLabel  string               `json:"hostnameLabel"`
+	Id             openapi_types.UUID   `json:"id"`
+	Name           string               `json:"name"`
+	Revision       int                  `json:"revision"`
+	State          ProxyRouteDraftState `json:"state"`
+	Suffix         string               `json:"suffix"`
+	UpdatedAt      time.Time            `json:"updatedAt"`
+	UpstreamKey    string               `json:"upstreamKey"`
+	UpstreamOrigin string               `json:"upstreamOrigin"`
+}
+
+// ProxyRouteDraftState defines model for ProxyRouteDraft.State.
+type ProxyRouteDraftState string
+
+// ProxyRouteDraftInput defines model for ProxyRouteDraftInput.
+type ProxyRouteDraftInput struct {
+	HostnameLabel string `json:"hostnameLabel"`
+	Name          string `json:"name"`
+	Suffix        string `json:"suffix"`
+	UpstreamKey   string `json:"upstreamKey"`
+}
+
+// ProxyRouteDraftPreview defines model for ProxyRouteDraftPreview.
+type ProxyRouteDraftPreview struct {
+	Baseline         ProxyRouteDraftPreviewBaseline `json:"baseline"`
+	BaselineRevision *int                           `json:"baselineRevision"`
+	Changes          []struct {
+		Field ProxyRouteDraftPreviewChangesField `json:"field"`
+		From  *string                            `json:"from"`
+		To    string                             `json:"to"`
+	} `json:"changes"`
+	NotChecked           []ProxyRouteDraftPreviewNotChecked   `json:"notChecked"`
+	PublishedState       ProxyRouteDraftPreviewPublishedState `json:"publishedState"`
+	TargetHostname       string                               `json:"targetHostname"`
+	TargetUpstreamOrigin string                               `json:"targetUpstreamOrigin"`
+	WouldPublish         ProxyRouteDraftPreviewWouldPublish   `json:"wouldPublish"`
+}
+
+// ProxyRouteDraftPreviewBaseline defines model for ProxyRouteDraftPreview.Baseline.
+type ProxyRouteDraftPreviewBaseline string
+
+// ProxyRouteDraftPreviewChangesField defines model for ProxyRouteDraftPreview.Changes.Field.
+type ProxyRouteDraftPreviewChangesField string
+
+// ProxyRouteDraftPreviewNotChecked defines model for ProxyRouteDraftPreview.NotChecked.
+type ProxyRouteDraftPreviewNotChecked string
+
+// ProxyRouteDraftPreviewPublishedState defines model for ProxyRouteDraftPreview.PublishedState.
+type ProxyRouteDraftPreviewPublishedState string
+
+// ProxyRouteDraftPreviewWouldPublish defines model for ProxyRouteDraftPreview.WouldPublish.
+type ProxyRouteDraftPreviewWouldPublish bool
+
+// ProxyRoutePlannerOptions defines model for ProxyRoutePlannerOptions.
+type ProxyRoutePlannerOptions struct {
+	Configured bool     `json:"configured"`
+	Suffixes   []string `json:"suffixes"`
+	Upstreams  []struct {
+		Key    string `json:"key"`
+		Origin string `json:"origin"`
+	} `json:"upstreams"`
+}
 
 // PublishGatewayConfig defines model for PublishGatewayConfig.
 type PublishGatewayConfig struct {
@@ -3990,6 +4451,15 @@ type UpdateApplicationLink struct {
 	Url   *string   `json:"url,omitempty"`
 }
 
+// UpdateProxyRouteDraft defines model for UpdateProxyRouteDraft.
+type UpdateProxyRouteDraft struct {
+	ExpectedRevision int    `json:"expectedRevision"`
+	HostnameLabel    string `json:"hostnameLabel"`
+	Name             string `json:"name"`
+	Suffix           string `json:"suffix"`
+	UpstreamKey      string `json:"upstreamKey"`
+}
+
 // UpdateRouteGuest defines model for UpdateRouteGuest.
 type UpdateRouteGuest struct {
 	ExpiresAt *time.Time `json:"expiresAt"`
@@ -4242,6 +4712,25 @@ type GetApiV1AdminUsersParamsPasskey string
 // GetApiV1AdminUsersParamsSort defines parameters for GetApiV1AdminUsers.
 type GetApiV1AdminUsersParamsSort string
 
+// GetApiV1AppsMe401JSONResponseBodyError defines model for GetApiV1AppsMe401JSONResponseBody.Error.
+type GetApiV1AppsMe401JSONResponseBodyError string
+
+// GetApiV1AppsMeUsersParams defines parameters for GetApiV1AppsMeUsers.
+type GetApiV1AppsMeUsersParams struct {
+	Cursor       *string    `form:"cursor,omitempty" json:"cursor,omitempty"`
+	UpdatedSince *time.Time `form:"updatedSince,omitempty" json:"updatedSince,omitempty"`
+	Limit        *int       `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetApiV1AppsMeUsers401JSONResponseBodyError defines model for GetApiV1AppsMeUsers401JSONResponseBody.Error.
+type GetApiV1AppsMeUsers401JSONResponseBodyError string
+
+// PostApiV1AppsMeUsersLookup401JSONResponseBodyError defines model for PostApiV1AppsMeUsersLookup401JSONResponseBody.Error.
+type PostApiV1AppsMeUsersLookup401JSONResponseBodyError string
+
+// GetApiV1AppsMeUsersSub401JSONResponseBodyError defines model for GetApiV1AppsMeUsersSub401JSONResponseBody.Error.
+type GetApiV1AppsMeUsersSub401JSONResponseBodyError string
+
 // PostApiV1MeClientErrorsJSONBody defines body for PostApiV1MeClientErrors for application/json ContentType.
 type PostApiV1MeClientErrorsJSONBody struct {
 	Asset     *string                                  `json:"asset"`
@@ -4374,6 +4863,15 @@ type PatchApiV1MePushSubscriptionsIdJSONBody struct {
 	Label string `json:"label"`
 }
 
+// PostApiV1AdminAccessTokensJSONRequestBody defines body for PostApiV1AdminAccessTokens for application/json ContentType.
+type PostApiV1AdminAccessTokensJSONRequestBody = NewServiceToken
+
+// PatchApiV1AdminAccessTokensIdJSONRequestBody defines body for PatchApiV1AdminAccessTokensId for application/json ContentType.
+type PatchApiV1AdminAccessTokensIdJSONRequestBody = AccessTokenLimit
+
+// PostApiV1AdminAccessTokensIdRotateJSONRequestBody defines body for PostApiV1AdminAccessTokensIdRotate for application/json ContentType.
+type PostApiV1AdminAccessTokensIdRotateJSONRequestBody = RotateAccessToken
+
 // PostApiV1AdminAppRoutesJSONRequestBody defines body for PostApiV1AdminAppRoutes for application/json ContentType.
 type PostApiV1AdminAppRoutesJSONRequestBody = AppRouteInput
 
@@ -4451,6 +4949,15 @@ type PostApiV1AdminAppsIdSsoRotateJSONRequestBody PostApiV1AdminAppsIdSsoRotateJ
 // PostApiV1AdminAppsIdSsoSecretJSONRequestBody defines body for PostApiV1AdminAppsIdSsoSecret for application/json ContentType.
 type PostApiV1AdminAppsIdSsoSecretJSONRequestBody PostApiV1AdminAppsIdSsoSecretJSONBody
 
+// PostApiV1AdminRouteDraftsJSONRequestBody defines body for PostApiV1AdminRouteDrafts for application/json ContentType.
+type PostApiV1AdminRouteDraftsJSONRequestBody = ProxyRouteDraftInput
+
+// PostApiV1AdminRouteDraftsPreviewJSONRequestBody defines body for PostApiV1AdminRouteDraftsPreview for application/json ContentType.
+type PostApiV1AdminRouteDraftsPreviewJSONRequestBody = PreviewProxyRouteDraft
+
+// PatchApiV1AdminRouteDraftsIdJSONRequestBody defines body for PatchApiV1AdminRouteDraftsId for application/json ContentType.
+type PatchApiV1AdminRouteDraftsIdJSONRequestBody = UpdateProxyRouteDraft
+
 // PostApiV1AdminUsersJSONRequestBody defines body for PostApiV1AdminUsers for application/json ContentType.
 type PostApiV1AdminUsersJSONRequestBody = CreateUser
 
@@ -4465,6 +4972,12 @@ type PostApiV1AdminUsersIdMfaResetJSONRequestBody = ResetMfa
 
 // PatchApiV1AdminUsersIdUsernameJSONRequestBody defines body for PatchApiV1AdminUsersIdUsername for application/json ContentType.
 type PatchApiV1AdminUsersIdUsernameJSONRequestBody = ChangeUsername
+
+// PostApiV1AppsMeUsersLookupJSONRequestBody defines body for PostApiV1AppsMeUsersLookup for application/json ContentType.
+type PostApiV1AppsMeUsersLookupJSONRequestBody = AppDirectoryLookup
+
+// PostApiV1AppsIdFavoriteJSONRequestBody defines body for PostApiV1AppsIdFavorite for application/json ContentType.
+type PostApiV1AppsIdFavoriteJSONRequestBody = FavoriteApplication
 
 // PostApiV1MeAccessTokensJSONRequestBody defines body for PostApiV1MeAccessTokens for application/json ContentType.
 type PostApiV1MeAccessTokensJSONRequestBody = NewAccessToken
