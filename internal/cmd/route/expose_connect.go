@@ -25,8 +25,9 @@ type connectService = machinecmd.PublicService
 
 // Timings of a Connect exposure. Variables so tests can shorten them.
 var (
-	// connectAttachWait bounds waiting for the Portal to learn that the service is public.
-	connectAttachWait = 45 * time.Second
+	// connectAttachWait bounds waiting for the Portal to learn that the service is public. Connect
+	// tells the Portal about accepted policies asynchronously; in production this took about a minute.
+	connectAttachWait = 3 * time.Minute
 	// connectAttachRetry is the pause between those attempts.
 	connectAttachRetry = 2 * time.Second
 	// connectPolicyWait bounds waiting for this computer's hsulabd to run the new policy.
@@ -99,12 +100,22 @@ func publishPort(ctx context.Context, f *cmdutil.Factory, machineID string, port
 
 // createConnectRoute creates the route to the machine service. The Portal learns that the service is
 // public from Connect a moment after the policy upload, so service_not_public is retried for a while.
-func createConnectRoute(ctx context.Context, svc service, input *portal.AppRouteInput, opts *exposeOptions) (*routeChanged, error) {
+func createConnectRoute(ctx context.Context, f *cmdutil.Factory, svc service, input *portal.AppRouteInput, opts *exposeOptions) (*routeChanged, error) {
 	deadline := time.Now().Add(connectAttachWait)
+	waiting := false
 	for {
 		created, err := createWithLabel(ctx, svc, input, opts)
-		if !api.IsCode(err, "service_not_public") || time.Now().After(deadline) {
+		if !api.IsCode(err, "service_not_public") {
 			return created, err
+		}
+		if time.Now().After(deadline) {
+			e := clierr.AsError(err)
+			e.Hint = msg.T("hint_portal_not_told")
+			return nil, e
+		}
+		if !waiting {
+			cmdutil.Status(f.IOStreams, "%s", msg.T("waiting_portal_service"))
+			waiting = true
 		}
 		select {
 		case <-ctx.Done():

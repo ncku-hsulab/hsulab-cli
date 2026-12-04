@@ -108,7 +108,7 @@ func TestExposeOnEnrolledMachineUsesConnect(t *testing.T) {
 		t.Fatalf("the service must be taken back after the route: %v", unpublished)
 	}
 	stderr := run.stderr.String()
-	if !strings.Contains(stderr, "through Connect") || !strings.Contains(stderr, "Removed public service") {
+	if !strings.Contains(stderr, "through Connect") || !strings.Contains(stderr, "Waiting for the Portal") || !strings.Contains(stderr, "Removed public service") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
 	if !strings.Contains(env.Out.String(), `"via": "connect"`) {

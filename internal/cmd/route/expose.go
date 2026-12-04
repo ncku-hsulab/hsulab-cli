@@ -296,7 +296,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 			return err
 		}
 		input.Machine = &portal.AppRouteMachineTarget{MachineId: machineUUID(published), Service: published.Service, Mode: portal.AppRouteMachineTargetModeAUTO}
-		created, err = createConnectRoute(ctx, svc, &input, opts)
+		created, err = createConnectRoute(ctx, f, svc, &input, opts)
 		if err != nil {
 			unpublish(ctx, f, published, "")
 			return withHostnameHint(err, suffix)
