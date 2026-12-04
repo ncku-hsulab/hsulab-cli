@@ -4213,9 +4213,7 @@ type OidcApplicationSettings struct {
 	RedirectUris           []string                                `json:"redirectUris"`
 	Scopes                 []OidcApplicationSettingsScopes         `json:"scopes"`
 	SigningAlgorithm       OidcApplicationSettingsSigningAlgorithm `json:"signingAlgorithm"`
-
-	// Type discriminator enum property added by openapi-typescript
-	Type OidcApplicationSettingsType `json:"type"`
+	Type                   OidcApplicationSettingsType             `json:"type"`
 }
 
 // OidcApplicationSettingsAuthMethod defines model for OidcApplicationSettings.AuthMethod.
@@ -4227,7 +4225,7 @@ type OidcApplicationSettingsScopes string
 // OidcApplicationSettingsSigningAlgorithm defines model for OidcApplicationSettings.SigningAlgorithm.
 type OidcApplicationSettingsSigningAlgorithm string
 
-// OidcApplicationSettingsType discriminator enum property added by openapi-typescript
+// OidcApplicationSettingsType defines model for OidcApplicationSettings.Type.
 type OidcApplicationSettingsType string
 
 // Ok defines model for Ok.
@@ -4641,15 +4639,13 @@ type SamlApplicationSettings struct {
 	Encrypted  *bool                          `json:"encrypted,omitempty"`
 	NameId     *SamlApplicationSettingsNameId `json:"nameId,omitempty"`
 	SpMetadata string                         `json:"spMetadata"`
-
-	// Type discriminator enum property added by openapi-typescript
-	Type SamlApplicationSettingsType `json:"type"`
+	Type       SamlApplicationSettingsType    `json:"type"`
 }
 
 // SamlApplicationSettingsNameId defines model for SamlApplicationSettings.NameId.
 type SamlApplicationSettingsNameId string
 
-// SamlApplicationSettingsType discriminator enum property added by openapi-typescript
+// SamlApplicationSettingsType defines model for SamlApplicationSettings.Type.
 type SamlApplicationSettingsType string
 
 // SaveNotificationSettings defines model for SaveNotificationSettings.
