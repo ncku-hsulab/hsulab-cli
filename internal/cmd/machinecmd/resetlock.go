@@ -75,6 +75,7 @@ var resetLockSudo = func(ctx context.Context, request []byte) (json.RawMessage, 
 	cmd.Stdin = bytes.NewReader(request)
 	cmd.Stdout = &out
 	cmd.Stderr = os.Stderr
+	cmdutil.FlushTerminalInput(os.Stdin) // keystrokes typed before sudo asks must not become the password
 	if err := cmd.Run(); err != nil {
 		return nil, &clierr.Error{Exit: clierr.ExitForbidden, Code: "reset_lock_sign_failed", Message: msg.T("reset_sign_failed"), Err: err}
 	}

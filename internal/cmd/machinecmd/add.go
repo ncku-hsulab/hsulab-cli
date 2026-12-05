@@ -390,6 +390,7 @@ func reexecAsOwner(ctx context.Context) (bool, error) {
 	}
 	cmd := exec.CommandContext(ctx, "sudo", ownerReexecArgs(user, exe, os.Args[1:], hsulabEnv())...) //nolint:gosec // re-runs this executable as the original user
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmdutil.FlushTerminalInput(os.Stdin)
 	return true, cmd.Run()
 }
 

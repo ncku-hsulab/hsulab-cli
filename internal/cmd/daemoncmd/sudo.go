@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 )
 
 // sudoReexec runs this command again under sudo on Unix, with the terminal attached. It returns
@@ -25,6 +26,7 @@ var sudoReexec = func(out io.Writer, args []string) error {
 	fmt.Fprintln(out, msg.T("asking_sudo"))
 	cmd := exec.Command("sudo", append([]string{"--", exe}, args...)...) //nolint:gosec // re-runs this executable with the same arguments
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmdutil.FlushTerminalInput(os.Stdin) // keystrokes typed before sudo asks must not become the password
 	return cmd.Run()
 }
 

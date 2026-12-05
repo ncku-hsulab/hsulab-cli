@@ -17,8 +17,9 @@ import (
 // ErrInterrupted is returned when the person presses Ctrl-C at a prompt. Nothing has been changed then.
 var ErrInterrupted = &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: msg.T("canceled_no_change")}
 
-// inputQueue is the input of one stream: a single pump goroutine reads lines into a queue, so that a read
-// abandoned by Ctrl-C never takes the next prompt's answer. eof is set (before the queue is closed) when the stream ends.
+// inputQueue is the input of a stream that is not a terminal file (a test's pipe; a Windows console): a single
+// pump goroutine reads lines into a queue, so that a read abandoned by Ctrl-C never takes the next prompt's
+// answer. A Unix terminal never gets one: see readTerminalLine. eof is set (before the queue is closed) when the stream ends.
 type inputQueue struct {
 	lines chan string
 	mu    sync.Mutex
@@ -84,6 +85,11 @@ func (q *inputQueue) flush() {
 // ahead, or left by an earlier prompt), and only then is the prompt printed, so the answer is one given now. It
 // returns ErrInterrupted as soon as ctx ends (Ctrl-C), without waiting for Enter.
 func Answer(ctx context.Context, streams *iostreams.IOStreams, printPrompt func()) (string, error) {
+	// On a terminal each prompt reads its own line and stops reading when it returns, so a child started after it
+	// (sudo asking for a password) gets the keyboard. A background reader there would steal its keystrokes.
+	if fd, ok := terminalFD(streams.In); ok {
+		return readTerminalLine(ctx, fd, printPrompt)
+	}
 	q := queueFor(streams)
 	q.flush()
 	if printPrompt != nil {

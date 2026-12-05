@@ -134,6 +134,10 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 	}
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
+	} else if !asRoot {
+		// sudo asks for the password on the terminal: hand it over, with nothing typed earlier left in it.
+		cmd.Stdin = os.Stdin
+		cmdutil.FlushTerminalInput(os.Stdin)
 	}
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out

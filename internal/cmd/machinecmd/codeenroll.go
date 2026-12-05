@@ -112,6 +112,7 @@ func rerunCodeAsRoot(ctx context.Context, streams *iostreams.IOStreams, req addR
 	cmdutil.Status(streams, "%s", msg.T("sudo_needed"))
 	cmd := sudoCommand(ctx, sudoArgs(exe, args, hsulabEnv())...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmdutil.FlushTerminalInput(os.Stdin) // keystrokes typed before sudo asks must not become the password
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return canceledError(streams, false)
