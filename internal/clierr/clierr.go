@@ -63,6 +63,11 @@ var ErrCanceled = &Error{Exit: ExitCanceled, Code: "canceled", Message: "cancele
 // tunnel ends: ssh has already reported the session, and the proxy only has to end at once.
 var ErrSilent = &Error{Exit: ExitError, Code: "silent", Message: "tunnel ended"}
 
+// Silent ends a command with exit code and prints nothing: another process already reported the failure.
+func Silent(code ExitCode) error {
+	return &Error{Exit: code, Code: "silent", Message: "already reported", Err: ErrSilent}
+}
+
 // ErrNotLoggedIn is returned when no credentials are stored.
 var ErrNotLoggedIn = &Error{
 	Exit:    ExitAuth,

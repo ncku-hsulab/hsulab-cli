@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -38,6 +42,8 @@ type localRunner struct {
 	// noService uses the hsulabd already running in the foreground: the install and its rollback are skipped, so
 	// a daemon this run did not install is never removed.
 	noService bool
+	// helper runs the daemon steps as root when the command was started with sudo (see reexecAsOwner).
+	helper *rootHelper
 }
 
 // localDaemonArgs maps the fixed remote command templates to this executable's arguments.
@@ -118,9 +124,107 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 	if l.noService && (isInstallCommand(command) || command == remoteUninstall) {
 		return nil, nil
 	}
-	if isInstallCommand(command) && l.portal != "" {
-		args = append(args, "--portal", l.portal)
+	if isInstallCommand(command) {
+		if l.portal != "" {
+			args = append(args, "--portal", l.portal)
+		}
+		return l.install(ctx, args)
 	}
+	out, errOut, runErr := l.step(ctx, command, args, stdin)
+	return l.result(ctx, out, errOut, runErr)
+}
+
+// install installs hsulabd here. An hsulabd of this version that already runs is used as it is (and is never
+// removed on rollback); an older one that is not enrolled is replaced, since installing over it fails; an
+// enrolled one stops the run (checked earlier too, before any question).
+func (l *localRunner) install(ctx context.Context, args []string) ([]byte, error) {
+	st, up := localStatus(ctx)
+	switch {
+	case up && st.MachineID != "":
+		return nil, alreadyEnrolled(st.MachineID)
+	case up && st.DaemonVersion == build.Version:
+		cmdutil.Status(l.streams, "%s", msg.T("using_running_daemon", st.DaemonVersion))
+		return nil, nil
+	case up:
+		cmdutil.Status(l.streams, "%s", msg.T("replacing_daemon", st.DaemonVersion, build.Version))
+		if err := l.uninstallOld(ctx); err != nil {
+			return nil, err
+		}
+	}
+	out, errOut, err := l.step(ctx, remoteInstall, args, nil)
+	if err != nil && strings.Contains(string(errOut), "already exists") {
+		// Installed but not running (stopped, or a broken earlier install): replace it.
+		cmdutil.Status(l.streams, "%s", msg.T("replacing_stopped_daemon"))
+		if err := l.uninstallOld(ctx); err != nil {
+			return nil, err
+		}
+		out, errOut, err = l.step(ctx, remoteInstall, args, nil)
+	}
+	if _, err := l.result(ctx, out, errOut, err); err != nil {
+		return out, err
+	}
+	l.installed = true
+	return out, nil
+}
+
+// uninstallOld removes an hsulabd that is not enrolled, keeping nothing of it.
+func (l *localRunner) uninstallOld(ctx context.Context) error {
+	out, errOut, err := l.step(ctx, remoteUninstall, []string{"daemon", "uninstall", "--yes", "--purge"}, nil)
+	_, err = l.result(ctx, out, errOut, err)
+	return err
+}
+
+// step runs one daemon step as root: through the root helper when the command was started with sudo, otherwise
+// directly (already root) or through sudo.
+func (l *localRunner) step(ctx context.Context, command string, args []string, stdin []byte) ([]byte, []byte, error) {
+	if l.helper == nil {
+		return l.runSelf(ctx, command, args, stdin)
+	}
+	reply, err := l.helper.run(args, stdin)
+	if err == nil && reply.Exit != 0 {
+		err = fmt.Errorf("exit status %d", reply.Exit)
+	}
+	return reply.Stdout, reply.Stderr, err
+}
+
+// result turns a step's outcome into what Run returns: its output, or an error carrying what the step said.
+func (l *localRunner) result(ctx context.Context, out, errOut []byte, runErr error) ([]byte, error) {
+	if ctx.Err() != nil {
+		return out, errCanceled
+	}
+	if runErr != nil {
+		detail := failureDetail(string(errOut), runErr)
+		return out, &clierr.Error{
+			Exit: clierr.ExitForbidden, Code: "sudo_failed",
+			Message: msg.T("sudo_failed_detail", detail),
+			Err:     runErr,
+		}
+	}
+	return out, nil
+}
+
+// localStatus reads this computer's hsulabd status; ok is false when none answers. Tests replace it.
+var localStatus = func(ctx context.Context) (localapi.Status, bool) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var st localapi.Status
+	if err := localapi.NewClient(localapi.Endpoint).Get(ctx, "status", &st); err != nil {
+		return localapi.Status{}, false
+	}
+	return st, true
+}
+
+// alreadyEnrolled stops a run on a computer whose hsulabd already belongs to a machine.
+func alreadyEnrolled(machineID string) error {
+	return &clierr.Error{
+		Exit: clierr.ExitConflict, Code: "already_enrolled",
+		Message: msg.T("already_enrolled", machineID), Hint: msg.T("hint_already_enrolled"),
+	}
+}
+
+// runSelf runs a daemon step as root: directly when this process is root, otherwise through sudo, which asks for
+// the password on the terminal.
+func (l *localRunner) runSelf(ctx context.Context, command string, args []string, stdin []byte) ([]byte, []byte, error) {
 	asRoot := euid() == 0
 	if isInstallCommand(command) && !l.announced && !asRoot {
 		l.announced = true
@@ -142,21 +246,31 @@ func (l *localRunner) Run(ctx context.Context, _ string, command string, stdin [
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errOut
-	runErr := cmd.Run()
-	if ctx.Err() != nil {
-		return out.Bytes(), errCanceled
-	}
-	if runErr != nil {
-		return out.Bytes(), &clierr.Error{
-			Exit: clierr.ExitForbidden, Code: "sudo_failed",
-			Message: msg.T("sudo_failed_detail", strings.TrimSpace(lastLine(errOut.String()))),
-			Err:     runErr,
+	err := cmd.Run()
+	return out.Bytes(), errOut.Bytes(), err
+}
+
+// installedThisRun reports whether this run installed hsulabd, so only then a failed enrollment removes it.
+func (l *localRunner) installedThisRun() bool { return l.installed }
+
+// failureDetail is what a failed step said: the last lines of its error output (the daemon's own message, such as
+// "… already exists"), or the exit status when it printed nothing.
+func failureDetail(stderr string, err error) string {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	var kept []string
+	for _, line := range lines {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "error:"))
+		if line != "" && !strings.HasPrefix(line, "Password:") {
+			kept = append(kept, line)
 		}
 	}
-	if isInstallCommand(command) {
-		l.installed = true
+	if len(kept) > 3 {
+		kept = kept[len(kept)-3:]
 	}
-	return out.Bytes(), nil
+	if len(kept) == 0 {
+		return err.Error()
+	}
+	return strings.Join(kept, "; ")
 }
 
 // checkDaemon makes sure the hand-started hsulabd answers before anything is enrolled (--no-service).

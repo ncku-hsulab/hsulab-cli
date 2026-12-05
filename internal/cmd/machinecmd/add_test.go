@@ -127,13 +127,6 @@ func TestLocalDaemonArgsMapsEveryTemplate(t *testing.T) {
 	}
 }
 
-func TestOwnerReexecArgs(t *testing.T) {
-	got := strings.Join(ownerReexecArgs("alice", "/usr/local/bin/hsulab", []string{"machine", "add", "--name", "gpu1"}, []string{"HSULAB_CONNECT=x"}), " ")
-	if got != "-u alice -- env HSULAB_CONNECT=x /usr/local/bin/hsulab machine add --name gpu1" {
-		t.Fatalf("got %q", got)
-	}
-}
-
 // rollbackRecorder counts rollbacks and records the names attempted.
 type rollbackRecorder struct {
 	rollbacks int

@@ -3,7 +3,6 @@ package machinecmd
 import (
 	"context"
 	"os"
-	"os/exec"
 	"runtime"
 	"time"
 
@@ -193,8 +192,12 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 		if err != nil {
 			return err
 		}
-		local := &localRunner{exe: exe, portal: portal, streams: streams, noService: req.noService}
+		local := &localRunner{exe: exe, portal: portal, streams: streams, noService: req.noService, helper: rootHelperFromEnv()}
 		runner = local
+		// A computer that is already a machine is not added twice; say so before asking anything else.
+		if st, up := localStatus(ctx); up && st.MachineID != "" && !req.noService {
+			return alreadyEnrolled(st.MachineID)
+		}
 		if req.noService {
 			if err := local.checkDaemon(ctx); err != nil {
 				return err
@@ -209,7 +212,11 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	if req.target != "" {
 		cmdutil.Status(streams, "%s", msg.T("plan_ssh", req.target))
 	} else {
-		cmdutil.Status(streams, "%s", msg.T("plan_local"))
+		if euid() == 0 || rootHelperFromEnv() != nil {
+			cmdutil.Status(streams, "%s", msg.T("plan_local_root"))
+		} else {
+			cmdutil.Status(streams, "%s", msg.T("plan_local"))
+		}
 	}
 	if err := devicecmd.EnsureChain(ctx, f, authcmd.DeviceSession(f), label, false); err != nil {
 		return err
@@ -375,30 +382,6 @@ func localDeviceLabel() string {
 		return msg.T("this_computer")
 	}
 	return host
-}
-
-// reexecAsOwner runs the command as the user who ran sudo, so the sign-in and device key belong to that
-// user. It reports whether it did the work.
-func reexecAsOwner(ctx context.Context) (bool, error) {
-	user := os.Getenv("SUDO_USER")
-	if runtime.GOOS == "windows" || os.Geteuid() != 0 || user == "" || user == "root" {
-		return false, nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return true, err
-	}
-	cmd := exec.CommandContext(ctx, "sudo", ownerReexecArgs(user, exe, os.Args[1:], hsulabEnv())...) //nolint:gosec // re-runs this executable as the original user
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	cmdutil.FlushTerminalInput(os.Stdin)
-	return true, cmd.Run()
-}
-
-// ownerReexecArgs is the sudo argument list that runs exe with args as user, with env passed through.
-func ownerReexecArgs(user, exe string, args, env []string) []string {
-	out := append([]string{"-u", user, "--", "env"}, env...)
-	out = append(out, exe)
-	return append(out, args...)
 }
 
 // portalOriginFor is the Portal origin this computer signs in to, which its daemon must trust. Empty means the

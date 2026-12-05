@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -33,11 +34,7 @@ func verifyChecksums(checksums, bundleJSON []byte) error {
 	if err := b.UnmarshalJSON(bundleJSON); err != nil {
 		return fmt.Errorf("decode signature bundle: %w", err)
 	}
-	dir, err := config.Dir()
-	if err != nil {
-		return err
-	}
-	trusted, err := root.FetchTrustedRootWithOptions(tuf.DefaultOptions().WithCachePath(filepath.Join(dir, "sigstore")))
+	trusted, err := root.FetchTrustedRootWithOptions(tuf.DefaultOptions().WithCachePath(sigstoreCache()))
 	if err != nil {
 		return fmt.Errorf("load Sigstore trusted root: %w", err)
 	}
@@ -79,4 +76,13 @@ func verifyDigest(data []byte, want string) error {
 		return fmt.Errorf("checksum mismatch: got %s, want %s", got, want)
 	}
 	return nil
+}
+
+// sigstoreCache is where the Sigstore trusted root is cached: in the config directory, or, for hsulabd started by
+// launchd or systemd without $HOME, in the system's temporary directory (auto-update failed there before).
+func sigstoreCache() string {
+	if dir, err := config.Dir(); err == nil {
+		return filepath.Join(dir, "sigstore")
+	}
+	return filepath.Join(os.TempDir(), "hsulab-sigstore")
 }

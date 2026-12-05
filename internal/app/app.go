@@ -83,7 +83,7 @@ func NewFactory() *cmdutil.Factory {
 
 func reportError(f *cmdutil.Factory, err error) int {
 	if errors.Is(err, clierr.ErrSilent) {
-		return int(clierr.ErrSilent.Exit)
+		return int(clierr.AsError(err).Exit)
 	}
 	if errors.Is(err, context.Canceled) {
 		err = clierr.ErrCanceled

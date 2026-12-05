@@ -130,10 +130,14 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	if err := installBinary(ctx, ssh, target); err != nil {
 		return res, err
 	}
+	// Only what this run installed is removed when the enrollment fails: an hsulabd that was already there stays.
 	res.installed = true
+	if r, ok := ssh.(interface{ installedThisRun() bool }); ok {
+		res.installed = r.installedThisRun()
+	}
 	raw, err := readIdentityWhenReady(ctx, ssh, target)
 	if err != nil {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_identity_failed", Message: msg.T("ssh_identity_failed", target), Err: err}
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_identity_failed", Message: msg.T("ssh_identity_failed", targetLabel(target), causeOf(err)), Err: err}
 	}
 	var id localapi.Identity
 	if err := json.Unmarshal(raw, &id); err != nil {
@@ -171,7 +175,7 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 		return res, err
 	}
 	if _, err := ssh.Run(ctx, target, remoteGenesis, push, false); err != nil {
-		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_genesis_failed", Message: msg.T("ssh_genesis_failed", target), Err: err}
+		return res, &clierr.Error{Exit: clierr.ExitError, Code: "ssh_genesis_failed", Message: msg.T("ssh_genesis_failed", targetLabel(target), causeOf(err)), Err: err}
 	}
 	signerWords, err := approveEnrollment(ctx, api, enrollment.Id.String(), *enrollment.DeviceCode, approval)
 	if err != nil {
@@ -638,6 +642,23 @@ func readIdentityWhenReady(ctx context.Context, ssh sshRunner, target string) ([
 	return nil, lastErr
 }
 
+// targetLabel names where a step ran: the SSH target, or this computer.
+func targetLabel(target string) string {
+	if target == "" {
+		return msg.T("this_computer_lower")
+	}
+	return target
+}
+
+// causeOf is what went wrong in a step, for the message: the step's own message rather than "exit status 1".
+func causeOf(err error) string {
+	e := clierr.AsError(err)
+	if e.Message != "" {
+		return e.Message
+	}
+	return err.Error()
+}
+
 // portalInstaller is implemented by the runners that install hsulabd for a given Portal.
 type portalInstaller interface{ portalOrigin() string }
 
@@ -656,7 +677,11 @@ func installBinary(ctx context.Context, ssh sshRunner, target string) error {
 		return err
 	}
 	if _, err := ssh.Run(ctx, target, install, nil, true); err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: msg.T("ssh_install_failed", target), Err: err}
+		e := &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: msg.T("ssh_install_failed", targetLabel(target), causeOf(err)), Err: err}
+		if inner := clierr.AsError(err); inner.Code == "already_enrolled" {
+			return inner
+		}
+		return e
 	}
 	return nil
 }
