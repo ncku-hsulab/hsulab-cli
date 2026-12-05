@@ -164,9 +164,12 @@ var PortalExceptions = []Exception{
 	{"* /api/v1/me/nas*", "browser-only: NAS password vault behind a Passkey"},
 	{"* /api/v1/me/push-subscriptions*", "browser-only: Web Push subscriptions belong to a browser"},
 	{"POST /api/v1/me/client-errors", "browser-only: web client error reports"},
+	{"POST /api/v1/me/client-diagnostics", "browser-only: web client diagnostics"},
+	{"* /api/v1/me/sign-in-requests*", "browser-only: approving another device's sign-in is a Passkey ceremony with number matching"},
 	// Account settings kept in the Portal's web interface.
 	{"* /api/v1/me/mfa*", "web-only: MFA enrolment (QR code, recovery codes)"},
 	{"* /api/v1/me/sessions*", "web-only: browser session management"},
+	{"* /api/v1/me/security/device-approval", "web-only: 用其他裝置核准登入 setting (account settings)"},
 	{"* /api/v1/me/identities*", "web-only: linked identity providers (OAuth redirects)"},
 	{"* /api/v1/me/email*", "web-only: account email change (confirmation link)"},
 	{"POST /api/v1/me/username", "web-only: account username (2026-12-04 decision: account settings)"},

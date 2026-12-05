@@ -163,6 +163,20 @@
         ],
         "additionalProperties": false
       },
+      "AccessRequestList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteAccessRequest"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "AccessToken": {
         "type": "object",
         "properties": {
@@ -417,6 +431,10 @@
               "listed": {
                 "type": "boolean"
               },
+              "requiresNasAccount": {
+                "type": "boolean",
+                "description": "Sign-in also needs an active NAS account; the NAS username is preferred_username."
+              },
               "oidcClientId": {
                 "type": [
                   "string",
@@ -497,6 +515,7 @@
               "managedBy",
               "enabled",
               "listed",
+              "requiresNasAccount",
               "oidcClientId",
               "roles",
               "directoryRoles",
@@ -2516,6 +2535,157 @@
           "websiteApiBase"
         ]
       },
+      "ClientSlowRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "api",
+              "connect",
+              "stream",
+              "chunk",
+              "asset"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)(?:\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)){0,11}$|^\\/$"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 100,
+            "maximum": 599
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600000
+          },
+          "timing": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "queued": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "dns": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "connect": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "tls": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "ttfb": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "download": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600000
+              },
+              "protocol": {
+                "type": "string",
+                "maxLength": 16
+              },
+              "transferSize": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              }
+            },
+            "required": [
+              "queued",
+              "dns",
+              "connect",
+              "tls",
+              "ttfb",
+              "download",
+              "protocol",
+              "transferSize"
+            ],
+            "additionalProperties": false
+          },
+          "serviceWorker": {
+            "type": "boolean"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "visible",
+              "hidden"
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "inflight": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "page": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)(?:\\/(?:[A-Za-z][A-Za-z0-9-]{0,39}|:id)){0,11}$|^\\/$"
+          },
+          "build": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\/assets\\/index-[A-Za-z0-9_-]+\\.js$"
+          }
+        },
+        "required": [
+          "kind",
+          "method",
+          "path",
+          "status",
+          "pending",
+          "durationMs",
+          "timing",
+          "serviceWorker",
+          "visibility",
+          "online",
+          "inflight",
+          "page",
+          "build"
+        ],
+        "additionalProperties": false
+      },
       "ConnectToken": {
         "type": "object",
         "properties": {
@@ -2760,6 +2930,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "DeviceApprovalSetting": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "thisDevice": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "thisDevice"
+        ]
       },
       "DirectoryApplication": {
         "allOf": [
@@ -3450,6 +3635,55 @@
           "notServed"
         ]
       },
+      "GuestList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteGuest"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "GuestsAdded": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "existing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "invalid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "existing",
+          "invalid",
+          "members"
+        ]
+      },
       "LinkedIdentity": {
         "type": "object",
         "properties": {
@@ -3709,6 +3943,43 @@
           "acceptable"
         ]
       },
+      "NasStatus": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "dsmUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "smbPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NasAccount"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "dsmUrl",
+          "smbPath",
+          "account"
+        ]
+      },
       "NasVaultOptions": {
         "type": "object",
         "properties": {
@@ -3954,6 +4225,7 @@
                     "membership",
                     "mailbox",
                     "connect",
+                    "announcements",
                     "alerts",
                     "system"
                   ]
@@ -4070,8 +4342,7 @@
             "type": "string",
             "enum": [
               "OIDC"
-            ],
-            "description": "discriminator enum property added by openapi-typescript"
+            ]
           },
           "redirectUris": {
             "type": "array",
@@ -4343,6 +4614,30 @@
         "required": [
           "challengeId",
           "credential"
+        ]
+      },
+      "PasskeyOptions": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "challenge": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "challenge"
+            ]
+          }
+        },
+        "required": [
+          "challengeId",
+          "options"
         ]
       },
       "PasskeyProvider": {
@@ -4772,6 +5067,25 @@
             "maxLength": 20
           }
         }
+      },
+      "ReauthPasskeyOptions": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PasskeyOptions"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "sessionExpiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "sessionExpiresAt"
+            ]
+          }
+        ]
       },
       "ReauthResult": {
         "type": "object",
@@ -5427,8 +5741,7 @@
             "type": "string",
             "enum": [
               "SAML"
-            ],
-            "description": "discriminator enum property added by openapi-typescript"
+            ]
           },
           "spMetadata": {
             "type": "string",
@@ -5471,6 +5784,7 @@
                     "membership",
                     "mailbox",
                     "connect",
+                    "announcements",
                     "alerts",
                     "system"
                   ]
@@ -5494,7 +5808,7 @@
               ],
               "additionalProperties": false
             },
-            "maxItems": 21
+            "maxItems": 24
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
@@ -5537,11 +5851,18 @@
               "PASSKEY",
               "GITHUB",
               "DISCORD",
-              "AUTOMATION_KEY"
+              "AUTOMATION_KEY",
+              "DEVICE"
             ]
           },
           "device": {
             "type": "string"
+          },
+          "approvedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ipAddress": {
             "type": [
@@ -5569,6 +5890,154 @@
           "createdAt",
           "expiresAt",
           "current"
+        ]
+      },
+      "SignInApprovalAssertion": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credential": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "rawId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "public-key"
+                ]
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string"
+                  },
+                  "attestationObject": {
+                    "type": "string"
+                  },
+                  "authenticatorData": {
+                    "type": "string"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "transports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "clientDataJSON"
+                ],
+                "additionalProperties": {}
+              },
+              "clientExtensionResults": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response",
+              "clientExtensionResults"
+            ],
+            "additionalProperties": {}
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "challengeId",
+          "credential",
+          "number"
+        ]
+      },
+      "SignInApprovalNumber": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "number"
+        ]
+      },
+      "SignInApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied",
+              "mismatch",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "hasPasskey": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "ipAddress",
+          "createdAt",
+          "expiresAt",
+          "choices",
+          "state",
+          "hasPasskey"
         ]
       },
       "TotpCode": {
@@ -5756,6 +6225,10 @@
           },
           "listed": {
             "type": "boolean"
+          },
+          "requiresNasAccount": {
+            "type": "boolean",
+            "description": "Administrators only, OIDC apps other than the NAS app."
           },
           "sortOrder": {
             "type": "integer",
@@ -7872,18 +8345,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/RouteAccessRequest"
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
+                  "$ref": "#/components/schemas/AccessRequestList"
                 }
               }
             }
@@ -8729,18 +9191,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/RouteGuest"
-                      }
-                    }
-                  },
-                  "required": [
-                    "items"
-                  ]
+                  "$ref": "#/components/schemas/GuestList"
                 }
               }
             }
@@ -8838,39 +9289,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "added": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "existing": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "invalid": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "members": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "added",
-                    "existing",
-                    "invalid",
-                    "members"
-                  ]
+                  "$ref": "#/components/schemas/GuestsAdded"
                 }
               }
             }
@@ -16474,6 +16893,64 @@
         ]
       }
     },
+    "/api/v1/me/client-diagnostics": {
+      "post": {
+        "description": "A slow or stalled request seen by the dashboard (at most 20 a minute per person), kept in the audit log as dashboard.slow_request.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientSlowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
+      }
+    },
     "/api/v1/me/client-errors": {
       "post": {
         "requestBody": {
@@ -16491,6 +16968,7 @@
                       "/account/nas",
                       "/account/notifications",
                       "/notifications",
+                      "/announcements",
                       "/security",
                       "/security/passkeys",
                       "/security/authenticator",
@@ -16510,6 +16988,7 @@
                       "/cli/devices",
                       "/admin/audit",
                       "/docs/gateway",
+                      "/docs",
                       "/connect",
                       "/security/devices",
                       "/",
@@ -17615,41 +18094,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "configured": {
-                      "type": "boolean"
-                    },
-                    "dsmUrl": {
-                      "type": "string",
-                      "format": "uri"
-                    },
-                    "smbPath": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "account": {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/NasAccount"
-                        },
-                        {
-                          "type": [
-                            "object",
-                            "null"
-                          ]
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "configured",
-                    "dsmUrl",
-                    "smbPath",
-                    "account"
-                  ]
+                  "$ref": "#/components/schemas/NasStatus"
                 }
               }
             }
@@ -18959,28 +19404,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "challengeId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "options": {
-                      "type": "object",
-                      "properties": {
-                        "challenge": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "challenge"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "challengeId",
-                    "options"
-                  ]
+                  "$ref": "#/components/schemas/PasskeyOptions"
                 }
               }
             }
@@ -19891,33 +20315,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "challengeId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "options": {
-                      "type": "object",
-                      "properties": {
-                        "challenge": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "challenge"
-                      ]
-                    },
-                    "sessionExpiresAt": {
-                      "type": "string",
-                      "format": "date-time"
-                    }
-                  },
-                  "required": [
-                    "challengeId",
-                    "options",
-                    "sessionExpiresAt"
-                  ]
+                  "$ref": "#/components/schemas/ReauthPasskeyOptions"
                 }
               }
             }
@@ -20033,6 +20431,108 @@
         ]
       }
     },
+    "/api/v1/me/security/device-approval": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceApprovalSetting"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      },
+      "put": {
+        "description": "用其他裝置核准登入 on or off for the account. Needs a recent sign-in.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceApprovalSetting"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
+      }
+    },
     "/api/v1/me/sessions": {
       "get": {
         "responses": {
@@ -20083,6 +20583,62 @@
         ],
         "x-hsulab-scope": "profile:read",
         "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限"
+      }
+    },
+    "/api/v1/me/sessions/current/sign-in-requests": {
+      "put": {
+        "description": "這台接收登入請求: whether sign-in requests may come to this device.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accepts": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "accepts"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceApprovalSetting"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
       }
     },
     "/api/v1/me/sessions/revoke-all": {
@@ -20188,6 +20744,382 @@
           "cli"
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/me/sign-in-requests": {
+      "get": {
+        "description": "Open sign-in requests this device may approve. Pages read it on open, after a realtime reconnect or resync, and poll it while the stream is down.\n\n**呼叫方式**：瀏覽器　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SignInApprovalRequest"
+                      }
+                    }
+                  },
+                  "required": [
+                    "requests"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ]
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInApprovalRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}/approve": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInApprovalAssertion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}/deny": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
+      }
+    },
+    "/api/v1/me/sign-in-requests/{id}/options": {
+      "post": {
+        "description": "Passkey options for approving, once the right number was tapped. A wrong number ends the request (`mismatch`).\n\n**呼叫方式**：瀏覽器　**限流**：每分鐘 10 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInApprovalNumber"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "signin-approval-options",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
       }
     },
     "/api/v1/me/username": {

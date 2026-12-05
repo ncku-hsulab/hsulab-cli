@@ -3248,7 +3248,10 @@ type ClientInterface interface {
 	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-	// and the new root starts a new generation.
+	// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+	// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+	// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+	// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3262,7 +3265,10 @@ type ClientInterface interface {
 	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-	// and the new root starts a new generation.
+	// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+	// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+	// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+	// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4161,7 +4167,10 @@ func (c *Client) LinkPendingDeviceKey(ctx context.Context, code string, body Lin
 // `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 // caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 // `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-// and the new root starts a new generation.
+// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4185,7 +4194,10 @@ func (c *Client) ResetDeviceChainWithBody(ctx context.Context, contentType strin
 // `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 // caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 // `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-// and the new root starts a new generation.
+// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8377,7 +8389,10 @@ type ClientWithResponsesInterface interface {
 	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-	// and the new root starts a new generation.
+	// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+	// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+	// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+	// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -8391,7 +8406,10 @@ type ClientWithResponsesInterface interface {
 	// `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 	// caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 	// `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-	// and the new root starts a new generation.
+	// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+	// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+	// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+	// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9169,6 +9187,9 @@ type ListDeviceKeysResponse struct {
 		ChainRootKeyId string      `json:"chainRootKeyId"`
 		Items          []DeviceKey `json:"items"`
 
+		// RetiredKeyIds Key IDs revoked in any of the caller's generations (keys carried into a new generation by a reset are not listed). Relays and daemons refuse them by key ID, so they can never root or join a chain again (409 root_key_revoked / device_key_revoked). Sorted.
+		RetiredKeyIds *[]string `json:"retiredKeyIds,omitempty"`
+
 		// SessionKeys The caller's live, unexpired browser session keys (not chain members), newest first.
 		SessionKeys []SessionKey       `json:"sessionKeys"`
 		UserId      openapi_types.UUID `json:"userId"`
@@ -9184,6 +9205,9 @@ func (r ListDeviceKeysResponse) GetJSON200() *struct {
 	// ChainRootKeyId sha256:... key ID of the chain root (empty when the chain is empty)
 	ChainRootKeyId string      `json:"chainRootKeyId"`
 	Items          []DeviceKey `json:"items"`
+
+	// RetiredKeyIds Key IDs revoked in any of the caller's generations (keys carried into a new generation by a reset are not listed). Relays and daemons refuse them by key ID, so they can never root or join a chain again (409 root_key_revoked / device_key_revoked). Sorted.
+	RetiredKeyIds *[]string `json:"retiredKeyIds,omitempty"`
 
 	// SessionKeys The caller's live, unexpired browser session keys (not chain members), newest first.
 	SessionKeys []SessionKey       `json:"sessionKeys"`
@@ -14100,7 +14124,10 @@ func (c *ClientWithResponses) LinkPendingDeviceKeyWithResponse(ctx context.Conte
 // `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 // caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 // `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-// and the new root starts a new generation.
+// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -14120,7 +14147,10 @@ func (c *ClientWithResponses) ResetDeviceChainWithBodyWithResponse(ctx context.C
 // `recent_verification_required`). `chainRoot` is a `hsulab.chain-root/1` document signed by one of the
 // caller's registered passkeys; its `issuedAt` within 5 minutes is the recent verification, so no
 // `auth_time` is needed. Every key of the live chain is revoked (with its bound and introduced grants),
-// and the new root starts a new generation.
+// and the new root starts a new generation. When the new root is itself a live key of the chain (重設簽署
+// with the same Passkey or CLI key), that key is carried into the new generation instead: it is not
+// announced as revoked and keeps its grants. A key that was revoked before is refused with 409
+// `root_key_revoked`, because relays and daemons refuse it by key ID from then on; use another key.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15375,6 +15405,9 @@ func ParseListDeviceKeysResponse(rsp *http.Response) (*ListDeviceKeysResponse, e
 			// ChainRootKeyId sha256:... key ID of the chain root (empty when the chain is empty)
 			ChainRootKeyId string      `json:"chainRootKeyId"`
 			Items          []DeviceKey `json:"items"`
+
+			// RetiredKeyIds Key IDs revoked in any of the caller's generations (keys carried into a new generation by a reset are not listed). Relays and daemons refuse them by key ID, so they can never root or join a chain again (409 root_key_revoked / device_key_revoked). Sorted.
+			RetiredKeyIds *[]string `json:"retiredKeyIds,omitempty"`
 
 			// SessionKeys The caller's live, unexpired browser session keys (not chain members), newest first.
 			SessionKeys []SessionKey       `json:"sessionKeys"`
