@@ -42,7 +42,7 @@ go run ./tools/trimspec -in "$(fetch "$portal" portal.json)" -out internal/api/p
 	-title "HsuLab Portal API (CLI subset)" \
 	-path /api/v1/me -path /api/v1/cli -path /api/v1/admin/app-routes \
 	-path /api/v1/admin/apps -path /api/v1/admin/app-categories -path /api/v1/admin/users \
-	-path /api/v1/apps -path /api/v1/admin/access-tokens -path /api/v1/admin/route-drafts -path /api/v1/admin/roles
+	-path /api/v1/apps -path /api/v1/admin/access-tokens -path /api/v1/admin/route-drafts -path /api/v1/admin/roles -path /api/v1/admin/api-tokens
 
 go run ./tools/jsonfmt -in "$(fetch "$site" site.json)" -out internal/api/site/openapi.json
 

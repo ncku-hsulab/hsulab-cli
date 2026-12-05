@@ -4,7 +4,8 @@ Show which account the CLI is signed in as
 
 ### Synopsis
 
-Show the stored sign-in and check with the Portal that it is still accepted.
+Show the stored sign-in and check with the Portal that it is still accepted. When HSULAB_TOKEN holds an
+API 權杖, commands use it instead of the sign-in, and status says so.
 
 ```
 hsulab auth status [flags]

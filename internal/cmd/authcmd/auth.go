@@ -76,6 +76,9 @@ once.`,
   hsulab auth login --portal http://localhost:5173`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmdutil.UsingEnvToken() {
+				cmdutil.Status(f.IOStreams, "%s", msg.T("login_with_env_token", cmdutil.TokenEnv))
+			}
 			if opts.device && opts.web {
 				return clierr.UsageError("%s", msg.T("device_and_web"))
 			}
@@ -107,6 +110,9 @@ A person has to approve in the browser; coding agents should ask their user to r
   hsulab auth verify --device`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmdutil.UsingEnvToken() {
+				return cmdutil.SessionRequired(msg.T("what_verify"))
+			}
 			if opts.device && opts.web {
 				return clierr.UsageError("%s", msg.T("device_and_web"))
 			}
@@ -310,6 +316,10 @@ func DeviceSession(f *cmdutil.Factory) devicecmd.Session {
 // EnsureSignedIn signs the person in through the browser when there is no usable sign-in: none stored,
 // or the Portal ended it. It does nothing when the stored sign-in still works.
 func EnsureSignedIn(ctx context.Context, f *cmdutil.Factory) error {
+	// With HSULAB_TOKEN there is no session to sign in to, and a script must not open a browser.
+	if cmdutil.UsingEnvToken() {
+		return cmdutil.SessionRequired(msg.T("what_signed_in_step"))
+	}
 	usable, err := hasUsableSignIn(ctx, f)
 	if err != nil {
 		return err
@@ -454,6 +464,34 @@ type statusView struct {
 	Store      string        `json:"credentialStore"`
 	WebsiteAPI string        `json:"websiteApi,omitempty"`
 	Active     *bool         `json:"active,omitempty"`
+	// Credential is what commands send: "session" (the sign-in) or "api_token" (HSULAB_TOKEN).
+	Credential string `json:"credential"`
+	APIToken   string `json:"apiToken,omitempty"`
+}
+
+// tokenStatus is auth status when HSULAB_TOKEN is set: whose token it is, checked with the Portal.
+func tokenStatus(ctx context.Context, f *cmdutil.Factory, token string) error {
+	identity, err := currentAccount(ctx, f)
+	if err != nil {
+		return err
+	}
+	cfg, err := f.Config()
+	if err != nil {
+		return err
+	}
+	active := true
+	view := statusView{Portal: cfg.PortalURL(), Identity: identity, Active: &active, Credential: "api_token", APIToken: cmdutil.TokenLabel(token)}
+	printer, err := f.Printer()
+	if err != nil {
+		return err
+	}
+	return printer.Print(view, func(t *output.Table) {
+		t.Field("Portal", view.Portal)
+		t.Field("Account", accountLabel(identity))
+		t.Field(msg.T("label_credential"), msg.T("credential_token", cmdutil.TokenLabel(token), cmdutil.TokenEnv))
+		t.Field(msg.T("label_note"), msg.T("token_mode_note"))
+		t.Field("Status", "active")
+	})
 }
 
 func accountLabel(id auth.Identity) string {
@@ -503,9 +541,13 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
 		Short: "Show which account the CLI is signed in as",
-		Long:  "Show the stored sign-in and check with the Portal that it is still accepted.",
-		Args:  cobra.NoArgs,
+		Long: `Show the stored sign-in and check with the Portal that it is still accepted. When HSULAB_TOKEN holds an
+API 權杖, commands use it instead of the sign-in, and status says so.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if token := cmdutil.EnvToken(); token != "" {
+				return tokenStatus(cmd.Context(), f, token)
+			}
 			manager, err := f.Auth()
 			if err != nil {
 				return err
@@ -535,10 +577,12 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 			view := statusView{
 				Portal: creds.Portal, Identity: creds.Identity, DeviceName: creds.DeviceName, SignedInAt: &signedIn,
 				Store: manager.Store.Location(), WebsiteAPI: creds.Server.WebsiteAPIBase, Active: &active,
+				Credential: "session",
 			}
 			return printer.Print(view, func(t *output.Table) {
 				t.Field("Portal", creds.Portal)
 				t.Field("Account", accountLabel(creds.Identity))
+				t.Field(msg.T("label_credential"), msg.T("credential_session"))
 				t.Field("Device", creds.DeviceName)
 				t.Field("Signed in", creds.SignedInAt.Local().Format(time.DateTime))
 				t.Field("Credentials", manager.Store.Location())
@@ -561,9 +605,13 @@ func newTokenCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "token",
 		Short: "Print a short-lived access token for scripts",
 		Long: `Print a short-lived (about five minutes) bearer token for the Portal or website API.
-Prefer ` + "`hsulab api`" + `, which refreshes tokens automatically. Treat the output as a secret.`,
+Prefer ` + "`hsulab api`" + `, which refreshes tokens automatically. Treat the output as a secret.
+For a long-lived token for scripts and CI, create an API 權杖 with ` + "`hsulab token create`" + `.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmdutil.UsingEnvToken() {
+				return cmdutil.SessionRequired(msg.T("what_access_token"))
+			}
 			manager, err := f.Auth()
 			if err != nil {
 				return err

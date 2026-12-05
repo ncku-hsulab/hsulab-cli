@@ -43,6 +43,9 @@ func (f *Factory) Printer() (*output.Printer, error) {
 
 // Portal returns an authenticated client for the Portal API.
 func (f *Factory) Portal() (*api.Client, error) {
+	if token := EnvToken(); token != "" {
+		return f.envTokenPortal(token)
+	}
 	manager, creds, err := f.signedIn()
 	if err != nil {
 		return nil, err
@@ -58,6 +61,10 @@ func (f *Factory) Portal() (*api.Client, error) {
 
 // Site returns an authenticated client for the website API.
 func (f *Factory) Site() (*api.Client, error) {
+	// The website API accepts the signed-in session only; an API 權杖 is for the Portal API.
+	if UsingEnvToken() {
+		return nil, SessionRequired(msg.T("what_website"))
+	}
 	manager, creds, err := f.signedIn()
 	if err != nil {
 		return nil, err

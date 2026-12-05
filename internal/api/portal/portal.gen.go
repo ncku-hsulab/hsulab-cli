@@ -211,6 +211,84 @@ func (e AdminApplicationType) Valid() bool {
 	}
 }
 
+// Defines values for ApiScopeInfoScope.
+const (
+	ApiScopeInfoScopeAnnouncementsRead  ApiScopeInfoScope = "announcements:read"
+	ApiScopeInfoScopeAnnouncementsWrite ApiScopeInfoScope = "announcements:write"
+	ApiScopeInfoScopeAppsRead           ApiScopeInfoScope = "apps:read"
+	ApiScopeInfoScopeAppsWrite          ApiScopeInfoScope = "apps:write"
+	ApiScopeInfoScopeGuestsWrite        ApiScopeInfoScope = "guests:write"
+	ApiScopeInfoScopeNotificationsRead  ApiScopeInfoScope = "notifications:read"
+	ApiScopeInfoScopeNotificationsWrite ApiScopeInfoScope = "notifications:write"
+	ApiScopeInfoScopeProfileRead        ApiScopeInfoScope = "profile:read"
+	ApiScopeInfoScopeStatusRead         ApiScopeInfoScope = "status:read"
+)
+
+// Valid indicates whether the value is a known member of the ApiScopeInfoScope enum.
+func (e ApiScopeInfoScope) Valid() bool {
+	switch e {
+	case ApiScopeInfoScopeAnnouncementsRead:
+		return true
+	case ApiScopeInfoScopeAnnouncementsWrite:
+		return true
+	case ApiScopeInfoScopeAppsRead:
+		return true
+	case ApiScopeInfoScopeAppsWrite:
+		return true
+	case ApiScopeInfoScopeGuestsWrite:
+		return true
+	case ApiScopeInfoScopeNotificationsRead:
+		return true
+	case ApiScopeInfoScopeNotificationsWrite:
+		return true
+	case ApiScopeInfoScopeProfileRead:
+		return true
+	case ApiScopeInfoScopeStatusRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApiTokenScopes.
+const (
+	ApiTokenScopesAnnouncementsRead  ApiTokenScopes = "announcements:read"
+	ApiTokenScopesAnnouncementsWrite ApiTokenScopes = "announcements:write"
+	ApiTokenScopesAppsRead           ApiTokenScopes = "apps:read"
+	ApiTokenScopesAppsWrite          ApiTokenScopes = "apps:write"
+	ApiTokenScopesGuestsWrite        ApiTokenScopes = "guests:write"
+	ApiTokenScopesNotificationsRead  ApiTokenScopes = "notifications:read"
+	ApiTokenScopesNotificationsWrite ApiTokenScopes = "notifications:write"
+	ApiTokenScopesProfileRead        ApiTokenScopes = "profile:read"
+	ApiTokenScopesStatusRead         ApiTokenScopes = "status:read"
+)
+
+// Valid indicates whether the value is a known member of the ApiTokenScopes enum.
+func (e ApiTokenScopes) Valid() bool {
+	switch e {
+	case ApiTokenScopesAnnouncementsRead:
+		return true
+	case ApiTokenScopesAnnouncementsWrite:
+		return true
+	case ApiTokenScopesAppsRead:
+		return true
+	case ApiTokenScopesAppsWrite:
+		return true
+	case ApiTokenScopesGuestsWrite:
+		return true
+	case ApiTokenScopesNotificationsRead:
+		return true
+	case ApiTokenScopesNotificationsWrite:
+		return true
+	case ApiTokenScopesProfileRead:
+		return true
+	case ApiTokenScopesStatusRead:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppDeletedOk.
 const (
 	AppDeletedOkTrue AppDeletedOk = true
@@ -717,6 +795,7 @@ func (e AppRouteMachineTargetMode) Valid() bool {
 
 // Defines values for AppRouteRevisionSource.
 const (
+	API       AppRouteRevisionSource = "API"
 	CLI       AppRouteRevisionSource = "CLI"
 	LEASE     AppRouteRevisionSource = "LEASE"
 	MACHINE   AppRouteRevisionSource = "MACHINE"
@@ -729,6 +808,8 @@ const (
 // Valid indicates whether the value is a known member of the AppRouteRevisionSource enum.
 func (e AppRouteRevisionSource) Valid() bool {
 	switch e {
+	case API:
+		return true
 	case CLI:
 		return true
 	case LEASE:
@@ -1549,6 +1630,45 @@ const (
 func (e NasPasswordChangeVaultCredentialType) Valid() bool {
 	switch e {
 	case NasPasswordChangeVaultCredentialTypePublicKey:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewApiTokenScopes.
+const (
+	NewApiTokenScopesAnnouncementsRead  NewApiTokenScopes = "announcements:read"
+	NewApiTokenScopesAnnouncementsWrite NewApiTokenScopes = "announcements:write"
+	NewApiTokenScopesAppsRead           NewApiTokenScopes = "apps:read"
+	NewApiTokenScopesAppsWrite          NewApiTokenScopes = "apps:write"
+	NewApiTokenScopesGuestsWrite        NewApiTokenScopes = "guests:write"
+	NewApiTokenScopesNotificationsRead  NewApiTokenScopes = "notifications:read"
+	NewApiTokenScopesNotificationsWrite NewApiTokenScopes = "notifications:write"
+	NewApiTokenScopesProfileRead        NewApiTokenScopes = "profile:read"
+	NewApiTokenScopesStatusRead         NewApiTokenScopes = "status:read"
+)
+
+// Valid indicates whether the value is a known member of the NewApiTokenScopes enum.
+func (e NewApiTokenScopes) Valid() bool {
+	switch e {
+	case NewApiTokenScopesAnnouncementsRead:
+		return true
+	case NewApiTokenScopesAnnouncementsWrite:
+		return true
+	case NewApiTokenScopesAppsRead:
+		return true
+	case NewApiTokenScopesAppsWrite:
+		return true
+	case NewApiTokenScopesGuestsWrite:
+		return true
+	case NewApiTokenScopesNotificationsRead:
+		return true
+	case NewApiTokenScopesNotificationsWrite:
+		return true
+	case NewApiTokenScopesProfileRead:
+		return true
+	case NewApiTokenScopesStatusRead:
 		return true
 	default:
 		return false
@@ -3153,6 +3273,48 @@ type ApiError struct {
 	Error string `json:"error"`
 }
 
+// ApiScopeInfo defines model for ApiScopeInfo.
+type ApiScopeInfo struct {
+	Detail string            `json:"detail"`
+	Label  string            `json:"label"`
+	Scope  ApiScopeInfoScope `json:"scope"`
+}
+
+// ApiScopeInfoScope defines model for ApiScopeInfo.Scope.
+type ApiScopeInfoScope string
+
+// ApiToken defines model for ApiToken.
+type ApiToken struct {
+	CreatedAt    time.Time          `json:"createdAt"`
+	ExpiresAt    time.Time          `json:"expiresAt"`
+	Id           openapi_types.UUID `json:"id"`
+	LastUsedAt   *time.Time         `json:"lastUsedAt"`
+	LastUsedFrom *string            `json:"lastUsedFrom"`
+	Name         string             `json:"name"`
+	Owner        struct {
+		DisplayName string             `json:"displayName"`
+		Id          openapi_types.UUID `json:"id"`
+		Username    string             `json:"username"`
+	} `json:"owner"`
+	Prefix             string           `json:"prefix"`
+	PreviousValidUntil *time.Time       `json:"previousValidUntil"`
+	RevokedAt          *time.Time       `json:"revokedAt"`
+	RotatedAt          *time.Time       `json:"rotatedAt"`
+	Scopes             []ApiTokenScopes `json:"scopes"`
+}
+
+// ApiTokenScopes defines model for ApiToken.Scopes.
+type ApiTokenScopes string
+
+// ApiTokenList defines model for ApiTokenList.
+type ApiTokenList struct {
+	DefaultDays int            `json:"defaultDays"`
+	Items       []ApiToken     `json:"items"`
+	MaxActive   int            `json:"maxActive"`
+	MaxDays     int            `json:"maxDays"`
+	Scopes      []ApiScopeInfo `json:"scopes"`
+}
+
 // AppDeleted defines model for AppDeleted.
 type AppDeleted struct {
 	GatewayVersion *int         `json:"gatewayVersion"`
@@ -3797,6 +3959,12 @@ type CreatedAccessToken struct {
 	Token string      `json:"token"`
 }
 
+// CreatedApiToken defines model for CreatedApiToken.
+type CreatedApiToken struct {
+	Item  ApiToken `json:"item"`
+	Token string   `json:"token"`
+}
+
 // CreatedUser defines model for CreatedUser.
 type CreatedUser struct {
 	DisplayName      string                `json:"displayName"`
@@ -4147,6 +4315,16 @@ type NewAccessToken struct {
 	RouteIds  []openapi_types.UUID `json:"routeIds"`
 }
 
+// NewApiToken defines model for NewApiToken.
+type NewApiToken struct {
+	ExpiresInDays int                 `json:"expiresInDays"`
+	Name          string              `json:"name"`
+	Scopes        []NewApiTokenScopes `json:"scopes"`
+}
+
+// NewApiTokenScopes defines model for NewApiToken.Scopes.
+type NewApiTokenScopes string
+
 // NewRouteServiceToken defines model for NewRouteServiceToken.
 type NewRouteServiceToken struct {
 	DirectoryRateLimit *int                         `json:"directoryRateLimit"`
@@ -4214,7 +4392,9 @@ type OidcApplicationSettings struct {
 	RedirectUris           []string                                `json:"redirectUris"`
 	Scopes                 []OidcApplicationSettingsScopes         `json:"scopes"`
 	SigningAlgorithm       OidcApplicationSettingsSigningAlgorithm `json:"signingAlgorithm"`
-	Type                   OidcApplicationSettingsType             `json:"type"`
+
+	// Type discriminator enum property added by openapi-typescript
+	Type OidcApplicationSettingsType `json:"type"`
 }
 
 // OidcApplicationSettingsAuthMethod defines model for OidcApplicationSettings.AuthMethod.
@@ -4226,7 +4406,7 @@ type OidcApplicationSettingsScopes string
 // OidcApplicationSettingsSigningAlgorithm defines model for OidcApplicationSettings.SigningAlgorithm.
 type OidcApplicationSettingsSigningAlgorithm string
 
-// OidcApplicationSettingsType defines model for OidcApplicationSettings.Type.
+// OidcApplicationSettingsType discriminator enum property added by openapi-typescript
 type OidcApplicationSettingsType string
 
 // Ok defines model for Ok.
@@ -4553,6 +4733,11 @@ type RotateAccessToken struct {
 	OverlapHours *int `json:"overlapHours,omitempty"`
 }
 
+// RotateApiToken defines model for RotateApiToken.
+type RotateApiToken struct {
+	OverlapHours *int `json:"overlapHours,omitempty"`
+}
+
 // RouteAccessRequest defines model for RouteAccessRequest.
 type RouteAccessRequest struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -4640,13 +4825,15 @@ type SamlApplicationSettings struct {
 	Encrypted  *bool                          `json:"encrypted,omitempty"`
 	NameId     *SamlApplicationSettingsNameId `json:"nameId,omitempty"`
 	SpMetadata string                         `json:"spMetadata"`
-	Type       SamlApplicationSettingsType    `json:"type"`
+
+	// Type discriminator enum property added by openapi-typescript
+	Type SamlApplicationSettingsType `json:"type"`
 }
 
 // SamlApplicationSettingsNameId defines model for SamlApplicationSettings.NameId.
 type SamlApplicationSettingsNameId string
 
-// SamlApplicationSettingsType defines model for SamlApplicationSettings.Type.
+// SamlApplicationSettingsType discriminator enum property added by openapi-typescript
 type SamlApplicationSettingsType string
 
 // SaveNotificationSettings defines model for SaveNotificationSettings.
@@ -5333,6 +5520,12 @@ type PostApiV1CliAutomationChallengeJSONRequestBody = AutomationChallengeRequest
 
 // PostApiV1MeAccessTokensJSONRequestBody defines body for PostApiV1MeAccessTokens for application/json ContentType.
 type PostApiV1MeAccessTokensJSONRequestBody = NewAccessToken
+
+// PostApiV1MeApiTokensJSONRequestBody defines body for PostApiV1MeApiTokens for application/json ContentType.
+type PostApiV1MeApiTokensJSONRequestBody = NewApiToken
+
+// PostApiV1MeApiTokensIdRotateJSONRequestBody defines body for PostApiV1MeApiTokensIdRotate for application/json ContentType.
+type PostApiV1MeApiTokensIdRotateJSONRequestBody = RotateApiToken
 
 // PostApiV1MeClientErrorsJSONRequestBody defines body for PostApiV1MeClientErrors for application/json ContentType.
 type PostApiV1MeClientErrorsJSONRequestBody PostApiV1MeClientErrorsJSONBody

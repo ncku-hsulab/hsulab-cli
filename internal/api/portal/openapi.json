@@ -525,6 +525,177 @@
           "error"
         ]
       },
+      "ApiScopeInfo": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "profile:read",
+              "apps:read",
+              "apps:write",
+              "guests:write",
+              "notifications:read",
+              "notifications:write",
+              "announcements:read",
+              "announcements:write",
+              "status:read"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "label",
+          "detail"
+        ]
+      },
+      "ApiToken": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "profile:read",
+                "apps:read",
+                "apps:write",
+                "guests:write",
+                "notifications:read",
+                "notifications:write",
+                "announcements:read",
+                "announcements:write",
+                "status:read"
+              ]
+            }
+          },
+          "owner": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "displayName",
+              "username"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastUsedFrom": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rotatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "previousValidUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "owner",
+          "expiresAt",
+          "lastUsedAt",
+          "lastUsedFrom",
+          "rotatedAt",
+          "previousValidUntil",
+          "revokedAt",
+          "createdAt"
+        ]
+      },
+      "ApiTokenList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiToken"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiScopeInfo"
+            }
+          },
+          "maxDays": {
+            "type": "integer"
+          },
+          "defaultDays": {
+            "type": "integer"
+          },
+          "maxActive": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "scopes",
+          "maxDays",
+          "defaultDays",
+          "maxActive"
+        ]
+      },
       "AppDeleted": {
         "type": "object",
         "properties": {
@@ -1509,7 +1680,8 @@
               "REVERT",
               "SYSTEM",
               "MIGRATION",
-              "MACHINE"
+              "MACHINE",
+              "API"
             ]
           },
           "actor": {
@@ -2534,6 +2706,21 @@
           },
           "item": {
             "$ref": "#/components/schemas/AccessToken"
+          }
+        },
+        "required": [
+          "token",
+          "item"
+        ]
+      },
+      "CreatedApiToken": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ApiToken"
           }
         },
         "required": [
@@ -3597,6 +3784,46 @@
         ],
         "additionalProperties": false
       },
+      "NewApiToken": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "profile:read",
+                "apps:read",
+                "apps:write",
+                "guests:write",
+                "notifications:read",
+                "notifications:write",
+                "announcements:read",
+                "announcements:write",
+                "status:read"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 9
+          },
+          "expiresInDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          }
+        },
+        "required": [
+          "name",
+          "scopes",
+          "expiresInDays"
+        ],
+        "additionalProperties": false
+      },
       "NewRouteServiceToken": {
         "type": "object",
         "properties": {
@@ -3843,7 +4070,8 @@
             "type": "string",
             "enum": [
               "OIDC"
-            ]
+            ],
+            "description": "discriminator enum property added by openapi-typescript"
           },
           "redirectUris": {
             "type": "array",
@@ -4920,6 +5148,18 @@
         },
         "additionalProperties": false
       },
+      "RotateApiToken": {
+        "type": "object",
+        "properties": {
+          "overlapHours": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 24,
+            "default": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "RouteAccessRequest": {
         "type": "object",
         "properties": {
@@ -5187,7 +5427,8 @@
             "type": "string",
             "enum": [
               "SAML"
-            ]
+            ],
+            "description": "discriminator enum property added by openapi-typescript"
           },
           "spMetadata": {
             "type": "string",
@@ -6064,7 +6305,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "post": {
         "requestBody": {
@@ -6128,7 +6385,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/access-tokens/{id}": {
@@ -6205,7 +6478,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/access-tokens/{id}/revoke": {
@@ -6272,12 +6561,28 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/access-tokens/{id}/rotate": {
       "post": {
-        "description": "A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in.",
+        "description": "A new secret, shown once. The old one keeps working for `overlapHours` so apps can switch over; needs a recent sign-in.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -6350,12 +6655,202 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/admin/api-tokens": {
+      "get": {
+        "description": "Everyone's active API tokens and those ended in the last 30 days.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/admin/api-tokens/{id}/revoke": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/app-categories": {
       "get": {
-        "description": "The shared category list for bookmarks, SSO apps and routes. Members get the categories they see in the directory plus those of their own apps.",
+        "description": "The shared category list for bookmarks, SSO apps and routes. Members get the categories they see in the directory plus those of their own apps.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -6387,7 +6882,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read"
       }
     },
     "/api/v1/admin/app-routes": {
@@ -6423,10 +6940,33 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       },
       "post": {
-        "description": "Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.",
+        "description": "Creates the route and its Portal entry; it takes effect at once (the gateway configuration is compiled in the same transaction). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -6508,7 +7048,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/networks": {
@@ -6584,12 +7146,28 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/app-routes/networks/{id}/delete": {
       "post": {
-        "description": "Removes an approved network, never refused while routes use it: routes no other network covers stay saved but are left out of the gateway configuration (sync status network_not_approved), as GET …/deletion lists.",
+        "description": "Removes an approved network, never refused while routes use it: routes no other network covers stay saved but are left out of the gateway configuration (sync status network_not_approved), as GET …/deletion lists.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -6652,12 +7230,27 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/app-routes/networks/{id}/deletion": {
       "get": {
-        "description": "What removing this approved network changes. Nothing changes.",
+        "description": "What removing this approved network changes. Nothing changes.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -6710,12 +7303,27 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/app-routes/probe": {
       "post": {
-        "description": "Queues a reachability check of an upstream (validated like a route upstream) for every online gateway. Limited to 10 per minute per person and 60 per minute in all.",
+        "description": "Queues a reachability check of an upstream (validated like a route upstream) for every online gateway. Limited to 10 per minute per person and 60 per minute in all.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -6777,12 +7385,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/probe/{id}": {
       "get": {
-        "description": "A probe's results; only the person who queued it, or an administrator.",
+        "description": "A probe's results; only the person who queued it, or an administrator.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -6835,13 +7465,35 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/publish": {
       "post": {
         "deprecated": true,
-        "description": "Deprecated no-op, kept so older CLIs keep working: every route change takes effect when it is saved. Answers with the current configuration version (compiling first when a deployment setting changed).",
+        "description": "Deprecated no-op, kept so older CLIs keep working: every route change takes effect when it is saved. Answers with the current configuration version (compiling first when a deployment setting changed).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -6893,12 +7545,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/sync": {
       "get": {
-        "description": "Where the gateways stand: the newest configuration version and access generation, and what each agent acked. With `since` (a previous `cursor`) it waits up to 20 s for a change and answers 204 when there was none.",
+        "description": "Where the gateways stand: the newest configuration version and access generation, and what each agent acked. With `since` (a previous `cursor`) it waits up to 20 s for a change and answers 204 when there was none.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -6944,12 +7618,27 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/app-routes/{id}": {
       "patch": {
-        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.",
+        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7049,12 +7738,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/access-preview": {
       "post": {
-        "description": "What the gateway would decide for this person, path and method right now, with the reasons in order. Uses the same rule matcher as the gateway.",
+        "description": "What the gateway would decide for this person, path and method right now, with the reasons in order. Uses the same rule matcher as the gateway.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7117,7 +7828,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read"
       }
     },
     "/api/v1/admin/app-routes/{id}/access-requests": {
@@ -7195,12 +7928,35 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/app-routes/{id}/access-requests/{requestId}/approve": {
       "post": {
-        "description": "Adds the person to the guest list and emails them the app's address.",
+        "description": "Adds the person to the guest list and emails them the app's address.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7292,12 +8048,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/access-requests/{requestId}/decline": {
       "post": {
-        "description": "Declines; the person may ask again after 7 days.",
+        "description": "Declines; the person may ask again after 7 days.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7369,12 +8147,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/delete": {
       "post": {
-        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Like every change it takes effect at once.",
+        "description": "Deletes the route and its entry. A linked sign-in app stays (unlinked) unless deleteSso is set; deleting it needs the right to manage that app too. Like every change it takes effect at once.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7437,7 +8237,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/externals": {
@@ -7504,10 +8326,33 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限"
       },
       "put": {
-        "description": "External people's sign-in settings for the route; the stay is at most 30 days.",
+        "description": "External people's sign-in settings for the route; the stay is at most 30 days.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7580,12 +8425,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/externals/patterns": {
       "post": {
-        "description": "Adds an allow or deny rule: `*@example.edu`, `*@*.example.edu` or one address. `*@*` and single-label domains are refused.",
+        "description": "Adds an allow or deny rule: `*@example.edu`, `*@*.example.edu` or one address. `*@*` and single-label domains are refused.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7693,7 +8560,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/externals/patterns/{patternId}/delete": {
@@ -7769,12 +8658,35 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/app-routes/{id}/guests": {
       "get": {
-        "description": "The guest list: everyone admitted, by invitation, approval, pattern or by hand.",
+        "description": "The guest list: everyone admitted, by invitation, approval, pattern or by hand.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7873,10 +8785,32 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       },
       "post": {
-        "description": "Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.",
+        "description": "Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：每小時 20 次（每人）；每天 50 次（每個路由）",
         "parameters": [
           {
             "schema": {
@@ -7980,8 +8914,77 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "guest-invite",
+            "limit": 20,
+            "windowSeconds": 3600,
+            "per": "user"
+          },
+          {
+            "name": "guest-invite-route",
+            "limit": 50,
+            "windowSeconds": 86400,
+            "per": "route"
+          }
+        ]
       }
     },
     "/api/v1/admin/app-routes/{id}/guests/{grantId}": {
@@ -8067,12 +9070,35 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/app-routes/{id}/guests/{grantId}/delete": {
       "post": {
-        "description": "Removes the entry (and its sessions). A pattern may let the person in again; revoke to keep them out.",
+        "description": "Removes the entry (and its sessions). A pattern may let the person in again; revoke to keep them out.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8144,12 +9170,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/guests/{grantId}/restore": {
       "post": {
-        "description": "Lets a revoked guest in again.",
+        "description": "Lets a revoked guest in again.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8221,12 +9269,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/guests/{grantId}/revoke": {
       "post": {
-        "description": "Revokes the guest: signed out at once, and kept as a denial (a pattern cannot let them back in).",
+        "description": "Revokes the guest: signed out at once, and kept as a denial (a pattern cannot let them back in).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8298,12 +9368,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/guests/{grantId}/sessions/revoke": {
       "post": {
-        "description": "Signs the guest out of this app on every device.",
+        "description": "Signs the guest out of this app on every device.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8375,12 +9467,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "外部人員"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "guests:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "guests:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/heartbeat": {
       "post": {
-        "description": "Keeps a leased route alive and records when its computer was last seen. A TEMPORARY lease is extended to 120 s from now. 410 means the route was deleted (on the web, by a CLI, or because its lease expired), so the caller must stop rather than create it again; 409 not_leased means it is no longer leased.",
+        "description": "Keeps a leased route alive and records when its computer was last seen. A TEMPORARY lease is extended to 120 s from now. 410 means the route was deleted (on the web, by a CLI, or because its lease expired), so the caller must stop rather than create it again; 409 not_leased means it is no longer leased.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8453,12 +9567,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/history": {
       "get": {
-        "description": "The route's revisions, newest first, 20 at a time (up to 50 are kept, for 180 days).",
+        "description": "The route's revisions, newest first, 20 at a time (up to 50 are kept, for 180 days).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8522,12 +9658,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read"
       }
     },
     "/api/v1/admin/app-routes/{id}/revert": {
       "post": {
-        "description": "復原 and 還原成這個版本: puts the fields changed after `toRevision` back as they were then, as a new revision that takes effect at once. Validated again like any change (networks and blocks may have changed since). 409 when the route is no longer at `expectedRevision`.",
+        "description": "復原 and 還原成這個版本: puts the fields changed after `toRevision` back as they were then, as a new revision that takes effect at once. Validated again like any change (networks and blocks may have changed since). 409 when the route is no longer at `expectedRevision`.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8627,7 +9785,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/service-tokens": {
@@ -8694,10 +9874,26 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "post": {
-        "description": "Creates a service token for this route; the secret is shown once.",
+        "description": "Creates a service token for this route; the secret is shown once.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8770,7 +9966,22 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke": {
@@ -8846,7 +10057,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/rotate": {
@@ -8932,12 +10159,28 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/app-routes/{id}/sessions/revoke": {
       "post": {
-        "description": "「登出所有人」: ends every member and external person's session on this app at once; they sign in again on the next visit.",
+        "description": "「登出所有人」: ends every member and external person's session on this app at once; they sign in again on the next visit.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -8990,12 +10233,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/app-routes/{id}/sso": {
       "post": {
-        "description": "Links an OIDC/SAML app to the route so both are one catalog entry. The app keeps its client and sign-in roles; it is no longer listed on its own.",
+        "description": "Links an OIDC/SAML app to the route so both are one catalog entry. The app keeps its client and sign-in roles; it is no longer listed on its own.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -9078,12 +10343,27 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/app-routes/{id}/sso/unlink": {
       "post": {
-        "description": "Separates the route and its sign-in app again; the app keeps its client and appears on its own.",
+        "description": "Separates the route and its sign-in app again; the app keeps its client and appears on its own.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -9136,7 +10416,22 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/apps": {
@@ -9202,7 +10497,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       },
       "get": {
         "parameters": [
@@ -9254,7 +10572,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}": {
@@ -9340,13 +10681,77 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每小時 120 次（每人）"
       }
     },
     "/api/v1/admin/apps/{id}/delete": {
       "post": {
-        "description": "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too, which takes effect at once like every route change.",
+        "description": "Deletes the app with everything GET …/deletion lists. A route-backed app's route is deleted too, which takes effect at once like every route change.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -9399,12 +10804,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/apps/{id}/deletion": {
       "get": {
-        "description": "What deleting this app removes and what stays. Nothing changes.",
+        "description": "What deleting this app removes and what stays. Nothing changes.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -9457,7 +10884,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read"
       }
     },
     "/api/v1/admin/apps/{id}/disable": {
@@ -9524,7 +10973,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}/enable": {
@@ -9601,7 +11073,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}/icon": {
@@ -9729,11 +11224,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -9748,7 +11266,44 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "icon-upload",
+            "limit": 5,
+            "windowSeconds": 60,
+            "per": "user"
+          },
+          {
+            "name": "icon-upload-all",
+            "limit": 20,
+            "windowSeconds": 60,
+            "per": "site"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 5 次（每人）；每分鐘 20 次（全站）"
       }
     },
     "/api/v1/admin/apps/{id}/icon/remove": {
@@ -9844,7 +11399,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}/links": {
@@ -9904,7 +11482,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       },
       "post": {
         "parameters": [
@@ -9989,7 +11590,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}/links/order": {
@@ -10069,7 +11693,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}/links/{linkId}": {
@@ -10155,7 +11802,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}/links/{linkId}/delete": {
@@ -10221,12 +11891,35 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/apps/{id}/owner-candidates": {
       "get": {
-        "description": "Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and team roles (all for administrators, the ones held for others), matched by name.",
+        "description": "Who the app may be handed to (its owner or an administrator asks): active accounts that can use lab services, matched by name or username, at most 20; and team roles (all for administrators, the ones held for others), matched by name.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -10288,12 +11981,34 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read"
       }
     },
     "/api/v1/admin/apps/{id}/position": {
       "put": {
-        "description": "Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.",
+        "description": "Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -10366,7 +12081,29 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/apps/{id}/sso": {
@@ -10463,7 +12200,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "put": {
         "parameters": [
@@ -10549,11 +12302,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -10568,7 +12344,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "sso-request",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 10 次（每人）"
       }
     },
     "/api/v1/admin/apps/{id}/sso/revoke": {
@@ -10666,11 +12466,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -10685,7 +12508,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "sso-request",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 10 次（每人）"
       }
     },
     "/api/v1/admin/apps/{id}/sso/rotate": {
@@ -10783,11 +12630,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -10802,7 +12672,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "sso-request",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 10 次（每人）"
       }
     },
     "/api/v1/admin/apps/{id}/sso/secret": {
@@ -10900,11 +12794,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -10919,12 +12836,36 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "sso-request",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 10 次（每人）"
       }
     },
     "/api/v1/admin/roles": {
       "get": {
-        "description": "Team roles (newest first), then the fixed system roles.",
+        "description": "Team roles (newest first), then the fixed system roles.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -10956,10 +12897,25 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       },
       "post": {
-        "description": "Creates a team role. Its key is generated (`team:` and 8 hex digits) and never changes; the name may.",
+        "description": "Creates a team role. Its key is generated (`team:` and 8 hex digits) and never changes; the name may.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -11011,12 +12967,27 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/roles/{id}": {
       "get": {
-        "description": "A role with its members and the apps it owns.",
+        "description": "A role with its members and the apps it owns.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -11069,10 +13040,25 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       },
       "patch": {
-        "description": "Renames a team role (its key stays).",
+        "description": "Renames a team role (its key stays).\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）",
         "parameters": [
           {
             "schema": {
@@ -11144,13 +13130,69 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
       }
     },
     "/api/v1/admin/roles/{id}/delete": {
       "post": {
-        "description": "Deletes a team role, as GET …/deletion describes. Never refused for what uses it; system roles cannot be deleted.",
+        "description": "Deletes a team role, as GET …/deletion describes. Never refused for what uses it; system roles cannot be deleted.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）",
         "parameters": [
           {
             "schema": {
@@ -11212,13 +13254,69 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ]
       }
     },
     "/api/v1/admin/roles/{id}/deletion": {
       "get": {
-        "description": "What deleting a team role changes: its members lose it; apps it owns become administrator-managed; it leaves the access, directory, mailbox and link rules that name it (a route limited to it alone then admits no members until roles are chosen again).",
+        "description": "What deleting a team role changes: its members lose it; apps it owns become administrator-managed; it leaves the access, directory, mailbox and link rules that name it (a route limited to it alone then admits no members until roles are chosen again).\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -11281,12 +13379,27 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/roles/{id}/members": {
       "post": {
-        "description": "Puts a person in a team role. Takes effect on their next request: apps the role owns, routes limited to it.",
+        "description": "Puts a person in a team role. Takes effect on their next request: apps the role owns, routes limited to it.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -11369,12 +13482,27 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/roles/{id}/members/{userId}": {
       "delete": {
-        "description": "Takes a person out of a team role; managing its apps ends at once.",
+        "description": "Takes a person out of a team role; managing its apps ends at once.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -11456,7 +13584,22 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/route-drafts": {
@@ -11495,7 +13638,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       },
       "post": {
         "requestBody": {
@@ -11559,7 +13725,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/route-drafts/options": {
@@ -11595,7 +13784,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       }
     },
     "/api/v1/admin/route-drafts/preview": {
@@ -11671,7 +13883,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       }
     },
     "/api/v1/admin/route-drafts/{id}": {
@@ -11758,12 +13993,35 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
       }
     },
     "/api/v1/admin/users": {
       "get": {
-        "description": "Accounts, 50 per page. Filters combine; `total` counts every matching account. With `sort=name` or `oldest` the cursor still pages through the same order.",
+        "description": "Accounts, 50 per page. Filters combine; `total` counts every matching account. With `sort=name` or `oldest` the cursor still pages through the same order.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -11873,7 +14131,22 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       },
       "post": {
         "requestBody": {
@@ -11926,8 +14199,71 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "member-invite",
+            "limit": 20,
+            "windowSeconds": 3600,
+            "per": "user"
+          },
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人）；每小時 120 次（每人）"
       }
     },
     "/api/v1/admin/users/{id}": {
@@ -11984,7 +14320,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "patch": {
         "parameters": [
@@ -12068,8 +14420,65 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）"
       }
     },
     "/api/v1/admin/users/{id}/email": {
@@ -12116,10 +14525,26 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "post": {
-        "description": "Administrators, with a recent sign-in. Mails a confirmation link to the new address; the change applies only when the recipient confirms.",
+        "description": "Administrators, with a recent sign-in. Mails a confirmation link to the new address; the change applies only when the recipient confirms.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每 10 分鐘 30 次（每個來源 IP）",
         "parameters": [
           {
             "schema": {
@@ -12203,11 +14628,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -12222,7 +14670,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "email-link",
+            "limit": 30,
+            "windowSeconds": 600,
+            "per": "ip"
+          }
+        ]
       }
     },
     "/api/v1/admin/users/{id}/invitation": {
@@ -12290,11 +14761,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -12309,7 +14803,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "member-invite",
+            "limit": 20,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 20 次（每人）"
       }
     },
     "/api/v1/admin/users/{id}/mfa/reset": {
@@ -12375,8 +14893,65 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "admin-notice",
+            "limit": 120,
+            "windowSeconds": 3600,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）"
       }
     },
     "/api/v1/admin/users/{id}/security": {
@@ -12433,7 +15008,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/admin/users/{id}/username": {
@@ -12520,7 +15111,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/apps": {
@@ -12549,12 +15156,35 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       }
     },
     "/api/v1/apps/me": {
       "get": {
-        "description": "The app this service token belongs to, who may sign in to it, and the token.",
+        "description": "The app this service token belongs to, who may sign in to it, and the token.\n\n**呼叫方式**：服務權杖　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -12607,12 +15237,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用目錄 API"
+        ],
+        "security": [
+          {
+            "routeServiceToken": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "route_token"
+        ]
       }
     },
     "/api/v1/apps/me/users": {
       "get": {
-        "description": "Everyone who can open the app now, by `sub`, up to 200 at a time. `updatedSince` lists only people whose details changed since then.",
+        "description": "Everyone who can open the app now, by `sub`, up to 200 at a time. `updatedSince` lists only people whose details changed since then.\n\n**呼叫方式**：服務權杖　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -12699,12 +15340,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用目錄 API"
+        ],
+        "security": [
+          {
+            "routeServiceToken": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "route_token"
+        ]
       }
     },
     "/api/v1/apps/me/users/lookup": {
       "post": {
-        "description": "Up to 100 `sub`s and 100 emails in one request (counts as one). Emails match only people in scope.",
+        "description": "Up to 100 `sub`s and 100 emails in one request (counts as one). Emails match only people in scope.\n\n**呼叫方式**：服務權杖　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -12767,12 +15419,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用目錄 API"
+        ],
+        "security": [
+          {
+            "routeServiceToken": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "route_token"
+        ]
       }
     },
     "/api/v1/apps/me/users/{sub}": {
       "get": {
-        "description": "One person by `sub` (the identity header's). 404 when they cannot open the app and it has not seen them in the last 90 days, exactly as for an unknown `sub`.",
+        "description": "One person by `sub` (the identity header's). 404 when they cannot open the app and it has not seen them in the last 90 days, exactly as for an unknown `sub`.\n\n**呼叫方式**：服務權杖　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -12839,7 +15502,18 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用目錄 API"
+        ],
+        "security": [
+          {
+            "routeServiceToken": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "route_token"
+        ]
       }
     },
     "/api/v1/apps/{id}/favorite": {
@@ -12906,7 +15580,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/apps/{id}/icon": {
@@ -12964,7 +15654,17 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {}
+        ],
+        "x-hsulab-callers": [
+          "anyone"
+        ],
+        "description": "**呼叫方式**：不需登入　**限流**：不限"
       }
     },
     "/api/v1/apps/{id}/opened": {
@@ -13021,12 +15721,28 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/cli/automation/challenge": {
       "post": {
-        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.",
+        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -13058,12 +15774,21 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {}
+        ],
+        "x-hsulab-callers": [
+          "anyone"
+        ]
       }
     },
     "/api/v1/cli/config": {
       "get": {
-        "description": "Public CLI bootstrap: OIDC issuer, the built-in client ID and the resource indicators to request.",
+        "description": "Public CLI bootstrap: OIDC issuer, the built-in client ID and the resource indicators to request.\n\n**呼叫方式**：不需登入　**限流**：不限",
         "responses": {
           "200": {
             "description": "OK",
@@ -13075,7 +15800,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {}
+        ],
+        "x-hsulab-callers": [
+          "anyone"
+        ]
       }
     },
     "/api/v1/me": {
@@ -13101,7 +15835,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "profile:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "profile:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限"
       }
     },
     "/api/v1/me/access-tokens": {
@@ -13157,7 +15914,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "post": {
         "requestBody": {
@@ -13221,7 +15994,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/access-tokens/{id}/revoke": {
@@ -13288,7 +16077,401 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/me/api-tokens": {
+      "get": {
+        "description": "My API tokens (active and ended), newest first.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      },
+      "post": {
+        "description": "Creates an API token; the secret is in the answer only. Needs a recent identity check. 409 `too_many_tokens` at 20 active tokens.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewApiToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/me/api-tokens/{id}/revoke": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/me/api-tokens/{id}/rotate": {
+      "post": {
+        "description": "A new secret, shown once. The old one keeps working for `overlapHours` (0–24); needs a recent identity check.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateApiToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "權杖"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/me/client-errors": {
@@ -13409,24 +16592,67 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "client-error",
+            "limit": 5,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：每分鐘 5 次（每人）"
       }
     },
     "/api/v1/me/connect-token": {
       "post": {
         "tags": [
-          "connect-bridge"
+          "Connect 橋接"
         ],
-        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.",
+        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 30 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -13479,11 +16705,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -13498,7 +16747,27 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "connect-token",
+            "limit": 30,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
       }
     },
     "/api/v1/me/directory-settings": {
@@ -13524,7 +16793,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "put": {
         "requestBody": {
@@ -13568,7 +16853,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/email": {
@@ -13594,10 +16895,26 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "post": {
-        "description": "Needs a recent sign-in. Sends a code to the new address; nothing changes until it is verified.",
+        "description": "Needs a recent sign-in. Sends a code to the new address; nothing changes until it is verified.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每 10 分鐘 30 次（每個來源 IP）；每 10 分鐘 600 次（全站）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -13670,11 +16987,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -13689,7 +17029,36 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "email-link",
+            "limit": 30,
+            "windowSeconds": 600,
+            "per": "ip"
+          },
+          {
+            "name": "email-link-all",
+            "limit": 600,
+            "windowSeconds": 600,
+            "per": "site"
+          }
+        ]
       }
     },
     "/api/v1/me/email/verify": {
@@ -13754,8 +17123,65 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "email-link",
+            "limit": 30,
+            "windowSeconds": 600,
+            "per": "ip"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每 10 分鐘 30 次（每個來源 IP）"
       }
     },
     "/api/v1/me/identities": {
@@ -13784,7 +17210,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/identities/{provider}/unlink": {
@@ -13844,7 +17286,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/mfa": {
@@ -13870,7 +17328,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/mfa/recovery-codes": {
@@ -13916,7 +17390,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/mfa/totp/confirm": {
@@ -13982,7 +17472,19 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
       }
     },
     "/api/v1/me/mfa/totp/disable": {
@@ -14018,7 +17520,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/mfa/totp/setup": {
@@ -14074,7 +17592,19 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
       }
     },
     "/api/v1/me/nas": {
@@ -14175,11 +17705,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -14194,7 +17747,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
       }
     },
     "/api/v1/me/nas/password": {
@@ -14271,11 +17848,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -14290,7 +17890,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
       }
     },
     "/api/v1/me/nas/password-strength": {
@@ -14378,11 +18002,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -14397,7 +18044,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-strength",
+            "limit": 20,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 20 次（每人）"
       }
     },
     "/api/v1/me/nas/password/reveal": {
@@ -14534,16 +18205,63 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
       }
     },
     "/api/v1/me/nas/password/reveal/options": {
@@ -14600,16 +18318,63 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
       }
     },
     "/api/v1/me/nas/password/vault": {
@@ -14755,16 +18520,63 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
       }
     },
     "/api/v1/me/nas/password/vault/options": {
@@ -14821,16 +18633,63 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
       }
     },
     "/api/v1/me/notification-preferences": {
@@ -14856,7 +18715,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "put": {
         "requestBody": {
@@ -14900,7 +18775,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/onboarding": {
@@ -14926,7 +18817,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "put": {
         "requestBody": {
@@ -14980,7 +18887,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/passkeys": {
@@ -15009,7 +18932,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/passkeys/options": {
@@ -15066,7 +19005,19 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
       }
     },
     "/api/v1/me/passkeys/verify": {
@@ -15192,7 +19143,19 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser"
+        ],
+        "description": "**呼叫方式**：瀏覽器　**限流**：不限"
       }
     },
     "/api/v1/me/passkeys/{id}": {
@@ -15259,7 +19222,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/passkeys/{id}/revoke": {
@@ -15316,7 +19295,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/push-subscriptions": {
@@ -15382,7 +19377,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/push-subscriptions/{id}": {
@@ -15450,7 +19461,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       },
       "delete": {
         "parameters": [
@@ -15485,7 +19512,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/push-subscriptions/{id}/test": {
@@ -15533,11 +19576,34 @@
             }
           },
           "429": {
-            "description": "OK",
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
                 }
               }
             }
@@ -15552,7 +19618,31 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "notification-test",
+            "limit": 1,
+            "windowSeconds": 30,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每 30 秒 1 次（每人）"
       }
     },
     "/api/v1/me/reauth": {
@@ -15578,7 +19668,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/reauth/email/start": {
@@ -15624,7 +19730,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/reauth/email/verify": {
@@ -15670,7 +19792,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/reauth/mfa/verify": {
@@ -15726,7 +19864,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/reauth/passkey/options": {
@@ -15798,12 +19952,28 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/reauth/passkey/verify": {
       "post": {
-        "description": "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2); its `expiresAt` may not outlive this session (`sessionExpiresAt` of the options). The re-bind is optional: when the document names this challenge but is refused, or the Passkey cannot sign, re-verification still succeeds with `sessionKeyBound: false`. `invalid_session_key` only when the document does not name this challenge.",
+        "description": "確認是你本人 with a Passkey. With `sessionKey`, the same assertion also re-binds this browser's session key (hsulab-connect PROTOCOL §12.3.2); its `expiresAt` may not outlive this session (`sessionExpiresAt` of the options). The re-bind is optional: when the document names this challenge but is refused, or the Passkey cannot sign, re-verification still succeeds with `sessionKeyBound: false`. `invalid_session_key` only when the document does not name this challenge.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -15845,7 +20015,22 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "內部"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/me/sessions": {
@@ -15874,7 +20059,30 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "profile:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "profile:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限"
       }
     },
     "/api/v1/me/sessions/revoke-all": {
@@ -15900,7 +20108,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/sessions/{id}/revoke": {
@@ -15947,7 +20171,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
     "/api/v1/me/username": {
@@ -16023,7 +20263,23 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     }
   }

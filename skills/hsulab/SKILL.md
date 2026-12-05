@@ -66,6 +66,26 @@ Some Portal actions (OIDC/SAML settings, client secrets, NAS access) need an ide
 the last five minutes and fail with `recent_login_required` (exit 4). Ask the user to run
 `hsulab auth verify`, then retry within five minutes.
 
+Scripts and CI use an API 權杖 instead of a sign-in: with `HSULAB_TOKEN=hsp_…` set, the CLI sends it to the
+Portal API (`auth status` shows `credential: api_token`). It works only for Portal API commands within the
+token's scopes; the website API (`site …`), HsuLab Connect (`machine`, `connect`, `ssh`), Passkey signing and
+`auth verify` need the signed-in session and fail with `session_required` (exit 3). `insufficient_scope`
+(exit 4) names the missing scope. Never print or log a token.
+
+```sh
+hsulab token scopes                           # what a token may be allowed to do
+hsulab token create --name ci-deploy --scope apps:read --scope apps:write --expires 90d   # secret shown once
+hsulab token list                             # --all: everyone's (administrators)
+hsulab token rotate ci-deploy --overlap 1     # new secret; the old works 1 more hour
+hsulab token revoke ci-deploy                 # asks; stops working at once
+```
+
+A token lasts at most a year (the Portal reminds its owner 7 days before), never has administrator rights,
+and automation accounts can't have one. Creating or rotating needs `hsulab auth verify` within five minutes;
+managing tokens needs the session, not a token. Ask the user before creating one, and tell them to store the
+secret in their CI's secret store: it is shown only once. Route access tokens for a hosted service are
+`hsulab route tokens …`, not API 權杖.
+
 Install, if missing:
 
 ```sh

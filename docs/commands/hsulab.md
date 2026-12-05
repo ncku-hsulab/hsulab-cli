@@ -37,6 +37,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 * [hsulab route](hsulab_route.md)	 - Manage Portal app routes (gateway hostnames)
 * [hsulab site](hsulab_site.md)	 - Write and manage website content
 * [hsulab ssh](hsulab_ssh.md)	 - SSH to HsuLab machines through HsuLab Connect
+* [hsulab token](hsulab_token.md)	 - Manage your API tokens (API 權杖) for scripts and CI
 * [hsulab update](hsulab_update.md)	 - Install the latest release of the CLI
 * [hsulab user](hsulab_user.md)	 - Manage Portal accounts and roles (administrators)
 * [hsulab version](hsulab_version.md)	 - Show the CLI version

@@ -167,8 +167,20 @@ func (c *Client) decodeError(_ Request, res *Response) error {
 		e.Exit, e.Hint = clierr.ExitAuth, msg.T("hint_login")
 	case http.StatusForbidden:
 		e.Exit = clierr.ExitForbidden
-		if code == "recent_login_required" {
+		switch code {
+		case "recent_login_required":
 			e.Hint = msg.T("hint_recent_login")
+		case "api_token_not_allowed":
+			// An API 權杖 (HSULAB_TOKEN) reached an endpoint that only a signed-in session may use.
+			e.Exit, e.Message, e.Hint = clierr.ExitAuth, msg.T("api_token_not_allowed"), msg.T("hint_api_token_not_allowed")
+		case "insufficient_scope":
+			var body struct {
+				Scope string `json:"scope"`
+			}
+			_ = json.Unmarshal(res.Body, &body)
+			e.Message, e.Hint = msg.T("insufficient_scope", body.Scope), msg.T("hint_insufficient_scope", body.Scope)
+		case "automation_account":
+			e.Message = msg.T("automation_no_api_tokens")
 		}
 	case http.StatusNotFound:
 		e.Exit = clierr.ExitNotFound

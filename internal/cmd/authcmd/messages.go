@@ -38,4 +38,14 @@ var msg = i18n.Register("authcmd", i18n.Catalog{
 	"reason_key_mismatch":      {En: "key mismatch", Zh: "金鑰不符"},
 	"reason_link_shape":        {En: "unexpected link", Zh: "連結格式不符"},
 	"reason_unknown":           {En: "unknown reason", Zh: "未知原因"},
+	// HSULAB_TOKEN
+	"what_verify":          {En: "auth verify", Zh: "auth verify"},
+	"what_access_token":    {En: "auth token", Zh: "auth token"},
+	"what_signed_in_step":  {En: "This step", Zh: "這個步驟"},
+	"label_credential":     {En: "Credential", Zh: "使用的憑證"},
+	"credential_session":   {En: "signed-in session", Zh: "登入的工作階段"},
+	"credential_token":     {En: "API token %s (from %s)", Zh: "API 權杖 %s（來自 %s）"},
+	"label_note":           {En: "Note", Zh: "注意"},
+	"token_mode_note":      {En: "Portal API only; the website API, HsuLab Connect and Passkey signing need hsulab auth login", Zh: "只能用在 Portal API；網站 API、HsuLab Connect 與 Passkey 簽署需要 hsulab auth login"},
+	"login_with_env_token": {En: "%s is set: commands keep using that API token instead of this sign-in until you unset it.", Zh: "已設定 %s：在取消設定之前，指令仍會使用那個 API 權杖，而不是這次登入。"},
 })

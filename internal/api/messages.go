@@ -3,16 +3,21 @@ package api
 import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("api", i18n.Catalog{
-	"service_Portal":     {En: "the Portal", Zh: "Portal"},
-	"service_website":    {En: "the website", Zh: "網站"},
-	"unreachable":        {En: "Can't reach %s: %v", Zh: "無法連到%s：%v"},
-	"refused":            {En: "The request was refused by %s (%s).", Zh: "%s拒絕了這個請求（%s）。"},
-	"more_problems":      {En: "%d more", Zh: "另有 %d 項"},
-	"hint_login":         {En: "run `hsulab auth login`", Zh: "請執行 hsulab auth login"},
-	"hint_recent_login":  {En: "this needs a sign-in from the last 5 minutes: run `hsulab auth verify`, then retry", Zh: "這個操作需要 5 分鐘內的登入：先執行 hsulab auth verify 再重試"},
-	"hint_conflict":      {En: "read the object again and retry with its current version", Zh: "請重新讀取後，以最新版本再試一次"},
-	"hint_retry_after":   {En: "retry after %ss", Zh: "請 %s 秒後再試"},
-	"hint_retry_after_n": {En: "retry after %ds", Zh: "請 %d 秒後再試"},
+	"service_Portal":             {En: "the Portal", Zh: "Portal"},
+	"service_website":            {En: "the website", Zh: "網站"},
+	"unreachable":                {En: "Can't reach %s: %v", Zh: "無法連到%s：%v"},
+	"refused":                    {En: "The request was refused by %s (%s).", Zh: "%s拒絕了這個請求（%s）。"},
+	"more_problems":              {En: "%d more", Zh: "另有 %d 項"},
+	"hint_login":                 {En: "run `hsulab auth login`", Zh: "請執行 hsulab auth login"},
+	"api_token_not_allowed":      {En: "An API token can't do this; it needs a signed-in session", Zh: "API 權杖不能做這件事，需要登入的工作階段"},
+	"hint_api_token_not_allowed": {En: "unset HSULAB_TOKEN and run hsulab auth login", Zh: "取消設定 HSULAB_TOKEN，再執行 hsulab auth login"},
+	"insufficient_scope":         {En: "The API token lacks the %s scope", Zh: "API 權杖沒有 %s 權限"},
+	"hint_insufficient_scope":    {En: "create a token that includes it: hsulab token create --scope %s …", Zh: "建立包含這項權限的權杖：hsulab token create --scope %s …"},
+	"automation_no_api_tokens":   {En: "Automation accounts can't have API tokens", Zh: "自動化帳號不能建立 API 權杖"},
+	"hint_recent_login":          {En: "this needs a sign-in from the last 5 minutes: run `hsulab auth verify`, then retry", Zh: "這個操作需要 5 分鐘內的登入：先執行 hsulab auth verify 再重試"},
+	"hint_conflict":              {En: "read the object again and retry with its current version", Zh: "請重新讀取後，以最新版本再試一次"},
+	"hint_retry_after":           {En: "retry after %ss", Zh: "請 %s 秒後再試"},
+	"hint_retry_after_n":         {En: "retry after %ds", Zh: "請 %d 秒後再試"},
 
 	// Codes the servers send without a message.
 	"code_invalid_request":   {En: "The request is not valid.", Zh: "請求的內容不正確。"},

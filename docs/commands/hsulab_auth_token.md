@@ -6,6 +6,7 @@ Print a short-lived access token for scripts
 
 Print a short-lived (about five minutes) bearer token for the Portal or website API.
 Prefer `hsulab api`, which refreshes tokens automatically. Treat the output as a secret.
+For a long-lived token for scripts and CI, create an API 權杖 with `hsulab token create`.
 
 ```
 hsulab auth token [flags]

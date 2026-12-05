@@ -3400,6 +3400,116 @@
       "operations": []
     },
     {
+      "path": "hsulab token",
+      "use": "token",
+      "short": "Manage your API tokens (API 權杖) for scripts and CI",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab token create",
+      "use": "create --name \u003cname\u003e --scope \u003cscope\u003e… [--expires 90d]",
+      "short": "Create an API token; the secret is shown once",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "expires",
+          "usage": "when it ends: days (90, 90d), weeks (12w) or 1y; at most a year (default: the Portal's)",
+          "default": ""
+        },
+        {
+          "name": "name",
+          "usage": "a name you will recognize, e.g. the script or CI job (required)",
+          "default": ""
+        },
+        {
+          "name": "scope",
+          "usage": "what the token may do, repeatable (hsulab token scopes lists them)",
+          "default": "[]"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/me/api-tokens",
+        "POST /api/v1/me/api-tokens"
+      ]
+    },
+    {
+      "path": "hsulab token list",
+      "use": "list",
+      "short": "List your API tokens, active and ended",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "administrators: everyone's tokens (active, and ended in the last 30 days)",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/api-tokens",
+        "GET /api/v1/me/api-tokens"
+      ]
+    },
+    {
+      "path": "hsulab token revoke",
+      "use": "revoke \u003cid|name|prefix\u003e",
+      "short": "Revoke a token; it stops working at once",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "administrators: revoke anyone's token",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/api-tokens",
+        "GET /api/v1/me/api-tokens",
+        "POST /api/v1/admin/api-tokens/{id}/revoke",
+        "POST /api/v1/me/api-tokens/{id}/revoke"
+      ]
+    },
+    {
+      "path": "hsulab token rotate",
+      "use": "rotate \u003cid|name|prefix\u003e",
+      "short": "Give a token a new secret; the old one keeps working for a while",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "overlap",
+          "usage": "hours the old secret keeps working (0–24)",
+          "default": "1"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/me/api-tokens",
+        "POST /api/v1/me/api-tokens/{id}/rotate"
+      ]
+    },
+    {
+      "path": "hsulab token scopes",
+      "use": "scopes",
+      "short": "List the scopes a token can have",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "GET /api/v1/me/api-tokens"
+      ]
+    },
+    {
       "path": "hsulab update",
       "use": "update",
       "short": "Install the latest release of the CLI",
