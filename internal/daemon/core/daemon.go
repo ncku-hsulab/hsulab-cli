@@ -450,13 +450,23 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 	case *controlv1.Envelope_Welcome:
 		// Welcome is only valid once per session; ignore repeats.
 	case *controlv1.Envelope_Policy:
+		// PolicyResult tells Connect where the policy stands (PROTOCOL.md 6): the dashboard's 已生效
+		// waits for it. Without it appliedPolicyVersion stayed empty and every change read 「等待確認」.
 		if _, err := d.deps.Policy.Accept(b.Policy.Envelope, d.deps.Now()); err != nil {
 			// The last good policy stays in force. The code is logged, not sent as free text.
-			d.deps.Log.Warn("policy rejected", "code", policy.CodeOf(err))
+			code := policy.CodeOf(err)
+			d.deps.Log.Warn("policy rejected", "code", code)
+			version, _ := d.deps.Policy.Version()
+			send(&controlv1.Envelope{Body: &controlv1.Envelope_PolicyResult{PolicyResult: &controlv1.PolicyResult{
+				Version: version, Ok: false, ErrorCode: code,
+			}}})
 		} else {
 			version, _ := d.deps.Policy.Version()
 			d.deps.Log.Info("policy accepted", "version", version)
 			d.recheckStreams() // Hook: open streams are checked against the new policy.
+			send(&controlv1.Envelope{Body: &controlv1.Envelope_PolicyResult{PolicyResult: &controlv1.PolicyResult{
+				Version: version, Ok: true,
+			}}})
 		}
 	case *controlv1.Envelope_Revocations:
 		items := make([]policystore.Revocation, 0, len(b.Revocations.Items))
