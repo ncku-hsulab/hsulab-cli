@@ -13,6 +13,7 @@ func TestSigstoreCacheWithoutHome(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "")
 	t.Setenv("AppData", "")
+	t.Setenv("USERPROFILE", "")
 	got := sigstoreCache()
 	if !strings.HasPrefix(got, os.TempDir()) || filepath.Base(got) != "hsulab-sigstore" {
 		t.Fatalf("got %q", got)
