@@ -114,7 +114,8 @@ func TestSetupLeavesOtherHostsUnchanged(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ssh -G %s: %v\n%s", host, err, out)
 		}
-		return string(out)
+		// Windows OpenSSH ends lines with CRLF.
+		return strings.ReplaceAll(string(out), "\r\n", "\n")
 	}
 	before := map[string]string{}
 	for _, h := range hosts {
@@ -128,12 +129,16 @@ func TestSetupLeavesOtherHostsUnchanged(t *testing.T) {
 	}
 	// The block applies to HsuLab hosts, ahead of the user's Host * (ssh keeps the first value).
 	own := resolve(installed, "gpu-lab.ssh.hsulab.internal")
-	for _, want := range []string{
+	wants := []string{
 		"proxycommand /usr/bin/true ssh proxy %h %p %r",
 		"stricthostkeychecking true",
-		"identitiesonly yes",
 		"userknownhostsfile " + testKeyDir + "/known_hosts",
-	} {
+	}
+	// The Match exec section needs /usr/bin/true to run, which Windows does not have.
+	if runtime.GOOS != "windows" {
+		wants = append(wants, "identitiesonly yes")
+	}
+	for _, want := range wants {
 		if !strings.Contains(own, want+"\n") {
 			t.Errorf("ssh -G for a HsuLab host lacks %q:\n%s", want, own)
 		}
