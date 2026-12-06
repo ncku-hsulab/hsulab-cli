@@ -1654,6 +1654,66 @@ func (e LinkedIdentityProvider) Valid() bool {
 	}
 }
 
+// Defines values for MeKind.
+const (
+	MeKindAUTOMATION MeKind = "AUTOMATION"
+	MeKindPERSON     MeKind = "PERSON"
+)
+
+// Valid indicates whether the value is a known member of the MeKind enum.
+func (e MeKind) Valid() bool {
+	switch e {
+	case MeKindAUTOMATION:
+		return true
+	case MeKindPERSON:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeNasTier.
+const (
+	MeNasTierADMIN       MeNasTier = "ADMIN"
+	MeNasTierLessThannil MeNasTier = "<nil>"
+	MeNasTierMEMBER      MeNasTier = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the MeNasTier enum.
+func (e MeNasTier) Valid() bool {
+	switch e {
+	case MeNasTierADMIN:
+		return true
+	case MeNasTierLessThannil:
+		return true
+	case MeNasTierMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeStatus.
+const (
+	MeStatusACTIVE   MeStatus = "ACTIVE"
+	MeStatusDISABLED MeStatus = "DISABLED"
+	MeStatusPENDING  MeStatus = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the MeStatus enum.
+func (e MeStatus) Valid() bool {
+	switch e {
+	case MeStatusACTIVE:
+		return true
+	case MeStatusDISABLED:
+		return true
+	case MeStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NasAccountStatus.
 const (
 	NasAccountStatusACTIVE   NasAccountStatus = "ACTIVE"
@@ -2449,6 +2509,216 @@ func (e SignInApprovalRequestState) Valid() bool {
 	}
 }
 
+// Defines values for TabBarConsole.
+const (
+	TabBarConsoleAdmin          TabBarConsole = "/admin"
+	TabBarConsoleAdminapps      TabBarConsole = "/admin/apps"
+	TabBarConsoleAdminaudit     TabBarConsole = "/admin/audit"
+	TabBarConsoleAdminconnect   TabBarConsole = "/admin/connect"
+	TabBarConsoleAdminmailboxes TabBarConsole = "/admin/mailboxes"
+	TabBarConsoleAdminnas       TabBarConsole = "/admin/nas"
+	TabBarConsoleAdminsync      TabBarConsole = "/admin/sync"
+	TabBarConsoleAdminsystem    TabBarConsole = "/admin/system"
+	TabBarConsoleAdmintokens    TabBarConsole = "/admin/tokens"
+	TabBarConsoleAdminusers     TabBarConsole = "/admin/users"
+	TabBarConsoleDocs           TabBarConsole = "/docs"
+	TabBarConsoleEmpty          TabBarConsole = "/"
+	TabBarConsoleStatus         TabBarConsole = "/status"
+)
+
+// Valid indicates whether the value is a known member of the TabBarConsole enum.
+func (e TabBarConsole) Valid() bool {
+	switch e {
+	case TabBarConsoleAdmin:
+		return true
+	case TabBarConsoleAdminapps:
+		return true
+	case TabBarConsoleAdminaudit:
+		return true
+	case TabBarConsoleAdminconnect:
+		return true
+	case TabBarConsoleAdminmailboxes:
+		return true
+	case TabBarConsoleAdminnas:
+		return true
+	case TabBarConsoleAdminsync:
+		return true
+	case TabBarConsoleAdminsystem:
+		return true
+	case TabBarConsoleAdmintokens:
+		return true
+	case TabBarConsoleAdminusers:
+		return true
+	case TabBarConsoleDocs:
+		return true
+	case TabBarConsoleEmpty:
+		return true
+	case TabBarConsoleStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TabBarWorkspace.
+const (
+	TabBarWorkspaceAccount       TabBarWorkspace = "/account"
+	TabBarWorkspaceAnnouncements TabBarWorkspace = "/announcements"
+	TabBarWorkspaceCli           TabBarWorkspace = "/cli"
+	TabBarWorkspaceConnect       TabBarWorkspace = "/connect"
+	TabBarWorkspaceDocs          TabBarWorkspace = "/docs"
+	TabBarWorkspaceEmpty         TabBarWorkspace = "/"
+	TabBarWorkspaceMailbox       TabBarWorkspace = "/mailbox"
+	TabBarWorkspaceServicesapps  TabBarWorkspace = "/services/apps"
+	TabBarWorkspaceStatus        TabBarWorkspace = "/status"
+)
+
+// Valid indicates whether the value is a known member of the TabBarWorkspace enum.
+func (e TabBarWorkspace) Valid() bool {
+	switch e {
+	case TabBarWorkspaceAccount:
+		return true
+	case TabBarWorkspaceAnnouncements:
+		return true
+	case TabBarWorkspaceCli:
+		return true
+	case TabBarWorkspaceConnect:
+		return true
+	case TabBarWorkspaceDocs:
+		return true
+	case TabBarWorkspaceEmpty:
+		return true
+	case TabBarWorkspaceMailbox:
+		return true
+	case TabBarWorkspaceServicesapps:
+		return true
+	case TabBarWorkspaceStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TabBarUpdate0Context.
+const (
+	Workspace TabBarUpdate0Context = "workspace"
+)
+
+// Valid indicates whether the value is a known member of the TabBarUpdate0Context enum.
+func (e TabBarUpdate0Context) Valid() bool {
+	switch e {
+	case Workspace:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TabBarUpdate0Tabs.
+const (
+	TabBarUpdate0TabsAccount       TabBarUpdate0Tabs = "/account"
+	TabBarUpdate0TabsAnnouncements TabBarUpdate0Tabs = "/announcements"
+	TabBarUpdate0TabsCli           TabBarUpdate0Tabs = "/cli"
+	TabBarUpdate0TabsConnect       TabBarUpdate0Tabs = "/connect"
+	TabBarUpdate0TabsDocs          TabBarUpdate0Tabs = "/docs"
+	TabBarUpdate0TabsEmpty         TabBarUpdate0Tabs = "/"
+	TabBarUpdate0TabsMailbox       TabBarUpdate0Tabs = "/mailbox"
+	TabBarUpdate0TabsServicesapps  TabBarUpdate0Tabs = "/services/apps"
+	TabBarUpdate0TabsStatus        TabBarUpdate0Tabs = "/status"
+)
+
+// Valid indicates whether the value is a known member of the TabBarUpdate0Tabs enum.
+func (e TabBarUpdate0Tabs) Valid() bool {
+	switch e {
+	case TabBarUpdate0TabsAccount:
+		return true
+	case TabBarUpdate0TabsAnnouncements:
+		return true
+	case TabBarUpdate0TabsCli:
+		return true
+	case TabBarUpdate0TabsConnect:
+		return true
+	case TabBarUpdate0TabsDocs:
+		return true
+	case TabBarUpdate0TabsEmpty:
+		return true
+	case TabBarUpdate0TabsMailbox:
+		return true
+	case TabBarUpdate0TabsServicesapps:
+		return true
+	case TabBarUpdate0TabsStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TabBarUpdate1Context.
+const (
+	Console TabBarUpdate1Context = "console"
+)
+
+// Valid indicates whether the value is a known member of the TabBarUpdate1Context enum.
+func (e TabBarUpdate1Context) Valid() bool {
+	switch e {
+	case Console:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TabBarUpdate1Tabs.
+const (
+	TabBarUpdate1TabsAdmin          TabBarUpdate1Tabs = "/admin"
+	TabBarUpdate1TabsAdminapps      TabBarUpdate1Tabs = "/admin/apps"
+	TabBarUpdate1TabsAdminaudit     TabBarUpdate1Tabs = "/admin/audit"
+	TabBarUpdate1TabsAdminconnect   TabBarUpdate1Tabs = "/admin/connect"
+	TabBarUpdate1TabsAdminmailboxes TabBarUpdate1Tabs = "/admin/mailboxes"
+	TabBarUpdate1TabsAdminnas       TabBarUpdate1Tabs = "/admin/nas"
+	TabBarUpdate1TabsAdminsync      TabBarUpdate1Tabs = "/admin/sync"
+	TabBarUpdate1TabsAdminsystem    TabBarUpdate1Tabs = "/admin/system"
+	TabBarUpdate1TabsAdmintokens    TabBarUpdate1Tabs = "/admin/tokens"
+	TabBarUpdate1TabsAdminusers     TabBarUpdate1Tabs = "/admin/users"
+	TabBarUpdate1TabsDocs           TabBarUpdate1Tabs = "/docs"
+	TabBarUpdate1TabsEmpty          TabBarUpdate1Tabs = "/"
+	TabBarUpdate1TabsStatus         TabBarUpdate1Tabs = "/status"
+)
+
+// Valid indicates whether the value is a known member of the TabBarUpdate1Tabs enum.
+func (e TabBarUpdate1Tabs) Valid() bool {
+	switch e {
+	case TabBarUpdate1TabsAdmin:
+		return true
+	case TabBarUpdate1TabsAdminapps:
+		return true
+	case TabBarUpdate1TabsAdminaudit:
+		return true
+	case TabBarUpdate1TabsAdminconnect:
+		return true
+	case TabBarUpdate1TabsAdminmailboxes:
+		return true
+	case TabBarUpdate1TabsAdminnas:
+		return true
+	case TabBarUpdate1TabsAdminsync:
+		return true
+	case TabBarUpdate1TabsAdminsystem:
+		return true
+	case TabBarUpdate1TabsAdmintokens:
+		return true
+	case TabBarUpdate1TabsAdminusers:
+		return true
+	case TabBarUpdate1TabsDocs:
+		return true
+	case TabBarUpdate1TabsEmpty:
+		return true
+	case TabBarUpdate1TabsStatus:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateAppRouteAccess.
 const (
 	UpdateAppRouteAccessPUBLIC   UpdateAppRouteAccess = "PUBLIC"
@@ -2847,13 +3117,13 @@ func (e GetApiV1AdminAppRoutesIdGuestsParamsStatus) Valid() bool {
 
 // Defines values for GetApiV1AdminAppsParamsOwner.
 const (
-	Me GetApiV1AdminAppsParamsOwner = "me"
+	GetApiV1AdminAppsParamsOwnerMe GetApiV1AdminAppsParamsOwner = "me"
 )
 
 // Valid indicates whether the value is a known member of the GetApiV1AdminAppsParamsOwner enum.
 func (e GetApiV1AdminAppsParamsOwner) Valid() bool {
 	switch e {
-	case Me:
+	case GetApiV1AdminAppsParamsOwnerMe:
 		return true
 	default:
 		return false
@@ -4418,6 +4688,29 @@ type LinkedIdentity struct {
 // LinkedIdentityProvider defines model for LinkedIdentity.Provider.
 type LinkedIdentityProvider string
 
+// Me defines model for Me.
+type Me struct {
+	DisplayName      string              `json:"displayName"`
+	Email            openapi_types.Email `json:"email"`
+	Id               openapi_types.UUID  `json:"id"`
+	Kind             *MeKind             `json:"kind,omitempty"`
+	NasTier          *MeNasTier          `json:"nasTier"`
+	RecoveryRequired *bool               `json:"recoveryRequired,omitempty"`
+	Roles            []string            `json:"roles"`
+	Status           MeStatus            `json:"status"`
+	TabBar           TabBar              `json:"tabBar"`
+	Username         string              `json:"username"`
+}
+
+// MeKind defines model for Me.Kind.
+type MeKind string
+
+// MeNasTier defines model for Me.NasTier.
+type MeNasTier string
+
+// MeStatus defines model for Me.Status.
+type MeStatus string
+
 // MfaStatus defines model for MfaStatus.
 type MfaStatus struct {
 	Available              bool       `json:"available"`
@@ -5095,14 +5388,15 @@ type SaveOnboardingOutcome string
 
 // Session defines model for Session.
 type Session struct {
-	ApprovedBy *string            `json:"approvedBy"`
-	AuthMethod SessionAuthMethod  `json:"authMethod"`
-	CreatedAt  time.Time          `json:"createdAt"`
-	Current    bool               `json:"current"`
-	Device     string             `json:"device"`
-	ExpiresAt  time.Time          `json:"expiresAt"`
-	Id         openapi_types.UUID `json:"id"`
-	IpAddress  *string            `json:"ipAddress"`
+	AcceptsSignInRequests *bool              `json:"acceptsSignInRequests"`
+	ApprovedBy            *string            `json:"approvedBy"`
+	AuthMethod            SessionAuthMethod  `json:"authMethod"`
+	CreatedAt             time.Time          `json:"createdAt"`
+	Current               bool               `json:"current"`
+	Device                string             `json:"device"`
+	ExpiresAt             time.Time          `json:"expiresAt"`
+	Id                    openapi_types.UUID `json:"id"`
+	IpAddress             *string            `json:"ipAddress"`
 }
 
 // SessionAuthMethod defines model for Session.AuthMethod.
@@ -5157,6 +5451,52 @@ type SignInApprovalRequest struct {
 
 // SignInApprovalRequestState defines model for SignInApprovalRequest.State.
 type SignInApprovalRequestState string
+
+// SignInRequestsSwitch defines model for SignInRequestsSwitch.
+type SignInRequestsSwitch struct {
+	Accepts bool `json:"accepts"`
+}
+
+// TabBar defines model for TabBar.
+type TabBar struct {
+	Console   []TabBarConsole   `json:"console"`
+	Workspace []TabBarWorkspace `json:"workspace"`
+}
+
+// TabBarConsole defines model for TabBar.Console.
+type TabBarConsole string
+
+// TabBarWorkspace defines model for TabBar.Workspace.
+type TabBarWorkspace string
+
+// TabBarUpdate defines model for TabBarUpdate.
+type TabBarUpdate struct {
+	union json.RawMessage
+}
+
+// TabBarUpdate0 defines model for TabBarUpdate.0.
+type TabBarUpdate0 struct {
+	Context TabBarUpdate0Context `json:"context"`
+	Tabs    []TabBarUpdate0Tabs  `json:"tabs"`
+}
+
+// TabBarUpdate0Context defines model for TabBarUpdate.0.Context.
+type TabBarUpdate0Context string
+
+// TabBarUpdate0Tabs defines model for TabBarUpdate.0.Tabs.
+type TabBarUpdate0Tabs string
+
+// TabBarUpdate1 defines model for TabBarUpdate.1.
+type TabBarUpdate1 struct {
+	Context TabBarUpdate1Context `json:"context"`
+	Tabs    []TabBarUpdate1Tabs  `json:"tabs"`
+}
+
+// TabBarUpdate1Context defines model for TabBarUpdate.1.Context.
+type TabBarUpdate1Context string
+
+// TabBarUpdate1Tabs defines model for TabBarUpdate.1.Tabs.
+type TabBarUpdate1Tabs string
 
 // TotpCode defines model for TotpCode.
 type TotpCode struct {
@@ -5672,11 +6012,6 @@ type PutApiV1MeSecurityDeviceApprovalJSONBody struct {
 	Enabled bool `json:"enabled"`
 }
 
-// PutApiV1MeSessionsCurrentSignInRequestsJSONBody defines body for PutApiV1MeSessionsCurrentSignInRequests for application/json ContentType.
-type PutApiV1MeSessionsCurrentSignInRequestsJSONBody struct {
-	Accepts bool `json:"accepts"`
-}
-
 // PostApiV1AdminAccessTokensJSONRequestBody defines body for PostApiV1AdminAccessTokens for application/json ContentType.
 type PostApiV1AdminAccessTokensJSONRequestBody = NewServiceToken
 
@@ -5811,6 +6146,9 @@ type PostApiV1CliAutomationChallengeJSONRequestBody = AutomationChallengeRequest
 // PostApiV1MeAccessTokensJSONRequestBody defines body for PostApiV1MeAccessTokens for application/json ContentType.
 type PostApiV1MeAccessTokensJSONRequestBody = NewAccessToken
 
+// PostApiV1MeAccessTokensIdRotateJSONRequestBody defines body for PostApiV1MeAccessTokensIdRotate for application/json ContentType.
+type PostApiV1MeAccessTokensIdRotateJSONRequestBody = RotateAccessToken
+
 // PostApiV1MeApiTokensJSONRequestBody defines body for PostApiV1MeApiTokens for application/json ContentType.
 type PostApiV1MeApiTokensJSONRequestBody = NewApiToken
 
@@ -5881,13 +6219,19 @@ type PostApiV1MeReauthPasskeyVerifyJSONRequestBody = PasskeyAssertion
 type PutApiV1MeSecurityDeviceApprovalJSONRequestBody PutApiV1MeSecurityDeviceApprovalJSONBody
 
 // PutApiV1MeSessionsCurrentSignInRequestsJSONRequestBody defines body for PutApiV1MeSessionsCurrentSignInRequests for application/json ContentType.
-type PutApiV1MeSessionsCurrentSignInRequestsJSONRequestBody PutApiV1MeSessionsCurrentSignInRequestsJSONBody
+type PutApiV1MeSessionsCurrentSignInRequestsJSONRequestBody = SignInRequestsSwitch
+
+// PutApiV1MeSessionsIdSignInRequestsJSONRequestBody defines body for PutApiV1MeSessionsIdSignInRequests for application/json ContentType.
+type PutApiV1MeSessionsIdSignInRequestsJSONRequestBody = SignInRequestsSwitch
 
 // PostApiV1MeSignInRequestsIdApproveJSONRequestBody defines body for PostApiV1MeSignInRequestsIdApprove for application/json ContentType.
 type PostApiV1MeSignInRequestsIdApproveJSONRequestBody = SignInApprovalAssertion
 
 // PostApiV1MeSignInRequestsIdOptionsJSONRequestBody defines body for PostApiV1MeSignInRequestsIdOptions for application/json ContentType.
 type PostApiV1MeSignInRequestsIdOptionsJSONRequestBody = SignInApprovalNumber
+
+// PutApiV1MeTabBarJSONRequestBody defines body for PutApiV1MeTabBar for application/json ContentType.
+type PutApiV1MeTabBarJSONRequestBody = TabBarUpdate
 
 // PostApiV1MeUsernameJSONRequestBody defines body for PostApiV1MeUsername for application/json ContentType.
 type PostApiV1MeUsernameJSONRequestBody = ChangeUsername
@@ -7677,6 +8021,68 @@ func (t ApplicationSsoSettings) MarshalJSON() ([]byte, error) {
 }
 
 func (t *ApplicationSsoSettings) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsTabBarUpdate0 returns the union data inside the TabBarUpdate as a TabBarUpdate0
+func (t TabBarUpdate) AsTabBarUpdate0() (TabBarUpdate0, error) {
+	var body TabBarUpdate0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTabBarUpdate0 overwrites any union data inside the TabBarUpdate as the provided TabBarUpdate0
+func (t *TabBarUpdate) FromTabBarUpdate0(v TabBarUpdate0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTabBarUpdate0 performs a merge with any union data inside the TabBarUpdate, using the provided TabBarUpdate0
+func (t *TabBarUpdate) MergeTabBarUpdate0(v TabBarUpdate0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTabBarUpdate1 returns the union data inside the TabBarUpdate as a TabBarUpdate1
+func (t TabBarUpdate) AsTabBarUpdate1() (TabBarUpdate1, error) {
+	var body TabBarUpdate1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTabBarUpdate1 overwrites any union data inside the TabBarUpdate as the provided TabBarUpdate1
+func (t *TabBarUpdate) FromTabBarUpdate1(v TabBarUpdate1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTabBarUpdate1 performs a merge with any union data inside the TabBarUpdate, using the provided TabBarUpdate1
+func (t *TabBarUpdate) MergeTabBarUpdate1(v TabBarUpdate1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t TabBarUpdate) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *TabBarUpdate) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

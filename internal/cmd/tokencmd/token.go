@@ -45,9 +45,10 @@ needs a recent identity check (hsulab auth verify).`,
   HSULAB_TOKEN=hsp_… hsulab app list
   hsulab token list
   hsulab token rotate ci-deploy
+  hsulab token revoke-previous ci-deploy
   hsulab token revoke ci-deploy`,
 	}
-	cmd.AddCommand(newListCmd(f), newScopesCmd(f), newCreateCmd(f), newRotateCmd(f), newRevokeCmd(f))
+	cmd.AddCommand(newListCmd(f), newScopesCmd(f), newCreateCmd(f), newRotateCmd(f), newRevokePreviousCmd(f), newRevokeCmd(f))
 	return cmd
 }
 
@@ -322,8 +323,11 @@ func newRotateCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "rotate <id|name|prefix>",
 		Short: "Give a token a new secret; the old one keeps working for a while",
 		Long: `Give the token a new secret, shown once. The old secret keeps working for --overlap hours (0–24,
-default 1), long enough to update the CI secret. Scopes and the end date stay. Needs a recent identity
-check.`,
+default 24), long enough to update the CI secret; rotating again ends the older one at once. When
+every script has the new secret, end the old one: hsulab token revoke-previous. Scopes and the end
+date stay. Needs a recent identity check (hsulab auth verify).`,
+		Example: `  hsulab token rotate ci-deploy
+  hsulab token rotate ci-deploy --overlap 2 --yes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if overlap < 0 || overlap > 24 {
@@ -340,18 +344,72 @@ check.`,
 			if err := cmdutil.ConfirmCtx(cmd.Context(), f.IOStreams, yes, msg.T("confirm_rotate", tok.Name, overlap)); err != nil {
 				return err
 			}
+			// Left out, the Portal's default overlap (24 hours) applies.
+			body := map[string]int{}
+			if cmd.Flags().Changed("overlap") {
+				body["overlapHours"] = overlap
+			}
 			created := &portal.CreatedApiToken{}
 			if err := c.Do(cmd.Context(), api.Request{
-				Method: http.MethodPost, Path: mePath + "/" + tok.Id.String() + "/rotate", Body: map[string]int{"overlapHours": overlap},
+				Method: http.MethodPost, Path: mePath + "/" + tok.Id.String() + "/rotate", Body: body,
 			}, created); err != nil {
 				return err
 			}
 			return printSecret(f, created, "label_rotated")
 		},
 	}
-	cmd.Flags().IntVar(&overlap, "overlap", 1, "hours the old secret keeps working (0–24)")
+	cmd.Flags().IntVar(&overlap, "overlap", 24, "hours the old secret keeps working (0–24)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+func newRevokePreviousCmd(f *cmdutil.Factory) *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:   "revoke-previous <id|name|prefix>",
+		Short: "End a rotated token's old secret now",
+		Long: `After hsulab token rotate, the old secret keeps working until the time rotate printed. Once every
+script uses the new secret, end the old one now. The new secret is not affected.`,
+		Example: `  hsulab token revoke-previous ci-deploy`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := client(f)
+			if err != nil {
+				return err
+			}
+			tok, err := find(cmd.Context(), c, args[0], false)
+			if err != nil {
+				return err
+			}
+			if tok.PreviousValidUntil == nil || !tok.PreviousValidUntil.After(f.Now()) {
+				return noPrevious(tok.Name)
+			}
+			if err := cmdutil.ConfirmCtx(cmd.Context(), f.IOStreams, yes, msg.T("confirm_revoke_previous", tok.Name, when(tok.PreviousValidUntil))); err != nil {
+				return err
+			}
+			updated := &portal.ApiToken{}
+			if err := c.Do(cmd.Context(), api.Request{Method: http.MethodPost, Path: mePath + "/" + tok.Id.String() + "/revoke-previous"}, updated); err != nil {
+				if api.IsCode(err, "not_found") {
+					return noPrevious(tok.Name)
+				}
+				return err
+			}
+			printer, err := f.Printer()
+			if err != nil {
+				return err
+			}
+			return printer.Print(updated, func(t *output.Table) {
+				t.Field(msg.T("label_previous"), msg.T("previous_ended", tok.Name))
+			})
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	return cmd
+}
+
+// noPrevious is the answer when a token has no old secret that still works.
+func noPrevious(name string) error {
+	return &clierr.Error{Exit: clierr.ExitNotFound, Code: "no_previous_secret", Message: msg.T("no_previous", name)}
 }
 
 func newRevokeCmd(f *cmdutil.Factory) *cobra.Command {

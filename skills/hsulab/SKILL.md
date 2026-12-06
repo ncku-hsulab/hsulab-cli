@@ -76,7 +76,8 @@ token's scopes; the website API (`site …`), HsuLab Connect (`machine`, `connec
 hsulab token scopes                           # what a token may be allowed to do
 hsulab token create --name ci-deploy --scope apps:read --scope apps:write --expires 90d   # secret shown once
 hsulab token list                             # --all: everyone's (administrators)
-hsulab token rotate ci-deploy --overlap 1     # new secret; the old works 1 more hour
+hsulab token rotate ci-deploy                 # new secret; the old works 24 more hours (--overlap 0–24)
+hsulab token revoke-previous ci-deploy        # asks; ends the old secret now, once scripts use the new one
 hsulab token revoke ci-deploy                 # asks; stops working at once
 ```
 

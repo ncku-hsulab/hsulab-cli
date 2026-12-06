@@ -3477,6 +3477,24 @@
       ]
     },
     {
+      "path": "hsulab token revoke-previous",
+      "use": "revoke-previous \u003cid|name|prefix\u003e",
+      "short": "End a rotated token's old secret now",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/me/api-tokens",
+        "POST /api/v1/me/api-tokens/{id}/revoke-previous"
+      ]
+    },
+    {
       "path": "hsulab token rotate",
       "use": "rotate \u003cid|name|prefix\u003e",
       "short": "Give a token a new secret; the old one keeps working for a while",
@@ -3485,7 +3503,7 @@
         {
           "name": "overlap",
           "usage": "hours the old secret keeps working (0–24)",
-          "default": "1"
+          "default": "24"
         },
         {
           "name": "yes",

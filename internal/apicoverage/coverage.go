@@ -109,7 +109,8 @@ var Portal = map[string][]string{
 	"POST /api/v1/apps/{id}/favorite":                    {"hsulab app favorite"},
 	"GET /api/v1/admin/app-categories":                   {"hsulab app categories"},
 	"PUT /api/v1/admin/apps/{id}/position":               {"hsulab app order"},
-	"GET /api/v1/me/api-tokens":                          {"hsulab token list", "hsulab token scopes", "hsulab token create", "hsulab token rotate", "hsulab token revoke"},
+	"GET /api/v1/me/api-tokens":                          {"hsulab token list", "hsulab token scopes", "hsulab token create", "hsulab token rotate", "hsulab token revoke-previous", "hsulab token revoke"},
+	"POST /api/v1/me/api-tokens/{id}/revoke-previous":    {"hsulab token revoke-previous"},
 	"POST /api/v1/me/api-tokens":                         {"hsulab token create"},
 	"POST /api/v1/me/api-tokens/{id}/rotate":             {"hsulab token rotate"},
 	"POST /api/v1/me/api-tokens/{id}/revoke":             {"hsulab token revoke"},
@@ -176,6 +177,13 @@ var PortalExceptions = []Exception{
 	{"* /api/v1/me/onboarding", "web-only: Portal onboarding state"},
 	{"* /api/v1/me/directory-settings", "web-only: Portal directory display preference"},
 	{"* /api/v1/me/notification-preferences", "web-only: Portal notification preferences"},
+	{"* /api/v1/me/tab-bar", "web-only: phone tab bar preference"},
+	{"PUT /api/v1/me/sessions/{id}/sign-in-requests", "web-only: 接收登入請求 per device, set in 裝置與工作階段"},
+	// Portal signin-ux (2026-12-06), not yet in a command: ending the old secret of other rotated tokens.
+	{"POST /api/v1/me/access-tokens/{id}/rotate", "not yet in CLI: rotating an app access token as its member owner (pending, Portal signin-ux)"},
+	{"POST /api/v1/me/access-tokens/{id}/revoke-previous", "not yet in CLI: pending, Portal signin-ux"},
+	{"POST /api/v1/admin/access-tokens/{id}/revoke-previous", "not yet in CLI: pending, Portal signin-ux (hsulab app token rotate covers rotation)"},
+	{"POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke-previous", "not yet in CLI: pending, Portal signin-ux (hsulab route tokens rotate covers rotation)"},
 	// Administration of people, outside apps.
 	{"* /api/v1/admin/users/{id}/email", "not in CLI scope (2026-12-04 decision): admin user management outside apps"},
 	{"PATCH /api/v1/admin/users/{id}/username", "not in CLI scope (2026-12-04 decision): admin user management outside apps"},

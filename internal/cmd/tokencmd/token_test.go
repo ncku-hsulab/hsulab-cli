@@ -33,6 +33,9 @@ type fakePortal struct {
 	rotated map[string]any
 	revoked []string
 	recent  bool // a recent identity check; create and rotate need one
+	// previous is ci-deploy's previousValidUntil in the list ("" means none); revokedPrev counts revoke-previous calls.
+	previous    string
+	revokedPrev int
 }
 
 func tokenJSON(name, expires string, revoked bool) string {
@@ -71,7 +74,22 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	list := `{"items":[` + tokenJSON("ci-deploy", "2027-03-01T00:00:00Z", false) + `,` + strings.Replace(tokenJSON("old", "2026-01-01T00:00:00Z", true), tokID, "6e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", 1) + `],
 		"scopes":[{"scope":"apps:read","label":"讀取應用","detail":"列出與查看應用"},{"scope":"apps:write","label":"管理應用","detail":"建立與修改應用"},{"scope":"status:read","label":"服務狀態","detail":"讀取服務狀態"}],
 		"maxDays":365,"defaultDays":90,"maxActive":20}`
+	if p.previous != "" {
+		list = strings.Replace(list, `"previousValidUntil":null`, `"previousValidUntil":"`+p.previous+`"`, 1)
+	}
 	switch {
+	case r.Method == http.MethodPost && r.URL.Path == mePath+"/"+tokID+"/revoke-previous":
+		if p.previous == "" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":"not_found"}`)
+			return
+		}
+		p.revokedPrev++
+		p.previous = ""
+		_, _ = io.WriteString(w, tokenJSON("ci-deploy", "2027-03-01T00:00:00Z", false))
+	case r.Method == http.MethodPost && r.URL.Path == mePath+"/"+tokID+"/rotate" && !p.recent:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":"recent_login_required"}`)
 	case r.Method == http.MethodGet && (r.URL.Path == mePath || r.URL.Path == adminPath):
 		_, _ = io.WriteString(w, list)
 	case r.Method == http.MethodPost && r.URL.Path == mePath:
@@ -186,6 +204,48 @@ func TestRotateAndRevokeByName(t *testing.T) {
 	}
 	if len(p.revoked) != 2 || p.revoked[0] != mePath+"/"+tokID+"/revoke" || p.revoked[1] != adminPath+"/"+tokID+"/revoke" {
 		t.Fatalf("revoked %v", p.revoked)
+	}
+}
+
+// Without --overlap the Portal's default (24 hours) applies; a stale sign-in gets the auth verify hint.
+func TestRotateDefaultOverlapAndRecentCheck(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	p := &fakePortal{recent: true}
+	env := cmdtest.New(t, p, nil)
+	env.Factory.Output.Format = "table"
+	if err := env.Run(NewCmd, "rotate", "ci-deploy", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, sent := p.rotated["overlapHours"]; sent {
+		t.Fatalf("overlapHours sent without --overlap: %v", p.rotated)
+	}
+	if !strings.Contains(env.Out.String(), secret) || !strings.Contains(env.Out.String(), "works until") {
+		t.Fatalf("rotate must show the secret and when the old one ends:\n%s", env.Out)
+	}
+	p.recent = false
+	err := env.Run(NewCmd, "rotate", "ci-deploy", "--yes")
+	if err == nil || err.Code != "recent_login_required" || !strings.Contains(err.Hint, "hsulab auth verify") {
+		t.Fatalf("got %+v", err)
+	}
+}
+
+func TestRevokePrevious(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	p := &fakePortal{}
+	env := cmdtest.New(t, p, nil)
+	env.Factory.Now = func() time.Time { return time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC) }
+	if err := env.Run(NewCmd, "revoke-previous", "ci-deploy", "--yes"); err == nil || err.Code != "no_previous_secret" {
+		t.Fatalf("no old secret: %v", err)
+	}
+	p.previous = "2026-12-07T00:00:00Z"
+	if err := env.Run(NewCmd, "revoke-previous", "ci-deploy"); err == nil || err.Exit != clierr.ExitUsage {
+		t.Fatalf("revoke-previous asks first: %v", err)
+	}
+	if err := env.Run(NewCmd, "revoke-previous", "ci-deploy", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if p.revokedPrev != 1 {
+		t.Fatalf("revoke-previous calls %d", p.revokedPrev)
 	}
 }
 
