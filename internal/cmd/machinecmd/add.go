@@ -15,6 +15,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
@@ -188,7 +189,7 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			def = nameFromHostname(host)
 		}
 	} else {
-		exe, err := os.Executable()
+		exe, err := elevate.Executable()
 		if err != nil {
 			return err
 		}

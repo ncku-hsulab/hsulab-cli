@@ -1,6 +1,6 @@
 ## hsulab machine reset-lock
 
-Re-pin this machine after you reset signing (sudo)
+Re-pin this machine after you reset signing
 
 ### Synopsis
 
@@ -9,8 +9,9 @@ the next policy version with your new chain as the only signer, and this compute
 machine into that chain. Both are sent to HsuLab Connect. The command shows the machine words and the
 signer-chain words first, and asks for confirmation.
 
-It runs as your normal user: it needs a sign-in made within the last five minutes (hsulab auth login). Only the
-machine-key signature runs with sudo, which asks for the password.
+Run it as your normal user, without sudo: it needs your sign-in made within the last five minutes (hsulab auth
+login). Only the machine-key signature runs as root; the command asks sudo for it, which asks for the password.
+Started with sudo anyway, it runs as the person who ran sudo and keeps only that step as root.
 
 ```
 hsulab machine reset-lock [flags]

@@ -1785,7 +1785,7 @@
     {
       "path": "hsulab machine reset-lock",
       "use": "reset-lock",
-      "short": "Re-pin this machine after you reset signing (sudo)",
+      "short": "Re-pin this machine after you reset signing",
       "aliases": [],
       "flags": [
         {

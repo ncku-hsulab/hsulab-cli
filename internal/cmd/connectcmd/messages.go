@@ -4,7 +4,7 @@ import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("connectcmd", i18n.Catalog{
 	"daemon_not_running":  {En: "hsulabd isn't running", Zh: "hsulabd 沒有在執行"},
-	"daemon_install_unix": {En: "Start it with `sudo hsulab daemon install`", Zh: "執行 `sudo hsulab daemon install` 啟動"},
+	"daemon_install_unix": {En: "Start it with `hsulab daemon install`", Zh: "執行 `hsulab daemon install` 啟動"},
 	"daemon_install_win":  {En: "Open PowerShell with “Run as administrator” and run `hsulab daemon install`", Zh: "用「以系統管理員身分執行」開啟 PowerShell，再執行 `hsulab daemon install`"},
 	"bad_machine_name":    {En: "Machine names use only letters, digits and hyphens", Zh: "機器名稱只能使用英文字母、數字與連字號"},
 	"bad_service_names":   {En: "Service and machine names use only letters, digits and hyphens", Zh: "服務與機器名稱只能使用英文字母、數字與連字號"},

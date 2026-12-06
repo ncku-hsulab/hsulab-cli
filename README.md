@@ -29,6 +29,10 @@ when `cosign` is available. Set `HSULAB_VERSION` to pin a release and `HSULAB_IN
 choose the directory. With Go installed, `go install github.com/ncku-hsulab/hsulab-cli/cmd/hsulab@latest`
 works as well.
 
+Run `hsulab` as yourself, never as `sudo hsulab`: sudo searches only its own `secure_path`, which does
+not include `~/.local/bin`, so it answers "command not found". Commands that need root, such as
+`hsulab machine add` and `hsulab machine reset-lock`, ask sudo themselves for that one step.
+
 Update in place with `hsulab update`. Updates are verified (see [Releases](docs/RELEASING.md))
 and never installed automatically; interactive terminals show a notice at most once a day.
 
