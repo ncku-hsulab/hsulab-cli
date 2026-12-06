@@ -277,7 +277,7 @@ func (d *Daemon) connectOnce(ctx context.Context) error {
 		return err
 	}
 	if p, ok := sess.(*transport.Path); ok {
-		go d.logUpgrades(ctx, p)
+		go d.logUpgrades(ctx, p.Upgrades())
 	}
 	defer func() { _ = sess.Close() }()
 	return d.serve(ctx, sess)
@@ -407,13 +407,18 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 }
 
 // logUpgrades records when a re-probe moved the session to a faster carrier. Control-stream
-// migration (Hello with resume, PROTOCOL §12.1) waits for the proto fields from S4.
-func (d *Daemon) logUpgrades(ctx context.Context, p *transport.Path) {
+// migration (Hello with resume, PROTOCOL §12.1) waits for the proto fields from S4. The path
+// closes the channel when the session ends; ctx is the daemon's, so that is where this stops
+// (a closed channel read in a loop spun a core and flooded the journal, 2026-12-06).
+func (d *Daemon) logUpgrades(ctx context.Context, upgrades <-chan transport.Kind) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case k := <-p.Upgrades():
+		case k, ok := <-upgrades:
+			if !ok {
+				return
+			}
 			d.deps.Log.Info("relay path upgraded", "transport", k)
 		}
 	}
