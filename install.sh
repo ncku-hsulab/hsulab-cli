@@ -96,3 +96,4 @@ if [ "${HSULAB_NO_COMPLETION:-}" != 1 ]; then
 	"$install_dir/hsulab" completion install --auto || true
 fi
 printf 'Next: hsulab auth login\n'
+printf 'Run hsulab as yourself, without sudo: it asks for sudo when a step needs it.\n'

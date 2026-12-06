@@ -15,6 +15,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 	"github.com/ncku-hsulab/hsulab-cli/internal/update"
 )
@@ -43,7 +44,7 @@ func refreshCompletions(ctx context.Context, executable string) ([]string, error
 func applyError(err error, goos string) error {
 	var nw *update.NotWritableError
 	if errors.As(err, &nw) {
-		hint := msg.T("hint_not_writable_unix")
+		hint := msg.T("hint_not_writable_unix", selfPath())
 		if goos == "windows" {
 			hint = msg.T("hint_not_writable_windows", installPS1)
 		}
@@ -120,4 +121,13 @@ rewritten by the new version.`,
 	cmd.Flags().BoolVar(&check, "check", false, "only report whether an update is available")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+// selfPath is this binary's absolute path for the sudo hint: `sudo hsulab` is "command not found" when sudo's
+// secure_path does not include the folder hsulab is in.
+func selfPath() string {
+	if exe, err := elevate.Executable(); err == nil {
+		return exe
+	}
+	return "hsulab"
 }

@@ -8,7 +8,7 @@ const installPS1 = "irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli
 var msg = i18n.Register("updatecmd", i18n.Catalog{
 	"not_writable":           {En: "Update failed: no permission to write %s", Zh: "更新失敗：沒有寫入 %s 的權限"},
 	"update_failed":          {En: "Update failed: %v", Zh: "更新失敗：%v"},
-	"hint_not_writable_unix": {En: "run `sudo hsulab update`, or reinstall into a folder you own with install.sh", Zh: "請執行 sudo hsulab update，或用 install.sh 重新安裝到你擁有的資料夾"},
+	"hint_not_writable_unix": {En: "run `sudo %s update`, or reinstall into a folder you own with install.sh", Zh: "請執行 sudo %s update，或用 install.sh 重新安裝到你擁有的資料夾"},
 	"hint_not_writable_windows": {
 		En: "open PowerShell with \"Run as administrator\" and run `hsulab update`, or reinstall for your account: %s",
 		Zh: "用「以系統管理員身分執行」開啟 PowerShell 後執行 hsulab update，或改為只裝給自己：%s",

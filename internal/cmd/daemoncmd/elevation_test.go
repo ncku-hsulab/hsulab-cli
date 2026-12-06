@@ -16,12 +16,17 @@ func TestElevationErrorSaysWhatToRun(t *testing.T) {
 		t.Fatalf("windows: %+v", win)
 	}
 	unix := clierr.AsError(elevationError("linux", "hsulab daemon genesis"))
-	if unix.Hint != "run: sudo hsulab daemon genesis" {
+	// The hint names this binary's full path: `sudo hsulab` is "command not found" outside sudo's secure_path.
+	if unix.Hint != "run: sudo "+sudoCommandLine("hsulab daemon genesis") || strings.Contains(unix.Hint, "sudo hsulab ") || !strings.HasSuffix(unix.Hint, " daemon genesis") {
 		t.Fatalf("linux: %+v", unix)
 	}
 	// A missing sudo is reported with what to run.
 	if e := clierr.AsError(elevatedRunError(errors.New("sudo: not found"), "linux", []string{"daemon", "install"})); e.Code != "not_elevated" {
 		t.Fatalf("missing sudo: %+v", e)
+	}
+	// `hsulab daemon install` asks sudo itself: the hint never says to type sudo.
+	if strings.Contains(installHint("linux"), "sudo hsulab") {
+		t.Fatalf("install hint: %q", installHint("linux"))
 	}
 	if installHint("windows") == installHint("darwin") {
 		t.Fatal("install hint must differ per platform")

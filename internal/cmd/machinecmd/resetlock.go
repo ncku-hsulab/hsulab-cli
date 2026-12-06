@@ -20,6 +20,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
@@ -49,8 +50,8 @@ func (d socketDaemon) Identity(ctx context.Context) (localapi.Identity, error) {
 }
 
 // ResetLock has the machine key sign the next version. Only this step needs root, so it runs as the hidden
-// `sudo hsulab daemon reset-lock-sign` subprocess, which shows the password prompt (PROTOCOL.md 12.1, I5).
-// The keyring and the Portal token stay with the normal user.
+// `hsulab daemon reset-lock-sign` subprocess (PROTOCOL.md 12.1, I5). The keyring and the Portal token stay with
+// the normal user.
 func (d socketDaemon) ResetLock(ctx context.Context, signers []policy.SignerChain) (json.RawMessage, error) {
 	body, err := json.Marshal(localapi.ResetLockRequest{Signers: signers})
 	if err != nil {
@@ -63,21 +64,49 @@ func (d socketDaemon) ResetLock(ctx context.Context, signers []policy.SignerChai
 	return out, nil
 }
 
+// resetLockSignArgs is the root step's argument list.
+var resetLockSignArgs = []string{"daemon", "reset-lock-sign"}
+
 // resetLockSudo runs the root step: stdin carries the request, stdout the signed envelope. Tests replace it.
 var resetLockSudo = func(ctx context.Context, request []byte) (json.RawMessage, error) {
-	exe, err := os.Executable()
+	exe, err := elevate.Executable()
 	if err != nil {
 		return nil, err
 	}
+	return runResetLockSign(ctx, exe, rootHelperFromEnv(), request)
+}
+
+// runResetLockSign runs the root step the way `machine add` runs its daemon steps: through the root helper when
+// the command was started with sudo (reexecAsOwner), directly when this process already is root (no second
+// sudo), and otherwise through sudo with this binary's absolute path, which asks for the password.
+func runResetLockSign(ctx context.Context, exe string, helper *rootHelper, request []byte) (json.RawMessage, error) {
+	failed := func(err error) error {
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "reset_lock_sign_failed", Message: msg.T("reset_sign_failed"), Err: err}
+	}
+	if helper != nil {
+		reply, err := helper.run(resetLockSignArgs, request)
+		if err == nil && reply.Exit != 0 {
+			_, _ = os.Stderr.Write(reply.Stderr)
+			err = fmt.Errorf("exit status %d", reply.Exit)
+		}
+		if err != nil {
+			return nil, failed(err)
+		}
+		return reply.Stdout, nil
+	}
+	var cmd *exec.Cmd
+	if euid() == 0 {
+		cmd = rootCommand(ctx, exe, resetLockSignArgs...)
+	} else {
+		cmd = sudoCommand(ctx, elevate.SudoArgs(exe, resetLockSignArgs, elevate.Env())...)
+		cmdutil.FlushTerminalInput(os.Stdin) // keystrokes typed before sudo asks must not become the password
+	}
 	var out bytes.Buffer
-	// Only this executable and fixed arguments run; no user input reaches argv.
-	cmd := exec.CommandContext(ctx, "sudo", exe, "daemon", "reset-lock-sign") //nolint:gosec // fixed argv, own executable
 	cmd.Stdin = bytes.NewReader(request)
 	cmd.Stdout = &out
 	cmd.Stderr = os.Stderr
-	cmdutil.FlushTerminalInput(os.Stdin) // keystrokes typed before sudo asks must not become the password
 	if err := cmd.Run(); err != nil {
-		return nil, &clierr.Error{Exit: clierr.ExitForbidden, Code: "reset_lock_sign_failed", Message: msg.T("reset_sign_failed"), Err: err}
+		return nil, failed(err)
 	}
 	return out.Bytes(), nil
 }
@@ -86,16 +115,21 @@ func newResetLockCmd(f *cmdutil.Factory) *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "reset-lock",
-		Short: "Re-pin this machine after you reset signing (sudo)",
+		Short: "Re-pin this machine after you reset signing",
 		Long: `Run on the machine after you reset signing on HsuLab Connect. The machine's own key signs
 the next policy version with your new chain as the only signer, and this computer's device key links the
 machine into that chain. Both are sent to HsuLab Connect. The command shows the machine words and the
 signer-chain words first, and asks for confirmation.
 
-It runs as your normal user: it needs a sign-in made within the last five minutes (hsulab auth login). Only the
-machine-key signature runs with sudo, which asks for the password.`,
+Run it as your normal user, without sudo: it needs your sign-in made within the last five minutes (hsulab auth
+login). Only the machine-key signature runs as root; the command asks sudo for it, which asks for the password.
+Started with sudo anyway, it runs as the person who ran sudo and keeps only that step as root.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// Started with sudo: the sign-in and the device key are the person's, so run as them.
+			if done, err := reexecAsOwner(cmd.Context()); done || err != nil {
+				return err
+			}
 			return runResetLock(cmd.Context(), f, socketDaemon{c: localapi.NewClient(localapi.Endpoint)}, yes)
 		},
 	}

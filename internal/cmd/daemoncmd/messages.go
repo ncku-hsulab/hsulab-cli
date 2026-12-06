@@ -6,6 +6,7 @@ var msg = i18n.Register("daemon", i18n.Catalog{
 	"asking_sudo":        {En: "Installing the system service needs administrator rights; asking sudo.", Zh: "安裝系統服務需要系統管理員權限，正在透過 sudo 執行。"},
 	"needs_admin":        {En: "This needs administrator rights.", Zh: "這個操作需要系統管理員權限。"},
 	"hint_admin_unix":    {En: "run: sudo %s", Zh: "請執行：sudo %s"},
+	"hint_install_unix":  {En: "run: %s (it asks for sudo)", Zh: "請執行：%s（會透過 sudo 要求密碼）"},
 	"hint_admin_windows": {En: "open PowerShell with \"Run as administrator\" and run: %s", Zh: "用「以系統管理員身分執行」開啟 PowerShell，再執行：%s"},
 	"not_running":        {En: "hsulabd isn't running.", Zh: "hsulabd 沒有在執行。"},
 	"install_plan": {

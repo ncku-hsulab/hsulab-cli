@@ -7,15 +7,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
-	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -62,52 +61,6 @@ func localDaemonArgs(command string) ([]string, error) {
 		return []string{"daemon", "uninstall", "--yes", "--purge"}, nil
 	}
 	return nil, errors.New(msg.T("unsupported_local_step"))
-}
-
-// sudoPassedEnv is the allowlist of HSULAB_* variables the sudo child receives: the Connect and Portal endpoints,
-// the config directory, the credential store, the update-notifier switch and debug output. Any other variable
-// (an agent's or a test's) is not forwarded into a root process.
-var sudoPassedEnv = map[string]bool{
-	"HSULAB_CONNECT":            true,
-	"HSULAB_PORTAL":             true,
-	"HSULAB_CONFIG_DIR":         true,
-	"HSULAB_CREDENTIAL_STORE":   true,
-	"HSULAB_NO_UPDATE_NOTIFIER": true,
-	"HSULAB_DEBUG":              true,
-	// The automation account's sign-in, for the re-run as the sudo user (reexecAsOwner). The key is a path; the
-	// daemon steps do not read it.
-	"HSULAB_AUTOMATION_KEY":  true,
-	"HSULAB_AUTOMATION_USER": true,
-}
-
-// hsulabEnv is the environment that decides which Connect, Portal and CA the child uses, and where its config is:
-// every HSULAB_* variable, the resolved config directory, and the certificate bundle variables. sudo resets the
-// environment (env_reset), so the child receives these as explicit assignments.
-func hsulabEnv() []string {
-	var out []string
-	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); sudoPassedEnv[name] {
-			out = append(out, kv)
-		}
-	}
-	if dir, err := config.Dir(); err == nil {
-		out = append(out, "HSULAB_CONFIG_DIR="+dir)
-	}
-	for _, k := range []string{"SSL_CERT_FILE", "SSL_CERT_DIR"} {
-		if v := os.Getenv(k); v != "" {
-			out = append(out, k+"="+v)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-// sudoArgs is the argument list for running exe with args under sudo, with env passed as assignments. "--"
-// keeps exe from being read as a sudo option.
-func sudoArgs(exe string, args, env []string) []string {
-	out := append([]string{"--", "env"}, env...)
-	out = append(out, exe)
-	return append(out, args...)
 }
 
 // portalOrigin is the origin the install passes; see installCommandFor.
@@ -234,7 +187,7 @@ func (l *localRunner) runSelf(ctx context.Context, command string, args []string
 	if asRoot {
 		cmd = rootCommand(ctx, l.exe, args...)
 	} else {
-		cmd = sudoCommand(ctx, sudoArgs(l.exe, args, hsulabEnv())...)
+		cmd = sudoCommand(ctx, elevate.SudoArgs(l.exe, args, elevate.Env())...)
 	}
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)

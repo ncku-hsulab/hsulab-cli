@@ -13,6 +13,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
@@ -29,7 +30,7 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 	} else if os.Geteuid() != 0 {
 		return rerunCodeAsRoot(ctx, streams, req)
 	}
-	exe, err := os.Executable()
+	exe, err := elevate.Executable()
 	if err != nil {
 		return err
 	}
@@ -92,7 +93,7 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 // rerunCodeAsRoot runs `machine add --code` through sudo, so the daemon steps have root. It runs as root, not
 // as the original user, because the daemon is root-owned.
 func rerunCodeAsRoot(ctx context.Context, streams *iostreams.IOStreams, req addRequest) error {
-	exe, err := os.Executable()
+	exe, err := elevate.Executable()
 	if err != nil {
 		return err
 	}
@@ -110,7 +111,7 @@ func rerunCodeAsRoot(ctx context.Context, streams *iostreams.IOStreams, req addR
 		args = append(args, "--yes")
 	}
 	cmdutil.Status(streams, "%s", msg.T("sudo_needed"))
-	cmd := sudoCommand(ctx, sudoArgs(exe, args, hsulabEnv())...)
+	cmd := sudoCommand(ctx, elevate.SudoArgs(exe, args, elevate.Env())...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmdutil.FlushTerminalInput(os.Stdin) // keystrokes typed before sudo asks must not become the password
 	if err := cmd.Run(); err != nil {

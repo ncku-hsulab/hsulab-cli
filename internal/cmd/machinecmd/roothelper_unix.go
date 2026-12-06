@@ -20,13 +20,14 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 )
 
-// `sudo hsulab machine add` runs as root, but the sign-in, the credential store and the device key belong to the
-// person who ran sudo. So the root process starts the command again as that person (dropping to their user ID
+// `machine add` or `machine reset-lock` started with sudo runs as root, but the sign-in, the credential store and
+// the device key belong to the person who ran sudo. So the root process starts the command again as that person (dropping to their user ID
 // itself, without another sudo) and stays behind as a root helper: the person's process sends it the fixed daemon
-// steps (install, identity, genesis, uninstall) over a pipe, and the helper runs them as root. No second password
-// prompt, and nothing but those steps ever runs as root.
+// steps (install, identity, genesis, uninstall, reset-lock-sign) over a pipe, and the helper runs them as root. No
+// second password prompt, and nothing but those steps ever runs as root.
 
 // rootHelperEnv names the helper's pipe file descriptors (requests, then answers) in the person's process.
 const rootHelperEnv = "HSULAB_ROOT_HELPER"
@@ -51,13 +52,15 @@ func allowedHelperArgs(args []string) bool {
 	switch {
 	case slices.Equal(args, []string{"daemon", "install", "--yes"}):
 		return true
-	case len(args) == 5 && slices.Equal(args[:4], []string{"daemon", "install", "--yes", "--portal"}) && strings.HasPrefix(args[4], "https://"):
-		return true
+	case len(args) == 5:
+		head, origin := args[:len(args)-1], args[len(args)-1]
+		return slices.Equal(head, []string{"daemon", "install", "--yes", "--portal"}) && strings.HasPrefix(origin, "https://")
 	}
 	for _, allowed := range [][]string{
 		{"daemon", "identity"},
 		{"daemon", "genesis", "--file", "-"},
 		{"daemon", "uninstall", "--yes", "--purge"},
+		resetLockSignArgs,
 	} {
 		if slices.Equal(args, allowed) {
 			return true
@@ -111,7 +114,7 @@ func ownerEnv(base []string, acct ownerAccount, helper string) []string {
 		out = append(out, kv)
 	}
 	out = append(out, "HOME="+acct.home, "USER="+acct.name, "LOGNAME="+acct.name)
-	out = append(out, hsulabEnv()...)
+	out = append(out, elevate.Env()...)
 	return append(out, rootHelperEnv+"="+helper)
 }
 
@@ -127,7 +130,7 @@ func reexecAsOwner(ctx context.Context) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	exe, err := os.Executable()
+	exe, err := elevate.Executable()
 	if err != nil {
 		return true, err
 	}

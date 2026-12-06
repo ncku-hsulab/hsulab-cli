@@ -79,16 +79,20 @@ func retryableGoodbye(g *controlv1.Goodbye) bool {
 
 // Deps are the daemon's collaborators. Tests replace Dialer and the sampler.
 type Deps struct {
-	Log       *slog.Logger
-	Identity  *keys.Identity
-	Settings  *SettingsStore
-	Version   string
-	Dialer    transport.Dialer
-	Policy    *policystore.Store
-	Commands  *commands.Dispatcher
-	Sampler   *metrics.Sampler
+	Log      *slog.Logger
+	Identity *keys.Identity
+	Settings *SettingsStore
+	Version  string
+	Dialer   transport.Dialer
+	Policy   *policystore.Store
+	Commands *commands.Dispatcher
+	Sampler  *metrics.Sampler
+	// Inventory returns the hardware description (inventory.Cache.Get: collected at most hourly).
+	// It is sent at the start of each session and again when its hash changed at a re-check.
 	Inventory func(ctx context.Context) (inventory.Inventory, error)
-	Now       func() time.Time
+	// InventoryRecheck is how often a session asks Inventory again; zero uses inventory.MaxAge.
+	InventoryRecheck time.Duration
+	Now              func() time.Time
 	// Backoff returns the delay before reconnect attempt n (0-based). Nil uses the design's
 	// backoff: 1 s doubling to 32 s, with jitter.
 	Backoff func(attempt int) time.Duration
@@ -174,6 +178,9 @@ func New(deps Deps) *Daemon {
 	}
 	if deps.PingInterval == 0 {
 		deps.PingInterval = transport.AppPingInterval
+	}
+	if deps.InventoryRecheck == 0 {
+		deps.InventoryRecheck = inventory.MaxAge
 	}
 	pathID := make([]byte, 16)
 	if _, err := crand.Read(pathID); err != nil {
@@ -277,7 +284,7 @@ func (d *Daemon) connectOnce(ctx context.Context) error {
 		return err
 	}
 	if p, ok := sess.(*transport.Path); ok {
-		go d.logUpgrades(ctx, p)
+		go d.logUpgrades(ctx, p.Upgrades())
 	}
 	defer func() { _ = sess.Close() }()
 	return d.serve(ctx, sess)
@@ -363,9 +370,7 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	}
 
 	if d.deps.Inventory != nil {
-		if inv, err := d.deps.Inventory(ctx); err == nil {
-			send(&controlv1.Envelope{Body: &controlv1.Envelope_Inventory{Inventory: inventoryMessage(inv)}})
-		}
+		go d.reportInventory(ctx, send)
 	}
 	// The account ledger is replayed on every session: each report replaces the server's list.
 	if d.deps.Accounts != nil {
@@ -406,14 +411,44 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	}
 }
 
-// logUpgrades records when a re-probe moved the session to a faster carrier. Control-stream
-// migration (Hello with resume, PROTOCOL §12.1) waits for the proto fields from S4.
-func (d *Daemon) logUpgrades(ctx context.Context, p *transport.Path) {
+// reportInventory sends the inventory now, then re-checks it every InventoryRecheck and sends it
+// again only when its hash changed. Inventory is cached, so a reconnect does not re-collect.
+func (d *Daemon) reportInventory(ctx context.Context, send func(*controlv1.Envelope)) {
+	sent := ""
+	check := func() {
+		inv, err := d.deps.Inventory(ctx)
+		if err != nil || inv.Hash == sent {
+			return
+		}
+		sent = inv.Hash
+		send(&controlv1.Envelope{Body: &controlv1.Envelope_Inventory{Inventory: inventoryMessage(inv)}})
+	}
+	check()
+	ticker := time.NewTicker(d.deps.InventoryRecheck)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case k := <-p.Upgrades():
+		case <-ticker.C:
+			check()
+		}
+	}
+}
+
+// logUpgrades records when a re-probe moved the session to a faster carrier. Control-stream
+// migration (Hello with resume, PROTOCOL §12.1) waits for the proto fields from S4. The path
+// closes the channel when the session ends; ctx is the daemon's, so that is where this stops
+// (a closed channel read in a loop spun a core and flooded the journal, 2026-12-06).
+func (d *Daemon) logUpgrades(ctx context.Context, upgrades <-chan transport.Kind) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case k, ok := <-upgrades:
+			if !ok {
+				return
+			}
 			d.deps.Log.Info("relay path upgraded", "transport", k)
 		}
 	}
@@ -650,12 +685,26 @@ func inventoryMessage(inv inventory.Inventory) *controlv1.Inventory {
 		CpuModel:         inv.CPUModel,
 		CpuCores:         uint32(inv.CPUCores), //nolint:gosec // core counts are small
 		MemoryTotalBytes: inv.MemoryTotal,
+		CpuVendor:        inv.CPUVendor,
+		CpuPhysicalCores: uint32(inv.CPUPhysicalCores), //nolint:gosec // core counts are small
+		CpuBaseHz:        inv.CPUBaseHz,
+		CpuMaxHz:         inv.CPUMaxHz,
+		MemoryType:       inv.MemoryType,
+		MemorySpeedMts:   inv.MemorySpeedMTs,
+		SystemVendor:     inv.SystemVendor,
+		SystemModel:      inv.SystemModel,
 	}
 	for _, g := range inv.GPUs {
-		msg.Gpus = append(msg.Gpus, &controlv1.Gpu{Name: g.Name, MemoryTotalBytes: g.MemoryTotal})
+		msg.Gpus = append(msg.Gpus, &controlv1.Gpu{Name: g.Name, MemoryTotalBytes: g.MemoryTotal, Vendor: g.Vendor, DriverVersion: g.DriverVersion})
 	}
 	for _, d := range inv.Disks {
 		msg.Disks = append(msg.Disks, &controlv1.Disk{Mount: d.Mount, TotalBytes: d.TotalBytes})
+	}
+	for _, d := range inv.Drives {
+		msg.Drives = append(msg.Drives, &controlv1.Drive{Model: d.Model, SizeBytes: d.SizeBytes, Kind: d.Kind})
+	}
+	for _, i := range inv.Interfaces {
+		msg.Interfaces = append(msg.Interfaces, &controlv1.NetworkInterface{Name: i.Name, Kind: i.Kind, SpeedMbps: i.SpeedMbps})
 	}
 	return msg
 }
@@ -665,9 +714,18 @@ func metricsMessage(s metrics.Sample) *controlv1.Metrics {
 		SampledAt:       timestamppb.New(s.At),
 		CpuPercent:      s.CPUPercent,
 		MemoryUsedBytes: s.MemoryUsed,
+		// Throughput since the previous sample; the relay stores it as networkRx/TxBytesPerSec.
+		NetworkRxBytesPerSec: s.NetRxPerSec,
+		NetworkTxBytesPerSec: s.NetTxPerSec,
 	}
 	for _, g := range s.GPUs {
-		msg.Gpus = append(msg.Gpus, &controlv1.GpuUsage{UtilizationPercent: g.Utilization, MemoryUsedBytes: g.MemoryUsed})
+		// Utilization is left unset when the GPU does not report it (a vGPU answers "[N/A]"): the
+		// dashboard shows "—" and still shows the memory used.
+		u := &controlv1.GpuUsage{MemoryUsedBytes: g.MemoryUsed}
+		if g.UtilizationKnown {
+			u.UtilizationPercent = &g.Utilization
+		}
+		msg.Gpus = append(msg.Gpus, u)
 	}
 	for _, d := range s.Disks {
 		msg.Disks = append(msg.Disks, &controlv1.DiskUsage{Mount: d.Mount, UsedBytes: d.UsedBytes})

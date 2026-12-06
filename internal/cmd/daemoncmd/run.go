@@ -156,7 +156,11 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	go sshReconcile()
 	sshStreamsHook := newSSHStreams(fwd, sshReconcile)
 
+	// Hardware is collected once here and at most hourly after (vendor tools, firmware tables);
+	// samples never collect it.
+	hardware := inventory.NewCache(nil)
 	sampler := metrics.NewSampler()
+	sampler.SetGPUCount(hardware.GPUCount)
 	d := core.New(core.Deps{
 		Log:        log,
 		Identity:   ident,
@@ -166,7 +170,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		Policy:     store,
 		Commands:   disp,
 		Sampler:    sampler,
-		Inventory:  inventory.Collect,
+		Inventory:  hardware.Get,
 		Streams:    sshStreamsHook,
 		HostKeys:   hostKeysFor(sshd.Paths{Root: h.Root}, settings, ident),
 		Directory:  dirCache,

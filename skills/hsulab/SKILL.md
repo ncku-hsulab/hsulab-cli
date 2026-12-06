@@ -443,6 +443,11 @@ force re-enrolment: describe the effect and get an OK first.
 A machine runs `hsulabd`, the daemon that keeps the machine's key and connects it to HsuLab
 Connect. Machines are enrolled by a person, not by you.
 
+Never put `sudo` in front of `hsulab`. hsulab is usually in `~/.local/bin`, which is not in sudo's
+`secure_path`, so `sudo hsulab …` fails with "command not found". The commands that need root
+(`machine add`, `machine reset-lock`, `daemon install|uninstall`) ask sudo themselves for that one step,
+with the binary's full path.
+
 - `hsulab machine list` and `hsulab machine show <machine>` read the machines you can see.
 - `hsulab machine add` with no flags is guided. It signs the person in through the browser if needed,
   asks "which machine" (this computer, or another one over SSH), proposes a name from the computer or
@@ -494,8 +499,8 @@ Connect. Machines are enrolled by a person, not by you.
   device chain on HsuLab Connect. It needs a sign-in made in the last five minutes (`hsulab auth
   login`); if the command says `recent_verification_required`, ask the person to sign in again first.
   It shows the machine words and the new signer-chain words, and the signers that change. Compare them
-  with the dashboard, then confirm. Only the machine-key signature runs with `sudo`, which asks the
-  person for their password. This computer's device key then links the machine into the new chain,
+  with the dashboard, then confirm. Only the machine-key signature runs as root: the command asks
+  `sudo` for it, which asks the person for their password (run directly when already root). This computer's device key then links the machine into the new chain,
   and both documents are sent to HsuLab Connect. Grants and services are kept.
 - `hsulab device link` authorizes this computer to manage the person's Connect machines, in two steps:
   「1 · 登入帳號」 (sign in, only when needed), then 「2 · 授權這台電腦」. It prints the computer's key
@@ -514,7 +519,7 @@ Connect. Machines are enrolled by a person, not by you.
   confirm. `--deny` refuses. Never approve a request the person did not start.
 - `hsulab device reset` starts a new device chain with this computer after the person lost the devices in
   the old one. It revokes every device of the old chain, ends grants that depend on them, and each machine
-  then needs `sudo hsulab machine reset-lock`. It is destructive: run it only when the person asks, and let
+  then needs `hsulab machine reset-lock` (no `sudo`). It is destructive: run it only when the person asks, and let
   them confirm. It signs in again in the browser when the sign-in is older than 5 minutes.
 - `hsulab machine join-token --count N --expires 1h` creates a token for bulk lab enrollment. It
   is shown once; hand it to the person, do not store it.
