@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -139,9 +140,15 @@ func awaitMachine(ctx context.Context, svc service, routeID string, temporary bo
 	waitCtx, cancel := context.WithTimeout(ctx, connectLiveWait)
 	defer cancel()
 	gone := make(chan error, 1)
+	// The heartbeat goroutine ends before awaitMachine returns, and reads the interval up front.
+	var beats sync.WaitGroup
+	defer beats.Wait()
 	if temporary {
+		interval := temporaryHeartbeat
+		beats.Add(1)
 		go func() {
-			beat := time.NewTicker(temporaryHeartbeat)
+			defer beats.Done()
+			beat := time.NewTicker(interval)
 			defer beat.Stop()
 			for {
 				select {
@@ -159,6 +166,9 @@ func awaitMachine(ctx context.Context, svc service, routeID string, temporary bo
 		}()
 	}
 	version, err := waitLive(waitCtx, svc, routeID)
+	timedOut := waitCtx.Err() != nil
+	cancel()
+	beats.Wait()
 	select {
 	case g := <-gone:
 		return 0, g
@@ -169,7 +179,7 @@ func awaitMachine(ctx context.Context, svc service, routeID string, temporary bo
 		return version, nil
 	case ctx.Err() != nil:
 		return 0, clierr.ErrCanceled
-	case waitCtx.Err() != nil:
+	case timedOut:
 		return 0, errNotConfirmed
 	}
 	return 0, err
