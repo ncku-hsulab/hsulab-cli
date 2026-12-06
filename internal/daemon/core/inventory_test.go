@@ -56,6 +56,38 @@ func TestMetricsMessageUnknownUtilization(t *testing.T) {
 	}
 }
 
+// Load, swap, cache, per-interface rates and GPU temperature, power and clock reach the message;
+// what the machine could not read stays unset (nil), never 0.
+func TestMetricsMessageExtras(t *testing.T) {
+	temp, clock, cache := 61.0, uint32(1785), uint64(3<<30)
+	msg := metricsMessage(metrics.Sample{
+		Load:        &metrics.LoadAverage{One: 1.5, Five: 2, Fifteen: 0},
+		Swap:        &metrics.SwapUsage{Used: 0, Total: 0},
+		MemoryCache: &cache,
+		Interfaces:  []metrics.InterfaceRate{{Name: "eth0", RxPerSec: 10, TxPerSec: 2}},
+		GPUs:        []metrics.GPUUsage{{MemoryUsed: 1, TemperatureC: &temp}, {MemoryUsed: 2, SMClockMHz: &clock}},
+	})
+	if msg.Load1 == nil || msg.GetLoad1() != 1.5 || msg.Load15 == nil || msg.GetLoad15() != 0 {
+		t.Fatalf("load %v %v", msg.Load1, msg.Load15)
+	}
+	if msg.SwapTotalBytes == nil || msg.GetSwapTotalBytes() != 0 || msg.GetMemoryCacheBytes() != 3<<30 {
+		t.Fatal("no swap is a known 0; cache sent")
+	}
+	if len(msg.Interfaces) != 1 || msg.Interfaces[0].GetName() != "eth0" || msg.Interfaces[0].GetRxBytesPerSec() != 10 {
+		t.Fatalf("interfaces %+v", msg.Interfaces)
+	}
+	g0, g1 := msg.Gpus[0], msg.Gpus[1]
+	if g0.GetTemperatureCelsius() != 61 || g0.SmClockMhz != nil || g0.PowerWatts != nil ||
+		g1.TemperatureCelsius != nil || g1.GetSmClockMhz() != 1785 || g1.PowerLimitWatts != nil {
+		t.Fatalf("gpus %+v", msg.Gpus)
+	}
+
+	empty := metricsMessage(metrics.Sample{})
+	if empty.Load1 != nil || empty.SwapUsedBytes != nil || empty.MemoryCacheBytes != nil {
+		t.Fatal("unknown stays unset")
+	}
+}
+
 // A session sends the inventory at once, then again only when a re-check finds a new hash.
 func TestReportInventoryOnChange(t *testing.T) {
 	var mu sync.Mutex

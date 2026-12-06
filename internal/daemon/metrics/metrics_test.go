@@ -3,10 +3,12 @@ package metrics
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -32,10 +34,26 @@ func TestRate(t *testing.T) {
 	}
 }
 
+func f64(v float64) *float64 { return &v }
+func u32(v uint32) *uint32   { return &v }
+
 func TestNvidiaParsing(t *testing.T) {
-	got := parseNvidiaOutput("0, 45, 1024\n1, [N/A], 2048\n2, 3, [N/A]\n3, 9, 10\nbad line\n")
-	if len(got) != 3 || got[0] != (GPUUsage{45, true, 1024 << 20}) || got[1] != (GPUUsage{0, false, 2048 << 20}) {
-		t.Fatalf("readings; a vGPU's [N/A] utilization is unknown, its memory kept: %+v", got)
+	got := parseNvidiaOutput("0, 45, 1024, 54, 251.30, 450.00, 2520\n" +
+		// gpu-lab's vGPU (2026-12-06): utilization, temperature and power [N/A], the clock known.
+		"1, [N/A], 2048, [N/A], [N/A], [N/A], 1785\n" +
+		"2, 3, [N/A], 40, 20, 300, 900\n" +
+		"3, 9, 10, [Not Supported], 30, [Unknown Error], [N/A]\n" +
+		"4, 9, 10\nbad line\n")
+	want0 := GPUUsage{
+		Utilization: 45, UtilizationKnown: true, MemoryUsed: 1024 << 20,
+		TemperatureC: f64(54), PowerW: f64(251.3), PowerLimitW: f64(450), SMClockMHz: u32(2520),
+	}
+	want1 := GPUUsage{MemoryUsed: 2048 << 20, SMClockMHz: u32(1785)}
+	if len(got) != 3 || !reflect.DeepEqual(got[0], want0) || !reflect.DeepEqual(got[1], want1) {
+		t.Fatalf("readings; a vGPU's [N/A] values are unknown, its memory and clock kept: %+v", got)
+	}
+	if g := got[3]; g.TemperatureC != nil || g.PowerLimitW != nil || g.SMClockMHz != nil || *g.PowerW != 30 {
+		t.Fatalf("[Not Supported] and [Unknown Error] are unknown, not 0: %+v", g)
 	}
 	if p := prefix(got); len(p) != 2 {
 		t.Fatalf("GPU 2 unknown ends the list, so GPU 3's values do not land on GPU 2: %+v", p)
@@ -52,7 +70,7 @@ const ioreg = `+-o AGXAcceleratorG17G  <class AGXAcceleratorG17G, id 0x100000466
 
 func TestIOAccelerators(t *testing.T) {
 	got := parseIOAccelerators(ioreg)
-	if !reflect.DeepEqual(got, []GPUUsage{{49, true, 1097990144}}) {
+	if !reflect.DeepEqual(got, []GPUUsage{{Utilization: 49, UtilizationKnown: true, MemoryUsed: 1097990144}}) {
 		t.Fatalf("ioreg %+v", got)
 	}
 	if got := parseIOAccelerators(`"PerformanceStatistics" = {"Tiler Utilization %"=3}`); len(got) != 0 {
@@ -63,15 +81,30 @@ func TestIOAccelerators(t *testing.T) {
 func TestReadDRM(t *testing.T) {
 	root := t.TempDir()
 	amd, intel := filepath.Join(root, "card0/device"), filepath.Join(root, "card1/device")
+	amd2 := filepath.Join(root, "card2/device")
 	for path, content := range map[string]string{
-		filepath.Join(amd, "gpu_busy_percent"):   "37\n",
-		filepath.Join(amd, "mem_info_vram_used"): "4294967296\n",
-		filepath.Join(intel, "vendor"):           "0x8086\n",
+		filepath.Join(amd, "gpu_busy_percent"):            "37\n",
+		filepath.Join(amd, "mem_info_vram_used"):          "4294967296\n",
+		filepath.Join(amd, "hwmon/hwmon3/temp1_input"):    "61000\n",
+		filepath.Join(amd, "hwmon/hwmon3/power1_average"): "212000000\n",
+		filepath.Join(amd, "hwmon/hwmon3/power1_cap"):     "300000000\n",
+		filepath.Join(amd, "pp_dpm_sclk"):                 "0: 500Mhz\n1: 2100Mhz *\n2: 2500Mhz\n",
+		// A card without hwmon or DPM levels: those values are unknown, the usage still read.
+		filepath.Join(amd2, "gpu_busy_percent"):   "5\n",
+		filepath.Join(amd2, "mem_info_vram_used"): "1024\n",
+		filepath.Join(intel, "vendor"):            "0x8086\n",
 	} {
 		_ = os.MkdirAll(filepath.Dir(path), 0o755)
 		_ = os.WriteFile(path, []byte(content), 0o600)
 	}
-	if got := readDRM([]string{amd, intel}); !reflect.DeepEqual(got, []GPUUsage{{37, true, 4 << 30}}) {
+	want := []GPUUsage{
+		{
+			Utilization: 37, UtilizationKnown: true, MemoryUsed: 4 << 30,
+			TemperatureC: f64(61), PowerW: f64(212), PowerLimitW: f64(300), SMClockMHz: u32(2100),
+		},
+		{Utilization: 5, UtilizationKnown: true, MemoryUsed: 1024},
+	}
+	if got := readDRM([]string{amd, amd2, intel}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("AMD read, Intel (no counters) ends the list: %+v", got)
 	}
 }
@@ -126,7 +159,7 @@ func TestNvidiaStream(t *testing.T) {
 	once := 0
 	n := newNvidiaSource()
 	n.start = fake.start
-	n.runOnce = func(context.Context) (string, error) { once++; return "0, 5, 100\n", nil }
+	n.runOnce = func(context.Context) (string, error) { once++; return "0, 5, 100, 40, 50, 300, 1500\n", nil }
 	n.minBackoff, n.maxBackoff = 20*time.Millisecond, 40*time.Millisecond
 	ctx := context.Background()
 
@@ -140,9 +173,10 @@ func TestNvidiaStream(t *testing.T) {
 		t.Fatalf("args %v", fake.args[0])
 	}
 	n.Watch(ctx, WatchInterval) // same interval: no second process
-	_, _ = io.WriteString(fake.last(), "0, 80, 2048\n1, 20, 1024\n")
+	_, _ = io.WriteString(fake.last(), "0, 80, 2048, 70, 300.5, 350, 1980\n1, 20, 1024, 50, 90, 350, 1200\n")
 	waitFor(t, func() bool { got, ok := n.Read(ctx); return ok && len(got) == 2 })
-	if got, _ := n.Read(ctx); got[0] != (GPUUsage{80, true, 2048 << 20}) || once != 1 {
+	if got, _ := n.Read(ctx); got[0].Utilization != 80 || got[0].MemoryUsed != 2048<<20 ||
+		*got[0].TemperatureC != 70 || *got[0].PowerW != 300.5 || *got[0].SMClockMHz != 1980 || once != 1 {
 		t.Fatalf("streamed readings, no extra spawn: %+v %d", got, once)
 	}
 
@@ -182,7 +216,7 @@ func TestNvidiaStale(t *testing.T) {
 	clock := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	n.now = func() time.Time { return clock }
 	n.cancel, n.interval = func() {}, WatchInterval
-	n.latest = map[int]reading{0: {GPUUsage{50, true, 1}, clock}}
+	n.latest = map[int]reading{0: {GPUUsage{Utilization: 50, UtilizationKnown: true, MemoryUsed: 1}, clock}}
 	if _, ok := n.Read(context.Background()); !ok {
 		t.Fatal("fresh")
 	}
@@ -202,12 +236,14 @@ func (f *fakeGPU) Watch(_ context.Context, d time.Duration) { f.watched = append
 func (f *fakeGPU) Stop()                                    {}
 
 func TestSamplerGPUsAndNetwork(t *testing.T) {
-	gpu := &fakeGPU{gpus: []GPUUsage{{10, true, 1}, {20, true, 2}}}
+	gpu := &fakeGPU{gpus: []GPUUsage{{Utilization: 10, UtilizationKnown: true, MemoryUsed: 1}, {Utilization: 20, UtilizationKnown: true, MemoryUsed: 2}}}
 	rx, tx := uint64(0), uint64(0)
 	clock := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	s := &Sampler{
 		interval: DefaultInterval, change: make(chan struct{}, 1), now: func() time.Time { return clock },
-		gpu: gpu, nics: func() (uint64, uint64, bool) { return rx, tx, true },
+		gpu: gpu, nics: func() ([]nicCounter, bool) {
+			return []nicCounter{{name: "eth0", rx: rx, tx: tx, counted: true}}, true
+		},
 	}
 	inventoryGPUs := 2
 	s.SetGPUCount(func() int { return inventoryGPUs })
@@ -240,5 +276,70 @@ func TestSamplerGPUsAndNetwork(t *testing.T) {
 	if !reflect.DeepEqual(gpu.watched, []time.Duration{DefaultInterval, WatchInterval, DefaultInterval}) &&
 		!reflect.DeepEqual(gpu.watched, []time.Duration{DefaultInterval, DefaultInterval}) {
 		t.Fatalf("watch calls %v", gpu.watched)
+	}
+}
+
+// Per-interface rates: loopback and veths left out, idle interfaces left out, busiest first,
+// at most MaxInterfaces; the totals count only the counted interfaces; an interface's first
+// sample (no baseline) and a vanished interface are not reported.
+func TestSamplerInterfaces(t *testing.T) {
+	clock := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	var counters []nicCounter
+	s := &Sampler{
+		interval: DefaultInterval, change: make(chan struct{}, 1), now: func() time.Time { return clock },
+		gpu: &fakeGPU{}, nics: func() ([]nicCounter, bool) { return counters, true },
+	}
+	base := func(mul uint64) []nicCounter {
+		out := []nicCounter{
+			{name: loopbackName, rx: 1000 * mul, tx: 1000 * mul},
+			{name: "eth0", rx: 400 * mul, tx: 100 * mul, counted: true},
+			{name: "idle0", rx: 7, tx: 7},
+		}
+		for i := range MaxInterfaces + 2 {
+			out = append(out, nicCounter{name: fmt.Sprintf("tun%02d", i), rx: uint64(i+1) * mul})
+		}
+		return out
+	}
+	counters = base(1)
+	if got := s.Sample(context.Background()); len(got.Interfaces) != 0 {
+		t.Fatalf("first sample has no baseline: %+v", got.Interfaces)
+	}
+	clock, counters = clock.Add(time.Second), base(3)
+	got := s.Sample(context.Background())
+	if got.NetRxPerSec != 800 || got.NetTxPerSec != 200 {
+		t.Fatalf("totals count eth0 only: %v %v", got.NetRxPerSec, got.NetTxPerSec)
+	}
+	if len(got.Interfaces) != MaxInterfaces || got.Interfaces[0] != (InterfaceRate{"eth0", 800, 200}) ||
+		got.Interfaces[1].Name != "tun09" {
+		t.Fatalf("busiest first, capped: %+v", got.Interfaces)
+	}
+	for _, i := range got.Interfaces {
+		if i.Name == loopbackName || i.Name == "idle0" {
+			t.Fatalf("%s listed", i.Name)
+		}
+	}
+	// eth0 goes away and comes back: its first sample after returning has no baseline.
+	clock, counters = clock.Add(time.Second), base(3)[:1]
+	_ = s.Sample(context.Background())
+	clock, counters = clock.Add(time.Second), base(5)
+	for _, i := range s.Sample(context.Background()).Interfaces {
+		if i.Name == "eth0" {
+			t.Fatal("a returning interface has no baseline yet")
+		}
+	}
+}
+
+// The platform's real counters, memory and load: no field reported as a false 0 by mistake.
+func TestSampleLocal(t *testing.T) {
+	s := NewSampler()
+	s.gpu = &fakeGPU{}
+	got := s.Sample(context.Background())
+	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
+		if got.Load == nil || got.Swap == nil || got.MemoryCache == nil || *got.MemoryCache == 0 {
+			t.Fatalf("load, swap and cache are readable here: %+v %+v %v", got.Load, got.Swap, got.MemoryCache)
+		}
+		if got.Swap.Used > got.Swap.Total {
+			t.Fatalf("swap %+v", got.Swap)
+		}
 	}
 }

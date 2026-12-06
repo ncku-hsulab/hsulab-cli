@@ -725,7 +725,19 @@ func metricsMessage(s metrics.Sample) *controlv1.Metrics {
 		if g.UtilizationKnown {
 			u.UtilizationPercent = &g.Utilization
 		}
+		// Unknown temperature, power and clock (a vGPU's "[N/A]") stay unset, never 0.
+		u.TemperatureCelsius, u.PowerWatts, u.PowerLimitWatts, u.SmClockMhz = g.TemperatureC, g.PowerW, g.PowerLimitW, g.SMClockMHz
 		msg.Gpus = append(msg.Gpus, u)
+	}
+	if s.Load != nil {
+		msg.Load1, msg.Load5, msg.Load15 = &s.Load.One, &s.Load.Five, &s.Load.Fifteen
+	}
+	if s.Swap != nil {
+		msg.SwapUsedBytes, msg.SwapTotalBytes = &s.Swap.Used, &s.Swap.Total
+	}
+	msg.MemoryCacheBytes = s.MemoryCache
+	for _, i := range s.Interfaces {
+		msg.Interfaces = append(msg.Interfaces, &controlv1.InterfaceUsage{Name: i.Name, RxBytesPerSec: i.RxPerSec, TxBytesPerSec: i.TxPerSec})
 	}
 	for _, d := range s.Disks {
 		msg.Disks = append(msg.Disks, &controlv1.DiskUsage{Mount: d.Mount, UsedBytes: d.UsedBytes})

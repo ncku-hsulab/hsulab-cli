@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"math"
 	"os/exec"
 	"sort"
 	"strconv"
@@ -14,8 +15,14 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
 )
 
-// nvidiaFields is the live query: index (to place each line), utilization and memory used.
-const nvidiaFields = "--query-gpu=index,utilization.gpu,memory.used"
+// nvidiaFields is the live query: index (to place each line), utilization, memory used, then
+// temperature, power draw, power limit and SM clock. One query, one process: the extra
+// fields cost nothing beyond the bytes of the line. Every field has been queryable since long
+// before the oldest driver hsulabd supports.
+const nvidiaFields = "--query-gpu=index,utilization.gpu,memory.used,temperature.gpu,power.draw,power.limit,clocks.sm"
+
+// nvidiaColumns is the number of comma-separated values on each line of nvidiaFields.
+const nvidiaColumns = 7
 
 // starter starts a long-running process and returns its standard output and the wait function.
 // Replaced in tests.
@@ -205,11 +212,12 @@ func parseNvidiaOutput(out string) map[int]GPUUsage {
 	return byIndex
 }
 
-// parseNvidiaLine reads "0, 45, 1234" (index, %, MiB). A GPU without memory used is left out; a
-// "[N/A]" utilization (MIG-backed vGPU) keeps the memory with the utilization marked unknown.
+// parseNvidiaLine reads "0, 45, 1234, 54, 251.30, 450.00, 2520" (index, %, MiB, °C, W, W, MHz).
+// A GPU without memory used is left out; any other "[N/A]" or "[Not Supported]" (a MIG-backed
+// vGPU answers it for utilization, temperature and power) leaves that value unknown.
 func parseNvidiaLine(line string) (int, GPUUsage, bool) {
 	fields := strings.Split(line, ",")
-	if len(fields) != 3 {
+	if len(fields) != nvidiaColumns {
 		return 0, GPUUsage{}, false
 	}
 	index, err1 := strconv.Atoi(strings.TrimSpace(fields[0]))
@@ -221,5 +229,21 @@ func parseNvidiaLine(line string) (int, GPUUsage, bool) {
 	if util, err := strconv.ParseFloat(strings.TrimSpace(fields[1]), 64); err == nil {
 		u.Utilization, u.UtilizationKnown = util, true
 	}
+	u.TemperatureC = parseFloat(fields[3])
+	u.PowerW = parseFloat(fields[4])
+	u.PowerLimitW = parseFloat(fields[5])
+	if mhz, err := strconv.ParseUint(strings.TrimSpace(fields[6]), 10, 32); err == nil {
+		v := uint32(mhz)
+		u.SMClockMHz = &v
+	}
 	return index, u, true
+}
+
+// parseFloat reads a finite number, or nil for "[N/A]" and the like.
+func parseFloat(field string) *float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(field), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return nil
+	}
+	return &v
 }
