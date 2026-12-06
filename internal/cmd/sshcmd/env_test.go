@@ -38,16 +38,16 @@ func TestSetupStatusUninstallRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rep, err := Setup(e)
+	rep, err := Setup(context.Background(), e)
 	if err != nil || rep.Action != "installed" || rep.ConfigBlock != "present" {
 		t.Fatalf("setup = %+v, %v", rep, err)
 	}
-	again, err := Setup(e)
+	again, err := Setup(context.Background(), e)
 	if err != nil || again.Action != "unchanged" {
 		t.Fatalf("second setup = %+v, %v", again, err)
 	}
-	st, err := Status(e)
-	if err != nil || st.ConfigBlock != "present" || st.Key != "absent" || st.Certificate != "none" {
+	st, err := Status(context.Background(), e)
+	if err != nil || st.ConfigBlock != "present" || st.Key != "present" || st.Certificate != "none" {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
 
@@ -97,28 +97,46 @@ var errNoDeviceInTest = errors.New("device_identity_unavailable")
 // noDevice is a Device source with no identity, so direct tunnels stop before the relay.
 func noDevice() (Device, error) { return nil, errNoDeviceInTest }
 
+// reachable is a machine that passes the preflight: online, SSH on, the person may use it, and its host
+// keys verify.
+func reachable(t *testing.T) (Machine, []byte) {
+	t.Helper()
+	pub, priv := machineKey(t)
+	m := Machine{
+		ID: machineID, Name: "gpu1", GrantID: "owner", MachineKey: pub, GenesisKeyID: policy.KeyIDFor(pub),
+		Online: true, CanSSH: true, SSHEnabled: true, Mine: true, OS: "linux",
+	}
+	return m, signedHostKeys(t, machineID, pub, priv)
+}
+
 func TestProxyWithoutDaemonNeedsADeviceIdentity(t *testing.T) {
 	e := testEnv(t)
-	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner"}}
+	m, doc := reachable(t)
+	r := &fakeRemote{machine: m, hostKeys: doc}
 	d := ProxyDeps{
 		Endpoint: e.Endpoint, Remote: r, Stdin: e.Stdin, Stdout: e.Stdout,
-		Device: noDevice, Dialer: &transport.Client{}, Now: time.Now,
+		Device: noDevice, Dialer: &transport.Client{}, Now: time.Now, Keys: e.Keys(), KnownHosts: e.KnownHosts(),
 	}
 	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
-	if !errors.Is(err, errNoDeviceInTest) {
-		t.Fatalf("direct path = %v, want device_identity_unavailable", err)
+	var ce *clierr.Error
+	if !errors.Is(err, errNoDeviceInTest) || !errors.As(err, &ce) || ce.Code != "device_not_ready" {
+		t.Fatalf("direct path = %v, want device_not_ready", err)
 	}
 }
 
 func TestProxyWithoutGrantIsForbidden(t *testing.T) {
 	e := testEnv(t)
-	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1"}}
+	m, doc := reachable(t)
+	m.CanSSH, m.Mine, m.GrantID = false, false, ""
+	r := &fakeRemote{machine: m, hostKeys: doc}
 	d := ProxyDeps{
 		Endpoint: e.Endpoint, Remote: r, Stdin: e.Stdin, Stdout: e.Stdout, Device: noDevice,
-		Dialer: &transport.Client{}, Now: time.Now,
+		Dialer: &transport.Client{}, Now: time.Now, Keys: e.Keys(), KnownHosts: e.KnownHosts(),
+		PortalOrigin: "https://portal.example",
 	}
 	var ce *clierr.Error
-	if err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", ""); !errors.As(err, &ce) || ce.Code != "grant_unknown" {
+	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
+	if !errors.As(err, &ce) || ce.Code != "ssh_not_granted" || !strings.Contains(ce.Message, "https://portal.example/connect/m/gpu1") {
 		t.Fatalf("no grant = %v", err)
 	}
 }
@@ -127,16 +145,14 @@ func TestProxyWithoutGrantIsForbidden(t *testing.T) {
 func TestProxyRecordsOnlyVerifiedHostKeys(t *testing.T) {
 	e := testEnv(t)
 	known := filepath.Join(e.Keys().Dir, "known_hosts")
-	pub, priv := machineKey(t)
-	doc := signedHostKeys(t, machineID, pub, priv)
-	machine := Machine{ID: machineID, Name: "gpu1", GrantID: "owner", MachineKey: pub, GenesisKeyID: policy.KeyIDFor(pub)}
+	machine, doc := reachable(t)
 
 	run := func(hostKeys []byte) (string, error) {
 		stderr := &bytes.Buffer{}
 		r := &fakeRemote{machine: machine, hostKeys: hostKeys}
 		d := ProxyDeps{
 			Endpoint: e.Endpoint, Remote: r, Device: noDevice, Dialer: &transport.Client{},
-			Now: time.Now, Stdin: e.Stdin, Stdout: e.Stdout, Stderr: stderr, KnownHosts: known,
+			Now: time.Now, Stdin: e.Stdin, Stdout: e.Stdout, Stderr: stderr, KnownHosts: known, Keys: e.Keys(),
 		}
 		err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
 		return stderr.String(), err
@@ -151,17 +167,18 @@ func TestProxyRecordsOnlyVerifiedHostKeys(t *testing.T) {
 		t.Fatalf("known_hosts = %q, %v", got, err)
 	}
 
-	// A document with a bad signature changes nothing and is reported.
+	// A document with a bad signature changes nothing and stops the login with an explanation.
 	if err := os.Remove(known); err != nil {
 		t.Fatal(err)
 	}
 	tampered := strings.Replace(string(doc), `"signature":"`, `"signature":"AAAA`, 1)
-	stderr, _ := run([]byte(tampered))
-	if _, err := os.Stat(known); !errors.Is(err, os.ErrNotExist) {
+	_, err = run([]byte(tampered))
+	if _, serr := os.Stat(known); !errors.Is(serr, os.ErrNotExist) {
 		t.Fatal("unverified host keys were written")
 	}
-	if !strings.Contains(stderr, msg.T("host_keys_not_updated", "")) {
-		t.Fatalf("stderr = %q", stderr)
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || ce.Code != "host_keys_unverified" {
+		t.Fatalf("tampered = %v", err)
 	}
 }
 

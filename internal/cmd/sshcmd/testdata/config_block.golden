@@ -1,11 +1,12 @@
 # BEGIN hsulab (managed)
 Host *.ssh.hsulab.internal
   ProxyCommand hsulab ssh proxy %h %p %r
-  UserKnownHostsFile ~/.config/hsulab/ssh/known_hosts
+  UserKnownHostsFile /home/alice/.config/hsulab/ssh/known_hosts
   StrictHostKeyChecking yes
 Match host *.ssh.hsulab.internal exec "hsulab ssh cert --ensure %h"
-  CertificateFile ~/.config/hsulab/ssh/id_ed25519-cert.pub
-  IdentityFile ~/.config/hsulab/ssh/id_ed25519
+  CertificateFile /home/alice/.config/hsulab/ssh/certs/%h-cert.pub
+  IdentityFile /home/alice/.config/hsulab/ssh/id_ed25519
+  IdentitiesOnly yes
 Match all
 # END hsulab
 

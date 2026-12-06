@@ -36,15 +36,28 @@ func (r connectRemote) client() (*connectapi.ClientWithResponses, error) {
 // does not carry them yet, so they are read from the response body; a Connect without them leaves
 // the machine unresolved for direct tunnels, and the commands say what is missing.
 type machineExtras struct {
-	MachineKey   string `json:"machineKey"`
-	MachineKeyID string `json:"machineKeyId"`
-	NoiseKey     string `json:"noiseKey"`
-	GrantID      string `json:"grantId"`
-	Policy       *struct {
+	MachineKey   string   `json:"machineKey"`
+	MachineKeyID string   `json:"machineKeyId"`
+	NoiseKey     string   `json:"noiseKey"`
+	GrantID      string   `json:"grantId"`
+	Online       bool     `json:"online"`
+	OS           string   `json:"os"`
+	OwnerUserID  string   `json:"ownerUserId"`
+	Disabled     bool     `json:"disabled"`
+	Permissions  []string `json:"permissions"`
+	Reductions   []struct {
+		Kind string `json:"kind"`
+	} `json:"reductions"`
+	Policy *struct {
 		SSH struct {
+			Enabled      bool            `json:"enabled"`
 			PortalCert   bool            `json:"portalCert"`
 			SharedServer json.RawMessage `json:"sharedServer"`
 			AccountMap   []struct {
+				Grantee struct {
+					Type string `json:"type"`
+					ID   string `json:"id"`
+				} `json:"grantee"`
 				Accounts []string `json:"accounts"`
 			} `json:"accountMap"`
 		} `json:"ssh"`
@@ -84,8 +97,14 @@ func (r connectRemote) Resolve(ctx context.Context, name string) (Machine, error
 		return Machine{}, fmt.Errorf("read machine %s: %w", name, err)
 	}
 	m.GrantID = extra.GrantID
+	m.Mine, m.Online, m.OS, m.Disabled = d.Mine, extra.Online, extra.OS, extra.Disabled
+	m.CanSSH = d.Mine || contains(extra.Permissions, "SSH")
+	for _, r := range extra.Reductions {
+		m.Reductions = append(m.Reductions, r.Kind)
+	}
 	if extra.Policy != nil {
 		m.PortalCert = extra.Policy.SSH.PortalCert
+		m.SSHEnabled = extra.Policy.SSH.Enabled
 	}
 	if d.Mine && m.GrantID == "" {
 		m.GrantID = "owner"
@@ -93,8 +112,12 @@ func (r connectRemote) Resolve(ctx context.Context, name string) (Machine, error
 	m.GenesisKeyID = extra.MachineKeyID
 	if extra.Policy != nil {
 		m.SharedServer = sharedServerOn(extra.Policy.SSH.SharedServer)
+		m.OwnerUnmapped = d.Mine
 		for _, e := range extra.Policy.SSH.AccountMap {
 			m.MappedAccounts = append(m.MappedAccounts, e.Accounts...)
+			if e.Grantee.Type == "user" && e.Grantee.ID == extra.OwnerUserID && len(e.Accounts) > 0 {
+				m.OwnerUnmapped = false
+			}
 		}
 	}
 	if raw, err := policy.DecodeBase64URL(extra.MachineKey); err == nil && len(raw) == ed25519.PublicKeySize {
@@ -104,6 +127,40 @@ func (r connectRemote) Resolve(ctx context.Context, name string) (Machine, error
 		m.NoiseKey = raw
 	}
 	return m, nil
+}
+
+// List implements Remote.
+func (r connectRemote) List(ctx context.Context) ([]MachineRef, error) {
+	api, err := r.client()
+	if err != nil {
+		return nil, err
+	}
+	res, err := api.ListMachinesWithResponse(ctx, &connectapi.ListMachinesParams{})
+	if err != nil {
+		return nil, err
+	}
+	if res.JSON200 == nil {
+		return nil, apiRefusal(res.StatusCode(), res.Body)
+	}
+	var body struct {
+		Items []struct {
+			Name        string   `json:"name"`
+			Mine        bool     `json:"mine"`
+			Disabled    bool     `json:"disabled"`
+			Permissions []string `json:"permissions"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(res.Body, &body); err != nil {
+		return nil, err
+	}
+	out := make([]MachineRef, 0, len(body.Items))
+	for _, it := range body.Items {
+		if it.Disabled {
+			continue
+		}
+		out = append(out, MachineRef{Name: it.Name, CanSSH: it.Mine || contains(it.Permissions, "SSH")})
+	}
+	return out, nil
 }
 
 // HostKeys implements Remote.
@@ -151,7 +208,7 @@ func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey string
 	if res.JSON200 == nil {
 		return Certificate{}, apiRefusal(res.StatusCode(), res.Body)
 	}
-	return Certificate{Line: res.JSON200.Certificate, ValidBefore: res.JSON200.ValidBefore}, nil
+	return Certificate{Line: res.JSON200.Certificate, ValidBefore: res.JSON200.ValidBefore, Principals: res.JSON200.Principals}, nil
 }
 
 // Chain implements Remote: the device-link envelopes from the chain root to the device key keyID,
@@ -190,8 +247,12 @@ func (r connectRemote) Chain(ctx context.Context, keyID string) (string, []polic
 // for the machine (PROTOCOL 12.1a, ssh cert --ensure).
 const notOfferedCode = "portal_cert_not_offered"
 
-// apiRefusal maps a non-2xx Connect answer. "Not offered" answers (the stable code, or a refusal status)
-// become Refusal; a 429 becomes RateLimited; anything else is an error.
+// codeSignedOut is the refusal code of a Connect 401: the sign-in no longer gets Connect tokens.
+const codeSignedOut = "signed_out"
+
+// apiRefusal maps a non-2xx Connect answer. Refusals (401, 403, 404, 409, 422) become Refusal with
+// Connect's problem code (http_<status> when the body has none); a 429 becomes RateLimited; anything
+// else is an error.
 func apiRefusal(status int, body []byte) error {
 	var problem struct {
 		Code string `json:"code"`
@@ -200,11 +261,17 @@ func apiRefusal(status int, body []byte) error {
 	if problem.Code == notOfferedCode {
 		return &Refusal{Status: status, Code: notOfferedCode}
 	}
+	code := problem.Code
+	if code == "" {
+		code = fmt.Sprintf("http_%d", status)
+	}
 	switch status {
 	case http.StatusTooManyRequests:
 		return &RateLimited{Status: status}
-	case http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity:
-		return &Refusal{Status: status, Code: fmt.Sprintf("http_%d", status)}
+	case http.StatusUnauthorized:
+		return &Refusal{Status: status, Code: codeSignedOut}
+	case http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity:
+		return &Refusal{Status: status, Code: code}
 	}
 	return fmt.Errorf("connect: HTTP %d: %s", status, strings.TrimSpace(string(body)))
 }

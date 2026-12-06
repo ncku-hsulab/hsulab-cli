@@ -554,14 +554,26 @@ around it. "requester_unavailable" means this computer has no device chain proof
 through HsuLab Connect. The owner's existing keys and passwords keep working; Portal-certificate
 login is optional per machine and is switched on by the owner.
 
-- `hsulab ssh setup` writes one managed block to `~/.ssh/config`. It is idempotent and goes at the
-  top of the file. Changing a person's SSH config is a system change: ask first.
-- `hsulab ssh status` shows whether the block is present, the known hosts, the certificate and key.
-- `hsulab ssh uninstall` removes the block and the managed known_hosts and certificate. The private
+- `hsulab ssh setup` writes one managed block to `~/.ssh/config`, creates the SSH key, signs in when
+  needed (browser), and checks every machine the person can reach: online, SSH on, access, signed host
+  keys (pinned), the 8-hour certificate (fetched), and the account ssh logs in as. It fixes what it can
+  and prints one line per remaining problem with the Portal page or command to fix it. It is idempotent;
+  the block goes at the top and ends with `Match all`, so the rest of the file keeps its meaning (it
+  also repairs the 0.1.19 block that did not). Changing a person's SSH config is a system change: ask
+  first.
+- `hsulab ssh status` runs the same checks without changing anything. With `-o json`, each machine has
+  `ready`, `login`, `route` (`local`, `hsulabd`, `direct`) and `checks` with stable `code`s, for example
+  `no_principals` (no account mapped to the person: the owner maps one under 帳號對應 on the machine's
+  SSH page), `sshd_not_running`, `host_keys_not_reported` (sshd off on that machine), `ssh_disabled`,
+  `machine_offline`. Report the `message` to the person; do not change their machine settings yourself.
+- `hsulab ssh uninstall` removes the block, the managed known_hosts and the certificates. The private
   key stays; say so when you report it.
 - `hsulab ssh proxy <host> <port> [account]` is the ProxyCommand that `setup` configures (ssh passes
-  the login name as `account`). You do not run it by hand. It ends at once when the tunnel ends, for
-  example after the owner cuts access; it exits non-zero without a message, which is normal. It works without the daemon: the CLI's
+  the login name as `account`). You do not run it by hand. It checks the machine first and, when ssh cannot
+  get through, prints one line starting with `hsulab:` that says what to do; ssh's "Connection closed"
+  follows it. It ends at once when the tunnel ends, for example after the owner cuts access; it then
+  exits non-zero without a message, which is normal. A login to the computer you are on goes to its own
+  sshd with the same host-key check. It works without the daemon: the CLI's
   device key opens the tunnel directly, and the host keys are checked against the machine key. When
   the login names an account that the owner mapped to the person, shared-server mode is on, and the
   machine does not have it yet, a terminal login asks y/N before anything is created. Without a
@@ -570,8 +582,9 @@ login is optional per machine and is switched on by the owner.
   is not created again; the login continues. A refusal reports Connect's code, for example `shared_server_disabled`
   or `account_not_mapped`. Never answer the y/N prompt for the person.
 
-When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` silently
-uses the normal keys; set `HSULAB_DEBUG=1` to see why in the log. Do not treat that as an error.
+When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` uses the
+normal keys; set `HSULAB_DEBUG=1` to see why. Each machine has its own certificate under
+`~/.config/hsulab/ssh/certs/`, renewed by ssh itself.
 
 Host keys come from the machine's signed host-keys document, so there is no trust prompt. A host
 key problem is a signal to report, not to work around by editing known_hosts.

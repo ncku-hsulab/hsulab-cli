@@ -18,8 +18,9 @@ const (
 // ssh_config as is. It then has to be on the PATH that ssh (and VS Code) see.
 const DefaultCommand = "hsulab"
 
-// Block is the managed block for the hsulab executable at command. Its last line is followed by one
-// blank line, which is part of the block, so that removal leaves the original file untouched.
+// Block is the managed block for the hsulab executable at command, with the key, certificates and
+// known_hosts in keyDir. Its last line is followed by one blank line, which is part of the block, so
+// that removal leaves the original file untouched.
 //
 // ssh_config has no end for a Host or Match section: every line up to the next Host or Match belongs
 // to it. The block therefore ends with "Match all", which returns to the unconditional context, so
@@ -27,22 +28,34 @@ const DefaultCommand = "hsulab"
 // were before setup. Version 0.1.19 ended the block inside its Match section; setup replaces such a
 // block in place.
 //
-// The Match exec line succeeds only when the key and a valid certificate exist (it creates and renews
-// them), so ssh never warns about a missing identity and falls back to the person's own keys when
-// Portal certificates are not offered.
-func Block(command string) string {
+// The Match exec line gets or renews the machine's certificate and succeeds only when a valid one is
+// on disk. Each machine has its own certificate (%h), because each carries that machine's grant and
+// accounts. Without one, ssh skips the section and uses the person's own keys, with no warning about a
+// missing identity. With one, IdentitiesOnly keeps agent keys from using up sshd's MaxAuthTries first.
+func Block(command, keyDir string) string {
 	return strings.Join([]string{
 		beginMarker,
 		"Host *.ssh.hsulab.internal",
 		"  ProxyCommand " + command + " ssh proxy %h %p %r",
-		"  UserKnownHostsFile ~/.config/hsulab/ssh/known_hosts",
+		"  UserKnownHostsFile " + configPath(filepath.Join(keyDir, "known_hosts"), ""),
 		"  StrictHostKeyChecking yes",
 		`Match host *.ssh.hsulab.internal exec "` + command + ` ssh cert --ensure %h"`,
-		"  CertificateFile ~/.config/hsulab/ssh/id_ed25519-cert.pub",
-		"  IdentityFile ~/.config/hsulab/ssh/id_ed25519",
+		"  CertificateFile " + configPath(filepath.Join(keyDir, "certs"), "/%h-cert.pub"),
+		"  IdentityFile " + configPath(filepath.Join(keyDir, "id_ed25519"), ""),
+		"  IdentitiesOnly yes",
 		"Match all",
 		endMarker,
 	}, "\n") + "\n\n"
+}
+
+// configPath writes a file path for ssh_config: forward slashes, a literal % doubled (the path options
+// expand % tokens), quotes around a path with spaces. suffix is appended as is, tokens included.
+func configPath(p, suffix string) string {
+	p = strings.ReplaceAll(filepath.ToSlash(p), "%", "%%") + suffix
+	if strings.ContainsAny(p, " \t") {
+		return `"` + p + `"`
+	}
+	return p
 }
 
 // BlockCommand returns how the block names the hsulab executable at path: the absolute path when
@@ -68,8 +81,8 @@ func HasBlock(config []byte) bool {
 
 // InstallBlock returns config with the managed block set. An existing block is replaced in place,
 // and a new one is put at the top of the file. Running it again changes nothing.
-func InstallBlock(config []byte, command string) []byte {
-	block := Block(command)
+func InstallBlock(config []byte, command, keyDir string) []byte {
+	block := Block(command, keyDir)
 	if start, end, ok := blockSpan(config); ok {
 		out := make([]byte, 0, len(config))
 		out = append(out, config[:start]...)

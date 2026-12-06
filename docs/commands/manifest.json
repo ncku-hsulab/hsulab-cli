@@ -3378,7 +3378,7 @@
     {
       "path": "hsulab ssh setup",
       "use": "setup",
-      "short": "Write the managed block to ~/.ssh/config",
+      "short": "Set up SSH on this computer and check every machine you can reach",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -3386,7 +3386,7 @@
     {
       "path": "hsulab ssh status",
       "use": "status",
-      "short": "Show the SSH setup on this computer",
+      "short": "Show the SSH setup on this computer and what each machine still needs",
       "aliases": [],
       "flags": [],
       "operations": []

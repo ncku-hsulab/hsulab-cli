@@ -10,6 +10,8 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 )
 
 // Machine is what the SSH commands need to know about one machine.
@@ -30,6 +32,31 @@ type Machine struct {
 	// the accounts the account map gives the caller's grantees (PROTOCOL 12.1a, confirmation).
 	SharedServer   bool
 	MappedAccounts []string
+
+	// What the preflight reads (Connect's MachineDetail): whether the machine is online, its operating
+	// system, whether the person owns it, whether their access includes SSH, whether the signed policy
+	// turns SSH on, and the reductions in force (for example disable_ssh).
+	Online     bool
+	OS         string
+	Mine       bool
+	Disabled   bool
+	CanSSH     bool
+	SSHEnabled bool
+	Reductions []string
+	// OwnerUnmapped is true when the person owns the machine and its account map gives them no account,
+	// so Connect issues them no certificate (no_principals).
+	OwnerUnmapped bool
+}
+
+// SSHOff reports whether SSH through Connect is off for the machine: by its signed policy or by a
+// reduction.
+func (m Machine) SSHOff() bool {
+	return !m.SSHEnabled || contains(m.Reductions, "disable_ssh")
+}
+
+// PortalCertOn reports whether Portal-certificate login is offered: on in the policy and not reduced.
+func (m Machine) PortalCertOn() bool {
+	return m.PortalCert && !m.SSHOff() && !contains(m.Reductions, "disable_portal_cert")
 }
 
 // AccountRemote is the optional shared-server part of Connect (PROTOCOL 12.1a). A Remote that does
@@ -48,6 +75,14 @@ type AccountRemote interface {
 type Certificate struct {
 	Line        string
 	ValidBefore time.Time
+	// Principals are the local accounts the certificate may log in as.
+	Principals []string
+}
+
+// MachineRef is one machine in the person's list: the machines setup and status check.
+type MachineRef struct {
+	Name   string
+	CanSSH bool
 }
 
 // Refusal is a Connect answer that the request is not allowed or not offered, for example when
@@ -58,6 +93,15 @@ type Refusal struct {
 }
 
 func (r *Refusal) Error() string { return fmt.Sprintf("refused: %s (%d)", r.Code, r.Status) }
+
+// refusalCode returns the stable code of a Connect refusal, or "" for other errors.
+func refusalCode(err error) string {
+	var r *Refusal
+	if errors.As(err, &r) {
+		return r.Code
+	}
+	return ""
+}
 
 // RateLimited is a Connect 429. ssh runs `hsulab ssh cert --ensure` on every connection, so a rate limit is
 // a silent fallback to the normal keys: it is logged in debug mode only and never reaches the terminal.
@@ -72,6 +116,8 @@ func (r *RateLimited) Error() string { return fmt.Sprintf("rate limited (%d)", r
 type Remote interface {
 	// Resolve finds a machine by name among the machines the person can reach.
 	Resolve(ctx context.Context, name string) (Machine, error)
+	// List returns the machines the person owns or that are shared with them.
+	List(ctx context.Context) ([]MachineRef, error)
 	// HostKeys returns the signed host-keys document of a machine (canonical envelope bytes).
 	HostKeys(ctx context.Context, machineID string) ([]byte, error)
 	// SignCert asks for a certificate for publicKey (an OpenSSH line) on machineID.
@@ -95,8 +141,13 @@ func isRefusal(err error) bool {
 	return errors.As(err, &r)
 }
 
-// isRateLimited reports whether err is a Connect 429.
+// isRateLimited reports whether err is a 429: from Connect, or from the Portal when it issues the
+// Connect token.
 func isRateLimited(err error) bool {
 	var r *RateLimited
-	return errors.As(err, &r)
+	if errors.As(err, &r) {
+		return true
+	}
+	var ce *clierr.Error
+	return errors.As(err, &ce) && ce.Exit == clierr.ExitRateLimited
 }
