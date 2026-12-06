@@ -261,8 +261,8 @@ github.com/mitchellh/mapstructure v1.5.0 h1:jeMsZIYE/09sWLaz43PL7Gy6RuMjD2eJVyua
 github.com/mitchellh/mapstructure v1.5.0/go.mod h1:bFUtVrKA4DC2yAKiSyO/QUcy7e+RRV2QTWOzhPopBRo=
 github.com/natefinch/atomic v1.0.1 h1:ZPYKxkqQOx3KZ+RsbnP/YsgvxWQPGxjC0oBt2AhwV0A=
 github.com/natefinch/atomic v1.0.1/go.mod h1:N/D/ELrljoqDyT3rZrsUmtsuzvHkeB/wWjHV22AZRbM=
-github.com/ncku-hsulab/hsulab-connect-protocol v0.3.0 h1:6HFtY8qM08Aj59AoPKAyD3cLKwAncP21oFmJ1UdXqkE=
-github.com/ncku-hsulab/hsulab-connect-protocol v0.3.0/go.mod h1:SHjLc587tyeYvqNG8INNWihYoliracrF8s/qyHLCNa8=
+github.com/ncku-hsulab/hsulab-connect-protocol v0.4.0 h1:02+CCndeHHEIRx+VOQt0NNrz0eETVt2h1ECER0uC9WE=
+github.com/ncku-hsulab/hsulab-connect-protocol v0.4.0/go.mod h1:SHjLc587tyeYvqNG8INNWihYoliracrF8s/qyHLCNa8=
 github.com/oapi-codegen/nullable v1.2.0 h1:VflFkDW980KhBPiFF7nWSyjg+r4Obqj8lXipV0UkP5w=
 github.com/oapi-codegen/nullable v1.2.0/go.mod h1:KUZ3vUzkmEKY90ksAmit2+5juDIhIZhfDl+0PwOQlFY=
 github.com/oapi-codegen/oapi-codegen/v2 v2.9.0 h1:9cXf1Fk7fm2YkAiRIO+bZKPElKqC7SmvjGWnUU1PmME=
