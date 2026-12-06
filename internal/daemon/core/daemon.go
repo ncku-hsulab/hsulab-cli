@@ -714,8 +714,16 @@ func metricsMessage(s metrics.Sample) *controlv1.Metrics {
 		SampledAt:       timestamppb.New(s.At),
 		CpuPercent:      s.CPUPercent,
 		MemoryUsedBytes: s.MemoryUsed,
+		// Throughput since the previous sample; the relay stores it as networkRx/TxBytesPerSec.
+		NetworkRxBytesPerSec: s.NetRxPerSec,
+		NetworkTxBytesPerSec: s.NetTxPerSec,
 	}
 	for _, g := range s.GPUs {
+		// GpuUsage cannot say "utilization unknown" (protocol v0.3.0), and a 0 % would be false:
+		// the list ends at such a GPU, so every entry stays aligned with the inventory.
+		if !g.UtilizationKnown {
+			break
+		}
 		msg.Gpus = append(msg.Gpus, &controlv1.GpuUsage{UtilizationPercent: g.Utilization, MemoryUsedBytes: g.MemoryUsed})
 	}
 	for _, d := range s.Disks {

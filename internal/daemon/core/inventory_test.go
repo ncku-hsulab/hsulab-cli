@@ -11,6 +11,7 @@ import (
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
 )
 
 // Every hardware fact reaches the Inventory message.
@@ -32,6 +33,25 @@ func TestInventoryMessage(t *testing.T) {
 	}
 	if d := msg.Drives[0]; d.Model != "990 PRO" || d.Kind != "nvme" || msg.Interfaces[0].SpeedMbps != 10000 {
 		t.Fatalf("drives %+v interfaces %+v", msg.Drives, msg.Interfaces)
+	}
+}
+
+// Network throughput reaches the Metrics message (it never did before 2026-12-06).
+func TestMetricsMessageNetwork(t *testing.T) {
+	msg := metricsMessage(metrics.Sample{NetRxPerSec: 1500, NetTxPerSec: 250})
+	if msg.NetworkRxBytesPerSec != 1500 || msg.NetworkTxBytesPerSec != 250 {
+		t.Fatalf("network %v %v", msg.NetworkRxBytesPerSec, msg.NetworkTxBytesPerSec)
+	}
+}
+
+// A GPU whose utilization is unknown ends the usage list: v0.3.0 has no way to say unknown, and 0 %
+// would be false.
+func TestMetricsMessageUnknownUtilization(t *testing.T) {
+	msg := metricsMessage(metrics.Sample{GPUs: []metrics.GPUUsage{
+		{Utilization: 30, UtilizationKnown: true, MemoryUsed: 1}, {MemoryUsed: 2}, {Utilization: 5, UtilizationKnown: true},
+	}})
+	if len(msg.Gpus) != 1 || msg.Gpus[0].UtilizationPercent != 30 {
+		t.Fatalf("gpus %+v", msg.Gpus)
 	}
 }
 

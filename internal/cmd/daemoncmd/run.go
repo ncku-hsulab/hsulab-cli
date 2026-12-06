@@ -160,6 +160,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	// samples never collect it.
 	hardware := inventory.NewCache(nil)
 	sampler := metrics.NewSampler()
+	sampler.SetGPUCount(hardware.GPUCount)
 	d := core.New(core.Deps{
 		Log:        log,
 		Identity:   ident,
