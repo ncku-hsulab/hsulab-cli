@@ -43,9 +43,46 @@ type Machine struct {
 	CanSSH     bool
 	SSHEnabled bool
 	Reductions []string
-	// OwnerUnmapped is true when the person owns the machine and its account map gives them no account,
-	// so Connect issues them no certificate (no_principals).
-	OwnerUnmapped bool
+	// NoPrincipals is true when Connect would issue the person no certificate (no_principals): MachineDetail's
+	// sshLogin has no accounts, or, from a Connect without sshLogin, the owner is not in the account map.
+	NoPrincipals bool
+	// Login is MachineDetail.sshLogin (nil from a Connect without it, or without SSH access).
+	Login *SSHLogin
+	// Sshd is MachineDetail.sshd, the daemon's latest sshd report (nil before the first one).
+	Sshd *SshdStatus
+}
+
+// SSHLogin is the accounts the person's certificate would carry, and whether they are the same-name default.
+type SSHLogin struct {
+	Accounts        []string `json:"accounts"`
+	SameNameDefault bool     `json:"sameNameDefault"`
+}
+
+// SshdStatus is what the machine last reported about its sshd (PROTOCOL.md 12.5).
+type SshdStatus struct {
+	Listening bool         `json:"listening"`
+	HostKeys  bool         `json:"hostKeys"`
+	Accounts  []SSHAccount `json:"accounts"`
+}
+
+// SSHAccount says whether one account exists on the machine and whether it is a system account.
+type SSHAccount struct {
+	Username string `json:"username"`
+	Exists   bool   `json:"exists"`
+	System   bool   `json:"system"`
+}
+
+// account returns the reported presence of name.
+func (s *SshdStatus) account(name string) (SSHAccount, bool) {
+	if s == nil {
+		return SSHAccount{}, false
+	}
+	for _, a := range s.Accounts {
+		if a.Username == name {
+			return a, true
+		}
+	}
+	return SSHAccount{}, false
 }
 
 // SSHOff reports whether SSH through Connect is off for the machine: by its signed policy or by a

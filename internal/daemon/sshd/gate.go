@@ -19,10 +19,14 @@ type Policy interface {
 	PortalCertDisabled() bool
 	// RevokedDeviceKeys lists the revoked device key IDs (revocation of a chain key).
 	RevokedDeviceKeys() []string
+	// LoginAccounts lists the accounts one user chain logs in as: the account map, else (sameName) the
+	// same-name default (policystore.Store.LoginAccounts).
+	LoginAccounts(userID, rootKeyID string, sameName bool) []string
 }
 
 // Gate decides SSH tunnels toward the local sshd (forward.SSHGate). A tunnel is allowed when the
-// requester holds an active grant with SSH permission and at least one account the grant names,
+// requester holds an active grant with SSH permission and at least one account (the grant's, or the
+// grantee's login accounts when it names none),
 // or is the owner, or an administrator allowed by policy. The per-login account check happens in
 // sshd through the principals helper; the tunnel itself is not account-specific.
 type Gate struct {
@@ -65,13 +69,18 @@ func (g Gate) Allow(now time.Time, req policystore.Requester, grantID string) er
 	if !ok {
 		return errors.New("no_grant")
 	}
-	if len(grant.SSHAccounts) == 0 {
+	// A grant that names no accounts uses the grantee's login accounts (account map, else same-name default).
+	accounts := grant.SSHAccounts
+	if len(accounts) == 0 && grant.Grantee.Type == "user" {
+		accounts = g.Policy.LoginAccounts(grant.Grantee.ID, grant.Grantee.ChainRootKeyID, true)
+	}
+	if len(accounts) == 0 {
 		return errors.New("no_account")
 	}
 	// The policy names the reason: an overlay reduction wins, otherwise the grant itself is not live
 	// for this requester (revoked, expired, bound to another device, or another person's).
 	reason := "no_grant"
-	for _, acc := range grant.SSHAccounts {
+	for _, acc := range accounts {
 		d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: acc})
 		if d.Allowed {
 			return nil

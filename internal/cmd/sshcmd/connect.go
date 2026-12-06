@@ -62,6 +62,8 @@ type machineExtras struct {
 			} `json:"accountMap"`
 		} `json:"ssh"`
 	} `json:"policy"`
+	SSHLogin *SSHLogin   `json:"sshLogin"`
+	Sshd     *SshdStatus `json:"sshd"`
 }
 
 // sharedServerOn reads ssh.sharedServer: an object with enabled, or a bare boolean.
@@ -96,36 +98,7 @@ func (r connectRemote) Resolve(ctx context.Context, name string) (Machine, error
 	if err := json.Unmarshal(res.Body, &extra); err != nil {
 		return Machine{}, fmt.Errorf("read machine %s: %w", name, err)
 	}
-	m.GrantID = extra.GrantID
-	m.Mine, m.Online, m.OS, m.Disabled = d.Mine, extra.Online, extra.OS, extra.Disabled
-	m.CanSSH = d.Mine || contains(extra.Permissions, "SSH")
-	for _, r := range extra.Reductions {
-		m.Reductions = append(m.Reductions, r.Kind)
-	}
-	if extra.Policy != nil {
-		m.PortalCert = extra.Policy.SSH.PortalCert
-		m.SSHEnabled = extra.Policy.SSH.Enabled
-	}
-	if d.Mine && m.GrantID == "" {
-		m.GrantID = "owner"
-	}
-	m.GenesisKeyID = extra.MachineKeyID
-	if extra.Policy != nil {
-		m.SharedServer = sharedServerOn(extra.Policy.SSH.SharedServer)
-		m.OwnerUnmapped = d.Mine
-		for _, e := range extra.Policy.SSH.AccountMap {
-			m.MappedAccounts = append(m.MappedAccounts, e.Accounts...)
-			if e.Grantee.Type == "user" && e.Grantee.ID == extra.OwnerUserID && len(e.Accounts) > 0 {
-				m.OwnerUnmapped = false
-			}
-		}
-	}
-	if raw, err := policy.DecodeBase64URL(extra.MachineKey); err == nil && len(raw) == ed25519.PublicKeySize {
-		m.MachineKey = ed25519.PublicKey(raw)
-	}
-	if raw, err := policy.DecodeBase64URL(extra.NoiseKey); err == nil && len(raw) == 32 {
-		m.NoiseKey = raw
-	}
+	m.applyExtras(d.Mine, extra)
 	return m, nil
 }
 
@@ -400,4 +373,43 @@ func parseMachineID(s string) (uuid.UUID, error) {
 		return uuid.UUID{}, errors.New("connect: machine id is not a UUID")
 	}
 	return id, nil
+}
+
+// applyExtras copies the MachineDetail fields read from the raw body (machineExtras) into m.
+func (m *Machine) applyExtras(mine bool, extra machineExtras) {
+	m.GrantID = extra.GrantID
+	m.Mine, m.Online, m.OS, m.Disabled = mine, extra.Online, extra.OS, extra.Disabled
+	m.CanSSH = mine || contains(extra.Permissions, "SSH")
+	for _, r := range extra.Reductions {
+		m.Reductions = append(m.Reductions, r.Kind)
+	}
+	if extra.Policy != nil {
+		m.PortalCert = extra.Policy.SSH.PortalCert
+		m.SSHEnabled = extra.Policy.SSH.Enabled
+	}
+	if mine && m.GrantID == "" {
+		m.GrantID = "owner"
+	}
+	m.GenesisKeyID = extra.MachineKeyID
+	if extra.Policy != nil {
+		m.SharedServer = sharedServerOn(extra.Policy.SSH.SharedServer)
+		m.NoPrincipals = mine
+		for _, e := range extra.Policy.SSH.AccountMap {
+			m.MappedAccounts = append(m.MappedAccounts, e.Accounts...)
+			if e.Grantee.Type == "user" && e.Grantee.ID == extra.OwnerUserID && len(e.Accounts) > 0 {
+				m.NoPrincipals = false
+			}
+		}
+	}
+	// A Connect with sshLogin knows the same-name default; its answer replaces the guess above.
+	m.Login, m.Sshd = extra.SSHLogin, extra.Sshd
+	if m.Login != nil {
+		m.NoPrincipals = len(m.Login.Accounts) == 0
+	}
+	if raw, err := policy.DecodeBase64URL(extra.MachineKey); err == nil && len(raw) == ed25519.PublicKeySize {
+		m.MachineKey = ed25519.PublicKey(raw)
+	}
+	if raw, err := policy.DecodeBase64URL(extra.NoiseKey); err == nil && len(raw) == 32 {
+		m.NoiseKey = raw
+	}
 }

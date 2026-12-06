@@ -54,10 +54,12 @@ type Snapshot struct {
 // indicator (P1 users[].admin): administrator status never comes from a role's name (PROTOCOL 12.1,
 // I2 questions).
 type User struct {
-	ID     string   `json:"id"`
-	Status string   `json:"status"`
-	Admin  bool     `json:"admin"`
-	Roles  []string `json:"roles"`
+	ID string `json:"id"`
+	// Username is the Portal username, the same-name SSH default (policy.DefaultSSHAccount).
+	Username string   `json:"username"`
+	Status   string   `json:"status"`
+	Admin    bool     `json:"admin"`
+	Roles    []string `json:"roles"`
 }
 
 // Role names a role by ID.
@@ -490,4 +492,20 @@ func (c *Cache) Member(userID string) (roles []string, admin bool, ok bool) {
 		return append([]string(nil), u.Roles...), u.Admin, true
 	}
 	return nil, false, false
+}
+
+// Username returns the Portal username of an active user from a fresh snapshot. ok is false when the
+// snapshot is missing or stale, or the user is unknown or not active, so the same-name default fails closed.
+func (c *Cache) Username(userID string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have || c.now().Sub(c.at) > CacheTTL {
+		return "", false
+	}
+	for _, u := range c.snap.Users {
+		if u.ID == userID && u.Status == "ACTIVE" && u.Username != "" {
+			return u.Username, true
+		}
+	}
+	return "", false
 }

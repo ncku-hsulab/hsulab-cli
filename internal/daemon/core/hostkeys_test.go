@@ -91,3 +91,45 @@ func TestHostKeysReportedWhenSSHDTurnsOn(t *testing.T) {
 		t.Fatal("changed keys were not reported")
 	}
 }
+
+// The sshd status is sent at start and then only when it changes.
+func TestSshdStatusSentOnChange(t *testing.T) {
+	old := hostKeysCheckInterval
+	hostKeysCheckInterval = 5 * time.Millisecond
+	defer func() { hostKeysCheckInterval = old }()
+
+	var mu sync.Mutex
+	listening := false
+	d := &Daemon{deps: Deps{
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		SshdStatus: func() *controlv1.SshdStatus {
+			mu.Lock()
+			defer mu.Unlock()
+			return &controlv1.SshdStatus{Listening: listening, Accounts: []*controlv1.SshAccountPresence{{Username: "alice"}}}
+		},
+	}}
+	sent := make(chan *controlv1.SshdStatus, 10)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go d.sshdStatusWatch(ctx, func(e *controlv1.Envelope) { sent <- e.GetSshdStatus() })
+
+	if st := <-sent; st.GetListening() {
+		t.Fatalf("first report %v", st)
+	}
+	select {
+	case st := <-sent:
+		t.Fatalf("unchanged status sent again: %v", st)
+	case <-time.After(50 * time.Millisecond):
+	}
+	mu.Lock()
+	listening = true
+	mu.Unlock()
+	select {
+	case st := <-sent:
+		if !st.GetListening() {
+			t.Fatalf("second report %v", st)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no report after sshd started")
+	}
+}

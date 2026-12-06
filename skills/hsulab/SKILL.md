@@ -563,9 +563,14 @@ login is optional per machine and is switched on by the owner.
   first.
 - `hsulab ssh status` runs the same checks without changing anything. With `-o json`, each machine has
   `ready`, `login`, `route` (`local`, `hsulabd`, `direct`) and `checks` with stable `code`s, for example
-  `no_principals` (no account mapped to the person: the owner maps one under 帳號對應 on the machine's
-  SSH page), `sshd_not_running`, `host_keys_not_reported` (sshd off on that machine), `ssh_disabled`,
-  `machine_offline`. Report the `message` to the person; do not change their machine settings yourself.
+  `no_principals` (no account for the person: their Portal username is not a usable account name, or a
+  grant narrows it away; the owner maps one under 帳號對應 on the machine's SSH page), `sshd_not_running`
+  (the machine reports sshd off), `host_keys_not_reported`, `account_missing` (the account does not exist
+  on that machine), `account_system`, `account_not_allowed`, `ssh_disabled`, `machine_offline`. Report
+  the `message` to the person; do not change their machine settings yourself.
+- Without an 帳號對應 entry, a person with SSH access logs in as the local account with the same name as
+  their Portal username. An entry replaces that default. System accounts (root, Linux uid < 1000, macOS
+  `_` accounts) are never used by default, and the default never creates an account.
 - `hsulab ssh uninstall` removes the block, the managed known_hosts and the certificates. The private
   key stays; say so when you report it.
 - `hsulab ssh proxy <host> <port> [account]` is the ProxyCommand that `setup` configures (ssh passes

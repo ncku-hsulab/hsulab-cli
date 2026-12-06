@@ -89,6 +89,8 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 	}
 	d.reportDirectoryStatus(true, p.KID)
 	d.deps.Directory.Put(snap)
+	// Usernames feed the same-name SSH default, so the principals index is rebuilt (PROTOCOL.md 12.5).
+	d.recheckStreams()
 }
 
 // directoryStatus is the trust state of the directory signing kid last reported to the relay.

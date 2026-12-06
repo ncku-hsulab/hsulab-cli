@@ -112,9 +112,15 @@ func (p Preflight) Run(ctx context.Context, host, login string) (rep MachineRepo
 		return rep, m
 	}
 	add(Check{Name: "access", State: StateOK})
-	add(p.hostKeys(ctx, host, m, self))
-	if self {
+	switch {
+	case self:
+		add(p.hostKeys(ctx, host, m, self))
 		add(p.localSSHD(ctx))
+	case m.Sshd != nil && !m.Sshd.Listening:
+		// The machine said its sshd is off: that is the whole story, before any host key or certificate.
+		add(Check{Name: "sshd", State: StateFail, Code: "sshd_not_running", Message: sshdStoppedMessage(strings.ToLower(m.OS), m.Name)})
+	default:
+		add(p.hostKeys(ctx, host, m, self))
 	}
 	cert := p.certificate(ctx, host, m)
 	add(cert.check)
@@ -255,6 +261,17 @@ func (p Preflight) noHostKeys(ctx context.Context, m Machine, self bool) string 
 	return sshdOffMessage(strings.ToLower(m.OS), m.Name)
 }
 
+// sshdStoppedMessage says that the machine reported its sshd off, and how to turn it on there.
+func sshdStoppedMessage(goos, machine string) string {
+	switch goos {
+	case "darwin":
+		return msg.T("pf_remote_login_stopped", machine)
+	case "windows":
+		return msg.T("pf_sshd_stopped_windows", machine)
+	}
+	return msg.T("pf_sshd_stopped", machine)
+}
+
 // sshdOffMessage says how to turn sshd on: on this computer when machine is "", otherwise on machine.
 func sshdOffMessage(goos, machine string) string {
 	switch {
@@ -314,7 +331,7 @@ func (p Preflight) certificate(ctx context.Context, host string, m Machine) cert
 		res = CertResult{Outcome: OutcomeKept, Principals: stored.ValidPrincipals, ValidBefore: validBefore(stored)}
 	case !m.PortalCertOn():
 		res = CertResult{Outcome: OutcomeNotOffered, Code: codePortalCertOff}
-	case m.OwnerUnmapped:
+	case m.NoPrincipals:
 		res = CertResult{Outcome: OutcomeNotOffered, Code: "no_principals"}
 	default:
 		res = CertResult{Outcome: OutcomeNotOffered, Code: "certificate_missing"}
@@ -362,6 +379,27 @@ func (p Preflight) account(host string, m Machine, self bool, login string, cert
 	}
 	if self && p.Local.AccountExists != nil && !p.Local.AccountExists(login) {
 		c.State, c.Code, c.Message = StateFail, "account_missing", msg.T("pf_account_missing_here", login)
+		return c, true
+	}
+	// Without a usable certificate, Connect's sshLogin says what a certificate would allow.
+	if !cert.usable && m.Login != nil && len(m.Login.Accounts) > 0 && !slices.Contains(m.Login.Accounts, login) {
+		c.State, c.Code = StateFail, "account_not_allowed"
+		c.Message = msg.T("pf_wrong_account", login, m.Name, strings.Join(m.Login.Accounts, ", "), m.Login.Accounts[0]+"@"+host)
+		return c, true
+	}
+	// The machine's own report: the account is missing there, or is a system account it never logs in to.
+	if a, ok := m.Sshd.account(login); ok && !self {
+		page := machinePage(p.PortalOrigin, m.Name, "ssh")
+		switch {
+		case a.System && m.Mine:
+			c.State, c.Code, c.Message = StateFail, "account_system", msg.T("pf_account_system_owner", login, m.Name, page)
+		case a.System:
+			c.State, c.Code, c.Message = StateFail, "account_system", msg.T("pf_account_system", login, m.Name)
+		case !a.Exists && m.Mine:
+			c.State, c.Code, c.Message = StateFail, "account_missing", msg.T("pf_account_missing_owner", m.Name, login, page)
+		case !a.Exists:
+			c.State, c.Code, c.Message = StateFail, "account_missing", msg.T("pf_account_missing", m.Name, login)
+		}
 	}
 	return c, true
 }

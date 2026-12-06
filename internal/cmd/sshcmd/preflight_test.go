@@ -105,6 +105,22 @@ func TestPreflightExplainsWhatToDo(t *testing.T) {
 		{"this machine, keys not published yet", func(_ *Machine, r *fakeRemote) {
 			r.hostKeys, r.hostKeysErr = nil, &Refusal{Status: 404, Code: "not_found"}
 		}, Local{MachineID: machineID, DaemonUp: true, GOOS: "linux", SSHD: sshdUp}, "host_keys", "host_keys_not_reported", "sudo systemctl restart hsulabd"},
+		{"linux reports sshd off", func(m *Machine, _ *fakeRemote) {
+			m.Sshd = &SshdStatus{HostKeys: true}
+		}, Local{}, "sshd", "sshd_not_running", "sshd isn't running on gpu1"},
+		{"mac reports remote login off", func(m *Machine, _ *fakeRemote) {
+			m.OS, m.Sshd = "darwin", &SshdStatus{}
+		}, Local{}, "sshd", "sshd_not_running", "Remote Login is off on gpu1"},
+		{"same-name account missing there", func(m *Machine, _ *fakeRemote) {
+			m.Login = &SSHLogin{Accounts: []string{"alice"}, SameNameDefault: true}
+			m.Sshd = &SshdStatus{Listening: true, HostKeys: true, Accounts: []SSHAccount{{Username: "alice"}}}
+		}, Local{}, "account", "account_missing", "gpu1 has no account alice"},
+		{"system account there", func(m *Machine, _ *fakeRemote) {
+			m.Sshd = &SshdStatus{Listening: true, HostKeys: true, Accounts: []SSHAccount{{Username: "alice", Exists: true, System: true}}}
+		}, Local{}, "account", "account_system", portal + "/connect/m/gpu1/ssh"},
+		{"login outside sshLogin", func(m *Machine, _ *fakeRemote) {
+			m.Login = &SSHLogin{Accounts: []string{"carol"}, SameNameDefault: true}
+		}, Local{}, "account", "account_not_allowed", "ssh carol@" + gpu1},
 		{"this machine, account missing", func(*Machine, *fakeRemote) {}, Local{
 			MachineID: machineID, DaemonUp: true, GOOS: "linux", SSHD: sshdUp,
 			AccountExists: func(string) bool { return false },
@@ -131,7 +147,7 @@ func TestPreflightExplainsWhatToDo(t *testing.T) {
 // Status asks Connect for no certificate, but still sees from the policy that no account is mapped.
 func TestStatusSeesAnUnmappedOwner(t *testing.T) {
 	m, doc := reachable(t)
-	m.PortalCert, m.OwnerUnmapped = true, true
+	m.PortalCert, m.NoPrincipals = true, true
 	r := &fakeRemote{machine: m, hostKeys: doc}
 	rep, _ := preflightFor(t, r, Local{}, false).Run(context.Background(), gpu1, "alice")
 	if c := checkNamed(rep, "certificate"); c.Code != "no_principals" || c.State != StateFail || len(r.signedFor) != 0 {
