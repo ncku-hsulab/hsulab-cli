@@ -5,7 +5,9 @@
 # repository root.
 #
 # Each source is a file path or an http(s) URL:
-#   PORTAL_OPENAPI   Portal OpenAPI JSON          (default ../portal/apps/api/openapi.json)
+#   PORTAL_OPENAPI   Portal public OpenAPI JSON   (default ../portal/apps/api/openapi.public.json,
+#                    what production serves at /api/openapi.json; never the full openapi.json,
+#                    whose internal operations production leaves out)
 #   SITE_OPENAPI     website OpenAPI JSON         (default ../website/openapi/website-api.json)
 #   RICHTEXT_SCHEMA  website rich-text schema     (default: printed by the website checkout
 #                    in WEBSITE_DIR, default ../website, with bun)
@@ -17,7 +19,15 @@ set -eu
 
 [ -f go.mod ] && [ -d tools/trimspec ] || { echo "sync-contracts: run from the repository root" >&2; exit 2; }
 
-portal="${PORTAL_OPENAPI:-../portal/apps/api/openapi.json}"
+portal="${PORTAL_OPENAPI:-../portal/apps/api/openapi.public.json}"
+# The full export carries internal operations that production leaves out: syncing from it is
+# what made the nightly drift check fail on 2026-12-07.
+case "$portal" in
+*/apps/api/openapi.json)
+	echo "sync-contracts: $portal is the Portal's full export; use openapi.public.json (bun run openapi writes it)" >&2
+	exit 2
+	;;
+esac
 site="${SITE_OPENAPI:-../website/openapi/website-api.json}"
 connect="${CONNECT_OPENAPI:-../hsulab-connect/api/openapi.yaml}"
 richtext="${RICHTEXT_SCHEMA:-}"
