@@ -5536,6 +5536,13 @@
           "current": {
             "type": "boolean"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "cli"
+            ]
+          },
           "acceptsSignInRequests": {
             "type": [
               "boolean",
@@ -5551,6 +5558,7 @@
           "createdAt",
           "expiresAt",
           "current",
+          "kind",
           "acceptsSignInRequests"
         ]
       },

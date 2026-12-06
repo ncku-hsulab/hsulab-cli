@@ -2088,19 +2088,19 @@ func (e OnboardingOutcome) Valid() bool {
 
 // Defines values for PasskeyProviderKind.
 const (
-	Browser         PasskeyProviderKind = "browser"
-	PasswordManager PasskeyProviderKind = "password_manager"
-	Platform        PasskeyProviderKind = "platform"
+	PasskeyProviderKindBrowser         PasskeyProviderKind = "browser"
+	PasskeyProviderKindPasswordManager PasskeyProviderKind = "password_manager"
+	PasskeyProviderKindPlatform        PasskeyProviderKind = "platform"
 )
 
 // Valid indicates whether the value is a known member of the PasskeyProviderKind enum.
 func (e PasskeyProviderKind) Valid() bool {
 	switch e {
-	case Browser:
+	case PasskeyProviderKindBrowser:
 		return true
-	case PasswordManager:
+	case PasskeyProviderKindPasswordManager:
 		return true
-	case Platform:
+	case PasskeyProviderKindPlatform:
 		return true
 	default:
 		return false
@@ -2446,6 +2446,24 @@ func (e SessionAuthMethod) Valid() bool {
 	case GITHUB:
 		return true
 	case PASSKEY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionKind.
+const (
+	SessionKindBrowser SessionKind = "browser"
+	SessionKindCli     SessionKind = "cli"
+)
+
+// Valid indicates whether the value is a known member of the SessionKind enum.
+func (e SessionKind) Valid() bool {
+	switch e {
+	case SessionKindBrowser:
+		return true
+	case SessionKindCli:
 		return true
 	default:
 		return false
@@ -5056,10 +5074,14 @@ type Session struct {
 	ExpiresAt             time.Time          `json:"expiresAt"`
 	Id                    openapi_types.UUID `json:"id"`
 	IpAddress             *string            `json:"ipAddress"`
+	Kind                  SessionKind        `json:"kind"`
 }
 
 // SessionAuthMethod defines model for Session.AuthMethod.
 type SessionAuthMethod string
+
+// SessionKind defines model for Session.Kind.
+type SessionKind string
 
 // SignInRequestsSwitch defines model for SignInRequestsSwitch.
 type SignInRequestsSwitch struct {

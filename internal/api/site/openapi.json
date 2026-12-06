@@ -1427,7 +1427,7 @@
     "/api/v1/content/{kind}/{id}/deletion": {
       "get": {
         "operationId": "readContentDeletion",
-        "summary": "What deleting would remove or change, and the impactKey that confirms it.",
+        "summary": "What deleting would remove or change, and the impactKey that confirms it. scope=article covers every language version of a news item or blog post (counts.languages).",
         "security": [
           {
             "bearer": []
@@ -1456,6 +1456,18 @@
               "minLength": 8,
               "maxLength": 128,
               "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "version",
+                "article"
+              ]
             }
           }
         ],
@@ -1536,7 +1548,7 @@
     "/api/v1/content/{kind}/{id}/delete": {
       "post": {
         "operationId": "deleteContent",
-        "summary": "Delete, confirming the reviewed impact.",
+        "summary": "Delete, confirming the reviewed impact. scope=article deletes every language version together; the default deletes this version only.",
         "security": [
           {
             "bearer": []
@@ -3228,7 +3240,7 @@
     "/api/v1/publications/{id}/delete": {
       "post": {
         "operationId": "deletePublication",
-        "summary": "Delete, confirming the reviewed impact.",
+        "summary": "Delete, confirming the reviewed impact. scope=article deletes every language version together; the default deletes this version only.",
         "security": [
           {
             "bearer": []
@@ -4616,6 +4628,13 @@
           "impactKey": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "version",
+              "article"
+            ]
           }
         },
         "required": [

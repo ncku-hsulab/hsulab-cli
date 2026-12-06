@@ -128,6 +128,24 @@ func (e ContentCreateVisibility) Valid() bool {
 	}
 }
 
+// Defines values for ContentDeleteScope.
+const (
+	ContentDeleteScopeArticle ContentDeleteScope = "article"
+	ContentDeleteScopeVersion ContentDeleteScope = "version"
+)
+
+// Valid indicates whether the value is a known member of the ContentDeleteScope enum.
+func (e ContentDeleteScope) Valid() bool {
+	switch e {
+	case ContentDeleteScopeArticle:
+		return true
+	case ContentDeleteScopeVersion:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ContentItemBodyFormat.
 const (
 	ContentItemBodyFormatPLAIN    ContentItemBodyFormat = "PLAIN"
@@ -1178,6 +1196,24 @@ func (e DeleteContentParamsKind) Valid() bool {
 	}
 }
 
+// Defines values for ReadContentDeletionParamsScope.
+const (
+	ReadContentDeletionParamsScopeArticle ReadContentDeletionParamsScope = "article"
+	ReadContentDeletionParamsScopeVersion ReadContentDeletionParamsScope = "version"
+)
+
+// Valid indicates whether the value is a known member of the ReadContentDeletionParamsScope enum.
+func (e ReadContentDeletionParamsScope) Valid() bool {
+	switch e {
+	case ReadContentDeletionParamsScopeArticle:
+		return true
+	case ReadContentDeletionParamsScopeVersion:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReadContentDeletionParamsKind.
 const (
 	ReadContentDeletionParamsKindBlog ReadContentDeletionParamsKind = "blog"
@@ -1517,9 +1553,13 @@ type ContentCreateVisibility string
 
 // ContentDelete defines model for ContentDelete.
 type ContentDelete struct {
-	ImpactKey string `json:"impactKey"`
-	Version   int    `json:"version"`
+	ImpactKey string              `json:"impactKey"`
+	Scope     *ContentDeleteScope `json:"scope,omitempty"`
+	Version   int                 `json:"version"`
 }
+
+// ContentDeleteScope defines model for ContentDelete.Scope.
+type ContentDeleteScope string
 
 // ContentDeletion defines model for ContentDeletion.
 type ContentDeletion struct {
@@ -2311,6 +2351,14 @@ type UpdateContentParamsKind string
 
 // DeleteContentParamsKind defines parameters for DeleteContent.
 type DeleteContentParamsKind string
+
+// ReadContentDeletionParams defines parameters for ReadContentDeletion.
+type ReadContentDeletionParams struct {
+	Scope *ReadContentDeletionParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
+// ReadContentDeletionParamsScope defines parameters for ReadContentDeletion.
+type ReadContentDeletionParamsScope string
 
 // ReadContentDeletionParamsKind defines parameters for ReadContentDeletion.
 type ReadContentDeletionParamsKind string
