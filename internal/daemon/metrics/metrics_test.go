@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -273,8 +274,14 @@ func TestSamplerGPUsAndNetwork(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	cancel()
 	<-done
-	if !reflect.DeepEqual(gpu.watched, []time.Duration{DefaultInterval, WatchInterval, DefaultInterval}) &&
-		!reflect.DeepEqual(gpu.watched, []time.Duration{DefaultInterval, DefaultInterval}) {
+	// Run may start before, between or after the two changes (the change channel holds one).
+	valid := [][]time.Duration{
+		{DefaultInterval, WatchInterval, DefaultInterval},
+		{DefaultInterval, DefaultInterval},
+		{WatchInterval, DefaultInterval},
+		{WatchInterval, WatchInterval, DefaultInterval},
+	}
+	if !slices.ContainsFunc(valid, func(want []time.Duration) bool { return reflect.DeepEqual(gpu.watched, want) }) {
 		t.Fatalf("watch calls %v", gpu.watched)
 	}
 }
