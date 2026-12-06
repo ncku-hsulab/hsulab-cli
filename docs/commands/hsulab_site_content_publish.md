@@ -1,6 +1,6 @@
 ## hsulab site content publish
 
-Publish the current draft
+Publish a draft
 
 ```
 hsulab site content publish <kind> <id> [flags]
@@ -10,6 +10,7 @@ hsulab site content publish <kind> <id> [flags]
 
 ```
   -h, --help[=true|false]   help for publish
+      --version int         the version you reviewed (default: the current one); a newer one is refused (exit 5)
 ```
 
 ### Options inherited from parent commands

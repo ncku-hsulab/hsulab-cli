@@ -19,8 +19,8 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
 1. **Ask before changes others will see or that are hard to undo.** Before any of the following,
    show the user exactly what will change (item, fields, who is affected) and wait for an explicit
    OK in chat:
-   - publishing or unpublishing (`site content publish|unpublish`, `site publication
-     publish|unpublish|showcase`, `--publish` on create/update), deleting anything;
+   - publishing or unpublishing (`site content publish|publish-update|unpublish|discard`, `site
+     publication publish|unpublish|showcase`, `--publish` on create/update), deleting anything;
    - saving the user's public profile (`site profile update`, `site profile photo set|remove`):
      it is public at once, there is no draft;
    - letting external people in: `--externals`, `--access external`, `route externals allow`,
@@ -170,9 +170,17 @@ hsulab site validate post.html --remote
 hsulab site content update --file post.html            # updates the draft
 ```
 
+Editing a published item does not change the live page: `update` saves the edit as unpublished
+changes, and visitors keep reading the published version. `list` marks such items
+(`PUBLISHED + unpublished changes`, JSON `revision: true`); `get` shows `revision` (who, when) and
+`published` (what visitors read). `hsulab site content publish-update <kind> <id>` makes the changes
+public; `discard <kind> <id>` drops them. Both take the current version, or `--version` for the one
+you showed the user. Tell the user that a saved edit is not live until publish-update.
+
 Exit 5 means someone changed the item since your export: export again, reapply your change, and
-retry. Never overwrite blindly. Publishing the updated draft (`--publish` or `publish`) needs the
-user's OK. `unpublish` returns an item to draft; `delete` shows what is removed with it.
+retry. Never overwrite blindly. Publishing (`--publish`, `publish` for a draft, `publish-update` for
+changes to a published item) and `discard` need the user's OK. `unpublish` returns an item to draft;
+`delete` shows what is removed with it.
 
 ### Rich-text rules
 

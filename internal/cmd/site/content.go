@@ -55,12 +55,18 @@ post fields. ` + "`hsulab site content get --export`" + ` writes an existing ite
 Images are local files referenced from the body, as ![描述](./figure.png) or
 <img src="./figure.png" alt="…">: create and update upload them (each file once) and rewrite
 the src to the uploaded /media/content/<id>. External and data: URLs are refused before
-anything is uploaded. Publishing needs alt text on every image.`,
+anything is uploaded. Publishing needs alt text on every image.
+
+Editing a published item does not change what visitors read: update saves the changes as
+unpublished changes (a draft revision), and list and get show them. publish-update makes them
+public; discard drops them and keeps the published version.`,
 	}
 	cmd.AddCommand(newContentListCmd(f), newContentGetCmd(f), newContentCreateCmd(f), newContentUpdateCmd(f),
-		newContentActionCmd(f, "publish", "Publish the current draft"),
-		newContentActionCmd(f, "unpublish", "Return a published item to draft"),
-		newContentActionCmd(f, "translate", "Create the other-language draft of a post"),
+		newContentActionCmd(f, "publish", "Publish a draft", "Published"),
+		newContentActionCmd(f, "publish-update", "Make a published item's unpublished changes public", "Published changes of"),
+		newContentActionCmd(f, "discard", "Drop a published item's unpublished changes", "Discarded changes of"),
+		newContentActionCmd(f, "unpublish", "Return a published item to draft", "Unpublished"),
+		newContentActionCmd(f, "translate", "Create the other-language draft of a post", "Translated"),
 		newContentDeleteCmd(f), newContentPreviewCmd(f))
 	return cmd
 }
@@ -92,7 +98,7 @@ func newContentListCmd(f *cmdutil.Factory) *cobra.Command {
 			return printer.Print(items, func(t *output.Table) {
 				t.Header("KIND", "STATUS", "SLUG", "TITLE", "VERSION", "ID")
 				for _, item := range items {
-					t.Row(str(item, "kind"), str(item, "status"), str(item, "slug"), str(item, "title"), str(item, "version"), str(item, "id"))
+					t.Row(str(item, "kind"), statusText(item), str(item, "slug"), str(item, "title"), str(item, "version"), str(item, "id"))
 				}
 			})
 		},
@@ -126,6 +132,38 @@ func paginate(ctx context.Context, f *cmdutil.Factory, path string, params url.V
 		}
 		params.Set("cursor", next)
 	}
+}
+
+// statusText is the item's status, with a mark when a published item has unpublished changes (list items carry
+// revision as a flag, get carries it as an object).
+func statusText(item map[string]any) string {
+	if hasRevision(item) {
+		return str(item, "status") + msg.T("status_with_changes")
+	}
+	return str(item, "status")
+}
+
+func hasRevision(item map[string]any) bool {
+	switch v := item["revision"].(type) {
+	case bool:
+		return v
+	case map[string]any:
+		return true
+	}
+	return false
+}
+
+// revisionFields adds the unpublished changes of a published item, and the command that publishes them.
+func revisionFields(t *output.Table, item map[string]any) {
+	rev, ok := item["revision"].(map[string]any)
+	if !ok {
+		return
+	}
+	t.Field(msg.T("label_changes"), msg.T("changes_by", str(rev, "editor"), str(rev, "updatedAt")))
+	if pub, ok := item["published"].(map[string]any); ok && str(pub, "title") != str(item, "title") {
+		t.Field(msg.T("label_live_title"), str(pub, "title"))
+	}
+	t.Field(msg.T("label_next"), msg.T("changes_next", str(item, "kind"), str(item, "id")))
 }
 
 func str(item map[string]any, key string) string {
@@ -174,6 +212,7 @@ func newContentGetCmd(f *cmdutil.Factory) *cobra.Command {
 						t.Field(key, v)
 					}
 				}
+				revisionFields(t, item)
 			})
 		},
 	}
@@ -343,7 +382,10 @@ func newContentUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `Update an item from a content file. Fields absent from the front matter keep their
 current values. The update carries the version you edited; if someone changed the item
 since, the website refuses it (exit 5) instead of overwriting their work. kind and id come
-from the arguments or from the file's front matter (as written by get --export).`,
+from the arguments or from the file's front matter (as written by get --export).
+
+On a published item the update is saved as unpublished changes: visitors keep reading the
+published version until publish-update (or update --publish) makes the changes public.`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 && len(args) != 2 {
 				return clierr.UsageError("%s", msg.T("kind_and_id"))
@@ -396,7 +438,12 @@ from the arguments or from the file's front matter (as written by get --export).
 				return err
 			}
 			if publish {
-				if _, err = contentAction(cmd.Context(), f, kind, id, "publish", change["version"]); err != nil {
+				// A published item's update is a revision; publish-update makes it public.
+				action := "publish"
+				if str(current, "status") == "PUBLISHED" {
+					action = "publish-update"
+				}
+				if _, err = contentAction(cmd.Context(), f, kind, id, action, change["version"]); err != nil {
 					return explainAltRequired(err, up, "the draft was updated")
 				}
 			}
@@ -404,7 +451,7 @@ from the arguments or from the file's front matter (as written by get --export).
 		},
 	}
 	cmd.Flags().StringVar(&file, "file", "", "content file, - for stdin (required)")
-	cmd.Flags().BoolVar(&publish, "publish", false, "publish after updating")
+	cmd.Flags().BoolVar(&publish, "publish", false, "publish after updating (a published item: publish the changes)")
 	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
@@ -413,24 +460,31 @@ func contentAction(ctx context.Context, f *cmdutil.Factory, kind, id, action str
 	return call(ctx, f, http.MethodPost, contentPath(kind, id)+"/"+action, nil, map[string]any{"version": version})
 }
 
-func newContentActionCmd(f *cmdutil.Factory, action, short string) *cobra.Command {
-	return &cobra.Command{
+func newContentActionCmd(f *cmdutil.Factory, action, short, verb string) *cobra.Command {
+	var version int
+	cmd := &cobra.Command{
 		Use:   action + " <kind> <id>",
 		Short: short,
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			current, err := getContent(cmd.Context(), f, args[0], args[1])
-			if err != nil {
-				return err
+			var v any = version
+			if !cmd.Flags().Changed("version") {
+				current, err := getContent(cmd.Context(), f, args[0], args[1])
+				if err != nil {
+					return err
+				}
+				v = current["version"]
 			}
-			change, err := contentAction(cmd.Context(), f, args[0], args[1], action, current["version"])
+			change, err := contentAction(cmd.Context(), f, args[0], args[1], action, v)
 			if err != nil {
 				return explainAltRequired(err, nil, "")
 			}
 			// translate creates a new item (the other language); show that one.
-			return printContent(cmd.Context(), f, strings.ToUpper(action[:1])+action[1:]+"d", args[0], str(change, "id"))
+			return printContent(cmd.Context(), f, verb, args[0], str(change, "id"))
 		},
 	}
+	cmd.Flags().IntVar(&version, "version", 0, "the version you reviewed (default: the current one); a newer one is refused (exit 5)")
+	return cmd
 }
 
 func newContentDeleteCmd(f *cmdutil.Factory) *cobra.Command {
@@ -543,8 +597,9 @@ func printItem(f *cmdutil.Factory, verb string, item map[string]any) error {
 		return err
 	}
 	return printer.Print(item, func(t *output.Table) {
-		t.Field(verb, fmt.Sprintf("%s (%s)", str(item, "title"), str(item, "status")))
+		t.Field(verb, fmt.Sprintf("%s (%s)", str(item, "title"), statusText(item)))
 		t.Field("Version", str(item, "version"))
 		t.Field("ID", str(item, "id"))
+		revisionFields(t, item)
 	})
 }

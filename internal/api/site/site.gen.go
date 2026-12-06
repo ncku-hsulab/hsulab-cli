@@ -206,6 +206,24 @@ func (e ContentItemMenuPlacement) Valid() bool {
 	}
 }
 
+// Defines values for ContentItemPublishedLocale.
+const (
+	ContentItemPublishedLocaleEn ContentItemPublishedLocale = "en"
+	ContentItemPublishedLocaleZh ContentItemPublishedLocale = "zh"
+)
+
+// Valid indicates whether the value is a known member of the ContentItemPublishedLocale enum.
+func (e ContentItemPublishedLocale) Valid() bool {
+	switch e {
+	case ContentItemPublishedLocaleEn:
+		return true
+	case ContentItemPublishedLocaleZh:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ContentItemStatus.
 const (
 	ContentItemStatusDRAFT     ContentItemStatus = "DRAFT"
@@ -1181,6 +1199,27 @@ func (e ReadContentDeletionParamsKind) Valid() bool {
 	}
 }
 
+// Defines values for DiscardContentChangesParamsKind.
+const (
+	DiscardContentChangesParamsKindBlog DiscardContentChangesParamsKind = "blog"
+	DiscardContentChangesParamsKindNews DiscardContentChangesParamsKind = "news"
+	DiscardContentChangesParamsKindPage DiscardContentChangesParamsKind = "page"
+)
+
+// Valid indicates whether the value is a known member of the DiscardContentChangesParamsKind enum.
+func (e DiscardContentChangesParamsKind) Valid() bool {
+	switch e {
+	case DiscardContentChangesParamsKindBlog:
+		return true
+	case DiscardContentChangesParamsKindNews:
+		return true
+	case DiscardContentChangesParamsKindPage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublishContentParamsKind.
 const (
 	PublishContentParamsKindBlog PublishContentParamsKind = "blog"
@@ -1196,6 +1235,27 @@ func (e PublishContentParamsKind) Valid() bool {
 	case PublishContentParamsKindNews:
 		return true
 	case PublishContentParamsKindPage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublishContentUpdateParamsKind.
+const (
+	PublishContentUpdateParamsKindBlog PublishContentUpdateParamsKind = "blog"
+	PublishContentUpdateParamsKindNews PublishContentUpdateParamsKind = "news"
+	PublishContentUpdateParamsKindPage PublishContentUpdateParamsKind = "page"
+)
+
+// Valid indicates whether the value is a known member of the PublishContentUpdateParamsKind enum.
+func (e PublishContentUpdateParamsKind) Valid() bool {
+	switch e {
+	case PublishContentUpdateParamsKindBlog:
+		return true
+	case PublishContentUpdateParamsKindNews:
+		return true
+	case PublishContentUpdateParamsKindPage:
 		return true
 	default:
 		return false
@@ -1493,14 +1553,27 @@ type ContentItem struct {
 	MenuPosition    int                      `json:"menuPosition"`
 	NavigationLabel *string                  `json:"navigationLabel"`
 	PublicationIds  []string                 `json:"publicationIds"`
-	SeriesId        *string                  `json:"seriesId"`
-	SeriesPosition  *int                     `json:"seriesPosition"`
-	Slug            string                   `json:"slug"`
-	Status          ContentItemStatus        `json:"status"`
-	Summary         *string                  `json:"summary"`
-	Tags            []string                 `json:"tags"`
-	Title           string                   `json:"title"`
-	Translations    []struct {
+
+	// Published What visitors read now (null for a draft). The fields above are the editable version: the draft revision when `revision` is set.
+	Published *struct {
+		Locale *ContentItemPublishedLocale `json:"locale"`
+		Slug   string                      `json:"slug"`
+		Title  string                      `json:"title"`
+	} `json:"published"`
+
+	// Revision Unpublished changes of a published item. publish-update makes them public; discard drops them.
+	Revision *struct {
+		Editor    string    `json:"editor"`
+		UpdatedAt time.Time `json:"updatedAt"`
+	} `json:"revision"`
+	SeriesId       *string           `json:"seriesId"`
+	SeriesPosition *int              `json:"seriesPosition"`
+	Slug           string            `json:"slug"`
+	Status         ContentItemStatus `json:"status"`
+	Summary        *string           `json:"summary"`
+	Tags           []string          `json:"tags"`
+	Title          string            `json:"title"`
+	Translations   []struct {
 		Id     string                        `json:"id"`
 		Locale ContentItemTranslationsLocale `json:"locale"`
 		Status ContentItemTranslationsStatus `json:"status"`
@@ -1521,6 +1594,9 @@ type ContentItemLocale string
 // ContentItemMenuPlacement defines model for ContentItem.MenuPlacement.
 type ContentItemMenuPlacement string
 
+// ContentItemPublishedLocale defines model for ContentItem.Published.Locale.
+type ContentItemPublishedLocale string
+
 // ContentItemStatus defines model for ContentItem.Status.
 type ContentItemStatus string
 
@@ -1539,12 +1615,14 @@ type ContentListPage struct {
 		Id        string                   `json:"id"`
 		Kind      ContentListPageItemsKind `json:"kind"`
 		Languages []struct {
-			Id     string                              `json:"id"`
-			Locale ContentListPageItemsLanguagesLocale `json:"locale"`
-			Status ContentListPageItemsLanguagesStatus `json:"status"`
-			Title  string                              `json:"title"`
+			Id       string                              `json:"id"`
+			Locale   ContentListPageItemsLanguagesLocale `json:"locale"`
+			Revision bool                                `json:"revision"`
+			Status   ContentListPageItemsLanguagesStatus `json:"status"`
+			Title    string                              `json:"title"`
 		} `json:"languages"`
 		Locale    *ContentListPageItemsLocale `json:"locale"`
+		Revision  bool                        `json:"revision"`
 		Slug      string                      `json:"slug"`
 		Status    ContentListPageItemsStatus  `json:"status"`
 		Title     string                      `json:"title"`
@@ -2237,8 +2315,14 @@ type DeleteContentParamsKind string
 // ReadContentDeletionParamsKind defines parameters for ReadContentDeletion.
 type ReadContentDeletionParamsKind string
 
+// DiscardContentChangesParamsKind defines parameters for DiscardContentChanges.
+type DiscardContentChangesParamsKind string
+
 // PublishContentParamsKind defines parameters for PublishContent.
 type PublishContentParamsKind string
+
+// PublishContentUpdateParamsKind defines parameters for PublishContentUpdate.
+type PublishContentUpdateParamsKind string
 
 // TranslateContentParamsKind defines parameters for TranslateContent.
 type TranslateContentParamsKind string
@@ -2304,8 +2388,14 @@ type UpdateContentJSONRequestBody = ContentUpdate
 // DeleteContentJSONRequestBody defines body for DeleteContent for application/json ContentType.
 type DeleteContentJSONRequestBody = ContentDelete
 
+// DiscardContentChangesJSONRequestBody defines body for DiscardContentChanges for application/json ContentType.
+type DiscardContentChangesJSONRequestBody = ContentVersion
+
 // PublishContentJSONRequestBody defines body for PublishContent for application/json ContentType.
 type PublishContentJSONRequestBody = ContentVersion
+
+// PublishContentUpdateJSONRequestBody defines body for PublishContentUpdate for application/json ContentType.
+type PublishContentUpdateJSONRequestBody = ContentVersion
 
 // TranslateContentJSONRequestBody defines body for TranslateContent for application/json ContentType.
 type TranslateContentJSONRequestBody = ContentVersion

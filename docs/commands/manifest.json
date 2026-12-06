@@ -2782,6 +2782,23 @@
       ]
     },
     {
+      "path": "hsulab site content discard",
+      "use": "discard \u003ckind\u003e \u003cid\u003e",
+      "short": "Drop a published item's unpublished changes",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "version",
+          "usage": "the version you reviewed (default: the current one); a newer one is refused (exit 5)",
+          "default": "0"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}",
+        "POST /api/v1/content/{kind}/{id}/discard"
+      ]
+    },
+    {
       "path": "hsulab site content get",
       "use": "get \u003ckind\u003e \u003cid\u003e",
       "short": "Show one item, or export it as an editable content file",
@@ -2854,12 +2871,35 @@
     {
       "path": "hsulab site content publish",
       "use": "publish \u003ckind\u003e \u003cid\u003e",
-      "short": "Publish the current draft",
+      "short": "Publish a draft",
       "aliases": [],
-      "flags": [],
+      "flags": [
+        {
+          "name": "version",
+          "usage": "the version you reviewed (default: the current one); a newer one is refused (exit 5)",
+          "default": "0"
+        }
+      ],
       "operations": [
         "GET /api/v1/content/{kind}/{id}",
         "POST /api/v1/content/{kind}/{id}/publish"
+      ]
+    },
+    {
+      "path": "hsulab site content publish-update",
+      "use": "publish-update \u003ckind\u003e \u003cid\u003e",
+      "short": "Make a published item's unpublished changes public",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "version",
+          "usage": "the version you reviewed (default: the current one); a newer one is refused (exit 5)",
+          "default": "0"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/content/{kind}/{id}",
+        "POST /api/v1/content/{kind}/{id}/publish-update"
       ]
     },
     {
@@ -2867,7 +2907,13 @@
       "use": "translate \u003ckind\u003e \u003cid\u003e",
       "short": "Create the other-language draft of a post",
       "aliases": [],
-      "flags": [],
+      "flags": [
+        {
+          "name": "version",
+          "usage": "the version you reviewed (default: the current one); a newer one is refused (exit 5)",
+          "default": "0"
+        }
+      ],
       "operations": [
         "GET /api/v1/content/{kind}/{id}",
         "POST /api/v1/content/{kind}/{id}/translate"
@@ -2878,7 +2924,13 @@
       "use": "unpublish \u003ckind\u003e \u003cid\u003e",
       "short": "Return a published item to draft",
       "aliases": [],
-      "flags": [],
+      "flags": [
+        {
+          "name": "version",
+          "usage": "the version you reviewed (default: the current one); a newer one is refused (exit 5)",
+          "default": "0"
+        }
+      ],
       "operations": [
         "GET /api/v1/content/{kind}/{id}",
         "POST /api/v1/content/{kind}/{id}/unpublish"
@@ -2897,13 +2949,14 @@
         },
         {
           "name": "publish",
-          "usage": "publish after updating",
+          "usage": "publish after updating (a published item: publish the changes)",
           "default": "false"
         }
       ],
       "operations": [
         "GET /api/v1/content/{kind}/{id}",
         "PATCH /api/v1/content/{kind}/{id}",
+        "POST /api/v1/content/{kind}/{id}/publish-update",
         "POST /api/v1/media"
       ]
     },

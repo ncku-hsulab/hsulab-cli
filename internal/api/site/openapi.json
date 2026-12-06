@@ -487,7 +487,7 @@
       },
       "patch": {
         "operationId": "updateContent",
-        "summary": "Save a draft (requires its current version).",
+        "summary": "Save changes (requires the current version). A draft changes in place; a published item keeps its public version and the changes become its draft revision until publish-update.",
         "security": [
           {
             "bearer": []
@@ -647,7 +647,7 @@
     "/api/v1/content/{kind}/{id}/publish": {
       "post": {
         "operationId": "publishContent",
-        "summary": "Publish a draft. Refused with alt_required (details.images) while any image lacks alt text.",
+        "summary": "Publish a draft (a published item's changes use publish-update). Refused with alt_required (details.images) while any image lacks alt text.",
         "security": [
           {
             "bearer": []
@@ -804,10 +804,170 @@
         }
       }
     },
-    "/api/v1/content/{kind}/{id}/unpublish": {
+    "/api/v1/content/{kind}/{id}/publish-update": {
       "post": {
-        "operationId": "unpublishContent",
-        "summary": "Return a published item to draft.",
+        "operationId": "publishContentUpdate",
+        "summary": "Replace a published item's public version with its draft revision in one step. A new slug keeps the old address redirecting. Refused with alt_required (details.images) while any image lacks alt text.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "news",
+                "blog",
+                "page"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentVersion"
+              }
+            }
+          }
+        },
+        "description": "Counts toward the per-account quota of 60 writes per minute.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized, invalid_token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict, duplicate_slug",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "author_required, alt_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/content/{kind}/{id}/discard": {
+      "post": {
+        "operationId": "discardContentChanges",
+        "summary": "Drop a published item's draft revision; the public version is unchanged.",
         "security": [
           {
             "bearer": []
@@ -923,6 +1083,166 @@
           },
           "415": {
             "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/content/{kind}/{id}/unpublish": {
+      "post": {
+        "operationId": "unpublishContent",
+        "summary": "Return a published item to draft. Its unpublished changes, if any, become the draft.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "news",
+                "blog",
+                "page"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentVersion"
+              }
+            }
+          }
+        },
+        "description": "Counts toward the per-account quota of 60 writes per minute.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized, invalid_token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict, duplicate_slug",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "author_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -4491,6 +4811,70 @@
               "type": "string"
             }
           },
+          "published": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "locale": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "zh",
+                          "en"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "slug",
+                  "title",
+                  "locale"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What visitors read now (null for a draft). The fields above are the editable version: the draft revision when `revision` is set."
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "updatedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "editor": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "updatedAt",
+                  "editor"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unpublished changes of a published item. publish-update makes them public; discard drops them."
+          },
           "translations": {
             "type": "array",
             "items": {
@@ -4578,6 +4962,8 @@
           "tags",
           "authors",
           "publicationIds",
+          "published",
+          "revision",
           "translations",
           "history"
         ],
@@ -4638,6 +5024,9 @@
                     "page"
                   ]
                 },
+                "revision": {
+                  "type": "boolean"
+                },
                 "languages": {
                   "type": "array",
                   "items": {
@@ -4662,13 +5051,17 @@
                           "DRAFT",
                           "PUBLISHED"
                         ]
+                      },
+                      "revision": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "id",
                       "locale",
                       "title",
-                      "status"
+                      "status",
+                      "revision"
                     ],
                     "additionalProperties": false
                   }
@@ -4683,6 +5076,7 @@
                 "updatedAt",
                 "locale",
                 "kind",
+                "revision",
                 "languages"
               ],
               "additionalProperties": false

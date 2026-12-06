@@ -10,6 +10,7 @@ hsulab site content unpublish <kind> <id> [flags]
 
 ```
   -h, --help[=true|false]   help for unpublish
+      --version int         the version you reviewed (default: the current one); a newer one is refused (exit 5)
 ```
 
 ### Options inherited from parent commands
