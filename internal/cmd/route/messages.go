@@ -286,7 +286,10 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"connect_policy_slow":         {En: "hsulabd hasn't loaded the new policy yet; the URL may answer 502 for a moment.", Zh: "hsulabd 還沒載入新政策，網址可能會短暫回應 502。"},
 	"connect_unpublish_failed":    {En: "Couldn't remove service %s from %s: %s. Remove it with hsulab machine service remove.", Zh: "無法移除服務 %s（機器 %s）：%s。請用 hsulab machine service remove 移除。"},
 	"connect_unpublished":         {En: "Removed public service %s from %s.", Zh: "已移除公開服務 %s（機器 %s）。"},
-	"waiting_portal_service":      {En: "Waiting for the Portal to learn about the service (usually under a minute)…", Zh: "等待 Portal 收到服務設定（通常不到一分鐘）…"},
+	"waiting_machine":             {En: "Waiting for the machine to confirm the service…", Zh: "等待機器確認服務…"},
+	"waiting_machine_reason":      {En: "waiting for the machine to confirm the service; it goes live by itself", Zh: "等待機器確認服務，確認後自動生效"},
+	"machine_not_confirmed":       {En: "The machine did not confirm the service within %d minutes", Zh: "機器在 %d 分鐘內沒有確認服務"},
+	"machine_owner_mismatch":      {En: "HsuLab Connect says this machine belongs to someone else; only its owner or an administrator can expose its services", Zh: "HsuLab Connect 回報這台機器屬於其他人；只有擁有者或管理員能公開它的服務"},
 	"hint_portal_not_told":        {En: "HsuLab Connect hasn't told the Portal about the service yet; run the same command again in a minute", Zh: "HsuLab Connect 還沒把服務告訴 Portal，請過一分鐘再執行同一個指令"},
 	"upstream_connect":            {En: "HsuLab Connect → %s / %s (port %d)", Zh: "HsuLab Connect → %s / %s（埠 %d）"},
 	// upstream.go

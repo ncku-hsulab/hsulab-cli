@@ -38,8 +38,11 @@ type fakePortal struct {
 	wan bool
 	// jwks is served at the gateway keys path, without authentication.
 	jwks string
-	// notPublic makes this many creates answer service_not_public first (the Portal has not learned the service yet).
-	notPublic int
+	// waiting makes a created route wait for its machine (status waiting_machine) for this many status
+	// reads; ownerMismatch makes it report machine_owner_required instead of going live.
+	waiting       int
+	ownerMismatch bool
+	syncs         int
 }
 
 func (p *fakePortal) state() (created map[string]any, creates, heartbeats int, deleted bool) {
@@ -58,7 +61,11 @@ func (p *fakePortal) routeJSON() string {
 	if p.created["ingress"] == "WAN" {
 		ingress, domain = "WAN", ".apps.hsulab.net"
 	}
-	return `{"access":"SSO","accessRoles":[],"applicationId":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a12","category":"","directoryRoles":[],
+	status := `"status":"live","statusReason":null,`
+	if p.waiting > 0 || p.ownerMismatch {
+		status = `"status":"waiting_machine","statusReason":"service_not_public",`
+	}
+	return `{` + status + `"access":"SSO","accessRoles":[],"applicationId":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a12","category":"","directoryRoles":[],
 		"enabled":true,"hostname":"` + label + domain + `","hostnameLabel":"` + label + `","id":"` + fakeRouteID + `",
 		"ingress":"` + ingress + `","listed":false,"name":"` + label + `","revision":1,"rules":[],"sourceAllowlist":[],"tokenHeader":null,"lease":` + lease + `,
 		"updatedAt":"2026-11-28T00:00:00Z","upstream":{"host":"10.1.2.3","port":8080,"scheme":"http","insecure":false}}`
@@ -100,12 +107,6 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body := map[string]any{}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		label, _ := body["hostnameLabel"].(string)
-		if p.notPublic > 0 {
-			p.notPublic--
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			_, _ = io.WriteString(w, `{"error":"service_not_public"}`)
-			return
-		}
 		if p.taken[label] {
 			w.WriteHeader(http.StatusConflict)
 			_, _ = io.WriteString(w, `{"error":"hostname_exists"}`)
@@ -136,6 +137,25 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.deleted = true
 		_, _ = io.WriteString(w, `{"ok":true,"gatewayVersion":6,"removalPending":false}`)
+	case r.Method == http.MethodGet && r.URL.Path == basePath+"/sync":
+		p.syncs++
+		code := ""
+		switch {
+		case p.ownerMismatch:
+			code = "machine_owner_required"
+		case p.waiting > 0:
+			p.waiting--
+			code = "service_not_public"
+		}
+		notServed, version := "[]", 6
+		if code != "" {
+			notServed, version = `[{"routeId":"`+fakeRouteID+`","code":"`+code+`"}]`, 5
+		}
+		if r.URL.Query().Get("since") == "c"+strconv.Itoa(p.syncs-1) && code != "" && p.syncs%2 == 0 {
+			w.WriteHeader(http.StatusNoContent) // the long poll saw nothing change
+			return
+		}
+		_, _ = io.WriteString(w, `{"cursor":"c`+strconv.Itoa(p.syncs)+`","configVersion":`+strconv.Itoa(version)+`,"configAt":null,"generation":1,"agents":[],"notServed":`+notServed+`}`)
 	case r.Method == http.MethodPost && r.URL.Path == basePath+"/publish":
 		p.publishes++
 		_, _ = io.WriteString(w, `{"routes":1,"version":5}`)

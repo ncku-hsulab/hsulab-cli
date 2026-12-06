@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -31,6 +32,23 @@ type routeChanged struct {
 	Receipt *portal.RouteChangeReceipt `json:"receipt,omitempty"`
 }
 
+// sync reads where the gateways stand. With a cursor from an earlier answer the Portal waits up to 20 s for
+// a change; nil means nothing changed meanwhile.
+func (s service) sync(ctx context.Context, since string) (*portal.GatewaySync, error) {
+	req := api.Request{Method: http.MethodGet, Path: basePath + "/sync"}
+	if since != "" {
+		req.Query = url.Values{"since": {since}}
+	}
+	out := &portal.GatewaySync{}
+	if err := s.client.Do(ctx, req, out); err != nil {
+		return nil, err
+	}
+	if out.Cursor == "" {
+		return nil, nil //nolint:nilnil // 204: nothing changed
+	}
+	return out, nil
+}
+
 func (s service) create(ctx context.Context, input portal.AppRouteInput) (*routeChanged, error) {
 	out := &routeChanged{}
 	return out, s.client.Do(ctx, api.Request{Method: http.MethodPost, Path: basePath, Body: input}, out)
@@ -44,7 +62,11 @@ func (s service) update(ctx context.Context, id string, patch map[string]any) (*
 
 // applied reports where a saved change stands at the gateway, from its receipt. Changes take effect when
 // they are saved (Gateway v2); a missing configuration version means no gateway configuration exists yet.
+// A route waiting for its HsuLab Connect machine is in no configuration until the machine confirms it.
 func applied(r *routeChanged) *publishOutcome {
+	if r.Status == portal.AppRouteStatusWaitingMachine {
+		return &publishOutcome{Reason: msg.T("waiting_machine_reason")}
+	}
 	if r.Receipt == nil || r.Receipt.ConfigVersion == nil {
 		return &publishOutcome{Reason: msg.T("not_applied_yet")}
 	}

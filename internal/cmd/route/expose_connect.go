@@ -2,12 +2,12 @@ package route
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
-	"github.com/ncku-hsulab/hsulab-cli/internal/api"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/machinecmd"
@@ -25,11 +25,13 @@ type connectService = machinecmd.PublicService
 
 // Timings of a Connect exposure. Variables so tests can shorten them.
 var (
-	// connectAttachWait bounds waiting for the Portal to learn that the service is public. Connect
-	// tells the Portal about accepted policies asynchronously; in production this took about a minute.
-	connectAttachWait = 3 * time.Minute
-	// connectAttachRetry is the pause between those attempts.
-	connectAttachRetry = 2 * time.Second
+	// connectLiveWait bounds waiting for the machine to confirm the service. The Portal saves the route at
+	// once and serves it when HsuLab Connect reports the machine's signed policy, usually seconds later.
+	connectLiveWait = 3 * time.Minute
+	// connectLiveRetry is the first pause after a failed status read (the read itself is a long poll); it
+	// doubles up to connectLiveRetryMax.
+	connectLiveRetry    = 2 * time.Second
+	connectLiveRetryMax = 15 * time.Second
 	// connectPolicyWait bounds waiting for this computer's hsulabd to run the new policy.
 	connectPolicyWait = 30 * time.Second
 	// localMachineID finds this computer's enrolled machine; replaced in tests.
@@ -98,31 +100,133 @@ func publishPort(ctx context.Context, f *cmdutil.Factory, machineID string, port
 	return &p, nil
 }
 
-// createConnectRoute creates the route to the machine service. The Portal learns that the service is
-// public from Connect a moment after the policy upload, so service_not_public is retried for a while.
+// createConnectRoute creates the route to the machine service, once. The Portal saves it before HsuLab
+// Connect has told it that the service is public; until then the route is waiting_machine (no traffic) and
+// this waits for it to go live, keeping a temporary route's lease alive meanwhile.
 func createConnectRoute(ctx context.Context, f *cmdutil.Factory, svc service, input *portal.AppRouteInput, opts *exposeOptions) (*routeChanged, error) {
-	deadline := time.Now().Add(connectAttachWait)
-	waiting := false
+	created, err := createWithLabel(ctx, svc, input, opts)
+	if err != nil || created.Status != portal.AppRouteStatusWaitingMachine {
+		return created, err
+	}
+	cmdutil.Status(f.IOStreams, "%s", msg.T("waiting_machine"))
+	temporary := input.Lease == nil || *input.Lease == portal.Temporary
+	version, err := awaitMachine(ctx, svc, created.Id.String(), temporary)
+	switch {
+	case err == nil:
+		created.Status, created.StatusReason = portal.AppRouteStatusLive, nil
+		created.Receipt = withVersion(created.Receipt, version)
+		return created, nil
+	case errors.Is(err, errNotConfirmed) && !temporary:
+		// A permanent route keeps waiting on the Portal and goes live by itself; the agent keeps it.
+		return created, nil
+	}
+	// Nothing would keep the route: take it back (best effort; a temporary one also expires).
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
+	defer cancel()
+	_ = svc.remove(cleanup, created.Id.String(), false)
+	if errors.Is(err, errNotConfirmed) {
+		return nil, &clierr.Error{Exit: clierr.ExitError, Code: "machine_not_confirmed", Message: msg.T("machine_not_confirmed", int(connectLiveWait.Minutes())), Hint: msg.T("hint_portal_not_told")}
+	}
+	return nil, err
+}
+
+// errNotConfirmed: the machine did not confirm the service within connectLiveWait.
+var errNotConfirmed = errors.New("the machine did not confirm the service in time")
+
+// awaitMachine waits until the route is served and returns the configuration version that serves it.
+// A temporary route gets heartbeats meanwhile; one deleted elsewhere ends the wait with its reason.
+func awaitMachine(ctx context.Context, svc service, routeID string, temporary bool) (int, error) {
+	waitCtx, cancel := context.WithTimeout(ctx, connectLiveWait)
+	defer cancel()
+	gone := make(chan error, 1)
+	if temporary {
+		go func() {
+			beat := time.NewTicker(temporaryHeartbeat)
+			defer beat.Stop()
+			for {
+				select {
+				case <-waitCtx.Done():
+					return
+				case <-beat.C:
+					var g *routeGoneError
+					if err := svc.heartbeat(waitCtx, routeID); errors.As(err, &g) {
+						gone <- err
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+	}
+	version, err := waitLive(waitCtx, svc, routeID)
+	select {
+	case g := <-gone:
+		return 0, g
+	default:
+	}
+	switch {
+	case err == nil:
+		return version, nil
+	case ctx.Err() != nil:
+		return 0, clierr.ErrCanceled
+	case waitCtx.Err() != nil:
+		return 0, errNotConfirmed
+	}
+	return 0, err
+}
+
+// waitLive follows the gateway status (a long poll) until the newest configuration serves the route.
+// While it waits for its machine the route is listed as not served with service_not_public; a route whose
+// machine turned out to belong to someone else never goes live.
+func waitLive(ctx context.Context, svc service, routeID string) (int, error) {
+	cursor, pause := "", connectLiveRetry
 	for {
-		created, err := createWithLabel(ctx, svc, input, opts)
-		if !api.IsCode(err, "service_not_public") {
-			return created, err
+		status, err := svc.sync(ctx, cursor)
+		if err != nil {
+			if ctx.Err() != nil {
+				return 0, ctx.Err()
+			}
+			select {
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			case <-time.After(pause):
+			}
+			pause = min(pause*2, connectLiveRetryMax)
+			continue
 		}
-		if time.Now().After(deadline) {
-			e := clierr.AsError(err)
-			e.Hint = msg.T("hint_portal_not_told")
-			return nil, e
+		pause = connectLiveRetry
+		if status == nil {
+			continue // nothing changed while the Portal waited
 		}
-		if !waiting {
-			cmdutil.Status(f.IOStreams, "%s", msg.T("waiting_portal_service"))
-			waiting = true
-		}
-		select {
-		case <-ctx.Done():
-			return nil, clierr.ErrCanceled
-		case <-time.After(connectAttachRetry):
+		cursor = status.Cursor
+		code, unserved := notServedCode(status, routeID)
+		switch {
+		case !unserved && status.ConfigVersion != nil:
+			return *status.ConfigVersion, nil
+		case code == "machine_owner_required":
+			return 0, &clierr.Error{Exit: clierr.ExitError, Code: code, Message: msg.T("machine_owner_mismatch")}
 		}
 	}
+}
+
+// notServedCode is why the newest configuration leaves the route out, if it does.
+func notServedCode(status *portal.GatewaySync, routeID string) (string, bool) {
+	for _, item := range status.NotServed {
+		if item.RouteId.String() == routeID {
+			return item.Code, true
+		}
+	}
+	return "", false
+}
+
+// withVersion is the receipt with the configuration version that serves the route.
+func withVersion(r *portal.RouteChangeReceipt, version int) *portal.RouteChangeReceipt {
+	out := portal.RouteChangeReceipt{}
+	if r != nil {
+		out = *r
+	}
+	out.ConfigVersion = &version
+	return &out
 }
 
 // unpublish puts the machine service back after the exposure's route (host) is gone. It reports a failure but

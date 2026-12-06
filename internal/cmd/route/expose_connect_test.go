@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
@@ -26,7 +27,7 @@ type fakeMachine struct {
 
 func (m *fakeMachine) install(t *testing.T) {
 	t.Helper()
-	saved := []any{localMachineID, publishService, unpublishService, waitLocalPolicy, connectAttachRetry}
+	saved := []any{localMachineID, publishService, unpublishService, waitLocalPolicy, connectLiveRetry, connectLiveWait}
 	localMachineID = func(context.Context) (string, bool) { return testMachine, m.enrolled }
 	publishService = func(_ context.Context, _ *cmdutil.Factory, machineID string, port int) (connectService, error) {
 		m.mu.Lock()
@@ -41,13 +42,14 @@ func (m *fakeMachine) install(t *testing.T) {
 		return nil
 	}
 	waitLocalPolicy = func(context.Context, uint64, time.Duration) bool { return true }
-	connectAttachRetry = 5 * time.Millisecond
+	connectLiveRetry = 5 * time.Millisecond
 	t.Cleanup(func() {
 		localMachineID = saved[0].(func(context.Context) (string, bool))
 		publishService = saved[1].(func(context.Context, *cmdutil.Factory, string, int) (connectService, error))
 		unpublishService = saved[2].(func(context.Context, *cmdutil.Factory, connectService, string) error)
 		waitLocalPolicy = saved[3].(func(context.Context, uint64, time.Duration) bool)
-		connectAttachRetry = saved[4].(time.Duration)
+		connectLiveRetry = saved[4].(time.Duration)
+		connectLiveWait = saved[5].(time.Duration)
 	})
 }
 
@@ -78,7 +80,8 @@ func TestExposeOnEnrolledMachineUsesConnect(t *testing.T) {
 	m.install(t)
 	port := loopbackListener(t)
 	// No approved network contains this computer, and the gateway probe would fail: neither matters.
-	portal := &fakePortal{network: "192.0.2.0/24", probeOK: false, taken: map[string]bool{}, notPublic: 2}
+	// The route waits for the machine for a few status reads, then goes live.
+	portal := &fakePortal{network: "192.0.2.0/24", probeOK: false, taken: map[string]bool{}, waiting: 3}
 	env := cmdtest.New(t, portal, nil)
 	run := start(env, strconv.Itoa(port), "--subdomain", "e2e-connect", "--yes")
 	eventually(t, "a heartbeat", func() bool { _, _, beats, _ := portal.state(); return beats > 0 })
@@ -94,8 +97,8 @@ func TestExposeOnEnrolledMachineUsesConnect(t *testing.T) {
 	if created["upstream"] != nil {
 		t.Fatalf("a Connect route has no upstream: %v", created["upstream"])
 	}
-	if creates != 1 || portal.notPublic != 0 {
-		t.Fatalf("service_not_public must be retried until the Portal learns the service (creates=%d)", creates)
+	if creates != 1 || portal.waiting != 0 {
+		t.Fatalf("the route is created once and followed until it is live (creates=%d, waiting=%d)", creates, portal.waiting)
 	}
 	if !deleted {
 		t.Fatal("Ctrl-C must delete the route")
@@ -108,7 +111,7 @@ func TestExposeOnEnrolledMachineUsesConnect(t *testing.T) {
 		t.Fatalf("the service must be taken back after the route: %v", unpublished)
 	}
 	stderr := run.stderr.String()
-	if !strings.Contains(stderr, "through Connect") || !strings.Contains(stderr, "Waiting for the Portal") || !strings.Contains(stderr, "Removed public service") {
+	if !strings.Contains(stderr, "through Connect") || strings.Count(stderr, "Waiting for the machine") != 1 || !strings.Contains(stderr, "Removed public service") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
 	if !strings.Contains(env.Out.String(), `"hostnameGenerated": false`) {
@@ -116,6 +119,9 @@ func TestExposeOnEnrolledMachineUsesConnect(t *testing.T) {
 	}
 	if !strings.Contains(env.Out.String(), `"via": "connect"`) {
 		t.Fatalf("output must say via connect: %s", env.Out)
+	}
+	if !strings.Contains(env.Out.String(), `"version": 6`) || !strings.Contains(env.Out.String(), `"status": "live"`) {
+		t.Fatalf("applied in the version that serves the live route: %s", env.Out)
 	}
 }
 
@@ -165,5 +171,62 @@ func TestExposeConnectCreateFailureUnpublishes(t *testing.T) {
 	}
 	if _, unpublished := m.state(); len(unpublished) != 1 {
 		t.Fatalf("the service must be taken back: %v", unpublished)
+	}
+}
+
+// A temporary route whose machine never confirms the service keeps its lease while it waits, then is taken
+// back with the service, and the command says why.
+func TestExposeConnectMachineNeverConfirms(t *testing.T) {
+	fastLease(t)
+	m := &fakeMachine{enrolled: true}
+	m.install(t)
+	connectLiveWait = 150 * time.Millisecond
+	port := loopbackListener(t)
+	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{}, waiting: 1 << 30}
+	env := cmdtest.New(t, portal, nil)
+	err := env.Run(NewExposeCmd, strconv.Itoa(port), "--subdomain", "never")
+	if err == nil || err.Code != "machine_not_confirmed" || err.Hint == "" {
+		t.Fatalf("want machine_not_confirmed with a hint, got %v", err)
+	}
+	_, creates, heartbeats, deleted := portal.state()
+	if creates != 1 || !deleted {
+		t.Fatalf("created once and taken back: creates=%d deleted=%v", creates, deleted)
+	}
+	if heartbeats == 0 {
+		t.Fatal("a temporary route's lease is kept alive while it waits")
+	}
+	if _, unpublished := m.state(); len(unpublished) != 1 {
+		t.Fatalf("the service must be taken back: %v", unpublished)
+	}
+}
+
+// A machine that turns out to belong to someone else never serves the route: stop at once.
+func TestExposeConnectOwnerMismatch(t *testing.T) {
+	fastLease(t)
+	m := &fakeMachine{enrolled: true}
+	m.install(t)
+	port := loopbackListener(t)
+	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{}, ownerMismatch: true}
+	env := cmdtest.New(t, portal, nil)
+	err := env.Run(NewExposeCmd, strconv.Itoa(port), "--subdomain", "theirs")
+	if err == nil || err.Code != "machine_owner_required" {
+		t.Fatalf("want machine_owner_required, got %v", err)
+	}
+	if _, _, _, deleted := portal.state(); !deleted {
+		t.Fatal("the route that can never go live is taken back")
+	}
+}
+
+// A route still waiting for its machine is not reported as applied.
+func TestAppliedWaitsForTheMachine(t *testing.T) {
+	version := 9
+	waiting := &routeChanged{Receipt: &portal.RouteChangeReceipt{ConfigVersion: &version}}
+	waiting.Status = portal.AppRouteStatusWaitingMachine
+	if o := applied(waiting); o.Done || o.Reason == "" {
+		t.Fatalf("waiting: %+v", o)
+	}
+	waiting.Status = portal.AppRouteStatusLive
+	if o := applied(waiting); !o.Done || o.Version != 9 {
+		t.Fatalf("live: %+v", o)
 	}
 }

@@ -493,6 +493,45 @@ func (e AppRouteRulesMode) Valid() bool {
 	}
 }
 
+// Defines values for AppRouteStatus.
+const (
+	AppRouteStatusLive           AppRouteStatus = "live"
+	AppRouteStatusWaitingMachine AppRouteStatus = "waiting_machine"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteStatus enum.
+func (e AppRouteStatus) Valid() bool {
+	switch e {
+	case AppRouteStatusLive:
+		return true
+	case AppRouteStatusWaitingMachine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteStatusReason.
+const (
+	AppRouteStatusReasonLessThannil          AppRouteStatusReason = "<nil>"
+	AppRouteStatusReasonMachineOwnerRequired AppRouteStatusReason = "machine_owner_required"
+	AppRouteStatusReasonServiceNotPublic     AppRouteStatusReason = "service_not_public"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteStatusReason enum.
+func (e AppRouteStatusReason) Valid() bool {
+	switch e {
+	case AppRouteStatusReasonLessThannil:
+		return true
+	case AppRouteStatusReasonMachineOwnerRequired:
+		return true
+	case AppRouteStatusReasonServiceNotPublic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppRouteAccessPolicyMode.
 const (
 	AppRouteAccessPolicyModePUBLIC AppRouteAccessPolicyMode = "PUBLIC"
@@ -622,6 +661,45 @@ func (e AppRouteChangedRulesMode) Valid() bool {
 	case AppRouteChangedRulesModeSSOORTOKEN:
 		return true
 	case AppRouteChangedRulesModeTOKEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteChangedStatus.
+const (
+	AppRouteChangedStatusLive           AppRouteChangedStatus = "live"
+	AppRouteChangedStatusWaitingMachine AppRouteChangedStatus = "waiting_machine"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedStatus enum.
+func (e AppRouteChangedStatus) Valid() bool {
+	switch e {
+	case AppRouteChangedStatusLive:
+		return true
+	case AppRouteChangedStatusWaitingMachine:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteChangedStatusReason.
+const (
+	AppRouteChangedStatusReasonLessThannil          AppRouteChangedStatusReason = "<nil>"
+	AppRouteChangedStatusReasonMachineOwnerRequired AppRouteChangedStatusReason = "machine_owner_required"
+	AppRouteChangedStatusReasonServiceNotPublic     AppRouteChangedStatusReason = "service_not_public"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedStatusReason enum.
+func (e AppRouteChangedStatusReason) Valid() bool {
+	switch e {
+	case AppRouteChangedStatusReasonLessThannil:
+		return true
+	case AppRouteChangedStatusReasonMachineOwnerRequired:
+		return true
+	case AppRouteChangedStatusReasonServiceNotPublic:
 		return true
 	default:
 		return false
@@ -3556,10 +3634,12 @@ type AppRoute struct {
 		Mode     AppRouteRulesMode      `json:"mode"`
 		Prefix   string                 `json:"prefix"`
 	} `json:"rules"`
-	SourceAllowlist []string          `json:"sourceAllowlist"`
-	TokenHeader     *string           `json:"tokenHeader"`
-	UpdatedAt       time.Time         `json:"updatedAt"`
-	Upstream        *AppRouteUpstream `json:"upstream"`
+	SourceAllowlist []string              `json:"sourceAllowlist"`
+	Status          AppRouteStatus        `json:"status"`
+	StatusReason    *AppRouteStatusReason `json:"statusReason"`
+	TokenHeader     *string               `json:"tokenHeader"`
+	UpdatedAt       time.Time             `json:"updatedAt"`
+	Upstream        *AppRouteUpstream     `json:"upstream"`
 }
 
 // AppRouteAccess defines model for AppRoute.Access.
@@ -3576,6 +3656,12 @@ type AppRouteRulesMethods string
 
 // AppRouteRulesMode defines model for AppRoute.Rules.Mode.
 type AppRouteRulesMode string
+
+// AppRouteStatus defines model for AppRoute.Status.
+type AppRouteStatus string
+
+// AppRouteStatusReason defines model for AppRoute.StatusReason.
+type AppRouteStatusReason string
 
 // AppRouteAccessPolicy defines model for AppRouteAccessPolicy.
 type AppRouteAccessPolicy struct {
@@ -3618,10 +3704,12 @@ type AppRouteChanged struct {
 		Mode     AppRouteChangedRulesMode      `json:"mode"`
 		Prefix   string                        `json:"prefix"`
 	} `json:"rules"`
-	SourceAllowlist []string          `json:"sourceAllowlist"`
-	TokenHeader     *string           `json:"tokenHeader"`
-	UpdatedAt       time.Time         `json:"updatedAt"`
-	Upstream        *AppRouteUpstream `json:"upstream"`
+	SourceAllowlist []string                     `json:"sourceAllowlist"`
+	Status          AppRouteChangedStatus        `json:"status"`
+	StatusReason    *AppRouteChangedStatusReason `json:"statusReason"`
+	TokenHeader     *string                      `json:"tokenHeader"`
+	UpdatedAt       time.Time                    `json:"updatedAt"`
+	Upstream        *AppRouteUpstream            `json:"upstream"`
 }
 
 // AppRouteChangedAccess defines model for AppRouteChanged.Access.
@@ -3638,6 +3726,12 @@ type AppRouteChangedRulesMethods string
 
 // AppRouteChangedRulesMode defines model for AppRouteChanged.Rules.Mode.
 type AppRouteChangedRulesMode string
+
+// AppRouteChangedStatus defines model for AppRouteChanged.Status.
+type AppRouteChangedStatus string
+
+// AppRouteChangedStatusReason defines model for AppRouteChanged.StatusReason.
+type AppRouteChangedStatusReason string
 
 // AppRouteConflict defines model for AppRouteConflict.
 type AppRouteConflict struct {
@@ -4799,6 +4893,7 @@ type RouteAccessRequest struct {
 
 // RouteChangeReceipt defines model for RouteChangeReceipt.
 type RouteChangeReceipt struct {
+	Change        *int `json:"change"`
 	ConfigVersion *int `json:"configVersion"`
 	Generation    int  `json:"generation"`
 	Revision      int  `json:"revision"`
@@ -4809,6 +4904,7 @@ type RouteDeleted struct {
 	GatewayVersion *int           `json:"gatewayVersion"`
 	Ok             RouteDeletedOk `json:"ok"`
 	Receipt        *struct {
+		Change        *int `json:"change"`
 		ConfigVersion *int `json:"configVersion"`
 		Generation    int  `json:"generation"`
 		Revision      int  `json:"revision"`
