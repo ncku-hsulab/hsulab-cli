@@ -497,6 +497,48 @@ func (e HostKeysDocumentType) Valid() bool {
 	}
 }
 
+// Defines values for InventoryDrivesKind.
+const (
+	Hdd  InventoryDrivesKind = "hdd"
+	Nvme InventoryDrivesKind = "nvme"
+	Ssd  InventoryDrivesKind = "ssd"
+)
+
+// Valid indicates whether the value is a known member of the InventoryDrivesKind enum.
+func (e InventoryDrivesKind) Valid() bool {
+	switch e {
+	case Hdd:
+		return true
+	case Nvme:
+		return true
+	case Ssd:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InventoryInterfacesKind.
+const (
+	Ethernet InventoryInterfacesKind = "ethernet"
+	Other    InventoryInterfacesKind = "other"
+	Wifi     InventoryInterfacesKind = "wifi"
+)
+
+// Valid indicates whether the value is a known member of the InventoryInterfacesKind enum.
+func (e InventoryInterfacesKind) Valid() bool {
+	switch e {
+	case Ethernet:
+		return true
+	case Other:
+		return true
+	case Wifi:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for JoinTokenKind.
 const (
 	JoinTokenKindLAB JoinTokenKind = "LAB"
@@ -1627,8 +1669,8 @@ type EnrollmentApproval struct {
 	Hostname *string            `json:"hostname"`
 	Id       openapi_types.UUID `json:"id"`
 
-	// Inventory Hardware inventory (CPU, RAM, GPU, disks). Written only when it changes.
-	Inventory     *map[string]any        `json:"inventory"`
+	// Inventory Hardware inventory, written only when it changes. Null until the machine reports one.
+	Inventory     *Inventory             `json:"inventory"`
 	Kind          EnrollmentApprovalKind `json:"kind"`
 	LastOnlineAt  *time.Time             `json:"lastOnlineAt"`
 	LatestVersion *string                `json:"latestVersion"`
@@ -1662,8 +1704,11 @@ type EnrollmentApproval struct {
 	OwnerName *string `json:"ownerName,omitempty"`
 
 	// OwnerUserId Present only when the caller may see the full record.
-	OwnerUserId    *openapi_types.UUID `json:"ownerUserId,omitempty"`
-	PendingCommand *map[string]any     `json:"pendingCommand"`
+	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
+
+	// OwnerUsername Full views only. The owner's Portal username ("" when unknown): the default local account for SSH (the same-name account).
+	OwnerUsername  *string         `json:"ownerUsername,omitempty"`
+	PendingCommand *map[string]any `json:"pendingCommand"`
 
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
@@ -1687,11 +1732,17 @@ type EnrollmentApproval struct {
 		ReportedAt time.Time                           `json:"reportedAt"`
 		RouteId    openapi_types.UUID                  `json:"routeId"`
 	} `json:"routeHealth,omitempty"`
-	Services               []ServiceView                `json:"services"`
-	SignerChainFingerprint string                       `json:"signerChainFingerprint"`
-	SignerChainWords       string                       `json:"signerChainWords"`
-	Signers                []SignerInfo                 `json:"signers"`
-	Transport              *EnrollmentApprovalTransport `json:"transport"`
+	Services               []ServiceView `json:"services"`
+	SignerChainFingerprint string        `json:"signerChainFingerprint"`
+	SignerChainWords       string        `json:"signerChainWords"`
+	Signers                []SignerInfo  `json:"signers"`
+
+	// SshLogin The local accounts the caller's Portal SSH certificate would carry (POST /ssh/certificates principals), or null when the caller has no SSH access. Present in limited views too (PROTOCOL.md 12.5).
+	SshLogin *SshLogin `json:"sshLogin"`
+
+	// Sshd The daemon's latest sshd report, or null before the first one or when the caller may neither see details nor log in (PROTOCOL.md 12.5).
+	Sshd      *SshdStatus                  `json:"sshd"`
+	Transport *EnrollmentApprovalTransport `json:"transport"`
 }
 
 // EnrollmentApprovalKind defines model for EnrollmentApproval.Kind.
@@ -1734,13 +1785,16 @@ type Grant struct {
 	Grantee Grantee `json:"grantee"`
 
 	// GranteeName The grantee's display name (a person) or the role's name.
-	GranteeName   *string             `json:"granteeName,omitempty"`
-	Id            openapi_types.UUID  `json:"id"`
-	Permissions   []GrantPermissions  `json:"permissions"`
-	PolicyVersion int                 `json:"policyVersion"`
-	RequestId     *openapi_types.UUID `json:"requestId"`
-	RevokedAt     *time.Time          `json:"revokedAt"`
-	SshAccounts   []string            `json:"sshAccounts"`
+	GranteeName *string `json:"granteeName,omitempty"`
+
+	// GranteeUsername A person's Portal username, the default local account for SSH (the same-name account); "" for a role or when unknown.
+	GranteeUsername *string             `json:"granteeUsername,omitempty"`
+	Id              openapi_types.UUID  `json:"id"`
+	Permissions     []GrantPermissions  `json:"permissions"`
+	PolicyVersion   int                 `json:"policyVersion"`
+	RequestId       *openapi_types.UUID `json:"requestId"`
+	RevokedAt       *time.Time          `json:"revokedAt"`
+	SshAccounts     []string            `json:"sshAccounts"`
 }
 
 // GrantPermissions defines model for Grant.Permissions.
@@ -1771,6 +1825,67 @@ type HostKeysDocument struct {
 
 // HostKeysDocumentType defines model for HostKeysDocument.Type.
 type HostKeysDocumentType string
+
+// Inventory The machine's hardware as hsulabd read it. A fact it could not read is absent, never zero or empty. No serial numbers, UUIDs or MAC addresses.
+type Inventory struct {
+	Cpu *struct {
+		BaseHz *int64 `json:"baseHz,omitempty"`
+
+		// Cores Physical cores.
+		Cores *int    `json:"cores,omitempty"`
+		MaxHz *int64  `json:"maxHz,omitempty"`
+		Model *string `json:"model,omitempty"`
+
+		// Threads Logical processors.
+		Threads *int    `json:"threads,omitempty"`
+		Vendor  *string `json:"vendor,omitempty"`
+	} `json:"cpu,omitempty"`
+
+	// Disks Mounted filesystems.
+	Disks []struct {
+		Mount      string `json:"mount"`
+		TotalBytes *int64 `json:"totalBytes,omitempty"`
+	} `json:"disks"`
+
+	// Drives Physical disks.
+	Drives []struct {
+		Kind      *InventoryDrivesKind `json:"kind,omitempty"`
+		Model     *string              `json:"model,omitempty"`
+		SizeBytes *int64               `json:"sizeBytes,omitempty"`
+	} `json:"drives"`
+
+	// Gpus In the order of MetricsSample.gpus.
+	Gpus []struct {
+		DriverVersion *string `json:"driverVersion,omitempty"`
+		MemoryBytes   *int64  `json:"memoryBytes,omitempty"`
+		Model         *string `json:"model,omitempty"`
+		Vendor        *string `json:"vendor,omitempty"`
+	} `json:"gpus"`
+	Interfaces []struct {
+		Kind      *InventoryInterfacesKind `json:"kind,omitempty"`
+		Name      string                   `json:"name"`
+		SpeedMbps *int                     `json:"speedMbps,omitempty"`
+	} `json:"interfaces"`
+	Memory *struct {
+		SpeedMTs   *int   `json:"speedMTs,omitempty"`
+		TotalBytes *int64 `json:"totalBytes,omitempty"`
+
+		// Type DDR5, LPDDR5, ...
+		Type *string `json:"type,omitempty"`
+	} `json:"memory,omitempty"`
+
+	// System The computer or board maker and model.
+	System *struct {
+		Model  *string `json:"model,omitempty"`
+		Vendor *string `json:"vendor,omitempty"`
+	} `json:"system,omitempty"`
+}
+
+// InventoryDrivesKind defines model for Inventory.Drives.Kind.
+type InventoryDrivesKind string
+
+// InventoryInterfacesKind defines model for Inventory.Interfaces.Kind.
+type InventoryInterfacesKind string
 
 // JoinToken defines model for JoinToken.
 type JoinToken struct {
@@ -1816,6 +1931,9 @@ type Machine struct {
 
 	// OwnerUserId Present only when the caller may see the full record.
 	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
+
+	// OwnerUsername Full views only. The owner's Portal username ("" when unknown): the default local account for SSH (the same-name account).
+	OwnerUsername *string `json:"ownerUsername,omitempty"`
 
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
@@ -1869,8 +1987,8 @@ type MachineByName struct {
 	Hostname *string            `json:"hostname"`
 	Id       openapi_types.UUID `json:"id"`
 
-	// Inventory Hardware inventory (CPU, RAM, GPU, disks). Written only when it changes.
-	Inventory     *map[string]any   `json:"inventory"`
+	// Inventory Hardware inventory, written only when it changes. Null until the machine reports one.
+	Inventory     *Inventory        `json:"inventory"`
 	Kind          MachineByNameKind `json:"kind"`
 	LastOnlineAt  *time.Time        `json:"lastOnlineAt"`
 	LatestVersion *string           `json:"latestVersion"`
@@ -1900,8 +2018,11 @@ type MachineByName struct {
 	OwnerName *string `json:"ownerName,omitempty"`
 
 	// OwnerUserId Present only when the caller may see the full record.
-	OwnerUserId    *openapi_types.UUID `json:"ownerUserId,omitempty"`
-	PendingCommand *map[string]any     `json:"pendingCommand"`
+	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
+
+	// OwnerUsername Full views only. The owner's Portal username ("" when unknown): the default local account for SSH (the same-name account).
+	OwnerUsername  *string         `json:"ownerUsername,omitempty"`
+	PendingCommand *map[string]any `json:"pendingCommand"`
 
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
@@ -1928,7 +2049,13 @@ type MachineByName struct {
 		ReportedAt time.Time                      `json:"reportedAt"`
 		RouteId    openapi_types.UUID             `json:"routeId"`
 	} `json:"routeHealth,omitempty"`
-	Services  []ServiceView           `json:"services"`
+	Services []ServiceView `json:"services"`
+
+	// SshLogin The local accounts the caller's Portal SSH certificate would carry (POST /ssh/certificates principals), or null when the caller has no SSH access. Present in limited views too (PROTOCOL.md 12.5).
+	SshLogin *SshLogin `json:"sshLogin"`
+
+	// Sshd The daemon's latest sshd report, or null before the first one or when the caller may neither see details nor log in (PROTOCOL.md 12.5).
+	Sshd      *SshdStatus             `json:"sshd"`
 	Transport *MachineByNameTransport `json:"transport"`
 }
 
@@ -1982,8 +2109,8 @@ type MachineDetail struct {
 	Hostname *string            `json:"hostname"`
 	Id       openapi_types.UUID `json:"id"`
 
-	// Inventory Hardware inventory (CPU, RAM, GPU, disks). Written only when it changes.
-	Inventory     *map[string]any   `json:"inventory"`
+	// Inventory Hardware inventory, written only when it changes. Null until the machine reports one.
+	Inventory     *Inventory        `json:"inventory"`
 	Kind          MachineDetailKind `json:"kind"`
 	LastOnlineAt  *time.Time        `json:"lastOnlineAt"`
 	LatestVersion *string           `json:"latestVersion"`
@@ -2013,8 +2140,11 @@ type MachineDetail struct {
 	OwnerName *string `json:"ownerName,omitempty"`
 
 	// OwnerUserId Present only when the caller may see the full record.
-	OwnerUserId    *openapi_types.UUID `json:"ownerUserId,omitempty"`
-	PendingCommand *map[string]any     `json:"pendingCommand"`
+	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
+
+	// OwnerUsername Full views only. The owner's Portal username ("" when unknown): the default local account for SSH (the same-name account).
+	OwnerUsername  *string         `json:"ownerUsername,omitempty"`
+	PendingCommand *map[string]any `json:"pendingCommand"`
 
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
@@ -2038,7 +2168,13 @@ type MachineDetail struct {
 		ReportedAt time.Time                      `json:"reportedAt"`
 		RouteId    openapi_types.UUID             `json:"routeId"`
 	} `json:"routeHealth,omitempty"`
-	Services  []ServiceView           `json:"services"`
+	Services []ServiceView `json:"services"`
+
+	// SshLogin The local accounts the caller's Portal SSH certificate would carry (POST /ssh/certificates principals), or null when the caller has no SSH access. Present in limited views too (PROTOCOL.md 12.5).
+	SshLogin *SshLogin `json:"sshLogin"`
+
+	// Sshd The daemon's latest sshd report, or null before the first one or when the caller may neither see details nor log in (PROTOCOL.md 12.5).
+	Sshd      *SshdStatus             `json:"sshd"`
 	Transport *MachineDetailTransport `json:"transport"`
 }
 
@@ -2098,7 +2234,9 @@ type MetricsSample struct {
 		UsedBytes  *int    `json:"usedBytes,omitempty"`
 	} `json:"disks,omitempty"`
 	Gpus *[]struct {
-		MemoryUsedBytes    *int     `json:"memoryUsedBytes,omitempty"`
+		MemoryUsedBytes *int `json:"memoryUsedBytes,omitempty"`
+
+		// UtilizationPercent Absent when the GPU does not report utilization.
 		UtilizationPercent *float32 `json:"utilizationPercent,omitempty"`
 	} `json:"gpus,omitempty"`
 	MemoryUsedBytes      int       `json:"memoryUsedBytes"`
@@ -2360,6 +2498,9 @@ type SignerInfo struct {
 	ChainRootKeyId string             `json:"chainRootKeyId"`
 	Name           string             `json:"name"`
 	UserId         openapi_types.UUID `json:"userId"`
+
+	// Username Portal username (the same-name local account); empty when unknown.
+	Username *string `json:"username,omitempty"`
 }
 
 // SigningRequest defines model for SigningRequest.
@@ -2417,6 +2558,35 @@ type SshCertificateRequest struct {
 
 	// PublicKey OpenSSH public key line (ed25519 or ecdsa-sha2-nistp256).
 	PublicKey string `json:"publicKey"`
+}
+
+// SshLogin defines model for SshLogin.
+type SshLogin struct {
+	// Accounts Empty when nothing maps, which POST /ssh/certificates answers with 422 no_principals.
+	Accounts []string `json:"accounts"`
+
+	// SameNameDefault True when the account map does not name the caller and accounts is the same-name default (the caller's Portal username). An account-map entry for the caller replaces it.
+	SameNameDefault bool `json:"sameNameDefault"`
+}
+
+// SshdStatus defines model for SshdStatus.
+type SshdStatus struct {
+	// Accounts Whether the account names the policy and the same-name default would map exist on the machine. Owner and administrators see all of them; anyone else sees only the accounts in their own sshLogin.
+	Accounts []struct {
+		// Exists False shows as 「本機沒有這個帳號」.
+		Exists bool `json:"exists"`
+
+		// System A system account (Linux uid below 1000, macOS below 500 or a leading _); never mapped by default.
+		System   bool   `json:"system"`
+		Username string `json:"username"`
+	} `json:"accounts"`
+
+	// HostKeys The machine has SSH host keys.
+	HostKeys bool `json:"hostKeys"`
+
+	// Listening sshd accepts connections on 127.0.0.1:22.
+	Listening  bool       `json:"listening"`
+	ReportedAt *time.Time `json:"reportedAt"`
 }
 
 // ValidationProblem defines model for ValidationProblem.
@@ -3738,7 +3908,9 @@ type ClientInterface interface {
 	// GetMachineSshHostKeys SSH host keys reported by hsulabd, verified against the machine key.
 	//
 	// The server stores the host keys only after they verify against the machine key. The response is
-	// the stored, verified document. Returns 404 until the machine has reported its host keys.
+	// the stored, verified document. Until the machine has reported its host keys, a caller who can see
+	// the machine gets 404 with code `host_keys_not_reported` (sshd is likely not running there); an
+	// unknown or hidden machine is 404 `not_found`.
 	//
 	// Corresponds with GET /machines/{id}/ssh-host-keys (the `GetMachineSshHostKeys` operationId).
 	GetMachineSshHostKeys(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5187,7 +5359,9 @@ func (c *Client) PatchMachineSettings(ctx context.Context, id Id, body PatchMach
 // GetMachineSshHostKeys SSH host keys reported by hsulabd, verified against the machine key.
 //
 // The server stores the host keys only after they verify against the machine key. The response is
-// the stored, verified document. Returns 404 until the machine has reported its host keys.
+// the stored, verified document. Until the machine has reported its host keys, a caller who can see
+// the machine gets 404 with code `host_keys_not_reported` (sshd is likely not running there); an
+// unknown or hidden machine is 404 `not_found`.
 //
 // Corresponds with GET /machines/{id}/ssh-host-keys (the `GetMachineSshHostKeys` operationId).
 func (c *Client) GetMachineSshHostKeys(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8925,7 +9099,9 @@ type ClientWithResponsesInterface interface {
 	// GetMachineSshHostKeysWithResponse SSH host keys reported by hsulabd, verified against the machine key.
 	//
 	// The server stores the host keys only after they verify against the machine key. The response is
-	// the stored, verified document. Returns 404 until the machine has reported its host keys.
+	// the stored, verified document. Until the machine has reported its host keys, a caller who can see
+	// the machine gets 404 with code `host_keys_not_reported` (sshd is likely not running there); an
+	// unknown or hidden machine is 404 `not_found`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -14978,7 +15154,9 @@ func (c *ClientWithResponses) PatchMachineSettingsWithResponse(ctx context.Conte
 // GetMachineSshHostKeysWithResponse SSH host keys reported by hsulabd, verified against the machine key.
 //
 // The server stores the host keys only after they verify against the machine key. The response is
-// the stored, verified document. Returns 404 until the machine has reported its host keys.
+// the stored, verified document. Until the machine has reported its host keys, a caller who can see
+// the machine gets 404 with code `host_keys_not_reported` (sshd is likely not running there); an
+// unknown or hidden machine is 404 `not_found`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
