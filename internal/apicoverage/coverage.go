@@ -57,13 +57,10 @@ var SiteExceptions = []Exception{
 	{"POST /api/v1/publications/preview", "not yet in CLI: server-side publication preview"},
 }
 
-// Portal maps Portal API operations (the trimmed CLI subset) to the commands that call them.
-//
-// The subset is cut from the Portal's public OpenAPI document, which leaves out operations whose
-// policy is internal. `hsulab auth login` also calls two of those, GET /api/v1/cli/config and
-// POST /api/v1/cli/automation/challenge; internal/auth calls them with hand-written HTTP, so they
-// need no generated types and are not listed here.
+// Portal maps Portal API operations (the trimmed CLI subset of the Portal's public OpenAPI
+// document) to the commands that call them.
 var Portal = map[string][]string{
+	"GET /api/v1/cli/config":                                                   {"hsulab auth login"},
 	"GET /api/v1/me":                                                           {"hsulab auth login", "hsulab auth verify", "hsulab auth status"},
 	"GET /api/v1/me/passkeys":                                                  {"hsulab device link"},
 	"POST /api/v1/me/connect-token":                                            {"hsulab connect sync", "hsulab machine list", "hsulab approve", "hsulab device link", "hsulab ssh proxy"},
@@ -130,6 +127,7 @@ var Portal = map[string][]string{
 	"DELETE /api/v1/admin/roles/{id}/members/{userId}":   {"hsulab role members remove"},
 	"GET /api/v1/admin/roles/{id}/deletion":              {"hsulab role delete"},
 	"POST /api/v1/admin/roles/{id}/delete":               {"hsulab role delete"},
+	"POST /api/v1/cli/automation/challenge":              {"hsulab auth login"},
 	"GET /api/v1/admin/apps/{id}/owner-candidates":       {"hsulab app owner candidates", "hsulab app owner set"},
 	"POST /api/v1/admin/apps/{id}/icon":                  {"hsulab app icon set"},
 	"POST /api/v1/admin/apps/{id}/icon/remove":           {"hsulab app icon remove"},
