@@ -719,12 +719,13 @@ func metricsMessage(s metrics.Sample) *controlv1.Metrics {
 		NetworkTxBytesPerSec: s.NetTxPerSec,
 	}
 	for _, g := range s.GPUs {
-		// GpuUsage cannot say "utilization unknown" (protocol v0.3.0), and a 0 % would be false:
-		// the list ends at such a GPU, so every entry stays aligned with the inventory.
-		if !g.UtilizationKnown {
-			break
+		// Utilization is left unset when the GPU does not report it (a vGPU answers "[N/A]"): the
+		// dashboard shows "—" and still shows the memory used.
+		u := &controlv1.GpuUsage{MemoryUsedBytes: g.MemoryUsed}
+		if g.UtilizationKnown {
+			u.UtilizationPercent = &g.Utilization
 		}
-		msg.Gpus = append(msg.Gpus, &controlv1.GpuUsage{UtilizationPercent: g.Utilization, MemoryUsedBytes: g.MemoryUsed})
+		msg.Gpus = append(msg.Gpus, u)
 	}
 	for _, d := range s.Disks {
 		msg.Disks = append(msg.Disks, &controlv1.DiskUsage{Mount: d.Mount, UsedBytes: d.UsedBytes})

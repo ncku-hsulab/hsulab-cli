@@ -44,13 +44,14 @@ func TestMetricsMessageNetwork(t *testing.T) {
 	}
 }
 
-// A GPU whose utilization is unknown ends the usage list: v0.3.0 has no way to say unknown, and 0 %
-// would be false.
+// A GPU whose utilization is unknown (gpu-lab's vGPU) still reports its memory, with utilization
+// unset rather than a false 0 %; the entries stay aligned with the inventory.
 func TestMetricsMessageUnknownUtilization(t *testing.T) {
 	msg := metricsMessage(metrics.Sample{GPUs: []metrics.GPUUsage{
-		{Utilization: 30, UtilizationKnown: true, MemoryUsed: 1}, {MemoryUsed: 2}, {Utilization: 5, UtilizationKnown: true},
+		{Utilization: 30, UtilizationKnown: true, MemoryUsed: 1}, {MemoryUsed: 2}, {Utilization: 0, UtilizationKnown: true},
 	}})
-	if len(msg.Gpus) != 1 || msg.Gpus[0].UtilizationPercent != 30 {
+	if len(msg.Gpus) != 3 || msg.Gpus[0].GetUtilizationPercent() != 30 || msg.Gpus[1].UtilizationPercent != nil ||
+		msg.Gpus[1].GetMemoryUsedBytes() != 2 || msg.Gpus[2].UtilizationPercent == nil {
 		t.Fatalf("gpus %+v", msg.Gpus)
 	}
 }
