@@ -15,25 +15,25 @@ import (
 
 // Defines values for AccessPreviewOutcome.
 const (
-	AccessPreviewOutcomeAllowed          AccessPreviewOutcome = "allowed"
-	AccessPreviewOutcomeAllowedAnonymous AccessPreviewOutcome = "allowed_anonymous"
-	AccessPreviewOutcomeDenied           AccessPreviewOutcome = "denied"
-	AccessPreviewOutcomeSignInRequired   AccessPreviewOutcome = "sign_in_required"
-	AccessPreviewOutcomeTokenRequired    AccessPreviewOutcome = "token_required"
+	Allowed          AccessPreviewOutcome = "allowed"
+	AllowedAnonymous AccessPreviewOutcome = "allowed_anonymous"
+	Denied           AccessPreviewOutcome = "denied"
+	SignInRequired   AccessPreviewOutcome = "sign_in_required"
+	TokenRequired    AccessPreviewOutcome = "token_required"
 )
 
 // Valid indicates whether the value is a known member of the AccessPreviewOutcome enum.
 func (e AccessPreviewOutcome) Valid() bool {
 	switch e {
-	case AccessPreviewOutcomeAllowed:
+	case Allowed:
 		return true
-	case AccessPreviewOutcomeAllowedAnonymous:
+	case AllowedAnonymous:
 		return true
-	case AccessPreviewOutcomeDenied:
+	case Denied:
 		return true
-	case AccessPreviewOutcomeSignInRequired:
+	case SignInRequired:
 		return true
-	case AccessPreviewOutcomeTokenRequired:
+	case TokenRequired:
 		return true
 	default:
 		return false
@@ -1081,96 +1081,6 @@ func (e ApplicationSsoSource) Valid() bool {
 	}
 }
 
-// Defines values for CliConfigClientId.
-const (
-	HsulabCli CliConfigClientId = "hsulab-cli"
-)
-
-// Valid indicates whether the value is a known member of the CliConfigClientId enum.
-func (e CliConfigClientId) Valid() bool {
-	switch e {
-	case HsulabCli:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ClientSlowRequestKind.
-const (
-	ClientSlowRequestKindApi     ClientSlowRequestKind = "api"
-	ClientSlowRequestKindAsset   ClientSlowRequestKind = "asset"
-	ClientSlowRequestKindChunk   ClientSlowRequestKind = "chunk"
-	ClientSlowRequestKindConnect ClientSlowRequestKind = "connect"
-	ClientSlowRequestKindStream  ClientSlowRequestKind = "stream"
-)
-
-// Valid indicates whether the value is a known member of the ClientSlowRequestKind enum.
-func (e ClientSlowRequestKind) Valid() bool {
-	switch e {
-	case ClientSlowRequestKindApi:
-		return true
-	case ClientSlowRequestKindAsset:
-		return true
-	case ClientSlowRequestKindChunk:
-		return true
-	case ClientSlowRequestKindConnect:
-		return true
-	case ClientSlowRequestKindStream:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ClientSlowRequestMethod.
-const (
-	ClientSlowRequestMethodDELETE ClientSlowRequestMethod = "DELETE"
-	ClientSlowRequestMethodGET    ClientSlowRequestMethod = "GET"
-	ClientSlowRequestMethodHEAD   ClientSlowRequestMethod = "HEAD"
-	ClientSlowRequestMethodPATCH  ClientSlowRequestMethod = "PATCH"
-	ClientSlowRequestMethodPOST   ClientSlowRequestMethod = "POST"
-	ClientSlowRequestMethodPUT    ClientSlowRequestMethod = "PUT"
-)
-
-// Valid indicates whether the value is a known member of the ClientSlowRequestMethod enum.
-func (e ClientSlowRequestMethod) Valid() bool {
-	switch e {
-	case ClientSlowRequestMethodDELETE:
-		return true
-	case ClientSlowRequestMethodGET:
-		return true
-	case ClientSlowRequestMethodHEAD:
-		return true
-	case ClientSlowRequestMethodPATCH:
-		return true
-	case ClientSlowRequestMethodPOST:
-		return true
-	case ClientSlowRequestMethodPUT:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ClientSlowRequestVisibility.
-const (
-	Hidden  ClientSlowRequestVisibility = "hidden"
-	Visible ClientSlowRequestVisibility = "visible"
-)
-
-// Valid indicates whether the value is a known member of the ClientSlowRequestVisibility enum.
-func (e ClientSlowRequestVisibility) Valid() bool {
-	switch e {
-	case Hidden:
-		return true
-	case Visible:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ConnectTokenTokenType.
 const (
 	Bearer ConnectTokenTokenType = "Bearer"
@@ -2083,21 +1993,6 @@ func (e OnboardingOutcome) Valid() bool {
 	}
 }
 
-// Defines values for PasskeyAssertionCredentialType.
-const (
-	PasskeyAssertionCredentialTypePublicKey PasskeyAssertionCredentialType = "public-key"
-)
-
-// Valid indicates whether the value is a known member of the PasskeyAssertionCredentialType enum.
-func (e PasskeyAssertionCredentialType) Valid() bool {
-	switch e {
-	case PasskeyAssertionCredentialTypePublicKey:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for PasskeyProviderKind.
 const (
 	Browser         PasskeyProviderKind = "browser"
@@ -2458,51 +2353,6 @@ func (e SessionAuthMethod) Valid() bool {
 	case GITHUB:
 		return true
 	case PASSKEY:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SignInApprovalAssertionCredentialType.
-const (
-	SignInApprovalAssertionCredentialTypePublicKey SignInApprovalAssertionCredentialType = "public-key"
-)
-
-// Valid indicates whether the value is a known member of the SignInApprovalAssertionCredentialType enum.
-func (e SignInApprovalAssertionCredentialType) Valid() bool {
-	switch e {
-	case SignInApprovalAssertionCredentialTypePublicKey:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SignInApprovalRequestState.
-const (
-	SignInApprovalRequestStateApproved  SignInApprovalRequestState = "approved"
-	SignInApprovalRequestStateCancelled SignInApprovalRequestState = "cancelled"
-	SignInApprovalRequestStateDenied    SignInApprovalRequestState = "denied"
-	SignInApprovalRequestStateExpired   SignInApprovalRequestState = "expired"
-	SignInApprovalRequestStateMismatch  SignInApprovalRequestState = "mismatch"
-	SignInApprovalRequestStatePending   SignInApprovalRequestState = "pending"
-)
-
-// Valid indicates whether the value is a known member of the SignInApprovalRequestState enum.
-func (e SignInApprovalRequestState) Valid() bool {
-	switch e {
-	case SignInApprovalRequestStateApproved:
-		return true
-	case SignInApprovalRequestStateCancelled:
-		return true
-	case SignInApprovalRequestStateDenied:
-		return true
-	case SignInApprovalRequestStateExpired:
-		return true
-	case SignInApprovalRequestStateMismatch:
-		return true
-	case SignInApprovalRequestStatePending:
 		return true
 	default:
 		return false
@@ -3280,171 +3130,6 @@ func (e GetApiV1AppsMeUsersSub401JSONResponseBodyError) Valid() bool {
 	}
 }
 
-// Defines values for PostApiV1MeClientErrorsJSONBodyCode.
-const (
-	PostApiV1MeClientErrorsJSONBodyCodeChunkFetchFailed     PostApiV1MeClientErrorsJSONBodyCode = "chunk_fetch_failed"
-	PostApiV1MeClientErrorsJSONBodyCodeRenderFailed         PostApiV1MeClientErrorsJSONBodyCode = "render_failed"
-	PostApiV1MeClientErrorsJSONBodyCodeSyntaxError          PostApiV1MeClientErrorsJSONBodyCode = "syntax_error"
-	PostApiV1MeClientErrorsJSONBodyCodeUndefinedReference   PostApiV1MeClientErrorsJSONBodyCode = "undefined_reference"
-	PostApiV1MeClientErrorsJSONBodyCodeUninitializedBinding PostApiV1MeClientErrorsJSONBodyCode = "uninitialized_binding"
-)
-
-// Valid indicates whether the value is a known member of the PostApiV1MeClientErrorsJSONBodyCode enum.
-func (e PostApiV1MeClientErrorsJSONBodyCode) Valid() bool {
-	switch e {
-	case PostApiV1MeClientErrorsJSONBodyCodeChunkFetchFailed:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyCodeRenderFailed:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyCodeSyntaxError:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyCodeUndefinedReference:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyCodeUninitializedBinding:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PostApiV1MeClientErrorsJSONBodyErrorName.
-const (
-	PostApiV1MeClientErrorsJSONBodyErrorNameError          PostApiV1MeClientErrorsJSONBodyErrorName = "Error"
-	PostApiV1MeClientErrorsJSONBodyErrorNameOther          PostApiV1MeClientErrorsJSONBodyErrorName = "other"
-	PostApiV1MeClientErrorsJSONBodyErrorNameReferenceError PostApiV1MeClientErrorsJSONBodyErrorName = "ReferenceError"
-	PostApiV1MeClientErrorsJSONBodyErrorNameSyntaxError    PostApiV1MeClientErrorsJSONBodyErrorName = "SyntaxError"
-	PostApiV1MeClientErrorsJSONBodyErrorNameTypeError      PostApiV1MeClientErrorsJSONBodyErrorName = "TypeError"
-)
-
-// Valid indicates whether the value is a known member of the PostApiV1MeClientErrorsJSONBodyErrorName enum.
-func (e PostApiV1MeClientErrorsJSONBodyErrorName) Valid() bool {
-	switch e {
-	case PostApiV1MeClientErrorsJSONBodyErrorNameError:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyErrorNameOther:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyErrorNameReferenceError:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyErrorNameSyntaxError:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyErrorNameTypeError:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PostApiV1MeClientErrorsJSONBodyRoute.
-const (
-	PostApiV1MeClientErrorsJSONBodyRouteAccount               PostApiV1MeClientErrorsJSONBodyRoute = "/account"
-	PostApiV1MeClientErrorsJSONBodyRouteAccountnas            PostApiV1MeClientErrorsJSONBodyRoute = "/account/nas"
-	PostApiV1MeClientErrorsJSONBodyRouteAccountnotifications  PostApiV1MeClientErrorsJSONBodyRoute = "/account/notifications"
-	PostApiV1MeClientErrorsJSONBodyRouteAdmin                 PostApiV1MeClientErrorsJSONBodyRoute = "/admin"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminapps             PostApiV1MeClientErrorsJSONBodyRoute = "/admin/apps"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminaudit            PostApiV1MeClientErrorsJSONBodyRoute = "/admin/audit"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminconnect          PostApiV1MeClientErrorsJSONBodyRoute = "/admin/connect"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminmailboxes        PostApiV1MeClientErrorsJSONBodyRoute = "/admin/mailboxes"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminnas              PostApiV1MeClientErrorsJSONBodyRoute = "/admin/nas"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminroutes           PostApiV1MeClientErrorsJSONBodyRoute = "/admin/routes"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminsync             PostApiV1MeClientErrorsJSONBodyRoute = "/admin/sync"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminsystem           PostApiV1MeClientErrorsJSONBodyRoute = "/admin/system"
-	PostApiV1MeClientErrorsJSONBodyRouteAdmintokens           PostApiV1MeClientErrorsJSONBodyRoute = "/admin/tokens"
-	PostApiV1MeClientErrorsJSONBodyRouteAdminusers            PostApiV1MeClientErrorsJSONBodyRoute = "/admin/users"
-	PostApiV1MeClientErrorsJSONBodyRouteAnnouncements         PostApiV1MeClientErrorsJSONBodyRoute = "/announcements"
-	PostApiV1MeClientErrorsJSONBodyRouteCli                   PostApiV1MeClientErrorsJSONBodyRoute = "/cli"
-	PostApiV1MeClientErrorsJSONBodyRouteClidevices            PostApiV1MeClientErrorsJSONBodyRoute = "/cli/devices"
-	PostApiV1MeClientErrorsJSONBodyRouteConnect               PostApiV1MeClientErrorsJSONBodyRoute = "/connect"
-	PostApiV1MeClientErrorsJSONBodyRouteDocs                  PostApiV1MeClientErrorsJSONBodyRoute = "/docs"
-	PostApiV1MeClientErrorsJSONBodyRouteDocsgateway           PostApiV1MeClientErrorsJSONBodyRoute = "/docs/gateway"
-	PostApiV1MeClientErrorsJSONBodyRouteEmpty                 PostApiV1MeClientErrorsJSONBodyRoute = "/"
-	PostApiV1MeClientErrorsJSONBodyRouteMailbox               PostApiV1MeClientErrorsJSONBodyRoute = "/mailbox"
-	PostApiV1MeClientErrorsJSONBodyRouteNotifications         PostApiV1MeClientErrorsJSONBodyRoute = "/notifications"
-	PostApiV1MeClientErrorsJSONBodyRouteSecurity              PostApiV1MeClientErrorsJSONBodyRoute = "/security"
-	PostApiV1MeClientErrorsJSONBodyRouteSecurityauthenticator PostApiV1MeClientErrorsJSONBodyRoute = "/security/authenticator"
-	PostApiV1MeClientErrorsJSONBodyRouteSecuritydevices       PostApiV1MeClientErrorsJSONBodyRoute = "/security/devices"
-	PostApiV1MeClientErrorsJSONBodyRouteSecuritylinked        PostApiV1MeClientErrorsJSONBodyRoute = "/security/linked"
-	PostApiV1MeClientErrorsJSONBodyRouteSecuritypasskeys      PostApiV1MeClientErrorsJSONBodyRoute = "/security/passkeys"
-	PostApiV1MeClientErrorsJSONBodyRouteSecuritysessions      PostApiV1MeClientErrorsJSONBodyRoute = "/security/sessions"
-	PostApiV1MeClientErrorsJSONBodyRouteSecuritytokens        PostApiV1MeClientErrorsJSONBodyRoute = "/security/tokens"
-	PostApiV1MeClientErrorsJSONBodyRouteServicesapps          PostApiV1MeClientErrorsJSONBodyRoute = "/services/apps"
-	PostApiV1MeClientErrorsJSONBodyRouteServicesroutes        PostApiV1MeClientErrorsJSONBodyRoute = "/services/routes"
-	PostApiV1MeClientErrorsJSONBodyRouteStatus                PostApiV1MeClientErrorsJSONBodyRoute = "/status"
-)
-
-// Valid indicates whether the value is a known member of the PostApiV1MeClientErrorsJSONBodyRoute enum.
-func (e PostApiV1MeClientErrorsJSONBodyRoute) Valid() bool {
-	switch e {
-	case PostApiV1MeClientErrorsJSONBodyRouteAccount:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAccountnas:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAccountnotifications:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdmin:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminapps:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminaudit:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminconnect:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminmailboxes:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminnas:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminroutes:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminsync:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminsystem:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdmintokens:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAdminusers:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteAnnouncements:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteCli:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteClidevices:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteConnect:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteDocs:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteDocsgateway:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteEmpty:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteMailbox:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteNotifications:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecurity:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecurityauthenticator:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecuritydevices:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecuritylinked:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecuritypasskeys:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecuritysessions:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteSecuritytokens:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteServicesapps:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteServicesroutes:
-		return true
-	case PostApiV1MeClientErrorsJSONBodyRouteStatus:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for PostApiV1MeIdentitiesProviderUnlinkParamsProvider.
 const (
 	PostApiV1MeIdentitiesProviderUnlinkParamsProviderDiscord PostApiV1MeIdentitiesProviderUnlinkParamsProvider = "discord"
@@ -3487,21 +3172,6 @@ const (
 func (e PutApiV1MeNasPasswordVaultJSONBodyCredentialType) Valid() bool {
 	switch e {
 	case PutApiV1MeNasPasswordVaultJSONBodyCredentialTypePublicKey:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PostApiV1MePasskeysVerifyJSONBodyCredentialType.
-const (
-	PostApiV1MePasskeysVerifyJSONBodyCredentialTypePublicKey PostApiV1MePasskeysVerifyJSONBodyCredentialType = "public-key"
-)
-
-// Valid indicates whether the value is a known member of the PostApiV1MePasskeysVerifyJSONBodyCredentialType enum.
-func (e PostApiV1MePasskeysVerifyJSONBodyCredentialType) Valid() bool {
-	switch e {
-	case PostApiV1MePasskeysVerifyJSONBodyCredentialTypePublicKey:
 		return true
 	default:
 		return false
@@ -4276,71 +3946,11 @@ type ApplicationSsoWrite struct {
 	Version  int                    `json:"version"`
 }
 
-// AutomationChallenge defines model for AutomationChallenge.
-type AutomationChallenge struct {
-	Challenge   string             `json:"challenge"`
-	ChallengeId openapi_types.UUID `json:"challengeId"`
-	ExpiresAt   time.Time          `json:"expiresAt"`
-}
-
-// AutomationChallengeRequest defines model for AutomationChallengeRequest.
-type AutomationChallengeRequest struct {
-	KeyId    string `json:"keyId"`
-	Username string `json:"username"`
-}
-
 // ChangeUsername defines model for ChangeUsername.
 type ChangeUsername struct {
 	ExpectedUsername string `json:"expectedUsername"`
 	Username         string `json:"username"`
 }
-
-// CliConfig defines model for CliConfig.
-type CliConfig struct {
-	ClientId        CliConfigClientId `json:"clientId"`
-	Issuer          *string           `json:"issuer"`
-	PortalResource  string            `json:"portalResource"`
-	WebsiteApiBase  *string           `json:"websiteApiBase"`
-	WebsiteResource *string           `json:"websiteResource"`
-}
-
-// CliConfigClientId defines model for CliConfig.ClientId.
-type CliConfigClientId string
-
-// ClientSlowRequest defines model for ClientSlowRequest.
-type ClientSlowRequest struct {
-	Build         *string                 `json:"build"`
-	DurationMs    int                     `json:"durationMs"`
-	Inflight      int                     `json:"inflight"`
-	Kind          ClientSlowRequestKind   `json:"kind"`
-	Method        ClientSlowRequestMethod `json:"method"`
-	Online        bool                    `json:"online"`
-	Page          string                  `json:"page"`
-	Path          string                  `json:"path"`
-	Pending       bool                    `json:"pending"`
-	ServiceWorker bool                    `json:"serviceWorker"`
-	Status        *int                    `json:"status"`
-	Timing        *struct {
-		Connect      int    `json:"connect"`
-		Dns          int    `json:"dns"`
-		Download     int    `json:"download"`
-		Protocol     string `json:"protocol"`
-		Queued       int    `json:"queued"`
-		Tls          int    `json:"tls"`
-		TransferSize int    `json:"transferSize"`
-		Ttfb         int    `json:"ttfb"`
-	} `json:"timing"`
-	Visibility ClientSlowRequestVisibility `json:"visibility"`
-}
-
-// ClientSlowRequestKind defines model for ClientSlowRequest.Kind.
-type ClientSlowRequestKind string
-
-// ClientSlowRequestMethod defines model for ClientSlowRequest.Method.
-type ClientSlowRequestMethod string
-
-// ClientSlowRequestVisibility defines model for ClientSlowRequest.Visibility.
-type ClientSlowRequestVisibility string
 
 // ConnectToken defines model for ConnectToken.
 type ConnectToken struct {
@@ -4808,18 +4418,6 @@ type NasStatusAccountStatus string
 // NasStatusAccountTier defines model for NasStatus.Account.Tier.
 type NasStatusAccountTier string
 
-// NasVaultOptions defines model for NasVaultOptions.
-type NasVaultOptions struct {
-	ChallengeId openapi_types.UUID `json:"challengeId"`
-	Options     struct {
-		Challenge string `json:"challenge"`
-	} `json:"options"`
-	Salts []struct {
-		CredentialId string `json:"credentialId"`
-		PrfSalt      string `json:"prfSalt"`
-	} `json:"salts"`
-}
-
 // NewAccessToken defines model for NewAccessToken.
 type NewAccessToken struct {
 	ExpiresAt *time.Time           `json:"expiresAt"`
@@ -4957,46 +4555,6 @@ type Passkey struct {
 	PublicKey    string             `json:"publicKey"`
 }
 
-// PasskeyAssertion defines model for PasskeyAssertion.
-type PasskeyAssertion struct {
-	ChallengeId openapi_types.UUID          `json:"challengeId"`
-	Credential  PasskeyAssertion_Credential `json:"credential"`
-
-	// SessionKey Optional. base64url of the canonical JCS bytes of a `hsulab.session-key/1` document; the assertion's challenge is then base64url(SHA-256(those bytes)) and the document's nonce is this challenge's value.
-	SessionKey *string `json:"sessionKey,omitempty"`
-}
-
-// PasskeyAssertion_Credential_Response defines model for PasskeyAssertion.Credential.Response.
-type PasskeyAssertion_Credential_Response struct {
-	AttestationObject    *string        `json:"attestationObject,omitempty"`
-	AuthenticatorData    *string        `json:"authenticatorData,omitempty"`
-	ClientDataJSON       string         `json:"clientDataJSON"`
-	Signature            *string        `json:"signature,omitempty"`
-	Transports           *[]string      `json:"transports,omitempty"`
-	AdditionalProperties map[string]any `json:"-"`
-}
-
-// PasskeyAssertionCredentialType defines model for PasskeyAssertion.Credential.Type.
-type PasskeyAssertionCredentialType string
-
-// PasskeyAssertion_Credential defines model for PasskeyAssertion.Credential.
-type PasskeyAssertion_Credential struct {
-	ClientExtensionResults map[string]any                       `json:"clientExtensionResults"`
-	Id                     string                               `json:"id"`
-	RawId                  string                               `json:"rawId"`
-	Response               PasskeyAssertion_Credential_Response `json:"response"`
-	Type                   PasskeyAssertionCredentialType       `json:"type"`
-	AdditionalProperties   map[string]any                       `json:"-"`
-}
-
-// PasskeyOptions defines model for PasskeyOptions.
-type PasskeyOptions struct {
-	ChallengeId openapi_types.UUID `json:"challengeId"`
-	Options     struct {
-		Challenge string `json:"challenge"`
-	} `json:"options"`
-}
-
 // PasskeyProvider defines model for PasskeyProvider.
 type PasskeyProvider struct {
 	Kind PasskeyProviderKind `json:"kind"`
@@ -5123,41 +4681,6 @@ type QuietHours struct {
 	End      int    `json:"end"`
 	Start    int    `json:"start"`
 	TimeZone string `json:"timeZone"`
-}
-
-// ReauthEmail defines model for ReauthEmail.
-type ReauthEmail struct {
-	Code string `json:"code"`
-}
-
-// ReauthMfa defines model for ReauthMfa.
-type ReauthMfa struct {
-	RecoveryCode *string `json:"recoveryCode,omitempty"`
-	TotpCode     *string `json:"totpCode,omitempty"`
-}
-
-// ReauthPasskeyOptions defines model for ReauthPasskeyOptions.
-type ReauthPasskeyOptions struct {
-	ChallengeId openapi_types.UUID `json:"challengeId"`
-	Options     struct {
-		Challenge string `json:"challenge"`
-	} `json:"options"`
-	SessionExpiresAt time.Time `json:"sessionExpiresAt"`
-}
-
-// ReauthResult defines model for ReauthResult.
-type ReauthResult struct {
-	RecentUntil     time.Time          `json:"recentUntil"`
-	SessionKeyBound *bool              `json:"sessionKeyBound,omitempty"`
-	UserId          openapi_types.UUID `json:"userId"`
-}
-
-// ReauthStatus defines model for ReauthStatus.
-type ReauthStatus struct {
-	Email       string     `json:"email"`
-	Mfa         bool       `json:"mfa"`
-	Passkey     bool       `json:"passkey"`
-	RecentUntil *time.Time `json:"recentUntil"`
 }
 
 // RecoveryCodes defines model for RecoveryCodes.
@@ -5402,56 +4925,6 @@ type Session struct {
 // SessionAuthMethod defines model for Session.AuthMethod.
 type SessionAuthMethod string
 
-// SignInApprovalAssertion defines model for SignInApprovalAssertion.
-type SignInApprovalAssertion struct {
-	ChallengeId openapi_types.UUID                 `json:"challengeId"`
-	Credential  SignInApprovalAssertion_Credential `json:"credential"`
-	Number      int                                `json:"number"`
-}
-
-// SignInApprovalAssertion_Credential_Response defines model for SignInApprovalAssertion.Credential.Response.
-type SignInApprovalAssertion_Credential_Response struct {
-	AttestationObject    *string        `json:"attestationObject,omitempty"`
-	AuthenticatorData    *string        `json:"authenticatorData,omitempty"`
-	ClientDataJSON       string         `json:"clientDataJSON"`
-	Signature            *string        `json:"signature,omitempty"`
-	Transports           *[]string      `json:"transports,omitempty"`
-	AdditionalProperties map[string]any `json:"-"`
-}
-
-// SignInApprovalAssertionCredentialType defines model for SignInApprovalAssertion.Credential.Type.
-type SignInApprovalAssertionCredentialType string
-
-// SignInApprovalAssertion_Credential defines model for SignInApprovalAssertion.Credential.
-type SignInApprovalAssertion_Credential struct {
-	ClientExtensionResults map[string]any                              `json:"clientExtensionResults"`
-	Id                     string                                      `json:"id"`
-	RawId                  string                                      `json:"rawId"`
-	Response               SignInApprovalAssertion_Credential_Response `json:"response"`
-	Type                   SignInApprovalAssertionCredentialType       `json:"type"`
-	AdditionalProperties   map[string]any                              `json:"-"`
-}
-
-// SignInApprovalNumber defines model for SignInApprovalNumber.
-type SignInApprovalNumber struct {
-	Number int `json:"number"`
-}
-
-// SignInApprovalRequest defines model for SignInApprovalRequest.
-type SignInApprovalRequest struct {
-	Choices    []int                      `json:"choices"`
-	CreatedAt  time.Time                  `json:"createdAt"`
-	Device     string                     `json:"device"`
-	ExpiresAt  time.Time                  `json:"expiresAt"`
-	HasPasskey bool                       `json:"hasPasskey"`
-	Id         openapi_types.UUID         `json:"id"`
-	IpAddress  *string                    `json:"ipAddress"`
-	State      SignInApprovalRequestState `json:"state"`
-}
-
-// SignInApprovalRequestState defines model for SignInApprovalRequest.State.
-type SignInApprovalRequestState string
-
 // SignInRequestsSwitch defines model for SignInRequestsSwitch.
 type SignInRequestsSwitch struct {
 	Accepts bool `json:"accepts"`
@@ -5497,17 +4970,6 @@ type TabBarUpdate1Context string
 
 // TabBarUpdate1Tabs defines model for TabBarUpdate.1.Tabs.
 type TabBarUpdate1Tabs string
-
-// TotpCode defines model for TotpCode.
-type TotpCode struct {
-	Code string `json:"code"`
-}
-
-// TotpSetup defines model for TotpSetup.
-type TotpSetup struct {
-	Secret string `json:"secret"`
-	Uri    string `json:"uri"`
-}
 
 // UpdateAppRoute defines model for UpdateAppRoute.
 type UpdateAppRoute struct {
@@ -5881,25 +5343,6 @@ type PostApiV1AppsMeUsersLookup401JSONResponseBodyError string
 // GetApiV1AppsMeUsersSub401JSONResponseBodyError defines model for GetApiV1AppsMeUsersSub401JSONResponseBody.Error.
 type GetApiV1AppsMeUsersSub401JSONResponseBodyError string
 
-// PostApiV1MeClientErrorsJSONBody defines body for PostApiV1MeClientErrors for application/json ContentType.
-type PostApiV1MeClientErrorsJSONBody struct {
-	Asset     *string                                  `json:"asset"`
-	Build     *string                                  `json:"build"`
-	Code      PostApiV1MeClientErrorsJSONBodyCode      `json:"code"`
-	ErrorName PostApiV1MeClientErrorsJSONBodyErrorName `json:"errorName"`
-	Online    bool                                     `json:"online"`
-	Route     PostApiV1MeClientErrorsJSONBodyRoute     `json:"route"`
-}
-
-// PostApiV1MeClientErrorsJSONBodyCode defines model for PostApiV1MeClientErrorsJSONBody.Code.
-type PostApiV1MeClientErrorsJSONBodyCode string
-
-// PostApiV1MeClientErrorsJSONBodyErrorName defines model for PostApiV1MeClientErrorsJSONBody.ErrorName.
-type PostApiV1MeClientErrorsJSONBodyErrorName string
-
-// PostApiV1MeClientErrorsJSONBodyRoute defines model for PostApiV1MeClientErrorsJSONBody.Route.
-type PostApiV1MeClientErrorsJSONBodyRoute string
-
 // PostApiV1MeEmailVerifyJSONBody defines body for PostApiV1MeEmailVerify for application/json ContentType.
 type PostApiV1MeEmailVerifyJSONBody struct {
 	Code string `json:"code"`
@@ -5971,35 +5414,6 @@ type PutApiV1MeNasPasswordVaultJSONBody_Credential struct {
 	Response               PutApiV1MeNasPasswordVaultJSONBody_Credential_Response `json:"response"`
 	Type                   PutApiV1MeNasPasswordVaultJSONBodyCredentialType       `json:"type"`
 	AdditionalProperties   map[string]any                                         `json:"-"`
-}
-
-// PostApiV1MePasskeysVerifyJSONBody defines body for PostApiV1MePasskeysVerify for application/json ContentType.
-type PostApiV1MePasskeysVerifyJSONBody struct {
-	ChallengeId openapi_types.UUID                           `json:"challengeId"`
-	Credential  PostApiV1MePasskeysVerifyJSONBody_Credential `json:"credential"`
-}
-
-// PostApiV1MePasskeysVerifyJSONBody_Credential_Response defines model for PostApiV1MePasskeysVerifyJSONBody.Credential.Response.
-type PostApiV1MePasskeysVerifyJSONBody_Credential_Response struct {
-	AttestationObject    *string        `json:"attestationObject,omitempty"`
-	AuthenticatorData    *string        `json:"authenticatorData,omitempty"`
-	ClientDataJSON       string         `json:"clientDataJSON"`
-	Signature            *string        `json:"signature,omitempty"`
-	Transports           *[]string      `json:"transports,omitempty"`
-	AdditionalProperties map[string]any `json:"-"`
-}
-
-// PostApiV1MePasskeysVerifyJSONBodyCredentialType defines model for PostApiV1MePasskeysVerifyJSONBody.Credential.Type.
-type PostApiV1MePasskeysVerifyJSONBodyCredentialType string
-
-// PostApiV1MePasskeysVerifyJSONBody_Credential defines model for PostApiV1MePasskeysVerifyJSONBody.Credential.
-type PostApiV1MePasskeysVerifyJSONBody_Credential struct {
-	ClientExtensionResults map[string]any                                        `json:"clientExtensionResults"`
-	Id                     string                                                `json:"id"`
-	RawId                  string                                                `json:"rawId"`
-	Response               PostApiV1MePasskeysVerifyJSONBody_Credential_Response `json:"response"`
-	Type                   PostApiV1MePasskeysVerifyJSONBodyCredentialType       `json:"type"`
-	AdditionalProperties   map[string]any                                        `json:"-"`
 }
 
 // PatchApiV1MePushSubscriptionsIdJSONBody defines body for PatchApiV1MePushSubscriptionsId for application/json ContentType.
@@ -6140,9 +5554,6 @@ type PostApiV1AppsMeUsersLookupJSONRequestBody = AppDirectoryLookup
 // PostApiV1AppsIdFavoriteJSONRequestBody defines body for PostApiV1AppsIdFavorite for application/json ContentType.
 type PostApiV1AppsIdFavoriteJSONRequestBody = FavoriteApplication
 
-// PostApiV1CliAutomationChallengeJSONRequestBody defines body for PostApiV1CliAutomationChallenge for application/json ContentType.
-type PostApiV1CliAutomationChallengeJSONRequestBody = AutomationChallengeRequest
-
 // PostApiV1MeAccessTokensJSONRequestBody defines body for PostApiV1MeAccessTokens for application/json ContentType.
 type PostApiV1MeAccessTokensJSONRequestBody = NewAccessToken
 
@@ -6155,12 +5566,6 @@ type PostApiV1MeApiTokensJSONRequestBody = NewApiToken
 // PostApiV1MeApiTokensIdRotateJSONRequestBody defines body for PostApiV1MeApiTokensIdRotate for application/json ContentType.
 type PostApiV1MeApiTokensIdRotateJSONRequestBody = RotateApiToken
 
-// PostApiV1MeClientDiagnosticsJSONRequestBody defines body for PostApiV1MeClientDiagnostics for application/json ContentType.
-type PostApiV1MeClientDiagnosticsJSONRequestBody = ClientSlowRequest
-
-// PostApiV1MeClientErrorsJSONRequestBody defines body for PostApiV1MeClientErrors for application/json ContentType.
-type PostApiV1MeClientErrorsJSONRequestBody PostApiV1MeClientErrorsJSONBody
-
 // PostApiV1MeConnectTokenJSONRequestBody defines body for PostApiV1MeConnectToken for application/json ContentType.
 type PostApiV1MeConnectTokenJSONRequestBody = ConnectTokenRequest
 
@@ -6172,9 +5577,6 @@ type PostApiV1MeEmailJSONRequestBody = EmailChangeRequest
 
 // PostApiV1MeEmailVerifyJSONRequestBody defines body for PostApiV1MeEmailVerify for application/json ContentType.
 type PostApiV1MeEmailVerifyJSONRequestBody PostApiV1MeEmailVerifyJSONBody
-
-// PostApiV1MeMfaTotpConfirmJSONRequestBody defines body for PostApiV1MeMfaTotpConfirm for application/json ContentType.
-type PostApiV1MeMfaTotpConfirmJSONRequestBody = TotpCode
 
 // PutApiV1MeNasPasswordJSONRequestBody defines body for PutApiV1MeNasPassword for application/json ContentType.
 type PutApiV1MeNasPasswordJSONRequestBody = NasPasswordChange
@@ -6194,9 +5596,6 @@ type PutApiV1MeNotificationPreferencesJSONRequestBody = SaveNotificationSettings
 // PutApiV1MeOnboardingJSONRequestBody defines body for PutApiV1MeOnboarding for application/json ContentType.
 type PutApiV1MeOnboardingJSONRequestBody = SaveOnboarding
 
-// PostApiV1MePasskeysVerifyJSONRequestBody defines body for PostApiV1MePasskeysVerify for application/json ContentType.
-type PostApiV1MePasskeysVerifyJSONRequestBody PostApiV1MePasskeysVerifyJSONBody
-
 // PatchApiV1MePasskeysIdJSONRequestBody defines body for PatchApiV1MePasskeysId for application/json ContentType.
 type PatchApiV1MePasskeysIdJSONRequestBody = RenamePasskey
 
@@ -6206,15 +5605,6 @@ type PostApiV1MePushSubscriptionsJSONRequestBody = PushSubscribe
 // PatchApiV1MePushSubscriptionsIdJSONRequestBody defines body for PatchApiV1MePushSubscriptionsId for application/json ContentType.
 type PatchApiV1MePushSubscriptionsIdJSONRequestBody PatchApiV1MePushSubscriptionsIdJSONBody
 
-// PostApiV1MeReauthEmailVerifyJSONRequestBody defines body for PostApiV1MeReauthEmailVerify for application/json ContentType.
-type PostApiV1MeReauthEmailVerifyJSONRequestBody = ReauthEmail
-
-// PostApiV1MeReauthMfaVerifyJSONRequestBody defines body for PostApiV1MeReauthMfaVerify for application/json ContentType.
-type PostApiV1MeReauthMfaVerifyJSONRequestBody = ReauthMfa
-
-// PostApiV1MeReauthPasskeyVerifyJSONRequestBody defines body for PostApiV1MeReauthPasskeyVerify for application/json ContentType.
-type PostApiV1MeReauthPasskeyVerifyJSONRequestBody = PasskeyAssertion
-
 // PutApiV1MeSecurityDeviceApprovalJSONRequestBody defines body for PutApiV1MeSecurityDeviceApproval for application/json ContentType.
 type PutApiV1MeSecurityDeviceApprovalJSONRequestBody PutApiV1MeSecurityDeviceApprovalJSONBody
 
@@ -6223,12 +5613,6 @@ type PutApiV1MeSessionsCurrentSignInRequestsJSONRequestBody = SignInRequestsSwit
 
 // PutApiV1MeSessionsIdSignInRequestsJSONRequestBody defines body for PutApiV1MeSessionsIdSignInRequests for application/json ContentType.
 type PutApiV1MeSessionsIdSignInRequestsJSONRequestBody = SignInRequestsSwitch
-
-// PostApiV1MeSignInRequestsIdApproveJSONRequestBody defines body for PostApiV1MeSignInRequestsIdApprove for application/json ContentType.
-type PostApiV1MeSignInRequestsIdApproveJSONRequestBody = SignInApprovalAssertion
-
-// PostApiV1MeSignInRequestsIdOptionsJSONRequestBody defines body for PostApiV1MeSignInRequestsIdOptions for application/json ContentType.
-type PostApiV1MeSignInRequestsIdOptionsJSONRequestBody = SignInApprovalNumber
 
 // PutApiV1MeTabBarJSONRequestBody defines body for PutApiV1MeTabBar for application/json ContentType.
 type PutApiV1MeTabBarJSONRequestBody = TabBarUpdate
@@ -6443,498 +5827,6 @@ func (a *NasPasswordChange_Vault_Credential) UnmarshalJSON(b []byte) error {
 
 // Override default JSON handling for NasPasswordChange_Vault_Credential to handle AdditionalProperties
 func (a NasPasswordChange_Vault_Credential) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.ClientExtensionResults != nil {
-		object["clientExtensionResults"], err = runtime.JSONMarshal(a.ClientExtensionResults)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'clientExtensionResults': %w", err)
-		}
-	}
-
-	object["id"], err = runtime.JSONMarshal(a.Id)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'id': %w", err)
-	}
-
-	object["rawId"], err = runtime.JSONMarshal(a.RawId)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'rawId': %w", err)
-	}
-
-	object["response"], err = runtime.JSONMarshal(a.Response)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'response': %w", err)
-	}
-
-	object["type"], err = runtime.JSONMarshal(a.Type)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'type': %w", err)
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
-// Getter for additional properties for PasskeyAssertion_Credential_Response. Returns the specified
-// element and whether it was found
-func (a PasskeyAssertion_Credential_Response) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for PasskeyAssertion_Credential_Response
-func (a *PasskeyAssertion_Credential_Response) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for PasskeyAssertion_Credential_Response to handle AdditionalProperties
-func (a *PasskeyAssertion_Credential_Response) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["attestationObject"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AttestationObject)
-		if err != nil {
-			return fmt.Errorf("error reading 'attestationObject': %w", err)
-		}
-		delete(object, "attestationObject")
-	}
-
-	if raw, found := object["authenticatorData"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AuthenticatorData)
-		if err != nil {
-			return fmt.Errorf("error reading 'authenticatorData': %w", err)
-		}
-		delete(object, "authenticatorData")
-	}
-
-	if raw, found := object["clientDataJSON"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientDataJSON)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientDataJSON': %w", err)
-		}
-		delete(object, "clientDataJSON")
-	}
-
-	if raw, found := object["signature"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Signature)
-		if err != nil {
-			return fmt.Errorf("error reading 'signature': %w", err)
-		}
-		delete(object, "signature")
-	}
-
-	if raw, found := object["transports"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Transports)
-		if err != nil {
-			return fmt.Errorf("error reading 'transports': %w", err)
-		}
-		delete(object, "transports")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for PasskeyAssertion_Credential_Response to handle AdditionalProperties
-func (a PasskeyAssertion_Credential_Response) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.AttestationObject != nil {
-		object["attestationObject"], err = runtime.JSONMarshal(a.AttestationObject)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'attestationObject': %w", err)
-		}
-	}
-
-	if a.AuthenticatorData != nil {
-		object["authenticatorData"], err = runtime.JSONMarshal(a.AuthenticatorData)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'authenticatorData': %w", err)
-		}
-	}
-
-	object["clientDataJSON"], err = runtime.JSONMarshal(a.ClientDataJSON)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'clientDataJSON': %w", err)
-	}
-
-	if a.Signature != nil {
-		object["signature"], err = runtime.JSONMarshal(a.Signature)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'signature': %w", err)
-		}
-	}
-
-	if a.Transports != nil {
-		object["transports"], err = runtime.JSONMarshal(a.Transports)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'transports': %w", err)
-		}
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
-// Getter for additional properties for PasskeyAssertion_Credential. Returns the specified
-// element and whether it was found
-func (a PasskeyAssertion_Credential) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for PasskeyAssertion_Credential
-func (a *PasskeyAssertion_Credential) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for PasskeyAssertion_Credential to handle AdditionalProperties
-func (a *PasskeyAssertion_Credential) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["clientExtensionResults"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientExtensionResults)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientExtensionResults': %w", err)
-		}
-		delete(object, "clientExtensionResults")
-	}
-
-	if raw, found := object["id"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Id)
-		if err != nil {
-			return fmt.Errorf("error reading 'id': %w", err)
-		}
-		delete(object, "id")
-	}
-
-	if raw, found := object["rawId"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.RawId)
-		if err != nil {
-			return fmt.Errorf("error reading 'rawId': %w", err)
-		}
-		delete(object, "rawId")
-	}
-
-	if raw, found := object["response"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Response)
-		if err != nil {
-			return fmt.Errorf("error reading 'response': %w", err)
-		}
-		delete(object, "response")
-	}
-
-	if raw, found := object["type"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Type)
-		if err != nil {
-			return fmt.Errorf("error reading 'type': %w", err)
-		}
-		delete(object, "type")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for PasskeyAssertion_Credential to handle AdditionalProperties
-func (a PasskeyAssertion_Credential) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.ClientExtensionResults != nil {
-		object["clientExtensionResults"], err = runtime.JSONMarshal(a.ClientExtensionResults)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'clientExtensionResults': %w", err)
-		}
-	}
-
-	object["id"], err = runtime.JSONMarshal(a.Id)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'id': %w", err)
-	}
-
-	object["rawId"], err = runtime.JSONMarshal(a.RawId)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'rawId': %w", err)
-	}
-
-	object["response"], err = runtime.JSONMarshal(a.Response)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'response': %w", err)
-	}
-
-	object["type"], err = runtime.JSONMarshal(a.Type)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'type': %w", err)
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
-// Getter for additional properties for SignInApprovalAssertion_Credential_Response. Returns the specified
-// element and whether it was found
-func (a SignInApprovalAssertion_Credential_Response) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for SignInApprovalAssertion_Credential_Response
-func (a *SignInApprovalAssertion_Credential_Response) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for SignInApprovalAssertion_Credential_Response to handle AdditionalProperties
-func (a *SignInApprovalAssertion_Credential_Response) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["attestationObject"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AttestationObject)
-		if err != nil {
-			return fmt.Errorf("error reading 'attestationObject': %w", err)
-		}
-		delete(object, "attestationObject")
-	}
-
-	if raw, found := object["authenticatorData"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AuthenticatorData)
-		if err != nil {
-			return fmt.Errorf("error reading 'authenticatorData': %w", err)
-		}
-		delete(object, "authenticatorData")
-	}
-
-	if raw, found := object["clientDataJSON"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientDataJSON)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientDataJSON': %w", err)
-		}
-		delete(object, "clientDataJSON")
-	}
-
-	if raw, found := object["signature"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Signature)
-		if err != nil {
-			return fmt.Errorf("error reading 'signature': %w", err)
-		}
-		delete(object, "signature")
-	}
-
-	if raw, found := object["transports"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Transports)
-		if err != nil {
-			return fmt.Errorf("error reading 'transports': %w", err)
-		}
-		delete(object, "transports")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for SignInApprovalAssertion_Credential_Response to handle AdditionalProperties
-func (a SignInApprovalAssertion_Credential_Response) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.AttestationObject != nil {
-		object["attestationObject"], err = runtime.JSONMarshal(a.AttestationObject)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'attestationObject': %w", err)
-		}
-	}
-
-	if a.AuthenticatorData != nil {
-		object["authenticatorData"], err = runtime.JSONMarshal(a.AuthenticatorData)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'authenticatorData': %w", err)
-		}
-	}
-
-	object["clientDataJSON"], err = runtime.JSONMarshal(a.ClientDataJSON)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'clientDataJSON': %w", err)
-	}
-
-	if a.Signature != nil {
-		object["signature"], err = runtime.JSONMarshal(a.Signature)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'signature': %w", err)
-		}
-	}
-
-	if a.Transports != nil {
-		object["transports"], err = runtime.JSONMarshal(a.Transports)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'transports': %w", err)
-		}
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
-// Getter for additional properties for SignInApprovalAssertion_Credential. Returns the specified
-// element and whether it was found
-func (a SignInApprovalAssertion_Credential) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for SignInApprovalAssertion_Credential
-func (a *SignInApprovalAssertion_Credential) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for SignInApprovalAssertion_Credential to handle AdditionalProperties
-func (a *SignInApprovalAssertion_Credential) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["clientExtensionResults"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientExtensionResults)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientExtensionResults': %w", err)
-		}
-		delete(object, "clientExtensionResults")
-	}
-
-	if raw, found := object["id"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Id)
-		if err != nil {
-			return fmt.Errorf("error reading 'id': %w", err)
-		}
-		delete(object, "id")
-	}
-
-	if raw, found := object["rawId"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.RawId)
-		if err != nil {
-			return fmt.Errorf("error reading 'rawId': %w", err)
-		}
-		delete(object, "rawId")
-	}
-
-	if raw, found := object["response"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Response)
-		if err != nil {
-			return fmt.Errorf("error reading 'response': %w", err)
-		}
-		delete(object, "response")
-	}
-
-	if raw, found := object["type"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Type)
-		if err != nil {
-			return fmt.Errorf("error reading 'type': %w", err)
-		}
-		delete(object, "type")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for SignInApprovalAssertion_Credential to handle AdditionalProperties
-func (a SignInApprovalAssertion_Credential) MarshalJSON() ([]byte, error) {
 	var err error
 	object := make(map[string]json.RawMessage)
 
@@ -7427,252 +6319,6 @@ func (a *PutApiV1MeNasPasswordVaultJSONBody_Credential) UnmarshalJSON(b []byte) 
 
 // Override default JSON handling for PutApiV1MeNasPasswordVaultJSONBody_Credential to handle AdditionalProperties
 func (a PutApiV1MeNasPasswordVaultJSONBody_Credential) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.ClientExtensionResults != nil {
-		object["clientExtensionResults"], err = runtime.JSONMarshal(a.ClientExtensionResults)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'clientExtensionResults': %w", err)
-		}
-	}
-
-	object["id"], err = runtime.JSONMarshal(a.Id)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'id': %w", err)
-	}
-
-	object["rawId"], err = runtime.JSONMarshal(a.RawId)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'rawId': %w", err)
-	}
-
-	object["response"], err = runtime.JSONMarshal(a.Response)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'response': %w", err)
-	}
-
-	object["type"], err = runtime.JSONMarshal(a.Type)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'type': %w", err)
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
-// Getter for additional properties for PostApiV1MePasskeysVerifyJSONBody_Credential_Response. Returns the specified
-// element and whether it was found
-func (a PostApiV1MePasskeysVerifyJSONBody_Credential_Response) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for PostApiV1MePasskeysVerifyJSONBody_Credential_Response
-func (a *PostApiV1MePasskeysVerifyJSONBody_Credential_Response) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for PostApiV1MePasskeysVerifyJSONBody_Credential_Response to handle AdditionalProperties
-func (a *PostApiV1MePasskeysVerifyJSONBody_Credential_Response) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["attestationObject"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AttestationObject)
-		if err != nil {
-			return fmt.Errorf("error reading 'attestationObject': %w", err)
-		}
-		delete(object, "attestationObject")
-	}
-
-	if raw, found := object["authenticatorData"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.AuthenticatorData)
-		if err != nil {
-			return fmt.Errorf("error reading 'authenticatorData': %w", err)
-		}
-		delete(object, "authenticatorData")
-	}
-
-	if raw, found := object["clientDataJSON"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientDataJSON)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientDataJSON': %w", err)
-		}
-		delete(object, "clientDataJSON")
-	}
-
-	if raw, found := object["signature"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Signature)
-		if err != nil {
-			return fmt.Errorf("error reading 'signature': %w", err)
-		}
-		delete(object, "signature")
-	}
-
-	if raw, found := object["transports"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Transports)
-		if err != nil {
-			return fmt.Errorf("error reading 'transports': %w", err)
-		}
-		delete(object, "transports")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for PostApiV1MePasskeysVerifyJSONBody_Credential_Response to handle AdditionalProperties
-func (a PostApiV1MePasskeysVerifyJSONBody_Credential_Response) MarshalJSON() ([]byte, error) {
-	var err error
-	object := make(map[string]json.RawMessage)
-
-	if a.AttestationObject != nil {
-		object["attestationObject"], err = runtime.JSONMarshal(a.AttestationObject)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'attestationObject': %w", err)
-		}
-	}
-
-	if a.AuthenticatorData != nil {
-		object["authenticatorData"], err = runtime.JSONMarshal(a.AuthenticatorData)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'authenticatorData': %w", err)
-		}
-	}
-
-	object["clientDataJSON"], err = runtime.JSONMarshal(a.ClientDataJSON)
-	if err != nil {
-		return nil, fmt.Errorf("error marshaling 'clientDataJSON': %w", err)
-	}
-
-	if a.Signature != nil {
-		object["signature"], err = runtime.JSONMarshal(a.Signature)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'signature': %w", err)
-		}
-	}
-
-	if a.Transports != nil {
-		object["transports"], err = runtime.JSONMarshal(a.Transports)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling 'transports': %w", err)
-		}
-	}
-
-	for fieldName, field := range a.AdditionalProperties {
-		object[fieldName], err = runtime.JSONMarshal(field)
-		if err != nil {
-			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
-		}
-	}
-	return runtime.JSONMarshal(object)
-}
-
-// Getter for additional properties for PostApiV1MePasskeysVerifyJSONBody_Credential. Returns the specified
-// element and whether it was found
-func (a PostApiV1MePasskeysVerifyJSONBody_Credential) Get(fieldName string) (value any, found bool) {
-	if a.AdditionalProperties != nil {
-		value, found = a.AdditionalProperties[fieldName]
-	}
-	return
-}
-
-// Setter for additional properties for PostApiV1MePasskeysVerifyJSONBody_Credential
-func (a *PostApiV1MePasskeysVerifyJSONBody_Credential) Set(fieldName string, value any) {
-	if a.AdditionalProperties == nil {
-		a.AdditionalProperties = make(map[string]any)
-	}
-	a.AdditionalProperties[fieldName] = value
-}
-
-// Override default JSON handling for PostApiV1MePasskeysVerifyJSONBody_Credential to handle AdditionalProperties
-func (a *PostApiV1MePasskeysVerifyJSONBody_Credential) UnmarshalJSON(b []byte) error {
-	object := make(map[string]json.RawMessage)
-	err := runtime.JSONUnmarshal(b, &object)
-	if err != nil {
-		return err
-	}
-
-	if raw, found := object["clientExtensionResults"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.ClientExtensionResults)
-		if err != nil {
-			return fmt.Errorf("error reading 'clientExtensionResults': %w", err)
-		}
-		delete(object, "clientExtensionResults")
-	}
-
-	if raw, found := object["id"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Id)
-		if err != nil {
-			return fmt.Errorf("error reading 'id': %w", err)
-		}
-		delete(object, "id")
-	}
-
-	if raw, found := object["rawId"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.RawId)
-		if err != nil {
-			return fmt.Errorf("error reading 'rawId': %w", err)
-		}
-		delete(object, "rawId")
-	}
-
-	if raw, found := object["response"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Response)
-		if err != nil {
-			return fmt.Errorf("error reading 'response': %w", err)
-		}
-		delete(object, "response")
-	}
-
-	if raw, found := object["type"]; found {
-		err = runtime.JSONUnmarshal(raw, &a.Type)
-		if err != nil {
-			return fmt.Errorf("error reading 'type': %w", err)
-		}
-		delete(object, "type")
-	}
-
-	if len(object) != 0 {
-		a.AdditionalProperties = make(map[string]any)
-		for fieldName, fieldBuf := range object {
-			var fieldVal any
-			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
-			if err != nil {
-				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
-			}
-			a.AdditionalProperties[fieldName] = fieldVal
-		}
-	}
-	return nil
-}
-
-// Override default JSON handling for PostApiV1MePasskeysVerifyJSONBody_Credential to handle AdditionalProperties
-func (a PostApiV1MePasskeysVerifyJSONBody_Credential) MarshalJSON() ([]byte, error) {
 	var err error
 	object := make(map[string]json.RawMessage)
 

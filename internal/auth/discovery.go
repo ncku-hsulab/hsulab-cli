@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-
-	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 )
 
 // ServerConfig is what the Portal advertises for CLI sign-in (GET /api/v1/cli/config) plus
@@ -28,6 +26,16 @@ type ServerConfig struct {
 	RevocationEndpoint          string `json:"revocationEndpoint,omitempty"`
 }
 
+// cliConfig is the body of GET /api/v1/cli/config. The Portal keeps that operation out of its
+// public OpenAPI document (it is internal), so the CLI declares the fields it reads here.
+type cliConfig struct {
+	ClientID        string  `json:"clientId"`
+	Issuer          *string `json:"issuer"`
+	PortalResource  string  `json:"portalResource"`
+	WebsiteAPIBase  *string `json:"websiteApiBase"`
+	WebsiteResource *string `json:"websiteResource"`
+}
+
 type discoveryDocument struct {
 	Issuer                      string `json:"issuer"`
 	AuthorizationEndpoint       string `json:"authorization_endpoint"`
@@ -38,11 +46,11 @@ type discoveryDocument struct {
 
 // Discover reads the Portal's CLI settings and the issuer's discovery document.
 func Discover(ctx context.Context, client *http.Client, portalURL string) (ServerConfig, error) {
-	var cli portal.CliConfig
+	var cli cliConfig
 	if err := getJSON(ctx, client, strings.TrimRight(portalURL, "/")+"/api/v1/cli/config", &cli); err != nil {
 		return ServerConfig{}, fmt.Errorf("read CLI settings from %s: %w", portalURL, err)
 	}
-	if cli.Issuer == nil || *cli.Issuer == "" || cli.ClientId == "" || cli.PortalResource == "" {
+	if cli.Issuer == nil || *cli.Issuer == "" || cli.ClientID == "" || cli.PortalResource == "" {
 		return ServerConfig{}, fmt.Errorf("%s does not offer CLI sign-in", portalURL)
 	}
 	issuer := *cli.Issuer
@@ -61,19 +69,19 @@ func Discover(ctx context.Context, client *http.Client, portalURL string) (Serve
 	}
 	cfg := ServerConfig{
 		Issuer:                      issuer,
-		ClientID:                    string(cli.ClientId),
+		ClientID:                    cli.ClientID,
 		PortalResource:              cli.PortalResource,
 		AuthorizationEndpoint:       doc.AuthorizationEndpoint,
 		TokenEndpoint:               doc.TokenEndpoint,
 		DeviceAuthorizationEndpoint: doc.DeviceAuthorizationEndpoint,
 		RevocationEndpoint:          doc.RevocationEndpoint,
 	}
-	if cli.WebsiteResource != nil && cli.WebsiteApiBase != nil {
-		if err := requireSecureURL(*cli.WebsiteApiBase); err != nil {
+	if cli.WebsiteResource != nil && cli.WebsiteAPIBase != nil {
+		if err := requireSecureURL(*cli.WebsiteAPIBase); err != nil {
 			return ServerConfig{}, err
 		}
 		// Commands use absolute paths (/api/v1/…), so keep only the origin of the API base.
-		base, _ := url.Parse(*cli.WebsiteApiBase)
+		base, _ := url.Parse(*cli.WebsiteAPIBase)
 		cfg.WebsiteResource = *cli.WebsiteResource
 		cfg.WebsiteAPIBase = base.Scheme + "://" + base.Host
 	}

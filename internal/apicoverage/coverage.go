@@ -58,8 +58,12 @@ var SiteExceptions = []Exception{
 }
 
 // Portal maps Portal API operations (the trimmed CLI subset) to the commands that call them.
+//
+// The subset is cut from the Portal's public OpenAPI document, which leaves out operations whose
+// policy is internal. `hsulab auth login` also calls two of those, GET /api/v1/cli/config and
+// POST /api/v1/cli/automation/challenge; internal/auth calls them with hand-written HTTP, so they
+// need no generated types and are not listed here.
 var Portal = map[string][]string{
-	"GET /api/v1/cli/config":                                                   {"hsulab auth login"},
 	"GET /api/v1/me":                                                           {"hsulab auth login", "hsulab auth verify", "hsulab auth status"},
 	"GET /api/v1/me/passkeys":                                                  {"hsulab device link"},
 	"POST /api/v1/me/connect-token":                                            {"hsulab connect sync", "hsulab machine list", "hsulab approve", "hsulab device link", "hsulab ssh proxy"},
@@ -126,7 +130,6 @@ var Portal = map[string][]string{
 	"DELETE /api/v1/admin/roles/{id}/members/{userId}":   {"hsulab role members remove"},
 	"GET /api/v1/admin/roles/{id}/deletion":              {"hsulab role delete"},
 	"POST /api/v1/admin/roles/{id}/delete":               {"hsulab role delete"},
-	"POST /api/v1/cli/automation/challenge":              {"hsulab auth login"},
 	"GET /api/v1/admin/apps/{id}/owner-candidates":       {"hsulab app owner candidates", "hsulab app owner set"},
 	"POST /api/v1/admin/apps/{id}/icon":                  {"hsulab app icon set"},
 	"POST /api/v1/admin/apps/{id}/icon/remove":           {"hsulab app icon remove"},
@@ -163,12 +166,8 @@ var Portal = map[string][]string{
 var PortalExceptions = []Exception{
 	// Browser-only ceremonies and browser state.
 	{"* /api/v1/me/passkeys/*", "browser-only: Passkey creation and management is a WebAuthn ceremony"},
-	{"* /api/v1/me/reauth*", "browser-only: re-authentication of the web session (cookie only)"},
 	{"* /api/v1/me/nas*", "browser-only: NAS password vault behind a Passkey"},
 	{"* /api/v1/me/push-subscriptions*", "browser-only: Web Push subscriptions belong to a browser"},
-	{"POST /api/v1/me/client-errors", "browser-only: web client error reports"},
-	{"POST /api/v1/me/client-diagnostics", "browser-only: web client diagnostics"},
-	{"* /api/v1/me/sign-in-requests*", "browser-only: approving another device's sign-in is a Passkey ceremony with number matching"},
 	// Account settings kept in the Portal's web interface.
 	{"* /api/v1/me/mfa*", "web-only: MFA enrolment (QR code, recovery codes)"},
 	{"* /api/v1/me/sessions*", "web-only: browser session management"},
