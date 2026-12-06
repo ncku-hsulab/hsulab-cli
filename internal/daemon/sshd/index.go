@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
-
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
@@ -62,8 +60,19 @@ type IndexEntry struct {
 
 // BuildIndex derives the index from the verified policy at now. It is pure given the policy
 // source, so it is tested with fixtures. Admin and role grants are left out: their membership is
-// not known offline, so they fail closed for certificate logins.
+// not known offline, so they fail closed for certificate logins. A person the account map names
+// nowhere gets the same-name default (PROTOCOL.md 12.5).
 func BuildIndex(p Policy, now time.Time) (Index, error) {
+	return buildIndex(p, now, true)
+}
+
+// BuildMappedIndex is BuildIndex without the same-name default. Shared-server account creation reads
+// it: the default lets a person into an existing account, never creates one.
+func BuildMappedIndex(p Policy, now time.Time) (Index, error) {
+	return buildIndex(p, now, false)
+}
+
+func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	doc, err := p.Policy()
 	if err != nil {
 		return Index{}, err
@@ -77,7 +86,7 @@ func BuildIndex(p Policy, now time.Time) (Index, error) {
 	revoked := func(keyID string) bool { return keyID != "" && slices.Contains(idx.RevokedDeviceKeys, keyID) }
 	// The owner's chains: any device of the chain, for the accounts the account map gives them.
 	for _, s := range doc.Signers {
-		accounts := mappedAccounts(doc, s.UserID, s.RootKeyID)
+		accounts := p.LoginAccounts(s.UserID, s.RootKeyID, sameName)
 		req := policystore.Requester{UserID: s.UserID, RootKeyID: s.RootKeyID, Owner: true}
 		allowed := allowedAccounts(p, now, req, policystore.GrantOwner, accounts)
 		if len(allowed) > 0 {
@@ -89,7 +98,10 @@ func BuildIndex(p Policy, now time.Time) (Index, error) {
 		if g.Grantee.Type != "user" || !slices.Contains(g.Permissions, "SSH") || revoked(g.DeviceKey) {
 			continue
 		}
-		accounts := intersect(mappedAccounts(doc, g.Grantee.ID, g.Grantee.ChainRootKeyID), g.SSHAccounts)
+		accounts := p.LoginAccounts(g.Grantee.ID, g.Grantee.ChainRootKeyID, sameName)
+		if len(g.SSHAccounts) > 0 {
+			accounts = intersect(accounts, g.SSHAccounts)
+		}
 		req := policystore.Requester{UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID}
 		allowed := allowedAccounts(p, now, req, g.ID, accounts)
 		if len(allowed) == 0 {
@@ -102,17 +114,6 @@ func BuildIndex(p Policy, now time.Time) (Index, error) {
 		idx.Entries = append(idx.Entries, entry)
 	}
 	return idx, nil
-}
-
-// mappedAccounts returns the accounts the account map gives one user chain.
-func mappedAccounts(doc policy.MachinePolicy, userID, rootKeyID string) []string {
-	var out []string
-	for _, m := range doc.SSH.AccountMap {
-		if m.Grantee.Type == "user" && m.Grantee.ID == userID && m.Grantee.ChainRootKeyID == rootKeyID {
-			out = append(out, m.Accounts...)
-		}
-	}
-	return uniq(out)
 }
 
 // allowedAccounts keeps the accounts that Authorize accepts for this requester and grant.
@@ -130,16 +131,6 @@ func intersect(a, b []string) []string {
 	var out []string
 	for _, x := range a {
 		if slices.Contains(b, x) {
-			out = append(out, x)
-		}
-	}
-	return out
-}
-
-func uniq(in []string) []string {
-	var out []string
-	for _, x := range in {
-		if !slices.Contains(out, x) {
 			out = append(out, x)
 		}
 	}

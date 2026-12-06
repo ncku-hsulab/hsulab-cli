@@ -22,6 +22,8 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sysaccount"
 )
 
 // Kind is the kind of stream or action being authorized.
@@ -155,6 +157,8 @@ type Store struct {
 	reductions []Reduction
 	redSeq     uint64
 	dir        Directory
+	// systemAccount refuses system accounts for the same-name SSH default. Nil means sysaccount.IsSystem.
+	systemAccount func(string) bool
 }
 
 // ErrNoPolicy means no policy has been accepted yet.
@@ -675,12 +679,79 @@ func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target
 		if target.GrantID == "" {
 			return deny("grant_required")
 		}
-		if g, ok := s.matchGrant(now, req, "SSH", target.GrantID); ok && slices.Contains(g.SSHAccounts, target.Account) {
+		if g, ok := s.matchGrant(now, req, "SSH", target.GrantID); ok && s.grantAccount(doc, g, target.Account) {
 			return allow("grant")
 		}
 		return deny("no_grant")
 	}
 	return deny("unknown_kind")
+}
+
+// grantAccount reports whether an SSH grant lets its grantee log in as account: one the grant names, or,
+// for a grant that names none, one of the grantee's login accounts (account map, else the same-name default).
+func (s *Store) grantAccount(doc *policy.MachinePolicy, g policy.Grant, account string) bool {
+	if len(g.SSHAccounts) > 0 {
+		return slices.Contains(g.SSHAccounts, account)
+	}
+	return g.Grantee.Type == "user" && slices.Contains(s.loginAccounts(doc, g.Grantee.ID, g.Grantee.ChainRootKeyID, true), account)
+}
+
+// LoginAccounts returns the local accounts one user chain logs in as: the account map's entries for it,
+// or, when sameName is set and the account map names the user nowhere (under no chain), the same-name
+// default (policy.DefaultSSHAccount of the directory username) unless that is a system account here.
+// Shared-server account creation passes sameName false: the default never creates an account.
+func (s *Store) LoginAccounts(userID, rootKeyID string, sameName bool) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc == nil {
+		return nil
+	}
+	return s.loginAccounts(s.doc, userID, rootKeyID, sameName)
+}
+
+// usernames is implemented by the directory cache (directory.Cache.Username).
+type usernames interface {
+	Username(userID string) (string, bool)
+}
+
+func (s *Store) loginAccounts(doc *policy.MachinePolicy, userID, rootKeyID string, sameName bool) []string {
+	if mapped := policy.MappedSSHAccounts(*doc, userID, rootKeyID); len(mapped) > 0 || !sameName {
+		return mapped
+	}
+	// An entry for the person under another chain also replaces the default (the account map names users
+	// only). Without a fresh directory the username is unknown, so the default fails closed.
+	for _, m := range doc.SSH.AccountMap {
+		if m.Grantee.Type == "user" && m.Grantee.ID == userID {
+			return nil
+		}
+	}
+	names, ok := s.dir.(usernames)
+	if !ok {
+		return nil
+	}
+	username, ok := names.Username(userID)
+	if !ok {
+		return nil
+	}
+	account, ok := policy.DefaultSSHAccount(username)
+	if !ok {
+		return nil
+	}
+	system := s.systemAccount
+	if system == nil {
+		system = sysaccount.IsSystem
+	}
+	if system(account) {
+		return nil
+	}
+	return []string{account}
+}
+
+// SetSystemAccountCheck replaces the system-account check of the same-name default (tests).
+func (s *Store) SetSystemAccountCheck(f func(string) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.systemAccount = f
 }
 
 // matchGrant returns the grant with exactly this ID when it is live for req: not revoked, active

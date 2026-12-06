@@ -72,7 +72,7 @@ func (c *Confirmer) Confirm(ctx context.Context, req ConfirmRequest) (string, er
 	if !doc.SSH.Enabled || !doc.SSH.SharedServer.Enabled || c.State.SharedServerReduced() {
 		return "", ErrSharedServerOff
 	}
-	idx, err := BuildIndex(c.State, now)
+	idx, err := BuildMappedIndex(c.State, now)
 	if err != nil {
 		return "", err
 	}

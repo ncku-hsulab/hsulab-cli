@@ -3,10 +3,10 @@ package sshcmd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
-	"os"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
@@ -27,16 +27,23 @@ type ProxyDeps struct {
 	Now      func() time.Time
 	Stdin    io.Reader
 	Stdout   io.Writer
-	// Stderr receives warnings. KnownHosts is the managed known_hosts file the host keys go into.
+	// Stderr receives the explanations. KnownHosts is the managed known_hosts file the host keys go into.
 	Stderr     io.Writer
 	KnownHosts string
-	// PortalOrigin is the configured Portal, where the account confirmation page lives.
+	// PortalOrigin is the configured Portal (machine pages, the account confirmation page).
 	PortalOrigin string
+	// Keys are the managed key and certificates.
+	Keys Keys
+	// Local describes this computer; DialLocalSSHD connects to its sshd.
+	Local         func(ctx context.Context) Local
+	DialLocalSSHD func(ctx context.Context) (net.Conn, error)
 }
 
-// Proxy is the ProxyCommand: it connects stdin and stdout to the machine's sshd through HsuLab
-// Connect. It uses the local hsulabd when one runs (its identity is the machine's); otherwise it
-// dials the relay with this computer's device key. Port is ssh's %p and must be 22.
+// Proxy is the ProxyCommand: it connects stdin and stdout to the machine's sshd. It runs the preflight
+// first, so a problem is explained in one line before ssh's own "Connection closed". Then it picks the
+// route: the machine's own sshd when the target is this computer, the local hsulabd when one runs (its
+// identity is the machine's), or the relay directly with this computer's device key. Port is ssh's %p
+// and must be 22.
 //
 // account is the login name ssh asks for (%r). When a Portal-certificate login names a missing
 // account the person is mapped to, the shared-server confirmation runs first.
@@ -48,40 +55,130 @@ func Proxy(ctx context.Context, d ProxyDeps, host, port, account string) error {
 	if !ok {
 		return &clierr.Error{Exit: clierr.ExitInvalid, Code: "ssh_host_invalid", Message: msg.T("bad_host")}
 	}
-	// ssh checks the host key after the transport is up, so the verified keys can be written here.
-	// A failure is reported, not hidden: without a pinned key ssh refuses the host, as it should.
-	if err := d.trustHost(ctx, host, name); err != nil && d.Stderr != nil {
-		_, _ = fmt.Fprintln(d.Stderr, msg.T("host_keys_not_updated", err))
+	route, m, err := d.prepare(ctx, host, account)
+	if err != nil {
+		return err
 	}
-	if account != "" {
-		if err := d.ensureAccount(ctx, name, account); err != nil {
+	if account != "" && m.ID != "" {
+		if err := d.ensureAccount(ctx, m, account); err != nil {
 			return err
 		}
+	}
+	switch route {
+	case RouteLocal:
+		return d.toLocalSSHD(ctx)
+	case RouteDirect:
+		return d.direct(ctx, m)
 	}
 	conn, br, err := localapi.DialSSHProxy(ctx, d.Endpoint, name)
 	if err == nil {
 		defer func() { _ = conn.Close() }()
-		splice(ctx, d.Stdin, d.Stdout, br, conn, func() { closeWriteOf(conn) }, func() { _ = conn.Close() })
-		return tunnelEnded(d.Stdout)
+		return d.spliceTunnel(ctx, m, br, conn, func() { closeWriteOf(conn) }, func() { _ = conn.Close() })
 	}
 	var problem *localapi.Problem
 	if errors.As(err, &problem) {
-		return &clierr.Error{Exit: clierr.ExitError, Code: problem.Code, Message: problem.Message}
+		return daemonRefusal(problem, name)
 	}
 	// No daemon answers on the socket: dial the relay directly with this computer's device key.
-	return d.direct(ctx, name)
+	if m.ID == "" {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
+	}
+	return d.direct(ctx, m)
+}
+
+// prepare runs the preflight: it pins the verified host keys, gets or renews the certificate, and
+// returns the route. A failure that ssh could not get past is returned; one that only concerns
+// certificate logins is printed, and the login goes on with the person's own keys.
+func (d ProxyDeps) prepare(ctx context.Context, host, account string) (string, Machine, error) {
+	var local Local
+	if d.Local != nil {
+		local = d.Local(ctx)
+	}
+	if d.Remote == nil {
+		return RouteDaemon, Machine{}, nil
+	}
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	pf := Preflight{
+		Remote: d.Remote, Keys: d.Keys, KnownHosts: d.KnownHosts, PortalOrigin: d.PortalOrigin,
+		Local: local, Now: now, Fix: d.Keys.Dir != "",
+	}
+	rep, m := pf.Run(ctx, host, account)
+	for _, c := range rep.Checks {
+		switch {
+		case c.Name == "machine" && c.State == StateWarn && !pinned(d.KnownHosts, host):
+			// Connect could not be read and ssh has no pinned key for the host: nothing would get past
+			// ssh's host-key check, so this is the one line to show.
+			return "", m, &clierr.Error{Exit: exitFor(c.Code), Code: c.Code, Message: c.Message}
+		case c.State == StateFail && (c.Name == "certificate" || c.Code == "account_not_allowed"):
+			warn(d.Stderr, c)
+		case c.State == StateFail:
+			return "", m, &clierr.Error{Exit: exitFor(c.Code), Code: c.Code, Message: c.Message}
+		case c.State == StateWarn && c.Code != codePortalCertOff:
+			warn(d.Stderr, c)
+		}
+	}
+	if m.ID == "" {
+		// Connect could not be read (network): hsulabd may still reach the machine by name.
+		return RouteDaemon, m, nil
+	}
+	return rep.Route, m, nil
+}
+
+// exitFor maps a preflight code to the CLI's exit codes.
+func exitFor(code string) clierr.ExitCode {
+	switch code {
+	case "not_logged_in":
+		return clierr.ExitAuth
+	case "ssh_not_granted", "ssh_disabled", "machine_disabled", "account_missing":
+		return clierr.ExitForbidden
+	case "not_found", "http_404":
+		return clierr.ExitNotFound
+	case "rate_limited":
+		return clierr.ExitRateLimited
+	}
+	return clierr.ExitError
+}
+
+// daemonRefusal explains a local hsulabd that could not open the tunnel.
+func daemonRefusal(p *localapi.Problem, name string) error {
+	switch p.Code {
+	case "not_connected":
+		return &clierr.Error{Exit: clierr.ExitError, Code: p.Code, Message: msg.T("daemon_offline")}
+	case "machine_unknown":
+		return &clierr.Error{Exit: clierr.ExitError, Code: p.Code, Message: msg.T("daemon_machine_unknown", name)}
+	}
+	return &clierr.Error{Exit: clierr.ExitError, Code: p.Code, Message: msg.T("pf_daemon_refused", name)}
+}
+
+// toLocalSSHD connects to this computer's own sshd: the person is logging in to the machine they are on.
+// ssh checks the host key against the signed host-keys document as for any other machine, and sshd
+// checks the certificate against the policy index, so nothing is trusted that a tunnel would not check.
+func (d ProxyDeps) toLocalSSHD(ctx context.Context) error {
+	dial := d.DialLocalSSHD
+	if dial == nil {
+		dial = dialLocalSSHD
+	}
+	conn, err := dial(ctx)
+	if err != nil {
+		goos := ""
+		if d.Local != nil {
+			goos = d.Local(ctx).GOOS
+		}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "sshd_not_running", Message: sshdOffMessage(goos, ""), Err: err}
+	}
+	defer func() { _ = conn.Close() }()
+	return d.spliceTunnel(ctx, Machine{}, conn, conn, func() { closeWriteOf(conn) }, func() { _ = conn.Close() })
 }
 
 // ensureAccount creates the mapped account when it is missing and the owner allows it. A lookup
 // failure does not block the login: ssh then reports the real problem.
-func (d ProxyDeps) ensureAccount(ctx context.Context, name, account string) error {
+func (d ProxyDeps) ensureAccount(ctx context.Context, m Machine, account string) error {
 	remote, ok := d.Remote.(AccountRemote)
 	if !ok {
 		return nil
-	}
-	m, err := d.Remote.Resolve(ctx, name)
-	if err != nil {
-		return nil //nolint:nilerr // ssh reports the machine problem itself
 	}
 	need, err := needsAccount(ctx, remote, m, account)
 	if err != nil || !need {
@@ -90,50 +187,21 @@ func (d ProxyDeps) ensureAccount(ctx context.Context, name, account string) erro
 	return requestAccountCreation(ctx, d.Stderr, remote, d.PortalOrigin, m, account)
 }
 
-// trustHost records the machine's host keys in the managed known_hosts after checking the signed
-// host-keys document against the machine key. Nothing unverified is written.
-func (d ProxyDeps) trustHost(ctx context.Context, host, name string) error {
-	if d.Remote == nil || d.KnownHosts == "" {
-		return errors.New("no known_hosts file configured")
-	}
-	m, err := d.Remote.Resolve(ctx, name)
-	if err != nil {
-		return err
-	}
-	doc, err := d.Remote.HostKeys(ctx, m.ID)
-	if err != nil {
-		return err
-	}
-	keys, err := VerifyHostKeys(doc, m.ID, m.MachineKey, m.GenesisKeyID)
-	if err != nil {
-		return err
-	}
-	existing, err := os.ReadFile(d.KnownHosts)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return WriteFileAtomic(d.KnownHosts, RenderKnownHosts(existing, host, keys), 0o600)
-}
-
 // direct opens the tunnel without the daemon.
-func (d ProxyDeps) direct(ctx context.Context, name string) error {
+func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
 	if d.Remote == nil || d.Device == nil || d.Dialer == nil {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
 	}
-	m, err := d.Remote.Resolve(ctx, name)
-	if err != nil {
-		return err
-	}
 	if m.GrantID == "" {
-		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "grant_unknown", Message: msg.T("no_access", name)}
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "grant_unknown", Message: msg.T("no_access", m.Name)}
 	}
 	dev, err := d.Device()
 	if err != nil {
-		return err
+		return &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
 	}
 	userID, links, err := d.Remote.Chain(ctx, dev.KeyID())
 	if err != nil {
-		return err
+		return &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
 	}
 	tlsConf, err := dev.TLSConfig(d.Now())
 	if err != nil {
@@ -152,11 +220,39 @@ func (d ProxyDeps) direct(ctx context.Context, name string) error {
 	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, m.NoiseKey)
 	if err != nil {
 		debugf("hsulab ssh proxy: direct tunnel: %v", err)
-		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "tunnel_refused", Message: msg.T("tunnel_refused", name), Err: err}
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "tunnel_refused", Message: msg.T("tunnel_refused", m.Name), Err: err}
 	}
 	defer func() { _ = conn.Close() }()
-	splice(ctx, d.Stdin, d.Stdout, conn, conn, func() { _ = conn.CloseWrite() }, func() { _ = conn.Close() })
-	return tunnelEnded(d.Stdout)
+	return d.spliceTunnel(ctx, m, conn, conn, func() { _ = conn.CloseWrite() }, func() { _ = conn.Close() })
+}
+
+// spliceTunnel carries the session. When the tunnel ends before sshd sent a single byte, the machine
+// accepted the tunnel but its sshd did not answer: that is explained, not left to ssh's bare
+// "Connection closed".
+func (d ProxyDeps) spliceTunnel(ctx context.Context, m Machine, rd io.Reader, wr io.Writer, halfClose, closeAll func()) error {
+	counted := &countingReader{r: rd}
+	splice(ctx, d.Stdin, d.Stdout, counted, wr, halfClose, closeAll)
+	err := tunnelEnded(d.Stdout)
+	if counted.n.Load() == 0 && ctx.Err() == nil {
+		message := msg.T("pf_sshd_no_answer", m.Name)
+		if m.Name != "" {
+			message += ". " + sshdOffMessage(strings.ToLower(m.OS), m.Name)
+		}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "sshd_no_answer", Message: message}
+	}
+	return err
+}
+
+// countingReader counts the bytes read through it.
+type countingReader struct {
+	r io.Reader
+	n atomic.Int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n.Add(int64(n))
+	return n, err
 }
 
 // tunnelEnded finishes the proxy when its data stream has closed or reset, whether the target ended the

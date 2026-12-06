@@ -23,6 +23,10 @@ type fakeRemote struct {
 	validFor   time.Duration
 	resolveErr error
 	hostKeys   []byte
+	// hostKeysErr is returned when there is no document (default: a non-refusal error).
+	hostKeysErr error
+	// chained is true when the device key has a chain Connect knows.
+	chained bool
 }
 
 func (f *fakeRemote) Resolve(context.Context, string) (Machine, error) {
@@ -32,15 +36,28 @@ func (f *fakeRemote) Resolve(context.Context, string) (Machine, error) {
 	return f.machine, nil
 }
 
+func (f *fakeRemote) List(context.Context) ([]MachineRef, error) {
+	if f.resolveErr != nil {
+		return nil, f.resolveErr
+	}
+	return []MachineRef{{Name: f.machine.Name, CanSSH: f.machine.CanSSH}}, nil
+}
+
 func (f *fakeRemote) HostKeys(context.Context, string) ([]byte, error) {
 	if f.hostKeys == nil {
+		if f.hostKeysErr != nil {
+			return nil, f.hostKeysErr
+		}
 		return nil, errors.New("no host keys")
 	}
 	return f.hostKeys, nil
 }
 
 func (f *fakeRemote) Chain(context.Context, string) (string, []policy.Envelope, error) {
-	return "", nil, errors.New("not used")
+	if f.chained {
+		return "user", []policy.Envelope{{}}, nil
+	}
+	return "", nil, errors.New("device_key_not_found")
 }
 
 // SignCert issues a real OpenSSH user certificate, so the stored file parses the way ssh reads it.
@@ -74,53 +91,57 @@ func (f *fakeRemote) SignCert(_ context.Context, machineID, publicKey string) (C
 		return Certificate{}, err
 	}
 	validBefore := time.Unix(int64(cert.ValidBefore), 0)
-	return Certificate{Line: string(ssh.MarshalAuthorizedKey(cert)), ValidBefore: validBefore}, nil
+	return Certificate{Line: string(ssh.MarshalAuthorizedKey(cert)), ValidBefore: validBefore, Principals: cert.ValidPrincipals}, nil
 }
 
 func TestEnsureIssuesAndKeepsACertificate(t *testing.T) {
 	home := t.TempDir()
 	keys := Keys{Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
-	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true}}
+	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}}
 	now := time.Now()
 
-	outcome, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", now)
-	if err != nil || outcome != OutcomeIssued {
-		t.Fatalf("first ensure = %q, %v", outcome, err)
+	res, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", now)
+	if err != nil || res.Outcome != OutcomeIssued || len(res.Principals) != 1 || res.Principals[0] != "alice" {
+		t.Fatalf("first ensure = %+v, %v", res, err)
 	}
 	if _, ok, err := keys.Load(); err != nil || !ok {
 		t.Fatalf("key not stored: %v", err)
 	}
-	if c := keys.StoredCert(); c == nil || c.CertType != ssh.UserCert {
+	if c := keys.StoredCert("gpu1.ssh.hsulab.internal", now); c == nil || c.CertType != ssh.UserCert {
 		t.Fatal("certificate not stored")
+	}
+	// Each machine has its own certificate: another host has none yet.
+	if keys.StoredCert("gpu2.ssh.hsulab.internal", now) != nil {
+		t.Fatal("a certificate of gpu1 counts for gpu2")
 	}
 
 	// A certificate with plenty of time left is kept; Connect is not asked again.
-	outcome, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", now)
-	if err != nil || outcome != OutcomeKept || len(r.signedFor) != 1 {
-		t.Fatalf("second ensure = %q, %v (asked %d times)", outcome, err, len(r.signedFor))
+	res, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", now)
+	if err != nil || res.Outcome != OutcomeKept || len(r.signedFor) != 1 {
+		t.Fatalf("second ensure = %+v, %v (asked %d times)", res, err, len(r.signedFor))
 	}
 
 	// Near expiry it is renewed with the same key.
 	later := now.Add(8*time.Hour - 10*time.Minute)
-	outcome, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", later)
-	if err != nil || outcome != OutcomeIssued || len(r.signedFor) != 2 {
-		t.Fatalf("renew = %q, %v", outcome, err)
+	res, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", later)
+	if err != nil || res.Outcome != OutcomeIssued || len(r.signedFor) != 2 {
+		t.Fatalf("renew = %+v, %v", res, err)
 	}
 }
 
 func TestEnsureDoesNothingWhenNotOffered(t *testing.T) {
 	home := t.TempDir()
 	keys := Keys{Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
-	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true}, refuse: &Refusal{Status: 403, Code: "http_403"}}
-	outcome, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
-	if err != nil || outcome != OutcomeNotOffered {
-		t.Fatalf("refused = %q, %v", outcome, err)
+	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}, refuse: &Refusal{Status: 422, Code: "no_principals"}}
+	res, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
+	if err != nil || res.Outcome != OutcomeNotOffered || res.Code != "no_principals" || res.Usable() {
+		t.Fatalf("refused = %+v, %v", res, err)
 	}
 	// No key or certificate is written for a machine without Portal-certificate login.
 	if _, err := os.Stat(keys.PrivatePath()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("private key written for a refused machine: %v", err)
 	}
-	if _, err := os.Stat(keys.CertPath()); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(keys.CertPathFor("gpu1.ssh.hsulab.internal")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("certificate written for a refused machine")
 	}
 }
@@ -128,9 +149,9 @@ func TestEnsureDoesNothingWhenNotOffered(t *testing.T) {
 func TestEnsureIgnoresHostsOutsideHsulab(t *testing.T) {
 	keys := Keys{Dir: t.TempDir()}
 	r := &fakeRemote{}
-	outcome, err := Ensure(context.Background(), r, keys, "example.com", time.Now())
-	if err != nil || outcome != OutcomeNotOffered || len(r.signedFor) != 0 {
-		t.Fatalf("foreign host = %q, %v", outcome, err)
+	res, err := Ensure(context.Background(), r, keys, "example.com", time.Now())
+	if err != nil || res.Outcome != OutcomeNotOffered || len(r.signedFor) != 0 {
+		t.Fatalf("foreign host = %+v, %v", res, err)
 	}
 }
 
@@ -140,8 +161,8 @@ func TestEnsureSkipsWhenPortalCertOff(t *testing.T) {
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: false}}
 	keys := Keys{Dir: t.TempDir()}
 	out, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
-	if err != nil || out != OutcomeNotOffered {
-		t.Fatalf("ensure = %q, %v", out, err)
+	if err != nil || out.Outcome != OutcomeNotOffered || out.Code != codePortalCertOff {
+		t.Fatalf("ensure = %+v, %v", out, err)
 	}
 	if len(r.signedFor) != 0 {
 		t.Fatalf("a certificate was requested although portalCert is off")
@@ -153,13 +174,13 @@ func TestEnsureRateLimitedFallsBackSilently(t *testing.T) {
 	keys := Keys{Dir: t.TempDir()}
 	r := &fakeRemote{resolveErr: &RateLimited{Status: 429}}
 	out, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
-	if err != nil || out != OutcomeRateLimited {
-		t.Fatalf("resolve 429 = %q, %v", out, err)
+	if err != nil || out.Outcome != OutcomeRateLimited {
+		t.Fatalf("resolve 429 = %+v, %v", out, err)
 	}
-	r = &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true}, refuse: &RateLimited{Status: 429}}
+	r = &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}, refuse: &RateLimited{Status: 429}}
 	out, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
-	if err != nil || out != OutcomeRateLimited {
-		t.Fatalf("sign 429 = %q, %v", out, err)
+	if err != nil || out.Outcome != OutcomeRateLimited {
+		t.Fatalf("sign 429 = %+v, %v", out, err)
 	}
 	if _, err := os.Stat(keys.PrivatePath()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("key written after a rate limit")
@@ -177,5 +198,15 @@ func TestAPIRefusalClassifiesNotOffered(t *testing.T) {
 	}
 	if err := apiRefusal(500, []byte(`oops`)); isRefusal(err) || isRateLimited(err) || err == nil {
 		t.Fatalf("500 = %v", err)
+	}
+	// Connect's problem code is kept, so the preflight can say what is wrong.
+	if code := refusalCode(apiRefusal(422, []byte(`{"code":"no_principals"}`))); code != "no_principals" {
+		t.Fatalf("422 code = %q", code)
+	}
+	if code := refusalCode(apiRefusal(404, []byte(`{}`))); code != "http_404" {
+		t.Fatalf("404 without a code = %q", code)
+	}
+	if code := refusalCode(apiRefusal(401, []byte(`{"code":"unauthorized"}`))); code != codeSignedOut {
+		t.Fatalf("401 = %q", code)
 	}
 }

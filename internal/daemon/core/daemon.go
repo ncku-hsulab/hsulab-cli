@@ -102,9 +102,14 @@ type Deps struct {
 	PingInterval time.Duration
 	// Streams serves data streams (forwards) for each session. Nil disables them. Hook: forward.
 	Streams Streams
-	// HostKeys reports the SSH host keys, signed by the machine key (Hook: sshd). It runs once per
-	// session after Welcome. A nil function or an error sends nothing for that session.
+	// HostKeys reports the SSH host keys, signed by the machine key (Hook: sshd). It runs after Welcome
+	// and every minute of the session; a report is sent when the keys differ from the last one sent. A nil
+	// function or an error sends nothing.
 	HostKeys func(ctx context.Context) (*controlv1.HostKeys, error)
+	// SshdStatus reports whether sshd listens, whether host keys exist, and which would-be-mapped accounts
+	// exist (Hook: sshd, PROTOCOL.md 12.5). It runs with HostKeys; a report is sent when it changes. Nil
+	// sends nothing.
+	SshdStatus func() *controlv1.SshdStatus
 	// Directory holds Portal's verified snapshot for role and admin decisions, and PortalKeys the
 	// trusted Portal stream keys (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). Nil
 	// disables the proof exchange; role grants then fail closed.
@@ -377,13 +382,8 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 		go d.reportLocalAccounts(ctx, send)
 	}
 	// Hook: host keys (sshd). The document is signed by the machine key, so the relay cannot forge it.
-	if d.deps.HostKeys != nil {
-		if hk, err := d.deps.HostKeys(ctx); err == nil && hk != nil {
-			send(&controlv1.Envelope{Body: &controlv1.Envelope_HostKeys{HostKeys: hk}})
-		} else if err != nil {
-			d.deps.Log.Info("host keys not reported", "error", errString(err))
-		}
-	}
+	go d.hostKeysWatch(ctx, send)
+	go d.sshdStatusWatch(ctx, send)
 	go d.deps.Sampler.Run(ctx, func(s metrics.Sample) {
 		select {
 		case out <- &controlv1.Envelope{Body: &controlv1.Envelope_Metrics{Metrics: metricsMessage(s)}}:

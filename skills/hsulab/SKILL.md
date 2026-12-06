@@ -19,8 +19,8 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
 1. **Ask before changes others will see or that are hard to undo.** Before any of the following,
    show the user exactly what will change (item, fields, who is affected) and wait for an explicit
    OK in chat:
-   - publishing or unpublishing (`site content publish|unpublish`, `site publication
-     publish|unpublish|showcase`, `--publish` on create/update), deleting anything;
+   - publishing or unpublishing (`site content publish|publish-update|unpublish|discard`, `site
+     publication publish|unpublish|showcase`, `--publish` on create/update), deleting anything;
    - saving the user's public profile (`site profile update`, `site profile photo set|remove`):
      it is public at once, there is no draft;
    - letting external people in: `--externals`, `--access external`, `route externals allow`,
@@ -76,7 +76,8 @@ token's scopes; the website API (`site …`), HsuLab Connect (`machine`, `connec
 hsulab token scopes                           # what a token may be allowed to do
 hsulab token create --name ci-deploy --scope apps:read --scope apps:write --expires 90d   # secret shown once
 hsulab token list                             # --all: everyone's (administrators)
-hsulab token rotate ci-deploy --overlap 1     # new secret; the old works 1 more hour
+hsulab token rotate ci-deploy                 # new secret; the old works 24 more hours (--overlap 0–24)
+hsulab token revoke-previous ci-deploy        # asks; ends the old secret now, once scripts use the new one
 hsulab token revoke ci-deploy                 # asks; stops working at once
 ```
 
@@ -169,9 +170,17 @@ hsulab site validate post.html --remote
 hsulab site content update --file post.html            # updates the draft
 ```
 
+Editing a published item does not change the live page: `update` saves the edit as unpublished
+changes, and visitors keep reading the published version. `list` marks such items
+(`PUBLISHED + unpublished changes`, JSON `revision: true`); `get` shows `revision` (who, when) and
+`published` (what visitors read). `hsulab site content publish-update <kind> <id>` makes the changes
+public; `discard <kind> <id>` drops them. Both take the current version, or `--version` for the one
+you showed the user. Tell the user that a saved edit is not live until publish-update.
+
 Exit 5 means someone changed the item since your export: export again, reapply your change, and
-retry. Never overwrite blindly. Publishing the updated draft (`--publish` or `publish`) needs the
-user's OK. `unpublish` returns an item to draft; `delete` shows what is removed with it.
+retry. Never overwrite blindly. Publishing (`--publish`, `publish` for a draft, `publish-update` for
+changes to a published item) and `discard` need the user's OK. `unpublish` returns an item to draft;
+`delete` shows what is removed with it.
 
 ### Rich-text rules
 
@@ -559,14 +568,31 @@ around it. "requester_unavailable" means this computer has no device chain proof
 through HsuLab Connect. The owner's existing keys and passwords keep working; Portal-certificate
 login is optional per machine and is switched on by the owner.
 
-- `hsulab ssh setup` writes one managed block to `~/.ssh/config`. It is idempotent and goes at the
-  top of the file. Changing a person's SSH config is a system change: ask first.
-- `hsulab ssh status` shows whether the block is present, the known hosts, the certificate and key.
-- `hsulab ssh uninstall` removes the block and the managed known_hosts and certificate. The private
+- `hsulab ssh setup` writes one managed block to `~/.ssh/config`, creates the SSH key, signs in when
+  needed (browser), and checks every machine the person can reach: online, SSH on, access, signed host
+  keys (pinned), the 8-hour certificate (fetched), and the account ssh logs in as. It fixes what it can
+  and prints one line per remaining problem with the Portal page or command to fix it. It is idempotent;
+  the block goes at the top and ends with `Match all`, so the rest of the file keeps its meaning (it
+  also repairs the 0.1.19 block that did not). Changing a person's SSH config is a system change: ask
+  first.
+- `hsulab ssh status` runs the same checks without changing anything. With `-o json`, each machine has
+  `ready`, `login`, `route` (`local`, `hsulabd`, `direct`) and `checks` with stable `code`s, for example
+  `no_principals` (no account for the person: their Portal username is not a usable account name, or a
+  grant narrows it away; the owner maps one under 帳號對應 on the machine's SSH page), `sshd_not_running`
+  (the machine reports sshd off), `host_keys_not_reported`, `account_missing` (the account does not exist
+  on that machine), `account_system`, `account_not_allowed`, `ssh_disabled`, `machine_offline`. Report
+  the `message` to the person; do not change their machine settings yourself.
+- Without an 帳號對應 entry, a person with SSH access logs in as the local account with the same name as
+  their Portal username. An entry replaces that default. System accounts (root, Linux uid < 1000, macOS
+  `_` accounts) are never used by default, and the default never creates an account.
+- `hsulab ssh uninstall` removes the block, the managed known_hosts and the certificates. The private
   key stays; say so when you report it.
 - `hsulab ssh proxy <host> <port> [account]` is the ProxyCommand that `setup` configures (ssh passes
-  the login name as `account`). You do not run it by hand. It ends at once when the tunnel ends, for
-  example after the owner cuts access; it exits non-zero without a message, which is normal. It works without the daemon: the CLI's
+  the login name as `account`). You do not run it by hand. It checks the machine first and, when ssh cannot
+  get through, prints one line starting with `hsulab:` that says what to do; ssh's "Connection closed"
+  follows it. It ends at once when the tunnel ends, for example after the owner cuts access; it then
+  exits non-zero without a message, which is normal. A login to the computer you are on goes to its own
+  sshd with the same host-key check. It works without the daemon: the CLI's
   device key opens the tunnel directly, and the host keys are checked against the machine key. When
   the login names an account that the owner mapped to the person, shared-server mode is on, and the
   machine does not have it yet, a terminal login asks y/N before anything is created. Without a
@@ -575,8 +601,9 @@ login is optional per machine and is switched on by the owner.
   is not created again; the login continues. A refusal reports Connect's code, for example `shared_server_disabled`
   or `account_not_mapped`. Never answer the y/N prompt for the person.
 
-When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` silently
-uses the normal keys; set `HSULAB_DEBUG=1` to see why in the log. Do not treat that as an error.
+When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` uses the
+normal keys; set `HSULAB_DEBUG=1` to see why. Each machine has its own certificate under
+`~/.config/hsulab/ssh/certs/`, renewed by ssh itself.
 
 Host keys come from the machine's signed host-keys document, so there is no trust prompt. A host
 key problem is a signal to report, not to work around by editing known_hosts.

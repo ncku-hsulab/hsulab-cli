@@ -103,7 +103,13 @@ func TestGateRefusalsAndOverlay(t *testing.T) {
 			},
 		},
 		{
-			name: "grant without accounts", sshFor: sshFixture, grant: fxGrantID,
+			// A grant that names no accounts uses the grantee's account map entries.
+			name: "grant without accounts, mapped", sshFor: sshFixture, grant: fxGrantID,
+			grants: func(o owner) []policy.Grant { return []policy.Grant{userGrant(fxGrantID, o, nil, "")} },
+		},
+		{
+			// Unmapped and no directory: the same-name default fails closed.
+			name: "grant without accounts, unmapped", sshFor: sshNoMap, grant: fxGrantID,
 			grants: func(o owner) []policy.Grant { return []policy.Grant{userGrant(fxGrantID, o, nil, "")} },
 			want:   "no_account",
 		},

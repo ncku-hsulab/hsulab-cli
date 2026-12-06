@@ -121,3 +121,5 @@ require (
 	k8s.io/klog/v2 v2.140.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
+
+replace github.com/ncku-hsulab/hsulab-connect-protocol => ../protocol-ssh

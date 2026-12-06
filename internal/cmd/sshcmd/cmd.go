@@ -4,13 +4,11 @@
 package sshcmd
 
 import (
-	"bytes"
-	"errors"
+	"context"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -18,11 +16,12 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/authcmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sshd"
-	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
 // Env is everything the commands use. Tests build one with fakes; production uses productionEnv.
@@ -37,8 +36,31 @@ type Env struct {
 	Stdin    io.Reader
 	Stdout   io.Writer
 	Stderr   io.Writer
-	// PortalOrigin is the configured Portal origin (the account confirmation page).
+	// PortalOrigin is the configured Portal origin (machine pages, the account confirmation page).
 	PortalOrigin string
+	// Command is how the managed block names the hsulab executable (BlockCommand). Empty means
+	// DefaultCommand.
+	Command string
+	// Local describes this computer: its hsulabd, sshd and accounts.
+	Local func(ctx context.Context) Local
+	// SignIn signs the person in through the existing browser flow when there is no usable sign-in.
+	// Only setup calls it.
+	SignIn func(ctx context.Context) error
+	// EnsureDevice gives this computer's device key its chain, so tunnels can open without hsulabd.
+	// Only setup calls it, and only when no hsulabd runs here.
+	EnsureDevice func(ctx context.Context) error
+	// LoginFor is the account ssh asks for on host (ssh -G), "" when it cannot tell.
+	LoginFor func(host string) string
+	// DialLocalSSHD connects to this computer's sshd, for a login to the machine itself.
+	DialLocalSSHD func(ctx context.Context) (net.Conn, error)
+}
+
+// blockCommand is the command the managed block runs.
+func (e Env) blockCommand() string {
+	if e.Command == "" {
+		return DefaultCommand
+	}
+	return e.Command
 }
 
 // Keys returns the managed key directory of the environment.
@@ -47,6 +69,25 @@ func (e Env) Keys() Keys { return Keys{Dir: filepath.Join(e.Home, ".config", "hs
 // ConfigPath is ~/.ssh/config.
 func (e Env) ConfigPath() string { return filepath.Join(e.Home, ".ssh", "config") }
 
+// KnownHosts is the managed known_hosts file.
+func (e Env) KnownHosts() string { return filepath.Join(e.Keys().Dir, "known_hosts") }
+
+// local returns what is known about this computer; nothing when Local is unset.
+func (e Env) local(ctx context.Context) Local {
+	if e.Local == nil {
+		return Local{}
+	}
+	return e.Local(ctx)
+}
+
+// preflight returns the preflight for this environment.
+func (e Env) preflight(ctx context.Context, fix bool) Preflight {
+	return Preflight{
+		Remote: e.Remote, Keys: e.Keys(), KnownHosts: e.KnownHosts(), PortalOrigin: e.PortalOrigin,
+		Local: e.local(ctx), Now: e.Now, Fix: fix,
+	}
+}
+
 // NewCmd returns `hsulab ssh`.
 func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
@@ -54,11 +95,12 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "SSH to HsuLab machines through HsuLab Connect",
 		Long: `Connects ssh and VS Code Remote-SSH to machines as <machine>.ssh.hsulab.internal. The
 connection goes through hsulabd when it runs, or directly to the relay with this computer's device
-key otherwise. Host keys come from the machine's signed host-keys document, so there is no
-trust-on-first-use prompt.
+key otherwise; a login to the computer you are on goes to its own sshd. Host keys come from the
+machine's signed host-keys document, so there is no trust-on-first-use prompt. Logins use an
+8-hour HsuLab certificate that ssh gets and renews by itself.
 
-  hsulab ssh setup       write the managed block to ~/.ssh/config (idempotent)
-  hsulab ssh status      show what is set up here
+  hsulab ssh setup       set up this computer and check every machine you can reach
+  hsulab ssh status      show what is set up here and what each machine still needs
   hsulab ssh uninstall   remove the managed block and the files it uses
 
 On Windows, set remote.SSH.useLocalServer to false in VS Code for HsuLab hosts.`,
@@ -75,13 +117,13 @@ func newProxyCmd(f *cmdutil.Factory) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, err := productionEnv(f)
 			if err != nil {
-				return err
+				return explain(os.Stderr, err)
 			}
 			account := ""
 			if len(args) == 3 {
 				account = args[2]
 			}
-			return Proxy(cmd.Context(), env.proxyDeps(), args[0], args[1], account)
+			return explain(env.Stderr, Proxy(cmd.Context(), env.proxyDeps(), args[0], args[1], account))
 		},
 	}
 }
@@ -89,14 +131,18 @@ func newProxyCmd(f *cmdutil.Factory) *cobra.Command {
 func newSetupCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Write the managed block to ~/.ssh/config",
-		Args:  cobra.NoArgs,
+		Short: "Set up SSH on this computer and check every machine you can reach",
+		Long: `Writes the managed block to ~/.ssh/config (idempotent; the rest of the file keeps its meaning),
+creates this computer's SSH key, signs you in when needed, and checks every machine you can reach:
+online, SSH on, your access, its signed host keys, your 8-hour certificate and the account you log
+in as. It fixes what it can and says what to do for the rest.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			env, err := productionEnv(f)
 			if err != nil {
 				return err
 			}
-			rep, err := Setup(env)
+			rep, err := Setup(cmd.Context(), env)
 			if err != nil {
 				return err
 			}
@@ -108,14 +154,14 @@ func newSetupCmd(f *cmdutil.Factory) *cobra.Command {
 func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "Show the SSH setup on this computer",
+		Short: "Show the SSH setup on this computer and what each machine still needs",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			env, err := productionEnv(f)
 			if err != nil {
 				return err
 			}
-			rep, err := Status(env)
+			rep, err := Status(cmd.Context(), env)
 			if err != nil {
 				return err
 			}
@@ -143,35 +189,45 @@ func newUninstallCmd(f *cmdutil.Factory) *cobra.Command {
 	}
 }
 
+// probeEnv is set for the `ssh -G` that LoginFor runs: the Match exec line then answers at once
+// without asking Connect for anything.
+const probeEnv = "HSULAB_SSH_PROBE"
+
 func newCertCmd(f *cmdutil.Factory) *cobra.Command {
 	var ensure bool
 	cmd := &cobra.Command{
-		Use:    "cert <host>",
-		Short:  "Get or renew the SSH certificate for a machine (run by ssh)",
+		Use:   "cert <host>",
+		Short: "Get or renew the SSH certificate for a machine (run by ssh)",
+		Long: `ssh runs this from the managed block's Match exec line on every connection. It exits 0 when a
+valid certificate for the host is on disk, so ssh uses it, and 1 otherwise, so ssh uses the
+person's own keys. It prints nothing: the proxy explains a missing certificate.`,
 		Hidden: true,
 		Args:   cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !ensure {
 				return &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: msg.T("use_ensure")}
 			}
+			if os.Getenv(probeEnv) != "" {
+				return clierr.Silent(clierr.ExitError)
+			}
 			env, err := productionEnv(f)
 			if err != nil {
-				// ssh runs this from a Match exec line: a failure must not break the connection.
 				debugf("hsulab ssh cert: %v", err)
-				return nil
+				return clierr.Silent(clierr.ExitError)
 			}
-			// ssh runs this on every connection. Transient Connect errors (rate limits, network) must not
-			// reach the terminal: they are debug output, and ssh connects without a certificate.
-			outcome, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], env.Now())
+			res, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], env.Now())
 			if err != nil {
 				debugf("hsulab ssh cert: %v", err)
-			} else if outcome == OutcomeRateLimited {
-				debugf("hsulab ssh cert: Connect rate limited the certificate request; using the normal keys")
+			} else if !res.Usable() {
+				debugf("hsulab ssh cert: no certificate (%s %s)", res.Outcome, res.Code)
+			}
+			if err != nil || !res.Usable() {
+				return clierr.Silent(clierr.ExitError)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&ensure, "ensure", false, "get or renew the certificate; do nothing when the machine does not offer it")
+	cmd.Flags().BoolVar(&ensure, "ensure", false, "get or renew the certificate; exit 1 when there is none")
 	return cmd
 }
 
@@ -189,136 +245,16 @@ func newPrincipalsCmd() *cobra.Command {
 	}
 }
 
-// Report is the result of setup, status and uninstall.
-type Report struct {
-	Action      string `json:"action"`
-	Config      string `json:"config"`
-	ConfigBlock string `json:"configBlock"`
-	KnownHosts  int    `json:"knownHosts"`
-	Certificate string `json:"certificate"`
-	Key         string `json:"key"`
-}
-
-func printReport(f *cmdutil.Factory, rep Report) error {
-	printer, err := f.Printer()
-	if err != nil {
-		return err
-	}
-	return printer.Print(rep, func(t *output.Table) {
-		t.Field("action", rep.Action)
-		t.Field("config", rep.Config)
-		t.Field("configBlock", rep.ConfigBlock)
-		t.Field("knownHosts", strconv.Itoa(rep.KnownHosts))
-		t.Field("certificate", rep.Certificate)
-		t.Field("key", rep.Key)
-	})
-}
-
-// Setup writes the managed block. Running it again changes nothing.
-func Setup(e Env) (Report, error) {
-	path := e.ConfigPath()
-	old, mode, err := readConfig(path)
-	if err != nil {
-		return Report{}, err
-	}
-	next := InstallBlock(old)
-	action := "unchanged"
-	if !bytes.Equal(old, next) {
-		action = "installed"
-		if HasBlock(old) {
-			action = "updated"
-		}
-		if err := WriteFileAtomic(path, next, mode); err != nil {
-			return Report{}, err
-		}
-	}
-	if err := os.MkdirAll(e.Keys().Dir, 0o700); err != nil {
-		return Report{}, err
-	}
-	rep := e.snapshot()
-	rep.Action = action
-	return rep, nil
-}
-
-// Status reports the setup without changing anything.
-func Status(e Env) (Report, error) {
-	rep := e.snapshot()
-	rep.Action = "status"
-	return rep, nil
-}
-
-// Uninstall removes the managed block and the known_hosts and certificate files this package wrote.
-// The user's private key stays, because the user may have registered it elsewhere. A config file
-// that setup created empty stays as an empty file.
-func Uninstall(e Env) (Report, error) {
-	path := e.ConfigPath()
-	old, mode, err := readConfig(path)
-	if err != nil {
-		return Report{}, err
-	}
-	action := "not_installed"
-	if next, removed := RemoveBlock(old); removed {
-		if err := WriteFileAtomic(path, next, mode); err != nil {
-			return Report{}, err
-		}
-		action = "removed"
-	}
-	for _, p := range []string{filepath.Join(e.Keys().Dir, "known_hosts"), e.Keys().CertPath()} {
-		if err := os.Remove(p); err == nil {
-			action = "removed"
-		}
-	}
-	rep := e.snapshot()
-	rep.Action = action
-	return rep, nil
-}
-
-// snapshot reads the current state for a report.
-func (e Env) snapshot() Report {
-	rep := Report{Config: e.ConfigPath(), ConfigBlock: "absent", Certificate: "none", Key: "absent"}
-	if data, _, err := readConfig(e.ConfigPath()); err == nil && HasBlock(data) {
-		rep.ConfigBlock = "present"
-	}
-	if data, err := os.ReadFile(filepath.Join(e.Keys().Dir, "known_hosts")); err == nil {
-		rep.KnownHosts = len(strings.Split(strings.TrimSpace(string(data)), "\n"))
-		if strings.TrimSpace(string(data)) == "" {
-			rep.KnownHosts = 0
-		}
-	}
-	if c := e.Keys().StoredCert(); c != nil {
-		rep.Certificate = "valid until " + validBefore(c).UTC().Format(time.RFC3339)
-	}
-	if _, ok, err := e.Keys().Load(); err == nil && ok {
-		rep.Key = "present"
-	}
-	return rep
-}
-
-// readConfig returns ~/.ssh/config and its mode (0600 for a new file).
-func readConfig(path string) ([]byte, os.FileMode, error) {
-	info, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, 0o600, nil
-	}
-	if err != nil {
-		return nil, 0, err
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, 0, err
-	}
-	return data, info.Mode().Perm(), nil
-}
-
 func (e Env) proxyDeps() ProxyDeps {
 	return ProxyDeps{
 		Endpoint: e.Endpoint, Remote: e.Remote, Device: e.Device, Dialer: e.Dialer,
 		Relay: e.Relay, Now: e.Now, Stdin: e.Stdin, Stdout: e.Stdout, Stderr: e.Stderr,
-		KnownHosts: filepath.Join(e.Keys().Dir, "known_hosts"), PortalOrigin: e.PortalOrigin,
+		KnownHosts: e.KnownHosts(), PortalOrigin: e.PortalOrigin, Keys: e.Keys(),
+		Local: e.Local, DialLocalSSHD: e.DialLocalSSHD,
 	}
 }
 
-// productionEnv wires the real home directory, socket, Connect and relay.
+// productionEnv wires the real home directory, socket, Connect, relay and sign-in.
 func productionEnv(f *cmdutil.Factory) (Env, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -329,7 +265,9 @@ func productionEnv(f *cmdutil.Factory) (Env, error) {
 	if err != nil {
 		return Env{}, err
 	}
-	return Env{
+	exe, _ := os.Executable()
+	e := Env{
+		Command:      BlockCommand(exe),
 		PortalOrigin: cfg.PortalURL(),
 		Home:         home,
 		Endpoint:     localapi.Endpoint,
@@ -341,5 +279,13 @@ func productionEnv(f *cmdutil.Factory) (Env, error) {
 		Stdin:        os.Stdin,
 		Stdout:       os.Stdout,
 		Stderr:       os.Stderr,
-	}, nil
+		SignIn:       func(ctx context.Context) error { return authcmd.EnsureSignedIn(ctx, f) },
+		EnsureDevice: func(ctx context.Context) error {
+			return devicecmd.EnsureChain(ctx, f, authcmd.DeviceSession(f), deviceLabel(), false)
+		},
+		DialLocalSSHD: dialLocalSSHD,
+	}
+	e.Local = func(ctx context.Context) Local { return productionLocal(ctx, e.Endpoint) }
+	e.LoginFor = func(host string) string { return sshLogin(e.ConfigPath(), host) }
+	return e, nil
 }

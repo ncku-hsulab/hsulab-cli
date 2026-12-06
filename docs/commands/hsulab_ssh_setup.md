@@ -1,6 +1,13 @@
 ## hsulab ssh setup
 
-Write the managed block to ~/.ssh/config
+Set up SSH on this computer and check every machine you can reach
+
+### Synopsis
+
+Writes the managed block to ~/.ssh/config (idempotent; the rest of the file keeps its meaning),
+creates this computer's SSH key, signs you in when needed, and checks every machine you can reach:
+online, SSH on, your access, its signed host keys, your 8-hour certificate and the account you log
+in as. It fixes what it can and says what to do for the rest.
 
 ```
 hsulab ssh setup [flags]

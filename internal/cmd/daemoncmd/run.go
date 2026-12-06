@@ -173,6 +173,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		Inventory:  hardware.Get,
 		Streams:    sshStreamsHook,
 		HostKeys:   hostKeysFor(sshd.Paths{Root: h.Root}, settings, ident),
+		SshdStatus: sshd.StatusSource{Paths: sshd.Paths{Root: h.Root}, Policy: store, Usernames: dirCache.Username}.Status,
 		Directory:  dirCache,
 		PortalKeys: portalKeys,
 		Accounts:   accountsOps,

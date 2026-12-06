@@ -22,6 +22,7 @@ needs a recent identity check (hsulab auth verify).
   HSULAB_TOKEN=hsp_… hsulab app list
   hsulab token list
   hsulab token rotate ci-deploy
+  hsulab token revoke-previous ci-deploy
   hsulab token revoke ci-deploy
 ```
 
@@ -44,6 +45,7 @@ needs a recent identity check (hsulab auth verify).
 * [hsulab token create](hsulab_token_create.md)	 - Create an API token; the secret is shown once
 * [hsulab token list](hsulab_token_list.md)	 - List your API tokens, active and ended
 * [hsulab token revoke](hsulab_token_revoke.md)	 - Revoke a token; it stops working at once
+* [hsulab token revoke-previous](hsulab_token_revoke-previous.md)	 - End a rotated token's old secret now
 * [hsulab token rotate](hsulab_token_rotate.md)	 - Give a token a new secret; the old one keeps working for a while
 * [hsulab token scopes](hsulab_token_scopes.md)	 - List the scopes a token can have
 

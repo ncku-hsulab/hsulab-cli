@@ -31,6 +31,9 @@ func (f *flipPolicy) Policy() (policy.MachinePolicy, error) {
 }
 
 func (f *flipPolicy) PortalCertDisabled() bool { return f.inner.PortalCertDisabled() }
+func (f *flipPolicy) LoginAccounts(userID, rootKeyID string, sameName bool) []string {
+	return f.inner.LoginAccounts(userID, rootKeyID, sameName)
+}
 
 func (f *flipPolicy) RevokedDeviceKeys() []string { return f.inner.RevokedDeviceKeys() }
 

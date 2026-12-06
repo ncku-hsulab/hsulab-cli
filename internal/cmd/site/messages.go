@@ -3,6 +3,12 @@ package site
 import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("site", i18n.Catalog{
+	"status_with_changes":     {En: " + unpublished changes", Zh: "＋未發布的變更"},
+	"label_changes":           {En: "Unpublished changes", Zh: "未發布的變更"},
+	"changes_by":              {En: "by %s, %s (visitors still read the published version)", Zh: "%s，%s（訪客看到的仍是已發布版本）"},
+	"label_live_title":        {En: "Published title", Zh: "已發布標題"},
+	"label_next":              {En: "Publish them", Zh: "發布變更"},
+	"changes_next":            {En: "hsulab site content publish-update %[1]s %[2]s (or drop them: discard %[1]s %[2]s)", Zh: "hsulab site content publish-update %[1]s %[2]s（捨棄：discard %[1]s %[2]s）"},
 	"alt_required":            {En: "Publishing needs alt text for every image", Zh: "發布前每張圖片都需要替代文字"},
 	"alt_missing_for":         {En: "; missing for %s", Zh: "；缺少：%s"},
 	"alt_hint":                {En: `Add alt text (Markdown ![description](./figure.png), HTML <img src="…" alt="description">), then update and publish again`, Zh: `加上替代文字（Markdown ![描述](./figure.png)、HTML <img src="…" alt="描述">），再更新並發布`},
