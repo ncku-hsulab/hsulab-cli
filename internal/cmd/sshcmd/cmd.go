@@ -39,6 +39,17 @@ type Env struct {
 	Stderr   io.Writer
 	// PortalOrigin is the configured Portal origin (the account confirmation page).
 	PortalOrigin string
+	// Command is how the managed block names the hsulab executable (BlockCommand). Empty means
+	// DefaultCommand.
+	Command string
+}
+
+// blockCommand is the command the managed block runs.
+func (e Env) blockCommand() string {
+	if e.Command == "" {
+		return DefaultCommand
+	}
+	return e.Command
 }
 
 // Keys returns the managed key directory of the environment.
@@ -221,7 +232,7 @@ func Setup(e Env) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	next := InstallBlock(old)
+	next := InstallBlock(old, e.blockCommand())
 	action := "unchanged"
 	if !bytes.Equal(old, next) {
 		action = "installed"
@@ -329,7 +340,9 @@ func productionEnv(f *cmdutil.Factory) (Env, error) {
 	if err != nil {
 		return Env{}, err
 	}
+	exe, _ := os.Executable()
 	return Env{
+		Command:      BlockCommand(exe),
 		PortalOrigin: cfg.PortalURL(),
 		Home:         home,
 		Endpoint:     localapi.Endpoint,

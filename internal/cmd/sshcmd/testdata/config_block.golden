@@ -6,5 +6,6 @@ Host *.ssh.hsulab.internal
 Match host *.ssh.hsulab.internal exec "hsulab ssh cert --ensure %h"
   CertificateFile ~/.config/hsulab/ssh/id_ed25519-cert.pub
   IdentityFile ~/.config/hsulab/ssh/id_ed25519
+Match all
 # END hsulab
 
