@@ -2,7 +2,7 @@
 // paths and every component schema they reference, transitively. The CLI generates Go types
 // from the trimmed copy, so only contracts it actually depends on are vendored here.
 //
-//	go run ./tools/trimspec -in ../portal/apps/api/openapi.json -out spec.json -path /api/v1/admin/app-routes ...
+//	go run ./tools/trimspec -in ../portal/apps/api/openapi.public.json -out spec.json -path /api/v1/admin/app-routes ...
 package main
 
 import (

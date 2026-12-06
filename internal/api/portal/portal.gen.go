@@ -1159,6 +1159,21 @@ func (e ApplicationSsoSource) Valid() bool {
 	}
 }
 
+// Defines values for CliConfigClientId.
+const (
+	HsulabCli CliConfigClientId = "hsulab-cli"
+)
+
+// Valid indicates whether the value is a known member of the CliConfigClientId enum.
+func (e CliConfigClientId) Valid() bool {
+	switch e {
+	case HsulabCli:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConnectTokenTokenType.
 const (
 	Bearer ConnectTokenTokenType = "Bearer"
@@ -4040,11 +4055,36 @@ type ApplicationSsoWrite struct {
 	Version  int                    `json:"version"`
 }
 
+// AutomationChallenge defines model for AutomationChallenge.
+type AutomationChallenge struct {
+	Challenge   string             `json:"challenge"`
+	ChallengeId openapi_types.UUID `json:"challengeId"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+}
+
+// AutomationChallengeRequest defines model for AutomationChallengeRequest.
+type AutomationChallengeRequest struct {
+	KeyId    string `json:"keyId"`
+	Username string `json:"username"`
+}
+
 // ChangeUsername defines model for ChangeUsername.
 type ChangeUsername struct {
 	ExpectedUsername string `json:"expectedUsername"`
 	Username         string `json:"username"`
 }
+
+// CliConfig defines model for CliConfig.
+type CliConfig struct {
+	ClientId        CliConfigClientId `json:"clientId"`
+	Issuer          *string           `json:"issuer"`
+	PortalResource  string            `json:"portalResource"`
+	WebsiteApiBase  *string           `json:"websiteApiBase"`
+	WebsiteResource *string           `json:"websiteResource"`
+}
+
+// CliConfigClientId defines model for CliConfig.ClientId.
+type CliConfigClientId string
 
 // ConnectToken defines model for ConnectToken.
 type ConnectToken struct {
@@ -5649,6 +5689,9 @@ type PostApiV1AppsMeUsersLookupJSONRequestBody = AppDirectoryLookup
 
 // PostApiV1AppsIdFavoriteJSONRequestBody defines body for PostApiV1AppsIdFavorite for application/json ContentType.
 type PostApiV1AppsIdFavoriteJSONRequestBody = FavoriteApplication
+
+// PostApiV1CliAutomationChallengeJSONRequestBody defines body for PostApiV1CliAutomationChallenge for application/json ContentType.
+type PostApiV1CliAutomationChallengeJSONRequestBody = AutomationChallengeRequest
 
 // PostApiV1MeAccessTokensJSONRequestBody defines body for PostApiV1MeAccessTokens for application/json ContentType.
 type PostApiV1MeAccessTokensJSONRequestBody = NewAccessToken

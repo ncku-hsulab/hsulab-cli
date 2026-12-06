@@ -2455,6 +2455,45 @@
         ],
         "additionalProperties": false
       },
+      "AutomationChallenge": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "challengeId",
+          "challenge",
+          "expiresAt"
+        ]
+      },
+      "AutomationChallengeRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "keyId": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "username",
+          "keyId"
+        ]
+      },
       "ChangeUsername": {
         "type": "object",
         "properties": {
@@ -2472,6 +2511,49 @@
           "expectedUsername"
         ],
         "additionalProperties": false
+      },
+      "CliConfig": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "clientId": {
+            "type": "string",
+            "enum": [
+              "hsulab-cli"
+            ]
+          },
+          "portalResource": {
+            "type": "string",
+            "format": "uri"
+          },
+          "websiteResource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "websiteApiBase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        },
+        "required": [
+          "issuer",
+          "clientId",
+          "portalResource",
+          "websiteResource",
+          "websiteApiBase"
+        ]
       },
       "ConnectToken": {
         "type": "object",
@@ -16033,6 +16115,109 @@
           "cli"
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/cli/automation/challenge": {
+      "post": {
+        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 10 次（每人）",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationChallengeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationChallenge"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {}
+        ],
+        "x-hsulab-callers": [
+          "anyone"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "automation-challenge",
+            "limit": 10,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
+      }
+    },
+    "/api/v1/cli/config": {
+      "get": {
+        "description": "Public CLI bootstrap: OIDC issuer, the built-in client ID and the resource indicators to request.\n\n**呼叫方式**：不需登入　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliConfig"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {}
+        ],
+        "x-hsulab-callers": [
+          "anyone"
+        ]
       }
     },
     "/api/v1/me": {

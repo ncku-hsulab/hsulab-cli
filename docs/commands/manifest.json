@@ -1034,7 +1034,9 @@
         }
       ],
       "operations": [
-        "GET /api/v1/me"
+        "GET /api/v1/cli/config",
+        "GET /api/v1/me",
+        "POST /api/v1/cli/automation/challenge"
       ]
     },
     {
