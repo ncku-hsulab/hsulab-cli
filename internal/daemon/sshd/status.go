@@ -27,6 +27,8 @@ type StatusSource struct {
 	Lookup func(name string) sysaccount.Presence
 	// Dial checks the sshd port. Nil dials 127.0.0.1:22 with a one second timeout.
 	Dial func() bool
+	// LoginAccounts lists the machine's ordinary login accounts. Nil reads Paths.Root with sysaccount.LoginAccounts.
+	LoginAccounts func() ([]string, error)
 }
 
 // Status reports whether sshd listens, whether host keys exist, and the presence of every account name the
@@ -58,6 +60,16 @@ func (s StatusSource) Status() *controlv1.SshdStatus {
 		}
 		p := lookup(name)
 		st.Accounts = append(st.Accounts, &controlv1.SshAccountPresence{Username: name, Exists: p.Exists, System: p.System})
+	}
+	// The login-account list is a convenience for Portal's choice; an unreadable database reports none (not
+	// reported), so Portal keeps its earlier behavior.
+	logins := s.LoginAccounts
+	if logins == nil {
+		logins = func() ([]string, error) { return sysaccount.LoginAccounts(s.Paths.Root) }
+	}
+	if names, err := logins(); err == nil {
+		st.LoginAccounts = names
+		st.LoginAccountsReported = true
 	}
 	return st
 }
