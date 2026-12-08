@@ -374,7 +374,7 @@ hsulab app sso get grafana                    # issuer, discovery URL, client ID
 hsulab app update grafana --listed --category 監控 --directory-role member
 hsulab app order grafana notebook wiki        # each after the previous in its section (one change per app; reports what moved)
 hsulab app owner candidates grafana           # people and team roles it can be handed to
-hsulab app owner set grafana --person ada     # asks; --role <key|name> hands it to a team role; --none = administrators only
+hsulab app owner set grafana --person ada     # asks; --role <key|name> hands it to a role (every holder manages it; admin = 管理員)
 hsulab app icon set grafana logo.png          # PNG, JPEG or WebP
 hsulab app icon search server                 # 圖示庫 names (Hugeicons free icons, list ships with the CLI)
 hsulab app icon set-preset grafana --icon ServerStackIcon --color 1D5FD1   # glyph on a tile; color with or without #
@@ -400,9 +400,12 @@ break existing integrations: ask first, and expect `recent_login_required` (the 
 rules are changed with `hsulab route …` (it accepts the app slug; `hsulab app route …` is the
 same). There is no per-app role mapping: an SSO app gets the person's roles in `hsulab_roles`.
 
-The owner (負責人) is one person or one team role: everyone holding the role manages the app. An
-owner can hand it only to an active member or a team role they hold (`role_not_held` otherwise);
-only administrators can choose `--none`. A 直接連線 `--upstream` (and `route probe`) takes an IP
+The owner (負責人) is always one person or one role: everyone holding the role manages the app;
+lab apps belong to the admin role (管理員). There is no "no owner". An owner can hand it only to
+an active member or a team role they hold (`role_not_held` otherwise). A self-hosted service and
+the single sign-on app linked to its route are one entry with one owner: `app list` shows the
+linked app in SIGN-IN, either slug works in commands, and handing on one hands on both.
+`app list --mine` is what you own, yourself or through a role. A 直接連線 `--upstream` (and `route probe`) takes an IP
 address or an in-cluster Service `<svc>.<ns>.svc[.cluster.local]`. A Service that doesn't exist yet
 is saved but not served: the CLI says 「找不到叢集內服務」 and the route starts working about 30
 seconds after the Service appears. `blocked_target` means the name resolves somewhere refused

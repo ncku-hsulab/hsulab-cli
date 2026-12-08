@@ -120,7 +120,7 @@ hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --cat
   --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
 hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" \
   --machine gpu-01 --service jupyter            # a machine's service through HsuLab Connect
-hsulab app owner set grafana ada                     # hand it on
+hsulab app owner set grafana --person ada            # hand it on (--role <key|name> for a role)
 hsulab route history notebook                        # who changed what; route revert --to N undoes it
 hsulab user create --username alice --email alice@example.edu --name "Alice Chen" --role member
 ```

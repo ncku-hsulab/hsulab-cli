@@ -26,12 +26,16 @@ const (
 	linkA      = "77777777-7777-4777-8777-777777777777"
 	linkB      = "88888888-8888-4888-8888-888888888888"
 	tokenID    = "99999999-9999-4999-8999-999999999999"
+	ssoID      = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	adminRole  = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 )
 
+const adminOwner = `{"kind":"role","id":"` + adminRole + `","key":"admin","name":"管理員"}`
+
 type call struct {
-	method, path, contentType, ifMatch string
-	body                               map[string]any
-	raw                                []byte
+	method, path, query, contentType, ifMatch string
+	body                                      map[string]any
+	raw                                       []byte
 }
 
 // fakePortal answers by "METHOD path" and records every request. Connect is served under /connect.
@@ -45,7 +49,7 @@ func (p *fakePortal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	raw, _ := io.ReadAll(r.Body)
-	c := call{method: r.Method, path: r.URL.Path, contentType: r.Header.Get("Content-Type"), ifMatch: r.Header.Get("If-Match"), raw: raw}
+	c := call{method: r.Method, path: r.URL.Path, query: r.URL.RawQuery, contentType: r.Header.Get("Content-Type"), ifMatch: r.Header.Get("If-Match"), raw: raw}
 	_ = json.Unmarshal(raw, &c.body)
 	p.calls = append(p.calls, c)
 	w.Header().Set("Content-Type", "application/json")
@@ -79,10 +83,13 @@ const appsJSON = `[
   "managedBy":null,"owner":{"kind":"person","id":"` + adaID + `","name":"Ada"},"iconId":null,"updatedAt":"2026-12-04T00:00:00Z"},
  {"id":"` + grafanaID + `","slug":"grafana","name":"Grafana","type":"OIDC","url":"https://grafana.apps.hsulab.net","enabled":true,"listed":true,
   "roles":["member"],"directoryRoles":["member"],"category":"監控","description":"","sortOrder":0,"oidcClientId":"hsulab-grafana","links":[],"linkable":true,
-  "managedBy":null,"owner":null,"iconId":"` + tokenID + `","updatedAt":"2026-12-04T00:00:00Z"},
+  "managedBy":null,"owner":` + adminOwner + `,"mine":true,"iconId":"` + tokenID + `","updatedAt":"2026-12-04T00:00:00Z"},
  {"id":"` + notebookID + `","slug":"notebook","name":"Notebook","type":"FORWARD_AUTH","url":"https://notebook.apps.hsulab.net","enabled":true,"listed":true,
   "roles":[],"directoryRoles":[],"category":"計算","description":"","sortOrder":0,"oidcClientId":null,"links":[],"linkable":true,
-  "managedBy":"app-route","owner":null,"iconId":null,"updatedAt":"2026-12-04T00:00:00Z"}]`
+  "managedBy":"app-route","owner":` + adminOwner + `,"mine":true,"iconId":null,"ssoApplicationId":"` + ssoID + `","updatedAt":"2026-12-04T00:00:00Z"},
+ {"id":"` + ssoID + `","slug":"notebook-sso","name":"Notebook sign-in","type":"OIDC","url":"https://notebook.apps.hsulab.net","enabled":true,"listed":false,
+  "roles":[],"directoryRoles":[],"category":"計算","description":"","sortOrder":0,"oidcClientId":"hsulab-notebook","links":[],"linkable":false,
+  "managedBy":null,"owner":` + adminOwner + `,"mine":true,"iconId":null,"routeApplicationId":"` + notebookID + `","updatedAt":"2026-12-04T00:00:00Z"}]`
 
 const routeJSON = `{"id":"` + routeID + `","applicationId":"` + notebookID + `","name":"Notebook","hostname":"notebook.apps.hsulab.net","hostnameLabel":"notebook",
  "ingress":"WAN","upstream":null,"machine":{"machineId":"` + machineID + `","service":"jupyter","mode":"AUTO","directCandidate":null},
@@ -206,6 +213,55 @@ func portalURL(t *testing.T, env *cmdtest.Env) string {
 	return cfg.BaseURL
 }
 
+func TestListOneEntryPerApp(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	p := newFake()
+	env := cmdtest.New(t, p, nil)
+	if err := env.Run(NewCmd, "list"); err != nil {
+		t.Fatal(err)
+	}
+	var views []map[string]any
+	if err := json.Unmarshal(env.Out.Bytes(), &views); err != nil {
+		t.Fatal(err)
+	}
+	slugs := []string{}
+	for _, v := range views {
+		slugs = append(slugs, v["slug"].(string))
+		if v["slug"] == "notebook" {
+			if in, _ := v["signIn"].(map[string]any); in["slug"] != "notebook-sso" || in["kind"] != "sso/oidc" {
+				t.Fatalf("notebook's sign-in app: %v", v["signIn"])
+			}
+		}
+	}
+	if strings.Join(slugs, ",") != "wiki,grafana,notebook" {
+		t.Fatalf("the route's sign-in app is folded into its entry: %v", slugs)
+	}
+	env.Factory.Output.Format = "table"
+	if err := env.Run(NewCmd, "list"); err != nil {
+		t.Fatal(err)
+	}
+	out := env.Out.String()
+	if !strings.Contains(out, "SIGN-IN") || !strings.Contains(out, "notebook-sso") || !strings.Contains(out, "role 管理員 (admin)") {
+		t.Fatalf("table:\n%s", out)
+	}
+	// --mine is the Portal's definition: ?owner=me.
+	env.Factory.Output.Format = "json"
+	if err := env.Run(NewCmd, "list", "--mine"); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.sent("GET", appsPath); got[len(got)-1].query != "owner=me" {
+		t.Fatalf("--mine query: %+v", got[len(got)-1])
+	}
+	// The sign-in app is still found by its own slug, and says which entry it belongs to.
+	env.Factory.Output.Format = "table"
+	if err := env.Run(NewCmd, "get", "notebook-sso"); err != nil {
+		t.Fatal(err)
+	}
+	if out := env.Out.String(); !strings.Contains(out, "Part of") || !strings.Contains(out, "notebook") {
+		t.Fatalf("get sign-in app:\n%s", out)
+	}
+}
+
 func TestListShowsKinds(t *testing.T) {
 	p := newFake()
 	env := cmdtest.New(t, p, nil)
@@ -227,7 +283,7 @@ func TestOwnerHandOff(t *testing.T) {
 	defer i18n.Set(i18n.English)()
 	p := newFake()
 	p.answers["GET "+appsPath+"/"+wikiID+"/owner-candidates"] = reply(`{"people":[{"id":"` + adaID + `","name":"Ada","username":"ada"}],
-	 "roles":[{"id":"` + teamID + `","key":"team:0a1b2c3d","name":"影像組","members":3}]}`)
+	 "roles":[{"id":"` + adminRole + `","key":"admin","name":"管理員","members":2},{"id":"` + teamID + `","key":"team:0a1b2c3d","name":"影像組","members":3}]}`)
 	env := cmdtest.New(t, p, nil)
 	if err := env.Run(NewCmd, "owner", "set", "wiki", "--person", "ada"); err == nil || err.Exit != clierr.ExitUsage {
 		t.Fatalf("without a terminal it must ask for --yes: %v", err)
@@ -266,11 +322,21 @@ func TestOwnerHandOff(t *testing.T) {
 	if err := env.Run(NewCmd, "owner", "set", "wiki", "--role", "team:ffffffff", "--yes"); err == nil || err.Exit != clierr.ExitNotFound {
 		t.Fatalf("a role that is not a candidate: %v", err)
 	}
-	if err := env.Run(NewCmd, "owner", "set", "wiki", "--none", "--yes"); err != nil {
+	// There is no "no owner": --none is gone, and an owner flag is required.
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--none", "--yes"); err == nil {
+		t.Fatal("--none must not exist")
+	}
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--yes"); err == nil || err.Exit != clierr.ExitUsage {
+		t.Fatalf("no owner given: %v", err)
+	}
+	if err := env.Run(NewCmd, "owner", "set", "wiki", "--role", "管理員", "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	if patch := p.sent("PATCH", appsPath+"/"+wikiID); len(patch) != 4 || patch[3].body["owner"] != nil {
-		t.Fatalf("none: %v", patch)
+	if o := owner(3); o["roleId"] != adminRole {
+		t.Fatalf("admin role hand-off: %v", o)
+	}
+	if patch := p.sent("PATCH", appsPath+"/"+wikiID); len(patch) != 4 {
+		t.Fatalf("refused flags must not send: %v", patch)
 	}
 	p.answers["PATCH "+appsPath+"/"+wikiID] = func(w http.ResponseWriter, _ call) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -287,8 +353,8 @@ func TestOwnerText(t *testing.T) {
 	var person, role portal.AppOwner
 	_ = person.UnmarshalJSON([]byte(`{"kind":"person","id":"` + adaID + `","name":"Ada"}`))
 	_ = role.UnmarshalJSON([]byte(`{"kind":"role","id":"` + teamID + `","key":"team:0a1b2c3d","name":"影像組"}`))
-	if ownerText(&person) != "Ada" || ownerText(&role) != "team role 影像組 (team:0a1b2c3d)" || ownerText(nil) != "administrators only" {
-		t.Fatalf("%q %q %q", ownerText(&person), ownerText(&role), ownerText(nil))
+	if ownerText(person) != "Ada" || ownerText(role) != "role 影像組 (team:0a1b2c3d)" {
+		t.Fatalf("%q %q", ownerText(person), ownerText(role))
 	}
 }
 

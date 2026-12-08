@@ -646,7 +646,7 @@
         },
         {
           "name": "mine",
-          "usage": "only applications you own",
+          "usage": "only the entries you own, yourself or through a role you hold",
           "default": "false"
         }
       ],
@@ -698,15 +698,10 @@
     },
     {
       "path": "hsulab app owner set",
-      "use": "set \u003capp\u003e (--person \u003cusername|id\u003e | --role \u003ckey|name|id\u003e | --none)",
-      "short": "Hand the application to a person or a team role (--none: administrators only)",
+      "use": "set \u003capp\u003e (--person \u003cusername|id\u003e | --role \u003ckey|name|id\u003e)",
+      "short": "Hand the application to a person or a role (every holder of the role manages it)",
       "aliases": [],
       "flags": [
-        {
-          "name": "none",
-          "usage": "administrators only (administrators can choose this)",
-          "default": "false"
-        },
         {
           "name": "person",
           "usage": "hand it to this person (username or ID)",
@@ -714,7 +709,7 @@
         },
         {
           "name": "role",
-          "usage": "hand it to everyone holding this team role (key such as team:0a1b2c3d, name or ID)",
+          "usage": "hand it to a role, managed by everyone holding it: a team role (key such as team:0a1b2c3d, name or ID) or admin (管理員, administrators)",
           "default": ""
         },
         {

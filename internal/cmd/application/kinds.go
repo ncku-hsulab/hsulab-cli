@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
@@ -66,6 +67,27 @@ type appView struct {
 	Kind  string           `json:"kind"`
 	Via   string           `json:"via,omitempty"`
 	Route *portal.AppRoute `json:"route,omitempty"`
+	// SignIn is a route app's linked single sign-on app, part of the same entry.
+	SignIn *signInApp `json:"signIn,omitempty"`
+}
+
+// signInApp names a route's linked OIDC/SAML app.
+type signInApp struct {
+	ID   openapi_types.UUID `json:"id"`
+	Slug string             `json:"slug"`
+	Kind string             `json:"kind"`
+}
+
+// entries folds each route's linked sign-in app into the route's entry, as 我的應用 lists them:
+// a record whose routeApplicationId names an app in the list is left out.
+func entries(apps []portal.AdminApplication) []portal.AdminApplication {
+	out := make([]portal.AdminApplication, 0, len(apps))
+	for _, a := range apps {
+		if byID(apps, a.RouteApplicationId) == nil {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // routesByApp maps application IDs to the routes that serve them; empty when none is needed or
@@ -92,8 +114,11 @@ func routesByApp(ctx context.Context, f *cmdutil.Factory, apps []portal.AdminApp
 	return out
 }
 
-func view(a portal.AdminApplication, routes map[string]portal.AppRoute) appView {
+func view(a portal.AdminApplication, routes map[string]portal.AppRoute, all []portal.AdminApplication) appView {
 	v := appView{AdminApplication: a, Kind: kindOf(a)}
+	if s := byID(all, a.SsoApplicationId); s != nil {
+		v.SignIn = &signInApp{ID: s.Id, Slug: s.Slug, Kind: kindLabel(*s, nil)}
+	}
 	if r, ok := routes[a.Id.String()]; ok {
 		v.Via = route.Via(r)
 		v.Route = &r
@@ -111,6 +136,11 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `List the applications you can manage (members: the ones they own; administrators: all), with
 their kind: bookmark (書籤), sso/oidc or sso/saml (單一登入應用), hosted/direct (自架服務 ·
 直接連線) or hosted/connect (自架服務 · HsuLab Connect), nas and gateway (前置驗證).
+
+A self-hosted service and the single sign-on app linked to its route are one entry with one
+owner: SIGN-IN (登入) names the linked app, which commands also accept by its own slug.
+--mine lists the entries you own, yourself or through a role you hold, as the Portal counts
+them (administrators manage others without owning them).
 
 --directory lists what you see in 我的應用 instead, with your favorites.`,
 		Example: `  hsulab app list
@@ -133,10 +163,10 @@ their kind: bookmark (書籤), sso/oidc or sso/saml (單一登入應用), hosted
 				return err
 			}
 			routes := routesByApp(cmd.Context(), f, apps)
-			views := make([]appView, 0, len(apps))
-			for _, a := range apps {
+			views := []appView{}
+			for _, a := range entries(apps) {
 				if kind == "" || kindOf(a) == kind {
-					views = append(views, view(a, routes))
+					views = append(views, view(a, routes, apps))
 				}
 			}
 			printer, err := f.Printer()
@@ -144,15 +174,18 @@ their kind: bookmark (書籤), sso/oidc or sso/saml (單一登入應用), hosted
 				return err
 			}
 			return printer.Print(views, func(t *output.Table) {
-				t.Header(msg.T("col_slug"), msg.T("col_name"), msg.T("col_kind"), msg.T("col_category"), msg.T("col_enabled"), msg.T("col_owner"), "ID")
+				t.Header(msg.T("col_slug"), msg.T("col_name"), msg.T("col_kind"), msg.T("col_sign_in"), msg.T("col_category"), msg.T("col_enabled"), msg.T("col_owner"), "ID")
 				for _, v := range views {
-					owner := ownerText(v.Owner)
-					t.Row(v.Slug, v.Name, kindLabel(v.AdminApplication, routes), v.Category, yesNo(v.Enabled), owner, v.Id.String())
+					signIn := "-"
+					if v.SignIn != nil {
+						signIn = v.SignIn.Slug
+					}
+					t.Row(v.Slug, v.Name, kindLabel(v.AdminApplication, routes), signIn, v.Category, yesNo(v.Enabled), ownerText(v.Owner), v.Id.String())
 				}
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&mine, "mine", false, "only applications you own")
+	cmd.Flags().BoolVar(&mine, "mine", false, "only the entries you own, yourself or through a role you hold")
 	cmd.Flags().StringVar(&kind, "kind", "", "only this kind: bookmark, sso, hosted, nas or gateway")
 	cmd.Flags().BoolVar(&directory, "directory", false, "list your directory (我的應用) instead, with favorites")
 	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions(kinds, cobra.ShellCompDirectiveNoFileComp))

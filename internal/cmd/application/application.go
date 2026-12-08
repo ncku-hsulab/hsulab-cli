@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
@@ -36,18 +37,38 @@ func (s service) list(ctx context.Context, mine bool) ([]portal.AdminApplication
 	return apps, s.client.Do(ctx, req, &apps)
 }
 
-// find resolves an application by ID or slug.
+// find resolves an application by ID or slug. A route's sign-in app is found by its own slug
+// too, although lists fold it into the route's entry.
 func (s service) find(ctx context.Context, ref string) (*portal.AdminApplication, error) {
+	a, _, err := s.findIn(ctx, ref)
+	return a, err
+}
+
+// findIn is find that also returns every application it searched.
+func (s service) findIn(ctx context.Context, ref string) (*portal.AdminApplication, []portal.AdminApplication, error) {
 	apps, err := s.list(ctx, false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range apps {
 		if apps[i].Id.String() == ref || apps[i].Slug == ref {
-			return &apps[i], nil
+			return &apps[i], apps, nil
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref)}
+	return nil, nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref)}
+}
+
+// byID finds an application in a list by ID.
+func byID(apps []portal.AdminApplication, id *openapi_types.UUID) *portal.AdminApplication {
+	if id == nil {
+		return nil
+	}
+	for i := range apps {
+		if apps[i].Id == *id {
+			return &apps[i]
+		}
+	}
+	return nil
 }
 
 // NewCmd returns `hsulab app`.
@@ -102,12 +123,13 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			a, err := svc.find(cmd.Context(), args[0])
+			a, all, err := svc.findIn(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
 			routes := routesByApp(cmd.Context(), f, []portal.AdminApplication{*a})
-			v := view(*a, routes)
+			v := view(*a, routes, all)
+			partOf := byID(all, a.RouteApplicationId)
 			printer, err := f.Printer()
 			if err != nil {
 				return err
@@ -119,6 +141,12 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 				t.Field(msg.T("label_url"), a.Url)
 				t.Field(msg.T("label_enabled"), strconv.FormatBool(a.Enabled))
 				t.Field(msg.T("label_owner"), ownerText(a.Owner))
+				if v.SignIn != nil {
+					t.Field(msg.T("label_sign_in_app"), v.SignIn.Slug)
+				}
+				if partOf != nil {
+					t.Field(msg.T("label_part_of"), partOf.Slug)
+				}
 				t.Field(msg.T("label_access_roles"), strings.Join(a.Roles, ", "))
 				t.Field(msg.T("label_listed"), strconv.FormatBool(a.Listed))
 				t.Field(msg.T("label_directory_roles"), strings.Join(a.DirectoryRoles, ", "))

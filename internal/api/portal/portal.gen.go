@@ -3685,12 +3685,15 @@ type AdminApplication struct {
 	Maintenance *ApplicationMaintenance `json:"maintenance"`
 
 	// ManagedBy Owned by the NAS settings or an app route; edit it there.
-	ManagedBy    *AdminApplicationManagedBy `json:"managedBy"`
-	Name         string                     `json:"name"`
-	OidcClientId *string                    `json:"oidcClientId"`
+	ManagedBy *AdminApplicationManagedBy `json:"managedBy"`
 
-	// Owner Who manages the app besides administrators; null means administrators only.
-	Owner *AppOwner `json:"owner"`
+	// Mine 我的應用: the signed-in person owns it, themselves or through a role they hold (administrators manage others without owning them).
+	Mine         bool    `json:"mine"`
+	Name         string  `json:"name"`
+	OidcClientId *string `json:"oidcClientId"`
+
+	// Owner Who owns the app: one person or one role, always one of the two.
+	Owner AppOwner `json:"owner"`
 
 	// RequiresNasAccount Sign-in also needs an active NAS account; the NAS username is preferred_username.
 	RequiresNasAccount bool `json:"requiresNasAccount"`
@@ -3701,7 +3704,7 @@ type AdminApplication struct {
 	// RouteApplicationId A linked OIDC/SAML app: the route's app it belongs to; never listed on its own.
 	RouteApplicationId *openapi_types.UUID `json:"routeApplicationId"`
 
-	// Section category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+	// Section category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
 	Section   AdminApplicationSection `json:"section"`
 	Slug      string                  `json:"slug"`
 	SortOrder int                     `json:"sortOrder"`
@@ -3716,7 +3719,7 @@ type AdminApplication struct {
 // AdminApplicationManagedBy Owned by the NAS settings or an app route; edit it there.
 type AdminApplicationManagedBy string
 
-// AdminApplicationSection category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+// AdminApplicationSection category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
 type AdminApplicationSection string
 
 // AdminApplicationType defines model for AdminApplication.Type.
@@ -3855,7 +3858,7 @@ type AppDirectoryUsers struct {
 	Users      []AppUser `json:"users"`
 }
 
-// AppOwner Who manages the app besides administrators; null means administrators only.
+// AppOwner Who owns the app: one person or one role, always one of the two.
 type AppOwner struct {
 	union json.RawMessage
 }
@@ -3870,7 +3873,7 @@ type AppOwner0 struct {
 // AppOwner0Kind defines model for AppOwner.0.Kind.
 type AppOwner0Kind string
 
-// AppOwner1 Everyone holding this team role manages the app.
+// AppOwner1 Everyone holding this role manages the app; the `admin` role (named 管理員) is the lab's.
 type AppOwner1 struct {
 	Id   openapi_types.UUID `json:"id"`
 	Key  string             `json:"key"`
@@ -4562,10 +4565,10 @@ type DirectoryApplication struct {
 	Maintenance  *ApplicationMaintenance `json:"maintenance"`
 	Name         string                  `json:"name"`
 
-	// Owner Who manages the app besides administrators; null means administrators only.
-	Owner *AppOwner `json:"owner"`
+	// Owner Who owns the app: one person or one role, always one of the two.
+	Owner AppOwner `json:"owner"`
 
-	// Section category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+	// Section category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
 	Section DirectoryApplicationSection `json:"section"`
 	Slug    string                      `json:"slug"`
 
@@ -4575,7 +4578,7 @@ type DirectoryApplication struct {
 	Url       string                   `json:"url"`
 }
 
-// DirectoryApplicationSection category: under its category; member: no category, owned by a member (成員的應用); uncategorized: no category, run by administrators (未分類). Lists show categories, then 成員的應用, then 未分類.
+// DirectoryApplicationSection category: under its category; member: no category, owned by a person or a team role (成員的應用); uncategorized: no category, owned by the admin role (未分類). Lists show categories, then 成員的應用, then 未分類.
 type DirectoryApplicationSection string
 
 // DirectoryApplicationType defines model for DirectoryApplication.Type.
@@ -5566,8 +5569,8 @@ type UpdateApplication struct {
 	} `json:"maintenance"`
 	Name *string `json:"name,omitempty"`
 
-	// Owner A person or a team role. Administrators may choose anyone, any team role or null (administrators only); an owner may choose an active member or a team role they hold, never null.
-	Owner *UpdateApplication_Owner `json:"owner"`
+	// Owner A person or a role; an app always has one. Administrators may choose anyone, any team role or the admin role (the lab's); an owner may choose an active member or a team role they hold. A route's sign-in app and the route change owner together.
+	Owner *UpdateApplication_Owner `json:"owner,omitempty"`
 
 	// RequiresNasAccount Administrators only, OIDC apps other than the NAS app.
 	RequiresNasAccount *bool                     `json:"requiresNasAccount,omitempty"`
@@ -5589,7 +5592,7 @@ type UpdateApplicationOwner1 struct {
 	RoleId openapi_types.UUID `json:"roleId"`
 }
 
-// UpdateApplication_Owner A person or a team role. Administrators may choose anyone, any team role or null (administrators only); an owner may choose an active member or a team role they hold, never null.
+// UpdateApplication_Owner A person or a role; an app always has one. Administrators may choose anyone, any team role or the admin role (the lab's); an owner may choose an active member or a team role they hold. A route's sign-in app and the route change owner together.
 type UpdateApplication_Owner struct {
 	union json.RawMessage
 }
@@ -5816,7 +5819,7 @@ type PostApiV1AdminAppRoutesIdRevert422JSONResponseBody struct {
 
 // GetApiV1AdminAppsParams defines parameters for GetApiV1AdminApps.
 type GetApiV1AdminAppsParams struct {
-	// Owner Only apps the signed-in person owns. Members always get only their own.
+	// Owner 我的應用: only the entries the signed-in person owns, themselves or through a role they hold; a route's sign-in app is part of the route's entry and not listed on its own. Without it administrators get every app and members the ones they own.
 	Owner *GetApiV1AdminAppsParamsOwner `form:"owner,omitempty" json:"owner,omitempty"`
 }
 

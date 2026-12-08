@@ -105,15 +105,18 @@ func newOwnerCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "owner",
 		Short: "See who an application can be handed to, and hand it on (負責人)",
-		Long: `Every application has an owner (負責人): one person, or one team role (everyone holding it
-manages the app). Without one it is managed by administrators only. The owner or an
-administrator hands it on to someone from ` + "`owner candidates`" + `; an owner can pick only a team
-role they hold, and only administrators can make it administrator-managed (--none). Team
-roles are managed with ` + "`hsulab role`" + `.`,
+		Long: `Every application has one owner (負責人): a person, or a role. A role means everyone holding it
+manages the app; the admin role (管理員) is the lab's, and lab apps belong to it. A
+self-hosted service and the single sign-on app linked to its route share one owner: handing
+on either hands on both.
+
+The owner or an administrator hands it on to someone from ` + "`owner candidates`" + `. An owner
+can pick an active member or a team role they hold; administrators can pick anyone, any team
+role or the admin role. Team roles are managed with ` + "`hsulab role`" + `.`,
 		Example: `  hsulab app owner candidates grafana
   hsulab app owner set grafana --person ada
   hsulab app owner set grafana --role team:0a1b2c3d
-  hsulab app owner set grafana --none`,
+  hsulab app owner set grafana --role admin`,
 	}
 	var search string
 	list := &cobra.Command{
@@ -147,36 +150,29 @@ roles are managed with ` + "`hsulab role`" + `.`,
 	list.Flags().StringVar(&search, "query", "", "only people and roles whose name contains this (the Portal lists at most 20 people)")
 	var (
 		person, role string
-		none, yes    bool
+		yes          bool
 	)
 	set := &cobra.Command{
-		Use:   "set <app> (--person <username|id> | --role <key|name|id> | --none)",
-		Short: "Hand the application to a person or a team role (--none: administrators only)",
+		Use:   "set <app> (--person <username|id> | --role <key|name|id>)",
+		Short: "Hand the application to a person or a role (every holder of the role manages it)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			given := 0
-			for _, on := range []bool{person != "", role != "", none} {
-				if on {
-					given++
-				}
-			}
-			if given != 1 {
+			if (person == "") == (role == "") {
 				return clierr.UsageError("%s", msg.T("owner_pick_one"))
 			}
 			svc, a, err := target(cmd, f, args[0])
 			if err != nil {
 				return err
 			}
-			var owner any
-			name := msg.T("owner_admins")
-			switch {
-			case person != "":
+			var owner map[string]string
+			var name string
+			if person != "" {
 				id, label, err := findPerson(cmd.Context(), svc, a, person)
 				if err != nil {
 					return err
 				}
 				owner, name = map[string]string{"personId": id}, label
-			case role != "":
+			} else {
 				id, label, err := findRole(cmd.Context(), svc, a, role)
 				if err != nil {
 					return err
@@ -196,8 +192,7 @@ roles are managed with ` + "`hsulab role`" + `.`,
 		},
 	}
 	set.Flags().StringVar(&person, "person", "", "hand it to this person (username or ID)")
-	set.Flags().StringVar(&role, "role", "", "hand it to everyone holding this team role (key such as team:0a1b2c3d, name or ID)")
-	set.Flags().BoolVar(&none, "none", false, "administrators only (administrators can choose this)")
+	set.Flags().StringVar(&role, "role", "", "hand it to a role, managed by everyone holding it: a team role (key such as team:0a1b2c3d, name or ID) or admin (管理員, administrators)")
 	set.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.AddCommand(list, set)
 	return cmd
@@ -256,7 +251,6 @@ func explainOwnerError(err error, slug string) error {
 		"role_not_held":    msg.T("hint_role_not_held", slug),
 		"owner_not_member": msg.T("hint_candidates", slug),
 		"unknown_owner":    msg.T("hint_unknown_owner", slug),
-		"owner_required":   msg.T("hint_owner_required"),
 	}
 	for code, hint := range hints {
 		if api.IsCode(err, code) {
@@ -268,11 +262,8 @@ func explainOwnerError(err error, slug string) error {
 	return err
 }
 
-// ownerText is the owner as a person reads it: a name, a team role, or administrators only.
-func ownerText(o *portal.AppOwner) string {
-	if o == nil {
-		return msg.T("owner_admins")
-	}
+// ownerText is the owner as a person reads it: a person's name, or a role with its key.
+func ownerText(o portal.AppOwner) string {
 	raw, err := o.MarshalJSON()
 	if err != nil {
 		return ""
@@ -282,8 +273,8 @@ func ownerText(o *portal.AppOwner) string {
 		Name string `json:"name"`
 		Key  string `json:"key"`
 	}
-	if json.Unmarshal(raw, &v) != nil || v.Kind == "" {
-		return msg.T("owner_admins")
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
 	}
 	if v.Kind == "role" {
 		return msg.T("owner_role_text", v.Name, v.Key)

@@ -39,7 +39,7 @@ func (p *fakeSSOApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{`+app+`}`)
 	case r.Method == http.MethodGet && r.URL.Path == appsPath:
 		_, _ = io.WriteString(w, `[{`+app+`,"enabled":`+map[bool]string{false: "false", true: "true"}[p.enabled]+
-			`,"listed":true,"roles":["member"],"directoryRoles":["member"],"sortOrder":0,"oidcClientId":"hsulab-aldine","managedBy":null,"owner":null,"iconId":null,"updatedAt":"2026-12-05T00:00:00Z"}]`)
+			`,"listed":true,"roles":["member"],"directoryRoles":["member"],"sortOrder":0,"oidcClientId":"hsulab-aldine","managedBy":null,"owner":`+adminOwner+`,"mine":true,"iconId":null,"updatedAt":"2026-12-05T00:00:00Z"}]`)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/admin/app-routes":
 		_, _ = io.WriteString(w, `{"routes":[]}`)
 	case r.Method == http.MethodGet && r.URL.Path == appsPath+"/"+aldineID+"/sso":
