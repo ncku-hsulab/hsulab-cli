@@ -182,6 +182,84 @@ func (e ApproveEnrollmentRequestKind) Valid() bool {
 	}
 }
 
+// Defines values for AuthorityAppliedStatus.
+const (
+	AuthorityAppliedStatusAPPLIED AuthorityAppliedStatus = "APPLIED"
+)
+
+// Valid indicates whether the value is a known member of the AuthorityAppliedStatus enum.
+func (e AuthorityAppliedStatus) Valid() bool {
+	switch e {
+	case AuthorityAppliedStatusAPPLIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuthorityChangePreviousOwner.
+const (
+	AuthorityChangePreviousOwnerKeep   AuthorityChangePreviousOwner = "keep"
+	AuthorityChangePreviousOwnerRemove AuthorityChangePreviousOwner = "remove"
+)
+
+// Valid indicates whether the value is a known member of the AuthorityChangePreviousOwner enum.
+func (e AuthorityChangePreviousOwner) Valid() bool {
+	switch e {
+	case AuthorityChangePreviousOwnerKeep:
+		return true
+	case AuthorityChangePreviousOwnerRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuthorityChangeStatus.
+const (
+	AuthorityChangeStatusAPPLIED           AuthorityChangeStatus = "APPLIED"
+	AuthorityChangeStatusCANCELED          AuthorityChangeStatus = "CANCELED"
+	AuthorityChangeStatusDECLINED          AuthorityChangeStatus = "DECLINED"
+	AuthorityChangeStatusPENDINGACCEPTANCE AuthorityChangeStatus = "PENDING_ACCEPTANCE"
+	AuthorityChangeStatusPENDINGSIGNATURE  AuthorityChangeStatus = "PENDING_SIGNATURE"
+)
+
+// Valid indicates whether the value is a known member of the AuthorityChangeStatus enum.
+func (e AuthorityChangeStatus) Valid() bool {
+	switch e {
+	case AuthorityChangeStatusAPPLIED:
+		return true
+	case AuthorityChangeStatusCANCELED:
+		return true
+	case AuthorityChangeStatusDECLINED:
+		return true
+	case AuthorityChangeStatusPENDINGACCEPTANCE:
+		return true
+	case AuthorityChangeStatusPENDINGSIGNATURE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuthorityTargetType.
+const (
+	AuthorityTargetTypeLab  AuthorityTargetType = "lab"
+	AuthorityTargetTypeUser AuthorityTargetType = "user"
+)
+
+// Valid indicates whether the value is a known member of the AuthorityTargetType enum.
+func (e AuthorityTargetType) Valid() bool {
+	switch e {
+	case AuthorityTargetTypeLab:
+		return true
+	case AuthorityTargetTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAccessRequestPermissions.
 const (
 	CreateAccessRequestPermissionsFORWARD CreateAccessRequestPermissions = "FORWARD"
@@ -241,16 +319,16 @@ func (e CreateEnrollmentRequestKind) Valid() bool {
 
 // Defines values for DeleteMachineRequestAccounts.
 const (
-	Keep  DeleteMachineRequestAccounts = "keep"
-	Queue DeleteMachineRequestAccounts = "queue"
+	DeleteMachineRequestAccountsKeep  DeleteMachineRequestAccounts = "keep"
+	DeleteMachineRequestAccountsQueue DeleteMachineRequestAccounts = "queue"
 )
 
 // Valid indicates whether the value is a known member of the DeleteMachineRequestAccounts enum.
 func (e DeleteMachineRequestAccounts) Valid() bool {
 	switch e {
-	case Keep:
+	case DeleteMachineRequestAccountsKeep:
 		return true
-	case Queue:
+	case DeleteMachineRequestAccountsQueue:
 		return true
 	default:
 		return false
@@ -350,6 +428,51 @@ func (e EnrollmentStatus) Valid() bool {
 	case EnrollmentStatusEXPIRED:
 		return true
 	case EnrollmentStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnrollmentApprovalAuthorityType.
+const (
+	EnrollmentApprovalAuthorityTypeLab  EnrollmentApprovalAuthorityType = "lab"
+	EnrollmentApprovalAuthorityTypeUser EnrollmentApprovalAuthorityType = "user"
+)
+
+// Valid indicates whether the value is a known member of the EnrollmentApprovalAuthorityType enum.
+func (e EnrollmentApprovalAuthorityType) Valid() bool {
+	switch e {
+	case EnrollmentApprovalAuthorityTypeLab:
+		return true
+	case EnrollmentApprovalAuthorityTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnrollmentApprovalCapabilities.
+const (
+	EnrollmentApprovalCapabilitiesApprove  EnrollmentApprovalCapabilities = "approve"
+	EnrollmentApprovalCapabilitiesHandover EnrollmentApprovalCapabilities = "handover"
+	EnrollmentApprovalCapabilitiesReduce   EnrollmentApprovalCapabilities = "reduce"
+	EnrollmentApprovalCapabilitiesSign     EnrollmentApprovalCapabilities = "sign"
+	EnrollmentApprovalCapabilitiesViewAll  EnrollmentApprovalCapabilities = "view_all"
+)
+
+// Valid indicates whether the value is a known member of the EnrollmentApprovalCapabilities enum.
+func (e EnrollmentApprovalCapabilities) Valid() bool {
+	switch e {
+	case EnrollmentApprovalCapabilitiesApprove:
+		return true
+	case EnrollmentApprovalCapabilitiesHandover:
+		return true
+	case EnrollmentApprovalCapabilitiesReduce:
+		return true
+	case EnrollmentApprovalCapabilitiesSign:
+		return true
+	case EnrollmentApprovalCapabilitiesViewAll:
 		return true
 	default:
 		return false
@@ -466,16 +589,16 @@ func (e GrantPermissions) Valid() bool {
 
 // Defines values for GranteeType.
 const (
-	Role GranteeType = "role"
-	User GranteeType = "user"
+	GranteeTypeRole GranteeType = "role"
+	GranteeTypeUser GranteeType = "user"
 )
 
 // Valid indicates whether the value is a known member of the GranteeType enum.
 func (e GranteeType) Valid() bool {
 	switch e {
-	case Role:
+	case GranteeTypeRole:
 		return true
-	case User:
+	case GranteeTypeUser:
 		return true
 	default:
 		return false
@@ -617,6 +740,51 @@ func (e MachineTransport) Valid() bool {
 	}
 }
 
+// Defines values for MachineByNameAuthorityType.
+const (
+	MachineByNameAuthorityTypeLab  MachineByNameAuthorityType = "lab"
+	MachineByNameAuthorityTypeUser MachineByNameAuthorityType = "user"
+)
+
+// Valid indicates whether the value is a known member of the MachineByNameAuthorityType enum.
+func (e MachineByNameAuthorityType) Valid() bool {
+	switch e {
+	case MachineByNameAuthorityTypeLab:
+		return true
+	case MachineByNameAuthorityTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MachineByNameCapabilities.
+const (
+	MachineByNameCapabilitiesApprove  MachineByNameCapabilities = "approve"
+	MachineByNameCapabilitiesHandover MachineByNameCapabilities = "handover"
+	MachineByNameCapabilitiesReduce   MachineByNameCapabilities = "reduce"
+	MachineByNameCapabilitiesSign     MachineByNameCapabilities = "sign"
+	MachineByNameCapabilitiesViewAll  MachineByNameCapabilities = "view_all"
+)
+
+// Valid indicates whether the value is a known member of the MachineByNameCapabilities enum.
+func (e MachineByNameCapabilities) Valid() bool {
+	switch e {
+	case MachineByNameCapabilitiesApprove:
+		return true
+	case MachineByNameCapabilitiesHandover:
+		return true
+	case MachineByNameCapabilitiesReduce:
+		return true
+	case MachineByNameCapabilitiesSign:
+		return true
+	case MachineByNameCapabilitiesViewAll:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MachineByNameKind.
 const (
 	MachineByNameKindLAB      MachineByNameKind = "LAB"
@@ -706,19 +874,64 @@ func (e MachineByNameTransport) Valid() bool {
 
 // Defines values for MachineCommandKind.
 const (
-	Remove  MachineCommandKind = "remove"
-	Restart MachineCommandKind = "restart"
-	Update  MachineCommandKind = "update"
+	MachineCommandKindRemove  MachineCommandKind = "remove"
+	MachineCommandKindRestart MachineCommandKind = "restart"
+	MachineCommandKindUpdate  MachineCommandKind = "update"
 )
 
 // Valid indicates whether the value is a known member of the MachineCommandKind enum.
 func (e MachineCommandKind) Valid() bool {
 	switch e {
-	case Remove:
+	case MachineCommandKindRemove:
 		return true
-	case Restart:
+	case MachineCommandKindRestart:
 		return true
-	case Update:
+	case MachineCommandKindUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MachineDetailAuthorityType.
+const (
+	MachineDetailAuthorityTypeLab  MachineDetailAuthorityType = "lab"
+	MachineDetailAuthorityTypeUser MachineDetailAuthorityType = "user"
+)
+
+// Valid indicates whether the value is a known member of the MachineDetailAuthorityType enum.
+func (e MachineDetailAuthorityType) Valid() bool {
+	switch e {
+	case MachineDetailAuthorityTypeLab:
+		return true
+	case MachineDetailAuthorityTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MachineDetailCapabilities.
+const (
+	MachineDetailCapabilitiesApprove  MachineDetailCapabilities = "approve"
+	MachineDetailCapabilitiesHandover MachineDetailCapabilities = "handover"
+	MachineDetailCapabilitiesReduce   MachineDetailCapabilities = "reduce"
+	MachineDetailCapabilitiesSign     MachineDetailCapabilities = "sign"
+	MachineDetailCapabilitiesViewAll  MachineDetailCapabilities = "view_all"
+)
+
+// Valid indicates whether the value is a known member of the MachineDetailCapabilities enum.
+func (e MachineDetailCapabilities) Valid() bool {
+	switch e {
+	case MachineDetailCapabilitiesApprove:
+		return true
+	case MachineDetailCapabilitiesHandover:
+		return true
+	case MachineDetailCapabilitiesReduce:
+		return true
+	case MachineDetailCapabilitiesSign:
+		return true
+	case MachineDetailCapabilitiesViewAll:
 		return true
 	default:
 		return false
@@ -839,6 +1052,24 @@ func (e PolicyHistoryItemSource) Valid() bool {
 	case PolicyHistoryItemSourceLocalReset:
 		return true
 	case PolicyHistoryItemSourceSigned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProposeAuthorityRequestPreviousOwner.
+const (
+	ProposeAuthorityRequestPreviousOwnerKeep   ProposeAuthorityRequestPreviousOwner = "keep"
+	ProposeAuthorityRequestPreviousOwnerRemove ProposeAuthorityRequestPreviousOwner = "remove"
+)
+
+// Valid indicates whether the value is a known member of the ProposeAuthorityRequestPreviousOwner enum.
+func (e ProposeAuthorityRequestPreviousOwner) Valid() bool {
+	switch e {
+	case ProposeAuthorityRequestPreviousOwnerKeep:
+		return true
+	case ProposeAuthorityRequestPreviousOwnerRemove:
 		return true
 	default:
 		return false
@@ -1423,6 +1654,78 @@ type ApproveRequestBody struct {
 	Policy Envelope `json:"policy"`
 }
 
+// AuthorityApplied defines model for AuthorityApplied.
+type AuthorityApplied struct {
+	HeadHash  string                 `json:"headHash"`
+	MachineId openapi_types.UUID     `json:"machineId"`
+	Status    AuthorityAppliedStatus `json:"status"`
+	Version   int64                  `json:"version"`
+}
+
+// AuthorityAppliedStatus defines model for AuthorityApplied.Status.
+type AuthorityAppliedStatus string
+
+// AuthorityChange defines model for AuthorityChange.
+type AuthorityChange struct {
+	AppliedVersion *int64 `json:"appliedVersion"`
+
+	// Challenge The hash of payload (what a signer signs over).
+	Challenge *string            `json:"challenge,omitempty"`
+	CreatedAt *time.Time         `json:"createdAt,omitempty"`
+	DecidedAt *time.Time         `json:"decidedAt"`
+	Id        openapi_types.UUID `json:"id"`
+	MachineId openapi_types.UUID `json:"machineId"`
+
+	// MachineName Only in GET /me/authority-changes.
+	MachineName *string `json:"machineName,omitempty"`
+
+	// OfferHash Hash of the offer without an acceptance: what the target signs.
+	OfferHash string `json:"offerHash"`
+
+	// Payload base64url of the document this step works on, or null in summaries. Before acceptance the offer; from PENDING_SIGNATURE the final version (with the acceptance) a current signer signs.
+	Payload       *string                      `json:"payload"`
+	PrevHash      string                       `json:"prevHash"`
+	PreviousOwner AuthorityChangePreviousOwner `json:"previousOwner"`
+	ProposedBy    struct {
+		Name     *string            `json:"name,omitempty"`
+		UserId   openapi_types.UUID `json:"userId"`
+		Username *string            `json:"username,omitempty"`
+	} `json:"proposedBy"`
+	Signers []SignerChain `json:"signers"`
+
+	// Stale True while the change is open and the machine's head moved after it was made.
+	Stale  bool                  `json:"stale"`
+	Status AuthorityChangeStatus `json:"status"`
+
+	// Target The new authority. A user target names the user by userId, or by username when exactly one directory user has it.
+	Target    AuthorityTarget `json:"target"`
+	UpdatedAt *time.Time      `json:"updatedAt,omitempty"`
+
+	// Version The machine policy version the change would take.
+	Version int64 `json:"version"`
+}
+
+// AuthorityChangePreviousOwner defines model for AuthorityChange.PreviousOwner.
+type AuthorityChangePreviousOwner string
+
+// AuthorityChangeStatus defines model for AuthorityChange.Status.
+type AuthorityChangeStatus string
+
+// AuthorityChangeList defines model for AuthorityChangeList.
+type AuthorityChangeList struct {
+	Items []AuthorityChange `json:"items"`
+}
+
+// AuthorityTarget The new authority. A user target names the user by userId, or by username when exactly one directory user has it.
+type AuthorityTarget struct {
+	Type     AuthorityTargetType `json:"type"`
+	UserId   *openapi_types.UUID `json:"userId,omitempty"`
+	Username *string             `json:"username,omitempty"`
+}
+
+// AuthorityTargetType defines model for AuthorityTarget.Type.
+type AuthorityTargetType string
+
 // ChainProof defines model for ChainProof.
 type ChainProof struct {
 	// Delegation A `hsulab.session-key/1` envelope signed by a Passkey of this chain (PROTOCOL.md 12.3.4).
@@ -1682,12 +1985,24 @@ type EnrollmentApproval struct {
 	Addresses            []string `json:"addresses"`
 	AppliedPolicyVersion *int64   `json:"appliedPolicyVersion"`
 	Arch                 *string  `json:"arch"`
-	AutoUpdate           *bool    `json:"autoUpdate,omitempty"`
+
+	// Authority Who controls the machine now: a user (PERSONAL) or the lab (LAB). Null in limited views (PROTOCOL.md 12.1b).
+	Authority *struct {
+		Type   EnrollmentApprovalAuthorityType `json:"type"`
+		UserId openapi_types.UUID              `json:"userId"`
+	} `json:"authority"`
+	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 
 	// CanSign Full views only. True when the caller's chain is a pinned signer of the machine's current policy.
-	CanSign       *bool   `json:"canSign,omitempty"`
-	DaemonVersion *string `json:"daemonVersion"`
-	Disabled      *bool   `json:"disabled,omitempty"`
+	CanSign *bool `json:"canSign,omitempty"`
+
+	// Capabilities What the caller may do on this machine (PROTOCOL.md 12.1b): view_all (full view), reduce (reduce access, commands, delete), sign (current signer), approve (decide access requests), handover (propose or cancel a change of authority). Always present; empty when the caller has no access. Computed from the caller's access, not stored.
+	Capabilities  *[]EnrollmentApprovalCapabilities `json:"capabilities,omitempty"`
+	DaemonVersion *string                           `json:"daemonVersion"`
+	Disabled      *bool                             `json:"disabled,omitempty"`
+
+	// GenesisBundle The hsulab.enrollment-approval/1 envelope that created the machine (its genesis policy and MACHINE link), exactly as stored. A browser checks the target against it (PROTOCOL.md 12.8). Null when the machine has none. Sent to callers who may log in to the machine (sshd is shown to the same callers).
+	GenesisBundle *Envelope `json:"genesisBundle"`
 
 	// GrantId The grant through which the caller sees this machine: `owner`, `admin`, a grant ID, or null (PROTOCOL.md 12.1, I3).
 	GrantId *string `json:"grantId"`
@@ -1735,13 +2050,16 @@ type EnrollmentApproval struct {
 	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
 
 	// OwnerUsername Full views only. The owner's Portal username ("" when unknown): the default local account for SSH (the same-name account).
-	OwnerUsername  *string         `json:"ownerUsername,omitempty"`
-	PendingCommand *map[string]any `json:"pendingCommand"`
+	OwnerUsername *string `json:"ownerUsername,omitempty"`
+
+	// PendingAuthorityChange The open change of authority, without its document, or null. Null in limited views.
+	PendingAuthorityChange *AuthorityChange `json:"pendingAuthorityChange"`
+	PendingCommand         *map[string]any  `json:"pendingCommand"`
 
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
-	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
+	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views. A current administrator of a lab machine whose policy offers admin logins (sshLogin) is shown SSH here; this list is display only and decides nothing (PROTOCOL.md 12.7).
 	Permissions []EnrollmentApprovalPermissions `json:"permissions"`
 
 	// Policy Summary of the current signed policy. Null when no policy is stored.
@@ -1772,6 +2090,12 @@ type EnrollmentApproval struct {
 	Sshd      *SshdStatus                  `json:"sshd"`
 	Transport *EnrollmentApprovalTransport `json:"transport"`
 }
+
+// EnrollmentApprovalAuthorityType defines model for EnrollmentApproval.Authority.Type.
+type EnrollmentApprovalAuthorityType string
+
+// EnrollmentApprovalCapabilities defines model for EnrollmentApproval.Capabilities.
+type EnrollmentApprovalCapabilities string
 
 // EnrollmentApprovalKind defines model for EnrollmentApproval.Kind.
 type EnrollmentApprovalKind string
@@ -1966,7 +2290,7 @@ type Machine struct {
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
-	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
+	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views. A current administrator of a lab machine whose policy offers admin logins (sshLogin) is shown SSH here; this list is display only and decides nothing (PROTOCOL.md 12.7).
 	Permissions []MachinePermissions `json:"permissions"`
 
 	// PolicyVersion 0 in the limited view that a caller without full access gets.
@@ -2000,12 +2324,24 @@ type MachineByName struct {
 	Addresses            []string `json:"addresses"`
 	AppliedPolicyVersion *int64   `json:"appliedPolicyVersion"`
 	Arch                 *string  `json:"arch"`
-	AutoUpdate           *bool    `json:"autoUpdate,omitempty"`
+
+	// Authority Who controls the machine now: a user (PERSONAL) or the lab (LAB). Null in limited views (PROTOCOL.md 12.1b).
+	Authority *struct {
+		Type   MachineByNameAuthorityType `json:"type"`
+		UserId openapi_types.UUID         `json:"userId"`
+	} `json:"authority"`
+	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 
 	// CanSign Full views only. True when the caller's chain is a pinned signer of the machine's current policy.
-	CanSign       *bool   `json:"canSign,omitempty"`
-	DaemonVersion *string `json:"daemonVersion"`
-	Disabled      *bool   `json:"disabled,omitempty"`
+	CanSign *bool `json:"canSign,omitempty"`
+
+	// Capabilities What the caller may do on this machine (PROTOCOL.md 12.1b): view_all (full view), reduce (reduce access, commands, delete), sign (current signer), approve (decide access requests), handover (propose or cancel a change of authority). Always present; empty when the caller has no access. Computed from the caller's access, not stored.
+	Capabilities  *[]MachineByNameCapabilities `json:"capabilities,omitempty"`
+	DaemonVersion *string                      `json:"daemonVersion"`
+	Disabled      *bool                        `json:"disabled,omitempty"`
+
+	// GenesisBundle The hsulab.enrollment-approval/1 envelope that created the machine (its genesis policy and MACHINE link), exactly as stored. A browser checks the target against it (PROTOCOL.md 12.8). Null when the machine has none. Sent to callers who may log in to the machine (sshd is shown to the same callers).
+	GenesisBundle *Envelope `json:"genesisBundle"`
 
 	// GrantId The grant through which the caller sees this machine: `owner`, `admin`, a grant ID, or null (PROTOCOL.md 12.1, I3).
 	GrantId *string `json:"grantId"`
@@ -2049,13 +2385,16 @@ type MachineByName struct {
 	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
 
 	// OwnerUsername Full views only. The owner's Portal username ("" when unknown): the default local account for SSH (the same-name account).
-	OwnerUsername  *string         `json:"ownerUsername,omitempty"`
-	PendingCommand *map[string]any `json:"pendingCommand"`
+	OwnerUsername *string `json:"ownerUsername,omitempty"`
+
+	// PendingAuthorityChange The open change of authority, without its document, or null. Null in limited views.
+	PendingAuthorityChange *AuthorityChange `json:"pendingAuthorityChange"`
+	PendingCommand         *map[string]any  `json:"pendingCommand"`
 
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
-	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
+	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views. A current administrator of a lab machine whose policy offers admin logins (sshLogin) is shown SSH here; this list is display only and decides nothing (PROTOCOL.md 12.7).
 	Permissions []MachineByNamePermissions `json:"permissions"`
 
 	// Policy Summary of the current signed policy. Null when no policy is stored.
@@ -2086,6 +2425,12 @@ type MachineByName struct {
 	Sshd      *SshdStatus             `json:"sshd"`
 	Transport *MachineByNameTransport `json:"transport"`
 }
+
+// MachineByNameAuthorityType defines model for MachineByName.Authority.Type.
+type MachineByNameAuthorityType string
+
+// MachineByNameCapabilities defines model for MachineByName.Capabilities.
+type MachineByNameCapabilities string
 
 // MachineByNameKind defines model for MachineByName.Kind.
 type MachineByNameKind string
@@ -2122,12 +2467,24 @@ type MachineDetail struct {
 	Addresses            []string `json:"addresses"`
 	AppliedPolicyVersion *int64   `json:"appliedPolicyVersion"`
 	Arch                 *string  `json:"arch"`
-	AutoUpdate           *bool    `json:"autoUpdate,omitempty"`
+
+	// Authority Who controls the machine now: a user (PERSONAL) or the lab (LAB). Null in limited views (PROTOCOL.md 12.1b).
+	Authority *struct {
+		Type   MachineDetailAuthorityType `json:"type"`
+		UserId openapi_types.UUID         `json:"userId"`
+	} `json:"authority"`
+	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 
 	// CanSign Full views only. True when the caller's chain is a pinned signer of the machine's current policy.
-	CanSign       *bool   `json:"canSign,omitempty"`
-	DaemonVersion *string `json:"daemonVersion"`
-	Disabled      *bool   `json:"disabled,omitempty"`
+	CanSign *bool `json:"canSign,omitempty"`
+
+	// Capabilities What the caller may do on this machine (PROTOCOL.md 12.1b): view_all (full view), reduce (reduce access, commands, delete), sign (current signer), approve (decide access requests), handover (propose or cancel a change of authority). Always present; empty when the caller has no access. Computed from the caller's access, not stored.
+	Capabilities  *[]MachineDetailCapabilities `json:"capabilities,omitempty"`
+	DaemonVersion *string                      `json:"daemonVersion"`
+	Disabled      *bool                        `json:"disabled,omitempty"`
+
+	// GenesisBundle The hsulab.enrollment-approval/1 envelope that created the machine (its genesis policy and MACHINE link), exactly as stored. A browser checks the target against it (PROTOCOL.md 12.8). Null when the machine has none. Sent to callers who may log in to the machine (sshd is shown to the same callers).
+	GenesisBundle *Envelope `json:"genesisBundle"`
 
 	// GrantId The grant through which the caller sees this machine: `owner`, `admin`, a grant ID, or null (PROTOCOL.md 12.1, I3).
 	GrantId *string `json:"grantId"`
@@ -2171,13 +2528,16 @@ type MachineDetail struct {
 	OwnerUserId *openapi_types.UUID `json:"ownerUserId,omitempty"`
 
 	// OwnerUsername Full views only. The owner's Portal username ("" when unknown): the default local account for SSH (the same-name account).
-	OwnerUsername  *string         `json:"ownerUsername,omitempty"`
-	PendingCommand *map[string]any `json:"pendingCommand"`
+	OwnerUsername *string `json:"ownerUsername,omitempty"`
+
+	// PendingAuthorityChange The open change of authority, without its document, or null. Null in limited views.
+	PendingAuthorityChange *AuthorityChange `json:"pendingAuthorityChange"`
+	PendingCommand         *map[string]any  `json:"pendingCommand"`
 
 	// PendingRequestCount Full views only, zero unless the caller may decide requests: pending, unexpired access requests.
 	PendingRequestCount *int `json:"pendingRequestCount,omitempty"`
 
-	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views.
+	// Permissions Permissions the caller holds on the machine (VIEW, FORWARD, SSH). Empty for read-only administrator views. A current administrator of a lab machine whose policy offers admin logins (sshLogin) is shown SSH here; this list is display only and decides nothing (PROTOCOL.md 12.7).
 	Permissions []MachineDetailPermissions `json:"permissions"`
 
 	// Policy Summary of the current signed policy. Null when no policy is stored.
@@ -2205,6 +2565,12 @@ type MachineDetail struct {
 	Sshd      *SshdStatus             `json:"sshd"`
 	Transport *MachineDetailTransport `json:"transport"`
 }
+
+// MachineDetailAuthorityType defines model for MachineDetail.Authority.Type.
+type MachineDetailAuthorityType string
+
+// MachineDetailCapabilities defines model for MachineDetail.Capabilities.
+type MachineDetailCapabilities string
 
 // MachineDetailKind defines model for MachineDetail.Kind.
 type MachineDetailKind string
@@ -2423,6 +2789,18 @@ type Problem struct {
 	Type      string  `json:"type"`
 }
 
+// ProposeAuthorityRequest defines model for ProposeAuthorityRequest.
+type ProposeAuthorityRequest struct {
+	// PreviousOwner keep: the old owner becomes a normal grantee with the SSH accounts they hold now (VIEW and FORWARD, SSH when they have an account). remove: the old owner loses every grant and account.
+	PreviousOwner ProposeAuthorityRequestPreviousOwner `json:"previousOwner"`
+
+	// Target The new authority. A user target names the user by userId, or by username when exactly one directory user has it.
+	Target AuthorityTarget `json:"target"`
+}
+
+// ProposeAuthorityRequestPreviousOwner keep: the old owner becomes a normal grantee with the SSH accounts they hold now (VIEW and FORWARD, SSH when they have an account). remove: the old owner loses every grant and account.
+type ProposeAuthorityRequestPreviousOwner string
+
 // Reduction defines model for Reduction.
 type Reduction struct {
 	Id         openapi_types.UUID `json:"id"`
@@ -2446,6 +2824,12 @@ type RegisterSessionKeyRequest struct {
 		CredentialId string `json:"credentialId"`
 		PublicKey    string `json:"publicKey"`
 	} `json:"passkeyRoot,omitempty"`
+}
+
+// RegisterTerminalKeyRequest defines model for RegisterTerminalKeyRequest.
+type RegisterTerminalKeyRequest struct {
+	// Envelope Signed envelope (PROTOCOL.md section 3). The payload is the signed document; `chains` prove signing keys belong to pinned chains (section 3.1).
+	Envelope Envelope `json:"envelope"`
 }
 
 // ResetChainRequest Exactly one of `root` and `chainRoot`.
@@ -2610,6 +2994,7 @@ type SshCertificate struct {
 
 // SshCertificateRequest defines model for SshCertificateRequest.
 type SshCertificateRequest struct {
+	// DeviceKeyId A device key or a terminal key (`TerminalKeyRegistered.id`).
 	DeviceKeyId *openapi_types.UUID `json:"deviceKeyId,omitempty"`
 	MachineId   openapi_types.UUID  `json:"machineId"`
 
@@ -2642,8 +3027,22 @@ type SshdStatus struct {
 	HostKeys bool `json:"hostKeys"`
 
 	// Listening sshd accepts connections on 127.0.0.1:22.
-	Listening  bool       `json:"listening"`
-	ReportedAt *time.Time `json:"reportedAt"`
+	Listening bool `json:"listening"`
+
+	// LoginAccounts The machine's ordinary login accounts (usernames only, sorted, at most 200), for choosing an account in the sheet. Null when the daemon did not list them (an older daemon) or the caller does not manage the machine: the owner, a signer of its policy, and an administrator of a lab machine. A convenience, never an authorization.
+	LoginAccounts *[]string  `json:"loginAccounts"`
+	ReportedAt    *time.Time `json:"reportedAt"`
+}
+
+// TerminalKeyRegistered defines model for TerminalKeyRegistered.
+type TerminalKeyRegistered struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id Pass as `deviceKeyId` to `POST /ssh/certificates`.
+	Id        openapi_types.UUID `json:"id"`
+	KeyId     string             `json:"keyId"`
+	MachineId openapi_types.UUID `json:"machineId"`
+	OpenUntil time.Time          `json:"openUntil"`
 }
 
 // ValidationProblem defines model for ValidationProblem.
@@ -2901,6 +3300,15 @@ type PostAccountConfirmationJSONRequestBody = AccountConfirmationRequest
 // PostAccountRemovalJSONRequestBody defines body for PostAccountRemoval for application/json ContentType.
 type PostAccountRemovalJSONRequestBody = Envelope
 
+// ProposeAuthorityChangeJSONRequestBody defines body for ProposeAuthorityChange for application/json ContentType.
+type ProposeAuthorityChangeJSONRequestBody = ProposeAuthorityRequest
+
+// AcceptMachineAuthorityChangeJSONRequestBody defines body for AcceptMachineAuthorityChange for application/json ContentType.
+type AcceptMachineAuthorityChangeJSONRequestBody = Envelope
+
+// SubmitMachineAuthorityChangeJSONRequestBody defines body for SubmitMachineAuthorityChange for application/json ContentType.
+type SubmitMachineAuthorityChangeJSONRequestBody = Envelope
+
 // CreateMachineCommandJSONRequestBody defines body for CreateMachineCommand for application/json ContentType.
 type CreateMachineCommandJSONRequestBody = MachineCommand
 
@@ -2948,6 +3356,9 @@ type SignSigningRequestJSONRequestBody = SignSigningRequest
 
 // CreateSshCertificateJSONRequestBody defines body for CreateSshCertificate for application/json ContentType.
 type CreateSshCertificateJSONRequestBody = SshCertificateRequest
+
+// RegisterTerminalKeyJSONRequestBody defines body for RegisterTerminalKey for application/json ContentType.
+type RegisterTerminalKeyJSONRequestBody = RegisterTerminalKeyRequest
 
 // AsEd25519Signature returns the union data inside the Envelope_Signatures_Item as a Ed25519Signature
 func (t Envelope_Signatures_Item) AsEd25519Signature() (Ed25519Signature, error) {
@@ -3764,6 +4175,100 @@ type ClientInterface interface {
 	// Corresponds with GET /machines/{id}/activity (the `ListMachineActivity` operationId).
 	ListMachineActivity(ctx context.Context, id Id, params *ListMachineActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMachineAuthorityChanges Recent changes of authority of a machine (current signers only).
+	//
+	// Corresponds with GET /machines/{id}/authority-changes (the `ListMachineAuthorityChanges` operationId).
+	ListMachineAuthorityChanges(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProposeAuthorityChangeWithBody Propose a change of authority (current signers only).
+	//
+	// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+	// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+	// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+	// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+	// by a new proposal. `409 authority_change_pending` while another change is open.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+	ProposeAuthorityChangeWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProposeAuthorityChange Propose a change of authority (current signers only).
+	//
+	// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+	// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+	// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+	// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+	// by a new proposal. `409 authority_change_pending` while another change is open.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+	ProposeAuthorityChange(ctx context.Context, id Id, body ProposeAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMachineAuthorityChange One change of authority. The current signers and its target see it.
+	//
+	// Corresponds with GET /machines/{id}/authority-changes/{cid} (the `GetMachineAuthorityChange` operationId).
+	GetMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptMachineAuthorityChangeWithBody The target accepts the offer with a signature from its own chain.
+	//
+	// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+	// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+	// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+	// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+	// does not match.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+	AcceptMachineAuthorityChangeWithBody(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AcceptMachineAuthorityChange The target accepts the offer with a signature from its own chain.
+	//
+	// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+	// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+	// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+	// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+	// does not match.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+	AcceptMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, body AcceptMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelMachineAuthorityChange Cancel an open change. The proposer or a current signer may.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/cancel (the `CancelMachineAuthorityChange` operationId).
+	CancelMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeclineMachineAuthorityChange The target declines the offer. The proposer is told.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/decline (the `DeclineMachineAuthorityChange` operationId).
+	DeclineMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitMachineAuthorityChangeWithBody A current signer submits the signed final version of a change.
+	//
+	// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+	// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+	// APPLIED in the same transaction. The machine's kind and owner change with it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+	SubmitMachineAuthorityChangeWithBody(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitMachineAuthorityChange A current signer submits the signed final version of a change.
+	//
+	// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+	// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+	// APPLIED in the same transaction. The machine's kind and owner change with it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+	SubmitMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, body SubmitMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateMachineCommandWithBody Ask hsulabd to restart, update or remove itself. Owner or administrator, audited.
 	//
 	// Takes any type of body and a specified content type.
@@ -3978,6 +4483,11 @@ type ClientInterface interface {
 	// Corresponds with GET /machines/{id}/ssh-host-keys (the `GetMachineSshHostKeys` operationId).
 	GetMachineSshHostKeys(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMyAuthorityOffers Machines offered to the caller that wait for their acceptance.
+	//
+	// Corresponds with GET /me/authority-changes (the `ListMyAuthorityOffers` operationId).
+	ListMyAuthorityOffers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PutMountWithBody Turn one service mount of the caller on or off on all of the caller's devices.
 	//
 	// The change is the caller's own preference. It changes the access view of that person on all their devices.
@@ -4187,7 +4697,8 @@ type ClientInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled.
+	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4198,12 +4709,51 @@ type ClientInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled.
+	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /ssh/certificates (the `CreateSshCertificate` operationId).
 	CreateSshCertificate(ctx context.Context, body CreateSshCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterTerminalKeyWithBody Register a browser terminal key for one machine.
+	//
+	// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+	// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+	// user per hour (429 `terminal_key_limit`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+	RegisterTerminalKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterTerminalKey Register a browser terminal key for one machine.
+	//
+	// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+	// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+	// user per hour (429 `terminal_key_limit`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+	RegisterTerminalKey(ctx context.Context, body RegisterTerminalKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeTerminalKey End one of the caller's terminal keys (the tab closed).
+	//
+	// Revokes the key and feeds a device-key revocation, so the relay and the machine close its stream. Idempotent:
+	// an unknown, ended or another user's key also answers 204.
+	//
+	// Corresponds with DELETE /terminal-keys/{keyId} (the `RevokeTerminalKey` operationId).
+	RevokeTerminalKey(ctx context.Context, keyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListDeviceKeys The caller's device and passkey chain.
@@ -4985,6 +5535,200 @@ func (c *Client) ListMachineActivity(ctx context.Context, id Id, params *ListMac
 	return c.Client.Do(req)
 }
 
+// ListMachineAuthorityChanges Recent changes of authority of a machine (current signers only).
+//
+// Corresponds with GET /machines/{id}/authority-changes (the `ListMachineAuthorityChanges` operationId).
+func (c *Client) ListMachineAuthorityChanges(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMachineAuthorityChangesRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProposeAuthorityChangeWithBody Propose a change of authority (current signers only).
+//
+// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+// by a new proposal. `409 authority_change_pending` while another change is open.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+func (c *Client) ProposeAuthorityChangeWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProposeAuthorityChangeRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProposeAuthorityChange Propose a change of authority (current signers only).
+//
+// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+// by a new proposal. `409 authority_change_pending` while another change is open.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+func (c *Client) ProposeAuthorityChange(ctx context.Context, id Id, body ProposeAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProposeAuthorityChangeRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMachineAuthorityChange One change of authority. The current signers and its target see it.
+//
+// Corresponds with GET /machines/{id}/authority-changes/{cid} (the `GetMachineAuthorityChange` operationId).
+func (c *Client) GetMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMachineAuthorityChangeRequest(c.Server, id, cid)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptMachineAuthorityChangeWithBody The target accepts the offer with a signature from its own chain.
+//
+// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+// does not match.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+func (c *Client) AcceptMachineAuthorityChangeWithBody(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptMachineAuthorityChangeRequestWithBody(c.Server, id, cid, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AcceptMachineAuthorityChange The target accepts the offer with a signature from its own chain.
+//
+// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+// does not match.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+func (c *Client) AcceptMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, body AcceptMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAcceptMachineAuthorityChangeRequest(c.Server, id, cid, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelMachineAuthorityChange Cancel an open change. The proposer or a current signer may.
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/cancel (the `CancelMachineAuthorityChange` operationId).
+func (c *Client) CancelMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelMachineAuthorityChangeRequest(c.Server, id, cid)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeclineMachineAuthorityChange The target declines the offer. The proposer is told.
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/decline (the `DeclineMachineAuthorityChange` operationId).
+func (c *Client) DeclineMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeclineMachineAuthorityChangeRequest(c.Server, id, cid)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitMachineAuthorityChangeWithBody A current signer submits the signed final version of a change.
+//
+// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+// APPLIED in the same transaction. The machine's kind and owner change with it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+func (c *Client) SubmitMachineAuthorityChangeWithBody(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitMachineAuthorityChangeRequestWithBody(c.Server, id, cid, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitMachineAuthorityChange A current signer submits the signed final version of a change.
+//
+// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+// APPLIED in the same transaction. The machine's kind and owner change with it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+func (c *Client) SubmitMachineAuthorityChange(ctx context.Context, id Id, cid openapi_types.UUID, body SubmitMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitMachineAuthorityChangeRequest(c.Server, id, cid, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateMachineCommandWithBody Ask hsulabd to restart, update or remove itself. Owner or administrator, audited.
 //
 // Takes any type of body and a specified content type.
@@ -5439,6 +6183,21 @@ func (c *Client) GetMachineSshHostKeys(ctx context.Context, id Id, reqEditors ..
 	return c.Client.Do(req)
 }
 
+// ListMyAuthorityOffers Machines offered to the caller that wait for their acceptance.
+//
+// Corresponds with GET /me/authority-changes (the `ListMyAuthorityOffers` operationId).
+func (c *Client) ListMyAuthorityOffers(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMyAuthorityOffersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PutMountWithBody Turn one service mount of the caller on or off on all of the caller's devices.
 //
 // The change is the caller's own preference. It changes the access view of that person on all their devices.
@@ -5878,7 +6637,8 @@ func (c *Client) GetSshCaPublicKey(ctx context.Context, reqEditors ...RequestEdi
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled.
+// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 //
 // Takes any type of body and a specified content type.
 //
@@ -5899,13 +6659,82 @@ func (c *Client) CreateSshCertificateWithBody(ctx context.Context, contentType s
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled.
+// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /ssh/certificates (the `CreateSshCertificate` operationId).
 func (c *Client) CreateSshCertificate(ctx context.Context, body CreateSshCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateSshCertificateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterTerminalKeyWithBody Register a browser terminal key for one machine.
+//
+// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+// user per hour (429 `terminal_key_limit`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+func (c *Client) RegisterTerminalKeyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterTerminalKeyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterTerminalKey Register a browser terminal key for one machine.
+//
+// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+// user per hour (429 `terminal_key_limit`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+func (c *Client) RegisterTerminalKey(ctx context.Context, body RegisterTerminalKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterTerminalKeyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeTerminalKey End one of the caller's terminal keys (the tab closed).
+//
+// Revokes the key and feeds a device-key revocation, so the relay and the machine close its stream. Idempotent:
+// an unknown, ended or another user's key also answers 204.
+//
+// Corresponds with DELETE /terminal-keys/{keyId} (the `RevokeTerminalKey` operationId).
+func (c *Client) RevokeTerminalKey(ctx context.Context, keyId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeTerminalKeyRequest(c.Server, keyId)
 	if err != nil {
 		return nil, err
 	}
@@ -7079,6 +7908,318 @@ func NewListMachineActivityRequest(server string, id Id, params *ListMachineActi
 	return req, nil
 }
 
+// NewListMachineAuthorityChangesRequest constructs an http.Request for the ListMachineAuthorityChanges method
+func NewListMachineAuthorityChangesRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/machines/" + pathParam0 + "/authority-changes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewProposeAuthorityChangeRequest calls the generic ProposeAuthorityChange builder with application/json body
+func NewProposeAuthorityChangeRequest(server string, id Id, body ProposeAuthorityChangeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewProposeAuthorityChangeRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewProposeAuthorityChangeRequestWithBody constructs an http.Request for the ProposeAuthorityChange method, with any body, and a specified content type
+func NewProposeAuthorityChangeRequestWithBody(server string, id Id, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/machines/" + pathParam0 + "/authority-changes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetMachineAuthorityChangeRequest constructs an http.Request for the GetMachineAuthorityChange method
+func NewGetMachineAuthorityChangeRequest(server string, id Id, cid openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cid", cid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/machines/" + pathParam0 + "/authority-changes/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAcceptMachineAuthorityChangeRequest calls the generic AcceptMachineAuthorityChange builder with application/json body
+func NewAcceptMachineAuthorityChangeRequest(server string, id Id, cid openapi_types.UUID, body AcceptMachineAuthorityChangeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAcceptMachineAuthorityChangeRequestWithBody(server, id, cid, "application/json", bodyReader)
+}
+
+// NewAcceptMachineAuthorityChangeRequestWithBody constructs an http.Request for the AcceptMachineAuthorityChange method, with any body, and a specified content type
+func NewAcceptMachineAuthorityChangeRequestWithBody(server string, id Id, cid openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cid", cid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/machines/" + pathParam0 + "/authority-changes/" + pathParam1 + "/accept"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCancelMachineAuthorityChangeRequest constructs an http.Request for the CancelMachineAuthorityChange method
+func NewCancelMachineAuthorityChangeRequest(server string, id Id, cid openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cid", cid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/machines/" + pathParam0 + "/authority-changes/" + pathParam1 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeclineMachineAuthorityChangeRequest constructs an http.Request for the DeclineMachineAuthorityChange method
+func NewDeclineMachineAuthorityChangeRequest(server string, id Id, cid openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cid", cid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/machines/" + pathParam0 + "/authority-changes/" + pathParam1 + "/decline"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSubmitMachineAuthorityChangeRequest calls the generic SubmitMachineAuthorityChange builder with application/json body
+func NewSubmitMachineAuthorityChangeRequest(server string, id Id, cid openapi_types.UUID, body SubmitMachineAuthorityChangeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSubmitMachineAuthorityChangeRequestWithBody(server, id, cid, "application/json", bodyReader)
+}
+
+// NewSubmitMachineAuthorityChangeRequestWithBody constructs an http.Request for the SubmitMachineAuthorityChange method, with any body, and a specified content type
+func NewSubmitMachineAuthorityChangeRequestWithBody(server string, id Id, cid openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "cid", cid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/machines/" + pathParam0 + "/authority-changes/" + pathParam1 + "/submit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateMachineCommandRequest calls the generic CreateMachineCommand builder with application/json body
 func NewCreateMachineCommandRequest(server string, id Id, body CreateMachineCommandJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -7795,6 +8936,33 @@ func NewGetMachineSshHostKeysRequest(server string, id Id) (*http.Request, error
 	return req, nil
 }
 
+// NewListMyAuthorityOffersRequest constructs an http.Request for the ListMyAuthorityOffers method
+func NewListMyAuthorityOffersRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/authority-changes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPutMountRequest calls the generic PutMount builder with application/json body
 func NewPutMountRequest(server string, machineId openapi_types.UUID, service string, body PutMountJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -8486,6 +9654,80 @@ func NewCreateSshCertificateRequestWithBody(server string, contentType string, b
 	return req, nil
 }
 
+// NewRegisterTerminalKeyRequest calls the generic RegisterTerminalKey builder with application/json body
+func NewRegisterTerminalKeyRequest(server string, body RegisterTerminalKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRegisterTerminalKeyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRegisterTerminalKeyRequestWithBody constructs an http.Request for the RegisterTerminalKey method, with any body, and a specified content type
+func NewRegisterTerminalKeyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terminal-keys"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeTerminalKeyRequest constructs an http.Request for the RevokeTerminalKey method
+func NewRevokeTerminalKeyRequest(server string, keyId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "keyId", keyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terminal-keys/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -8953,6 +10195,108 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /machines/{id}/activity (the `ListMachineActivity` operationId).
 	ListMachineActivityWithResponse(ctx context.Context, id Id, params *ListMachineActivityParams, reqEditors ...RequestEditorFn) (*ListMachineActivityResponse, error)
 
+	// ListMachineAuthorityChangesWithResponse Recent changes of authority of a machine (current signers only).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /machines/{id}/authority-changes (the `ListMachineAuthorityChanges` operationId).
+	ListMachineAuthorityChangesWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListMachineAuthorityChangesResponse, error)
+
+	// ProposeAuthorityChangeWithBodyWithResponse Propose a change of authority (current signers only).
+	//
+	// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+	// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+	// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+	// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+	// by a new proposal. `409 authority_change_pending` while another change is open.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+	ProposeAuthorityChangeWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProposeAuthorityChangeResponse, error)
+
+	// ProposeAuthorityChangeWithResponse Propose a change of authority (current signers only).
+	//
+	// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+	// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+	// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+	// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+	// by a new proposal. `409 authority_change_pending` while another change is open.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+	ProposeAuthorityChangeWithResponse(ctx context.Context, id Id, body ProposeAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*ProposeAuthorityChangeResponse, error)
+
+	// GetMachineAuthorityChangeWithResponse One change of authority. The current signers and its target see it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /machines/{id}/authority-changes/{cid} (the `GetMachineAuthorityChange` operationId).
+	GetMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetMachineAuthorityChangeResponse, error)
+
+	// AcceptMachineAuthorityChangeWithBodyWithResponse The target accepts the offer with a signature from its own chain.
+	//
+	// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+	// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+	// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+	// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+	// does not match.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+	AcceptMachineAuthorityChangeWithBodyWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcceptMachineAuthorityChangeResponse, error)
+
+	// AcceptMachineAuthorityChangeWithResponse The target accepts the offer with a signature from its own chain.
+	//
+	// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+	// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+	// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+	// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+	// does not match.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+	AcceptMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, body AcceptMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*AcceptMachineAuthorityChangeResponse, error)
+
+	// CancelMachineAuthorityChangeWithResponse Cancel an open change. The proposer or a current signer may.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/cancel (the `CancelMachineAuthorityChange` operationId).
+	CancelMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelMachineAuthorityChangeResponse, error)
+
+	// DeclineMachineAuthorityChangeWithResponse The target declines the offer. The proposer is told.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/decline (the `DeclineMachineAuthorityChange` operationId).
+	DeclineMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeclineMachineAuthorityChangeResponse, error)
+
+	// SubmitMachineAuthorityChangeWithBodyWithResponse A current signer submits the signed final version of a change.
+	//
+	// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+	// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+	// APPLIED in the same transaction. The machine's kind and owner change with it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+	SubmitMachineAuthorityChangeWithBodyWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitMachineAuthorityChangeResponse, error)
+
+	// SubmitMachineAuthorityChangeWithResponse A current signer submits the signed final version of a change.
+	//
+	// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+	// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+	// APPLIED in the same transaction. The machine's kind and owner change with it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+	SubmitMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, body SubmitMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitMachineAuthorityChangeResponse, error)
+
 	// CreateMachineCommandWithBodyWithResponse Ask hsulabd to restart, update or remove itself. Owner or administrator, audited.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -9183,6 +10527,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /machines/{id}/ssh-host-keys (the `GetMachineSshHostKeys` operationId).
 	GetMachineSshHostKeysWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*GetMachineSshHostKeysResponse, error)
 
+	// ListMyAuthorityOffersWithResponse Machines offered to the caller that wait for their acceptance.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/authority-changes (the `ListMyAuthorityOffers` operationId).
+	ListMyAuthorityOffersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMyAuthorityOffersResponse, error)
+
 	// PutMountWithBodyWithResponse Turn one service mount of the caller on or off on all of the caller's devices.
 	//
 	// The change is the caller's own preference. It changes the access view of that person on all their devices.
@@ -9410,7 +10761,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled.
+	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -9421,12 +10773,53 @@ type ClientWithResponsesInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled.
+	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /ssh/certificates (the `CreateSshCertificate` operationId).
 	CreateSshCertificateWithResponse(ctx context.Context, body CreateSshCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSshCertificateResponse, error)
+
+	// RegisterTerminalKeyWithBodyWithResponse Register a browser terminal key for one machine.
+	//
+	// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+	// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+	// user per hour (429 `terminal_key_limit`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+	RegisterTerminalKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterTerminalKeyResponse, error)
+
+	// RegisterTerminalKeyWithResponse Register a browser terminal key for one machine.
+	//
+	// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+	// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+	// user per hour (429 `terminal_key_limit`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+	RegisterTerminalKeyWithResponse(ctx context.Context, body RegisterTerminalKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterTerminalKeyResponse, error)
+
+	// RevokeTerminalKeyWithResponse End one of the caller's terminal keys (the tab closed).
+	//
+	// Revokes the key and feeds a device-key revocation, so the relay and the machine close its stream. Idempotent:
+	// an unknown, ended or another user's key also answers 204.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /terminal-keys/{keyId} (the `RevokeTerminalKey` operationId).
+	RevokeTerminalKeyWithResponse(ctx context.Context, keyId string, reqEditors ...RequestEditorFn) (*RevokeTerminalKeyResponse, error)
 }
 
 type ListDeviceKeysResponse struct {
@@ -11584,6 +12977,531 @@ func (r ListMachineActivityResponse) ContentType() string {
 	return ""
 }
 
+type ListMachineAuthorityChangesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthorityChangeList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMachineAuthorityChangesResponse) GetJSON200() *AuthorityChangeList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMachineAuthorityChangesResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMachineAuthorityChangesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMachineAuthorityChangesResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMachineAuthorityChangesResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMachineAuthorityChangesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMachineAuthorityChangesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMachineAuthorityChangesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMachineAuthorityChangesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ProposeAuthorityChangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AuthorityChange
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ProposeAuthorityChangeResponse) GetJSON201() *AuthorityChange {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ProposeAuthorityChangeResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ProposeAuthorityChangeResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ProposeAuthorityChangeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ProposeAuthorityChangeResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ProposeAuthorityChangeResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ProposeAuthorityChangeResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ProposeAuthorityChangeResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ProposeAuthorityChangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProposeAuthorityChangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProposeAuthorityChangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProposeAuthorityChangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMachineAuthorityChangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthorityChange
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMachineAuthorityChangeResponse) GetJSON200() *AuthorityChange {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMachineAuthorityChangeResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetMachineAuthorityChangeResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMachineAuthorityChangeResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMachineAuthorityChangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMachineAuthorityChangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMachineAuthorityChangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMachineAuthorityChangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AcceptMachineAuthorityChangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthorityChange
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AcceptMachineAuthorityChangeResponse) GetJSON200() *AuthorityChange {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AcceptMachineAuthorityChangeResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AcceptMachineAuthorityChangeResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AcceptMachineAuthorityChangeResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r AcceptMachineAuthorityChangeResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AcceptMachineAuthorityChangeResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AcceptMachineAuthorityChangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AcceptMachineAuthorityChangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AcceptMachineAuthorityChangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AcceptMachineAuthorityChangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelMachineAuthorityChangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthorityChange
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelMachineAuthorityChangeResponse) GetJSON200() *AuthorityChange {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CancelMachineAuthorityChangeResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CancelMachineAuthorityChangeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CancelMachineAuthorityChangeResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CancelMachineAuthorityChangeResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CancelMachineAuthorityChangeResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelMachineAuthorityChangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelMachineAuthorityChangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelMachineAuthorityChangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelMachineAuthorityChangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeclineMachineAuthorityChangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthorityChange
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeclineMachineAuthorityChangeResponse) GetJSON200() *AuthorityChange {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeclineMachineAuthorityChangeResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeclineMachineAuthorityChangeResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeclineMachineAuthorityChangeResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeclineMachineAuthorityChangeResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeclineMachineAuthorityChangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeclineMachineAuthorityChangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeclineMachineAuthorityChangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeclineMachineAuthorityChangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SubmitMachineAuthorityChangeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AuthorityApplied
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *VersionConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SubmitMachineAuthorityChangeResponse) GetJSON201() *AuthorityApplied {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SubmitMachineAuthorityChangeResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SubmitMachineAuthorityChangeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SubmitMachineAuthorityChangeResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SubmitMachineAuthorityChangeResponse) GetApplicationproblemJSON409() *VersionConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SubmitMachineAuthorityChangeResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SubmitMachineAuthorityChangeResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SubmitMachineAuthorityChangeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SubmitMachineAuthorityChangeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SubmitMachineAuthorityChangeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SubmitMachineAuthorityChangeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateMachineCommandResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12874,6 +14792,61 @@ func (r GetMachineSshHostKeysResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetMachineSshHostKeysResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMyAuthorityOffersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuthorityChangeList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMyAuthorityOffersResponse) GetJSON200() *AuthorityChangeList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListMyAuthorityOffersResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMyAuthorityOffersResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMyAuthorityOffersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyAuthorityOffersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyAuthorityOffersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyAuthorityOffersResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14213,6 +16186,165 @@ func (r CreateSshCertificateResponse) ContentType() string {
 	return ""
 }
 
+// RegisterTerminalKeyResponse429Headers the declared response headers of an HTTP 429 response for RegisterTerminalKey
+type RegisterTerminalKeyResponse429Headers struct {
+	RetryAfter int
+}
+
+type RegisterTerminalKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TerminalKeyRegistered
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RegisterTerminalKeyResponse429Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RegisterTerminalKeyResponse) GetJSON201() *TerminalKeyRegistered {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RegisterTerminalKeyResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RegisterTerminalKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RegisterTerminalKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RegisterTerminalKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RegisterTerminalKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeTerminalKeyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RevokeTerminalKeyResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeTerminalKeyResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeTerminalKeyResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeTerminalKeyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeTerminalKeyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeTerminalKeyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeTerminalKeyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ListDeviceKeysWithResponse The caller's device and passkey chain.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -14870,6 +17002,168 @@ func (c *ClientWithResponses) ListMachineActivityWithResponse(ctx context.Contex
 	return ParseListMachineActivityResponse(rsp)
 }
 
+// ListMachineAuthorityChangesWithResponse Recent changes of authority of a machine (current signers only).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /machines/{id}/authority-changes (the `ListMachineAuthorityChanges` operationId).
+func (c *ClientWithResponses) ListMachineAuthorityChangesWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListMachineAuthorityChangesResponse, error) {
+	rsp, err := c.ListMachineAuthorityChanges(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMachineAuthorityChangesResponse(rsp)
+}
+
+// ProposeAuthorityChangeWithBodyWithResponse Propose a change of authority (current signers only).
+//
+// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+// by a new proposal. `409 authority_change_pending` while another change is open.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+func (c *ClientWithResponses) ProposeAuthorityChangeWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProposeAuthorityChangeResponse, error) {
+	rsp, err := c.ProposeAuthorityChangeWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProposeAuthorityChangeResponse(rsp)
+}
+
+// ProposeAuthorityChangeWithResponse Propose a change of authority (current signers only).
+//
+// Only the owner of a personal machine, or an administrator of a lab machine, may propose. A lab target needs the caller
+// to be an administrator with a chain (the caller becomes the recorded administrator); a user target needs an active user
+// with a device chain. The offer is the next version with the new kind, owner and signer set, and `previousOwner` decides the old
+// owner's grants. Nothing changes on the machine until the change is applied. A stale open change (the head moved) is cancelled
+// by a new proposal. `409 authority_change_pending` while another change is open.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes (the `ProposeAuthorityChange` operationId).
+func (c *ClientWithResponses) ProposeAuthorityChangeWithResponse(ctx context.Context, id Id, body ProposeAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*ProposeAuthorityChangeResponse, error) {
+	rsp, err := c.ProposeAuthorityChange(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProposeAuthorityChangeResponse(rsp)
+}
+
+// GetMachineAuthorityChangeWithResponse One change of authority. The current signers and its target see it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /machines/{id}/authority-changes/{cid} (the `GetMachineAuthorityChange` operationId).
+func (c *ClientWithResponses) GetMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetMachineAuthorityChangeResponse, error) {
+	rsp, err := c.GetMachineAuthorityChange(ctx, id, cid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMachineAuthorityChangeResponse(rsp)
+}
+
+// AcceptMachineAuthorityChangeWithBodyWithResponse The target accepts the offer with a signature from its own chain.
+//
+// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+// does not match.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+func (c *ClientWithResponses) AcceptMachineAuthorityChangeWithBodyWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AcceptMachineAuthorityChangeResponse, error) {
+	rsp, err := c.AcceptMachineAuthorityChangeWithBody(ctx, id, cid, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptMachineAuthorityChangeResponse(rsp)
+}
+
+// AcceptMachineAuthorityChangeWithResponse The target accepts the offer with a signature from its own chain.
+//
+// The body is a `hsulab.machine-authority-accept/1` envelope signed by a device of the target's chain. Connect checks it
+// against the offer (version, prevHash, offerHash, owner) and the target's pinned chain, then stores it. The machine does
+// not change here: the final version is ready for a current signer, who submits it (POST .../submit). `409
+// authority_change_stale` when the machine's head moved after the offer; `422 authority_not_accepted` when the acceptance
+// does not match.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/accept (the `AcceptMachineAuthorityChange` operationId).
+func (c *ClientWithResponses) AcceptMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, body AcceptMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*AcceptMachineAuthorityChangeResponse, error) {
+	rsp, err := c.AcceptMachineAuthorityChange(ctx, id, cid, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAcceptMachineAuthorityChangeResponse(rsp)
+}
+
+// CancelMachineAuthorityChangeWithResponse Cancel an open change. The proposer or a current signer may.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/cancel (the `CancelMachineAuthorityChange` operationId).
+func (c *ClientWithResponses) CancelMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelMachineAuthorityChangeResponse, error) {
+	rsp, err := c.CancelMachineAuthorityChange(ctx, id, cid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelMachineAuthorityChangeResponse(rsp)
+}
+
+// DeclineMachineAuthorityChangeWithResponse The target declines the offer. The proposer is told.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/decline (the `DeclineMachineAuthorityChange` operationId).
+func (c *ClientWithResponses) DeclineMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeclineMachineAuthorityChangeResponse, error) {
+	rsp, err := c.DeclineMachineAuthorityChange(ctx, id, cid, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeclineMachineAuthorityChangeResponse(rsp)
+}
+
+// SubmitMachineAuthorityChangeWithBodyWithResponse A current signer submits the signed final version of a change.
+//
+// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+// APPLIED in the same transaction. The machine's kind and owner change with it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+func (c *ClientWithResponses) SubmitMachineAuthorityChangeWithBodyWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitMachineAuthorityChangeResponse, error) {
+	rsp, err := c.SubmitMachineAuthorityChangeWithBody(ctx, id, cid, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitMachineAuthorityChangeResponse(rsp)
+}
+
+// SubmitMachineAuthorityChangeWithResponse A current signer submits the signed final version of a change.
+//
+// The envelope payload must be exactly the change's final document (`payload` of GET). The version then goes through the
+// ordinary policy path: every signature, the acceptance (user target) and the head are checked there, and the change is
+// APPLIED in the same transaction. The machine's kind and owner change with it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /machines/{id}/authority-changes/{cid}/submit (the `SubmitMachineAuthorityChange` operationId).
+func (c *ClientWithResponses) SubmitMachineAuthorityChangeWithResponse(ctx context.Context, id Id, cid openapi_types.UUID, body SubmitMachineAuthorityChangeJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitMachineAuthorityChangeResponse, error) {
+	rsp, err := c.SubmitMachineAuthorityChange(ctx, id, cid, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitMachineAuthorityChangeResponse(rsp)
+}
+
 // CreateMachineCommandWithBodyWithResponse Ask hsulabd to restart, update or remove itself. Owner or administrator, audited.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -15244,6 +17538,19 @@ func (c *ClientWithResponses) GetMachineSshHostKeysWithResponse(ctx context.Cont
 	return ParseGetMachineSshHostKeysResponse(rsp)
 }
 
+// ListMyAuthorityOffersWithResponse Machines offered to the caller that wait for their acceptance.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/authority-changes (the `ListMyAuthorityOffers` operationId).
+func (c *ClientWithResponses) ListMyAuthorityOffersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMyAuthorityOffersResponse, error) {
+	rsp, err := c.ListMyAuthorityOffers(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyAuthorityOffersResponse(rsp)
+}
+
 // PutMountWithBodyWithResponse Turn one service mount of the caller on or off on all of the caller's devices.
 //
 // The change is the caller's own preference. It changes the access view of that person on all their devices.
@@ -15609,7 +17916,8 @@ func (c *ClientWithResponses) GetSshCaPublicKeyWithResponse(ctx context.Context,
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled.
+// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15626,7 +17934,8 @@ func (c *ClientWithResponses) CreateSshCertificateWithBodyWithResponse(ctx conte
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled.
+// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
+// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15637,6 +17946,64 @@ func (c *ClientWithResponses) CreateSshCertificateWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseCreateSshCertificateResponse(rsp)
+}
+
+// RegisterTerminalKeyWithBodyWithResponse Register a browser terminal key for one machine.
+//
+// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+// user per hour (429 `terminal_key_limit`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+func (c *ClientWithResponses) RegisterTerminalKeyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterTerminalKeyResponse, error) {
+	rsp, err := c.RegisterTerminalKeyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterTerminalKeyResponse(rsp)
+}
+
+// RegisterTerminalKeyWithResponse Register a browser terminal key for one machine.
+//
+// PROTOCOL.md 12.8. `envelope` is a `hsulab.terminal-key/1` document with one signature: a Passkey of the
+// caller's chain (or the implicit Passkey root of a chain that holds only it), or a live session key of this
+// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
+// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
+// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
+// user per hour (429 `terminal_key_limit`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /terminal-keys (the `RegisterTerminalKey` operationId).
+func (c *ClientWithResponses) RegisterTerminalKeyWithResponse(ctx context.Context, body RegisterTerminalKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterTerminalKeyResponse, error) {
+	rsp, err := c.RegisterTerminalKey(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterTerminalKeyResponse(rsp)
+}
+
+// RevokeTerminalKeyWithResponse End one of the caller's terminal keys (the tab closed).
+//
+// Revokes the key and feeds a device-key revocation, so the relay and the machine close its stream. Idempotent:
+// an unknown, ended or another user's key also answers 204.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /terminal-keys/{keyId} (the `RevokeTerminalKey` operationId).
+func (c *ClientWithResponses) RevokeTerminalKeyWithResponse(ctx context.Context, keyId string, reqEditors ...RequestEditorFn) (*RevokeTerminalKeyResponse, error) {
+	rsp, err := c.RevokeTerminalKey(ctx, keyId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeTerminalKeyResponse(rsp)
 }
 
 // ParseListDeviceKeysResponse parses an HTTP response from a ListDeviceKeysWithResponse call
@@ -17299,6 +19666,426 @@ func ParseListMachineActivityResponse(rsp *http.Response) (*ListMachineActivityR
 	return response, nil
 }
 
+// ParseListMachineAuthorityChangesResponse parses an HTTP response from a ListMachineAuthorityChangesWithResponse call
+func ParseListMachineAuthorityChangesResponse(rsp *http.Response) (*ListMachineAuthorityChangesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMachineAuthorityChangesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthorityChangeList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseProposeAuthorityChangeResponse parses an HTTP response from a ProposeAuthorityChangeWithResponse call
+func ParseProposeAuthorityChangeResponse(rsp *http.Response) (*ProposeAuthorityChangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProposeAuthorityChangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AuthorityChange
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMachineAuthorityChangeResponse parses an HTTP response from a GetMachineAuthorityChangeWithResponse call
+func ParseGetMachineAuthorityChangeResponse(rsp *http.Response) (*GetMachineAuthorityChangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMachineAuthorityChangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthorityChange
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAcceptMachineAuthorityChangeResponse parses an HTTP response from a AcceptMachineAuthorityChangeWithResponse call
+func ParseAcceptMachineAuthorityChangeResponse(rsp *http.Response) (*AcceptMachineAuthorityChangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AcceptMachineAuthorityChangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthorityChange
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelMachineAuthorityChangeResponse parses an HTTP response from a CancelMachineAuthorityChangeWithResponse call
+func ParseCancelMachineAuthorityChangeResponse(rsp *http.Response) (*CancelMachineAuthorityChangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelMachineAuthorityChangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthorityChange
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeclineMachineAuthorityChangeResponse parses an HTTP response from a DeclineMachineAuthorityChangeWithResponse call
+func ParseDeclineMachineAuthorityChangeResponse(rsp *http.Response) (*DeclineMachineAuthorityChangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeclineMachineAuthorityChangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthorityChange
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSubmitMachineAuthorityChangeResponse parses an HTTP response from a SubmitMachineAuthorityChangeWithResponse call
+func ParseSubmitMachineAuthorityChangeResponse(rsp *http.Response) (*SubmitMachineAuthorityChangeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SubmitMachineAuthorityChangeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AuthorityApplied
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest VersionConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateMachineCommandResponse parses an HTTP response from a CreateMachineCommandWithResponse call
 func ParseCreateMachineCommandResponse(rsp *http.Response) (*CreateMachineCommandResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -18336,6 +21123,46 @@ func ParseGetMachineSshHostKeysResponse(rsp *http.Response) (*GetMachineSshHostK
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMyAuthorityOffersResponse parses an HTTP response from a ListMyAuthorityOffersWithResponse call
+func ParseListMyAuthorityOffersResponse(rsp *http.Response) (*ListMyAuthorityOffersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyAuthorityOffersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuthorityChangeList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -19423,6 +22250,144 @@ func ParseCreateSshCertificateResponse(rsp *http.Response) (*CreateSshCertificat
 			headers.RetryAfter = value
 		}
 		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRegisterTerminalKeyResponse parses an HTTP response from a RegisterTerminalKeyWithResponse call
+func ParseRegisterTerminalKeyResponse(rsp *http.Response) (*RegisterTerminalKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RegisterTerminalKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TerminalKeyRegistered
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers RegisterTerminalKeyResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRevokeTerminalKeyResponse parses an HTTP response from a RevokeTerminalKeyWithResponse call
+func ParseRevokeTerminalKeyResponse(rsp *http.Response) (*RevokeTerminalKeyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeTerminalKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
 	}
 
 	return response, nil
