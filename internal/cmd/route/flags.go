@@ -286,4 +286,19 @@ func describeAccess(r portal.AppRoute) string {
 	return strings.Join(parts, " + ")
 }
 
-func routeURL(r portal.AppRoute) string { return "https://" + r.Hostname }
+// routeURL is the route's https address, or "" when it has no host (an INFRA route without a
+// domain comes back with an empty host, or null, which decodes to "").
+func routeURL(r portal.AppRoute) string {
+	if r.Hostname == "" {
+		return ""
+	}
+	return "https://" + r.Hostname
+}
+
+// orDash is the table text for a value the Portal may leave empty.
+func orDash(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return s
+}

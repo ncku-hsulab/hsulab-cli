@@ -225,9 +225,17 @@ func listDirectory(cmd *cobra.Command, f *cmdutil.Factory) error {
 			if a.Favorite {
 				fav = "★"
 			}
-			t.Row(a.Slug, a.Name, a.Category, fav, a.Url)
+			t.Row(a.Slug, a.Name, a.Category, fav, orDash(a.Url))
 		}
 	})
+}
+
+// orDash is the table text for a value the Portal may leave empty.
+func orDash(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return s
 }
 
 func contains(values []string, v string) bool {

@@ -4803,6 +4803,10 @@ type GatewaySync struct {
 		Code    string             `json:"code"`
 		RouteId openapi_types.UUID `json:"routeId"`
 	} `json:"notServed"`
+	Warnings []struct {
+		Code    string             `json:"code"`
+		RouteId openapi_types.UUID `json:"routeId"`
+	} `json:"warnings"`
 }
 
 // GuestList defines model for GuestList.
@@ -5143,6 +5147,51 @@ type PasskeyProvider struct {
 
 // PasskeyProviderKind defines model for PasskeyProvider.Kind.
 type PasskeyProviderKind string
+
+// PersonalPrefix defines model for PersonalPrefix.
+type PersonalPrefix struct {
+	Prefix    string   `json:"prefix"`
+	Routes    int      `json:"routes"`
+	Suffixes  []string `json:"suffixes"`
+	Wildcards []string `json:"wildcards"`
+}
+
+// PersonalPrefixChange defines model for PersonalPrefixChange.
+type PersonalPrefixChange struct {
+	// ExpectedPrefix A DNS label: a-z, 0-9 and inner dashes, at most 63 characters.
+	ExpectedPrefix string `json:"expectedPrefix"`
+
+	// Prefix A DNS label: a-z, 0-9 and inner dashes, at most 63 characters.
+	Prefix string `json:"prefix"`
+}
+
+// PersonalPrefixChanged defines model for PersonalPrefixChanged.
+type PersonalPrefixChanged struct {
+	From    string `json:"from"`
+	Prefix  string `json:"prefix"`
+	Receipt struct {
+		Change        *int `json:"change"`
+		ConfigVersion *int `json:"configVersion"`
+		Generation    int  `json:"generation"`
+	} `json:"receipt"`
+	Routes []struct {
+		Hostname    string             `json:"hostname"`
+		Id          openapi_types.UUID `json:"id"`
+		NewHostname string             `json:"newHostname"`
+	} `json:"routes"`
+}
+
+// PersonalPrefixPreview defines model for PersonalPrefixPreview.
+type PersonalPrefixPreview struct {
+	From    string  `json:"from"`
+	Problem *string `json:"problem"`
+	Routes  []struct {
+		Hostname    string             `json:"hostname"`
+		Id          openapi_types.UUID `json:"id"`
+		NewHostname string             `json:"newHostname"`
+	} `json:"routes"`
+	To string `json:"to"`
+}
 
 // PreviewProxyRouteDraft defines model for PreviewProxyRouteDraft.
 type PreviewProxyRouteDraft struct {
@@ -6051,6 +6100,12 @@ type GetApiV1AdminUsersParamsPasskey string
 // GetApiV1AdminUsersParamsSort defines parameters for GetApiV1AdminUsers.
 type GetApiV1AdminUsersParamsSort string
 
+// GetApiV1AdminUsersIdPersonalPrefixPreviewParams defines parameters for GetApiV1AdminUsersIdPersonalPrefixPreview.
+type GetApiV1AdminUsersIdPersonalPrefixPreviewParams struct {
+	// Prefix A DNS label: a-z, 0-9 and inner dashes, at most 63 characters.
+	Prefix string `form:"prefix" json:"prefix"`
+}
+
 // GetApiV1AppsMe401JSONResponseBodyError defines model for GetApiV1AppsMe401JSONResponseBody.Error.
 type GetApiV1AppsMe401JSONResponseBodyError string
 
@@ -6141,6 +6196,12 @@ type PutApiV1MeNasPasswordVaultJSONBody_Credential struct {
 	Response               PutApiV1MeNasPasswordVaultJSONBody_Credential_Response `json:"response"`
 	Type                   PutApiV1MeNasPasswordVaultJSONBodyCredentialType       `json:"type"`
 	AdditionalProperties   map[string]any                                         `json:"-"`
+}
+
+// GetApiV1MePersonalPrefixPreviewParams defines parameters for GetApiV1MePersonalPrefixPreview.
+type GetApiV1MePersonalPrefixPreviewParams struct {
+	// Prefix A DNS label: a-z, 0-9 and inner dashes, at most 63 characters.
+	Prefix string `form:"prefix" json:"prefix"`
 }
 
 // PatchApiV1MePushSubscriptionsIdJSONBody defines body for PatchApiV1MePushSubscriptionsId for application/json ContentType.
@@ -6281,6 +6342,9 @@ type PostApiV1AdminUsersIdEmailJSONRequestBody = EmailChangeRequest
 // PostApiV1AdminUsersIdMfaResetJSONRequestBody defines body for PostApiV1AdminUsersIdMfaReset for application/json ContentType.
 type PostApiV1AdminUsersIdMfaResetJSONRequestBody = ResetMfa
 
+// PatchApiV1AdminUsersIdPersonalPrefixJSONRequestBody defines body for PatchApiV1AdminUsersIdPersonalPrefix for application/json ContentType.
+type PatchApiV1AdminUsersIdPersonalPrefixJSONRequestBody = PersonalPrefixChange
+
 // PatchApiV1AdminUsersIdUsernameJSONRequestBody defines body for PatchApiV1AdminUsersIdUsername for application/json ContentType.
 type PatchApiV1AdminUsersIdUsernameJSONRequestBody = ChangeUsername
 
@@ -6337,6 +6401,9 @@ type PutApiV1MeOnboardingJSONRequestBody = SaveOnboarding
 
 // PatchApiV1MePasskeysIdJSONRequestBody defines body for PatchApiV1MePasskeysId for application/json ContentType.
 type PatchApiV1MePasskeysIdJSONRequestBody = RenamePasskey
+
+// PatchApiV1MePersonalPrefixJSONRequestBody defines body for PatchApiV1MePersonalPrefix for application/json ContentType.
+type PatchApiV1MePersonalPrefixJSONRequestBody = PersonalPrefixChange
 
 // PostApiV1MePushSubscriptionsJSONRequestBody defines body for PostApiV1MePushSubscriptions for application/json ContentType.
 type PostApiV1MePushSubscriptionsJSONRequestBody = PushSubscribe

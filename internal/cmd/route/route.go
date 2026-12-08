@@ -183,7 +183,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 			return printer.Print(overview, func(t *output.Table) {
 				t.Header(msg.T("col_hostname"), msg.T("col_zone"), msg.T("col_upstream"), msg.T("col_access"), msg.T("col_ingress"), msg.T("col_enabled"), "ID")
 				for _, r := range overview.Routes {
-					t.Row(r.Hostname, zoneText(r), UpstreamText(r),
+					t.Row(orDash(r.Hostname), zoneText(r), UpstreamText(r),
 						describeAccess(r), strings.ToLower(string(r.Ingress)), strconv.FormatBool(r.Enabled), r.Id.String())
 				}
 			})
@@ -214,7 +214,7 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			return printer.Print(r, func(t *output.Table) {
 				t.Field(msg.T("label_name"), r.Name)
-				t.Field(msg.T("label_url"), routeURL(*r))
+				t.Field(msg.T("label_url"), orDash(routeURL(*r)))
 				t.Field(msg.T("label_zone"), zoneText(*r))
 				t.Field(msg.T("label_upstream"), UpstreamText(*r))
 				t.Field(msg.T("label_access"), describeAccess(*r))

@@ -3735,6 +3735,25 @@
                 "code"
               ]
             }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "routeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "routeId",
+                "code"
+              ]
+            }
           }
         },
         "required": [
@@ -3743,7 +3762,8 @@
           "configAt",
           "generation",
           "agents",
-          "notServed"
+          "notServed",
+          "warnings"
         ]
       },
       "GuestList": {
@@ -4764,6 +4784,171 @@
         "required": [
           "name",
           "kind"
+        ]
+      },
+      "PersonalPrefix": {
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": "string"
+          },
+          "suffixes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "wildcards": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "routes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "prefix",
+          "suffixes",
+          "wildcards",
+          "routes"
+        ]
+      },
+      "PersonalPrefixChange": {
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+            "description": "A DNS label: a-z, 0-9 and inner dashes, at most 63 characters."
+          },
+          "expectedPrefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+            "description": "A DNS label: a-z, 0-9 and inner dashes, at most 63 characters."
+          }
+        },
+        "required": [
+          "prefix",
+          "expectedPrefix"
+        ],
+        "additionalProperties": false
+      },
+      "PersonalPrefixChanged": {
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                },
+                "newHostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname",
+                "newHostname"
+              ]
+            }
+          },
+          "receipt": {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "configVersion": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "generation": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "change",
+              "configVersion",
+              "generation"
+            ]
+          }
+        },
+        "required": [
+          "prefix",
+          "from",
+          "routes",
+          "receipt"
+        ]
+      },
+      "PersonalPrefixPreview": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "hostname": {
+                  "type": "string"
+                },
+                "newHostname": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "hostname",
+                "newHostname"
+              ]
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "problem",
+          "routes"
         ]
       },
       "PreviewProxyRouteDraft": {
@@ -17035,6 +17220,286 @@
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）"
       }
     },
+    "/api/v1/admin/users/{id}/personal-prefix": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPrefix"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      },
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalPrefixChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPrefixChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/admin/users/{id}/personal-prefix/preview": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+              "description": "A DNS label: a-z, 0-9 and inner dashes, at most 63 characters."
+            },
+            "required": true,
+            "description": "A DNS label: a-z, 0-9 and inner dashes, at most 63 characters.",
+            "name": "prefix",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPrefixPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
     "/api/v1/admin/users/{id}/security": {
       "get": {
         "parameters": [
@@ -21128,6 +21593,229 @@
           "cli"
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/me/personal-prefix": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPrefix"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "profile:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "profile:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限"
+      },
+      "patch": {
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalPrefixChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPrefixChanged"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
+      }
+    },
+    "/api/v1/me/personal-prefix/preview": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+              "description": "A DNS label: a-z, 0-9 and inner dashes, at most 63 characters."
+            },
+            "required": true,
+            "description": "A DNS label: a-z, 0-9 and inner dashes, at most 63 characters.",
+            "name": "prefix",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPrefixPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "profile:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "profile:read",
+        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`profile:read`）　**限流**：不限"
       }
     },
     "/api/v1/me/push-subscriptions": {

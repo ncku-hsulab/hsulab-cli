@@ -189,6 +189,9 @@ var PortalExceptions = []Exception{
 	{"POST /api/v1/me/access-tokens/{id}/revoke-previous", "not yet in CLI: pending, Portal signin-ux"},
 	{"POST /api/v1/admin/access-tokens/{id}/revoke-previous", "not yet in CLI: pending, Portal signin-ux (hsulab app token rotate covers rotation)"},
 	{"POST /api/v1/admin/app-routes/{id}/service-tokens/{tokenId}/revoke-previous", "not yet in CLI: pending, Portal signin-ux (hsulab route tokens rotate covers rotation)"},
+	// Personal addresses (個人網址): the Portal feature exists, the CLI does not implement it yet.
+	{"* /api/v1/me/personal-prefix*", "pending: 個人網址 (personal address prefix) has no CLI command yet (Portal contract sync 2026-12-08)"},
+	{"* /api/v1/admin/users/{id}/personal-prefix*", "pending: 個人網址 (personal address prefix) has no CLI command yet (Portal contract sync 2026-12-08)"},
 	// Administration of people, outside apps.
 	{"* /api/v1/admin/users/{id}/email", "not in CLI scope (2026-12-04 decision): admin user management outside apps"},
 	{"PATCH /api/v1/admin/users/{id}/username", "not in CLI scope (2026-12-04 decision): admin user management outside apps"},
