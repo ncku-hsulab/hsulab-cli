@@ -106,7 +106,8 @@ func newOwnerCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "owner",
 		Short: "See who an application can be handed to, and hand it on (負責人)",
 		Long: `Every application has one owner (負責人): a person, or a role. A role means everyone holding it
-manages the app; the admin role (管理員) is the lab's, and lab apps belong to it. A
+manages the app; the admin role (管理員) is the lab's. A new app is its creator's,
+administrators' too, until it is handed on. A
 self-hosted service and the single sign-on app linked to its route share one owner: handing
 on either hands on both.
 

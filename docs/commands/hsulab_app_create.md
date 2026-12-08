@@ -26,10 +26,10 @@ Create an application of one of the Portal's three kinds:
 --access roles). 顯示在應用目錄 (--listed), 類別 (--category) and --directory-role place it in
 the app directory; 位置 is set with hsulab app order.
 
-A hosted app is your own service by default (--zone member, under your personal prefix, owned by
-you), administrators included; administrators choose --zone lab or infra for the lab's apps,
-which belong to the admin role (管理員). A bookmark or SSO app is yours, or the admin role's when
-an administrator creates it. Hand it on with `hsulab app owner set`.
+Whatever you create is yours, administrators included: a hosted app is your own service by
+default (--zone member, under your personal prefix) and a bookmark or SSO app is owned by you.
+Administrators choose --zone lab or infra for the lab's apps and can hand any app to a person or
+the admin role (管理員) afterwards with `hsulab app owner set`.
 
 A new application may start disabled (an SSO app always does: every sign-in fails until it is
 enabled). The result shows its status and, while disabled, the next step: for an SSO app
