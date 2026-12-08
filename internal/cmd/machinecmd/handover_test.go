@@ -338,3 +338,36 @@ func TestHandoverTargetParsing(t *testing.T) {
 		t.Fatalf("username target: %+v", byName)
 	}
 }
+
+// TestHandoverListAndEndings covers list (offers and open changes on machines), decline and cancel.
+func TestHandoverListAndEndings(t *testing.T) {
+	offer := hvDoc(t, "PERSONAL", hvSelfID, "user", hvSelfID, nil)
+	open := hvChange(hvChangeID, "PENDING_ACCEPTANCE", map[string]any{"type": "user", "username": "ada"}, nil, "sha256:offer")
+	p := &fakeHandover{change: open, offers: []map[string]any{hvChange(hvChangeID, "PENDING_ACCEPTANCE", map[string]any{"type": "user", "userId": hvSelfID}, offer, "sha256:offer")}}
+	env := setupHandover(t, p)
+	if err := env.Run(newHandoverCmd, "list"); err != nil {
+		t.Fatalf("list: %v\n%s", err, env.ErrOut)
+	}
+	var rows []struct {
+		ID   string `json:"id"`
+		Role string `json:"role"`
+	}
+	if err := json.Unmarshal(env.Out.Bytes(), &rows); err != nil {
+		t.Fatalf("list output: %v\n%s", err, env.Out)
+	}
+	if len(rows) != 2 || rows[0].ID != hvChangeID || rows[1].ID != hvChangeID {
+		t.Fatalf("want the offer and the open change on the machine, got %+v", rows)
+	}
+	if err := env.Run(newHandoverCmd, "decline", hvChangeID); err != nil {
+		t.Fatalf("decline: %v\n%s", err, env.ErrOut)
+	}
+	if !p.declined {
+		t.Fatal("decline did not reach Connect")
+	}
+	if err := env.Run(newHandoverCmd, "cancel", hvChangeID[:8]); err != nil {
+		t.Fatalf("cancel: %v\n%s", err, env.ErrOut)
+	}
+	if !p.canceled {
+		t.Fatal("cancel did not reach Connect")
+	}
+}
