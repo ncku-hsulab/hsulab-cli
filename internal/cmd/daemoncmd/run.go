@@ -36,6 +36,15 @@ var Verifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"htt
 // verifierFor returns the WebAuthn expectation for a Portal origin, stored at install. The RP ID is the origin's
 // host (production: portal.hsulab.net), so a policy signed for another RP ID is refused by the policy store.
 // An empty origin is production. Plain http is accepted only for a loopback host (a local development Portal).
+// portalOriginOf is the Portal origin a daemon trusts: the configured one, or production when empty (the
+// install contract; daemons enrolled before 0.1.25 never stored one).
+func portalOriginOf(origin string) string {
+	if origin == "" {
+		return Verifier.Origins[0]
+	}
+	return origin
+}
+
 func verifierFor(origin string) (policy.Verifier, error) {
 	if origin == "" {
 		return Verifier, nil
@@ -96,7 +105,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	// Portal's stream keys come from the Portal origin this machine was installed with, never from the relay (H2).
 	keysClient := &http.Client{Timeout: time.Minute}
 	fetchPortalKeys := func(ctx context.Context) ([]directory.JWK, error) {
-		return directory.FetchStreamKeys(ctx, keysClient, settings.Get().PortalOrigin)
+		return directory.FetchStreamKeys(ctx, keysClient, portalOriginOf(settings.Get().PortalOrigin))
 	}
 	store.SetDirectory(dirCache)
 	dialer, err := newDialer(layout.StateDir)
