@@ -3152,6 +3152,39 @@ func (e UserStatus) Valid() bool {
 	}
 }
 
+// Defines values for UserDeletedOk.
+const (
+	UserDeletedOkTrue UserDeletedOk = true
+)
+
+// Valid indicates whether the value is a known member of the UserDeletedOk enum.
+func (e UserDeletedOk) Valid() bool {
+	switch e {
+	case UserDeletedOkTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserDeletionUserKind.
+const (
+	UserDeletionUserKindAUTOMATION UserDeletionUserKind = "AUTOMATION"
+	UserDeletionUserKindPERSON     UserDeletionUserKind = "PERSON"
+)
+
+// Valid indicates whether the value is a known member of the UserDeletionUserKind enum.
+func (e UserDeletionUserKind) Valid() bool {
+	switch e {
+	case UserDeletionUserKindAUTOMATION:
+		return true
+	case UserDeletionUserKindPERSON:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserListItemKind.
 const (
 	UserListItemKindAUTOMATION UserListItemKind = "AUTOMATION"
@@ -5709,6 +5742,57 @@ type UserNasTier string
 
 // UserStatus defines model for User.Status.
 type UserStatus string
+
+// UserDeleted defines model for UserDeleted.
+type UserDeleted struct {
+	AppsHandedOver      int           `json:"appsHandedOver"`
+	MailboxesHandedOver int           `json:"mailboxesHandedOver"`
+	NasQueued           bool          `json:"nasQueued"`
+	Ok                  UserDeletedOk `json:"ok"`
+}
+
+// UserDeletedOk defines model for UserDeleted.Ok.
+type UserDeletedOk bool
+
+// UserDeletion defines model for UserDeletion.
+type UserDeletion struct {
+	AccessTokens  int `json:"accessTokens"`
+	Announcements int `json:"announcements"`
+	ApiTokens     int `json:"apiTokens"`
+	Apps          []struct {
+		Hostname   *string            `json:"hostname"`
+		Id         openapi_types.UUID `json:"id"`
+		MemberZone bool               `json:"memberZone"`
+		Name       string             `json:"name"`
+		Slug       string             `json:"slug"`
+	} `json:"apps"`
+	AutomationKeys int `json:"automationKeys"`
+	Machines       int `json:"machines"`
+	Mailboxes      []struct {
+		Address string             `json:"address"`
+		Id      openapi_types.UUID `json:"id"`
+		Label   string             `json:"label"`
+	} `json:"mailboxes"`
+	Nas *struct {
+		Username string `json:"username"`
+	} `json:"nas"`
+	Passkeys        int      `json:"passkeys"`
+	PushDevices     int      `json:"pushDevices"`
+	Roles           []string `json:"roles"`
+	Self            bool     `json:"self"`
+	Sessions        int      `json:"sessions"`
+	SharedMailboxes int      `json:"sharedMailboxes"`
+	SignInLinks     []string `json:"signInLinks"`
+	User            struct {
+		DisplayName string               `json:"displayName"`
+		Id          openapi_types.UUID   `json:"id"`
+		Kind        UserDeletionUserKind `json:"kind"`
+		Username    string               `json:"username"`
+	} `json:"user"`
+}
+
+// UserDeletionUserKind defines model for UserDeletion.User.Kind.
+type UserDeletionUserKind string
 
 // UserListItem defines model for UserListItem.
 type UserListItem struct {

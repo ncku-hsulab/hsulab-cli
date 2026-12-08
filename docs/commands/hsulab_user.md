@@ -19,6 +19,7 @@ Manage Portal accounts and roles (administrators)
 
 * [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
 * [hsulab user create](hsulab_user_create.md)	 - Create an account and send its activation invitation
+* [hsulab user delete](hsulab_user_delete.md)	 - Delete an account, after showing everything it takes with it
 * [hsulab user disable](hsulab_user_disable.md)	 - Disable an account and end its sessions
 * [hsulab user enable](hsulab_user_enable.md)	 - Re-enable a disabled account
 * [hsulab user get](hsulab_user_get.md)	 - Show one account

@@ -61,7 +61,7 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	}
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newCreateCmd(f), newUpdateCmd(f),
 		newStatusCmd(f, "disable", "DISABLED"), newStatusCmd(f, "enable", "ACTIVE"),
-		newInviteCmd(f), newSecurityCmd(f), newResetMFACmd(f))
+		newInviteCmd(f), newSecurityCmd(f), newResetMFACmd(f), newDeleteCmd(f))
 	return cmd
 }
 

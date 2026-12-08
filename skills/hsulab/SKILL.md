@@ -26,7 +26,7 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
    - letting external people in: `--externals`, `--access external`, `route externals allow`,
      `route guests add` (`--invite` emails them), `route requests approve`;
    - access changes: `--access public`, roles, `--allow`, path `--rule`s, `user update` roles or
-     `--nas`, `user disable|enable|reset-mfa`, `user create` (sends an invitation email);
+     `--nas`, `user disable|enable|reset-mfa`, `user delete`, `user create` (sends an invitation email);
    - SSO changes: `app sso set-oidc|set-saml|secret|rotate|revoke`, `route sso link|unlink`,
      `app create --kind sso` with `--redirect-uri` or `--metadata`;
    - handing an app on (`app owner set`), `route revert`, `route sign-out-all`, and creating,
@@ -453,6 +453,11 @@ hsulab user update alice --add-role website:editor
 `user create` and `user invite` send email. `--role` on `update` replaces all roles; prefer
 `--add-role` / `--remove-role`. `disable`, `enable` and `reset-mfa --reason …` end sessions or
 force re-enrolment: describe the effect and get an OK first.
+`user delete` removes the account, its Passkeys and sessions, and hands its apps and mailboxes
+to the administrators; the NAS account goes too. It shows the Portal's preview first; run
+`user delete <name> --dry-run` and get an OK before the real run. A CLI or API token can't
+complete it (the Portal asks for a recent Passkey check): tell the person to delete the member in
+the web Portal (成員 → 總覽 → 刪除成員).
 
 ## Machines (HsuLab Connect)
 

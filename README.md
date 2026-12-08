@@ -123,6 +123,7 @@ hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter
 hsulab app owner set grafana --person ada            # hand it on (--role <key|name> for a role)
 hsulab route history notebook                        # who changed what; route revert --to N undoes it
 hsulab user create --username alice --email alice@example.edu --name "Alice Chen" --role member
+hsulab user delete alice --dry-run                   # what deleting an account takes with it
 ```
 
 Write website content from Markdown:

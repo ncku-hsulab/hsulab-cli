@@ -107,6 +107,8 @@ var Portal = map[string][]string{
 	"POST /api/v1/admin/users/{id}/invitation":                                 {"hsulab user invite"},
 	"GET /api/v1/admin/users/{id}/security":                                    {"hsulab user security"},
 	"POST /api/v1/admin/users/{id}/mfa/reset":                                  {"hsulab user reset-mfa"},
+	"GET /api/v1/admin/users/{id}/deletion":                                    {"hsulab user delete"},
+	"POST /api/v1/admin/users/{id}/delete":                                     {"hsulab user delete"},
 	// Apps: directory, owner, icon, links, order.
 	"GET /api/v1/apps":                                        {"hsulab app list", "hsulab app favorite"},
 	"POST /api/v1/apps/{id}/favorite":                         {"hsulab app favorite"},

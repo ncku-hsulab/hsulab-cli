@@ -3778,6 +3778,29 @@
       ]
     },
     {
+      "path": "hsulab user delete",
+      "use": "delete \u003cid|username|email\u003e",
+      "short": "Delete an account, after showing everything it takes with it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "dry-run",
+          "usage": "show what would be deleted and stop",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for the username, after reviewing the preview",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/users/{id}/deletion",
+        "POST /api/v1/admin/users/{id}/delete"
+      ]
+    },
+    {
       "path": "hsulab user disable",
       "use": "disable \u003cid|username|email\u003e",
       "short": "Disable an account and end its sessions",

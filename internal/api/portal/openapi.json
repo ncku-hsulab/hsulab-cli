@@ -6635,6 +6635,196 @@
           "roles"
         ]
       },
+      "UserDeleted": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "nasQueued": {
+            "type": "boolean"
+          },
+          "appsHandedOver": {
+            "type": "integer"
+          },
+          "mailboxesHandedOver": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "nasQueued",
+          "appsHandedOver",
+          "mailboxesHandedOver"
+        ]
+      },
+      "UserDeletion": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "username": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "PERSON",
+                  "AUTOMATION"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "username",
+              "displayName",
+              "kind"
+            ]
+          },
+          "self": {
+            "type": "boolean"
+          },
+          "sessions": {
+            "type": "integer"
+          },
+          "passkeys": {
+            "type": "integer"
+          },
+          "apiTokens": {
+            "type": "integer"
+          },
+          "accessTokens": {
+            "type": "integer"
+          },
+          "automationKeys": {
+            "type": "integer"
+          },
+          "pushDevices": {
+            "type": "integer"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "signInLinks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "hostname": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "memberZone": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "slug",
+                "name",
+                "hostname",
+                "memberZone"
+              ]
+            }
+          },
+          "mailboxes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "address",
+                "label"
+              ]
+            }
+          },
+          "sharedMailboxes": {
+            "type": "integer"
+          },
+          "nas": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "username"
+            ]
+          },
+          "machines": {
+            "type": "integer"
+          },
+          "announcements": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user",
+          "self",
+          "sessions",
+          "passkeys",
+          "apiTokens",
+          "accessTokens",
+          "automationKeys",
+          "pushDevices",
+          "roles",
+          "signInLinks",
+          "apps",
+          "mailboxes",
+          "sharedMailboxes",
+          "nas",
+          "machines",
+          "announcements"
+        ]
+      },
       "UserListItem": {
         "allOf": [
           {
@@ -7607,7 +7797,7 @@
         "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：不限"
       },
       "post": {
-        "description": "Creates the route and its Portal entry; it takes effect at once (the answer comes after the gateway configuration that contains it is signed, see `receipt`). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. A route to a HsuLab Connect machine service is saved before the machine confirms that the service is public (or before Portal knows the machine): it answers `status: waiting_machine` and goes live by itself when Connect reports the machine's signed policy. Only the machine's owner and administrators may attach (`machine_owner_required`).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "description": "Creates the route and its Portal entry; it takes effect at once (the answer comes after the gateway configuration that contains it is signed, see `receipt`). New routes default to the WAN ingress; while WAN is not set up at a gateway, that gateway reports the route as `wan_disabled` instead of refusing anything else. A route to a HsuLab Connect machine service is saved before the machine confirms that the service is public (or before Portal knows the machine): it answers `status: waiting_machine` and goes live by itself when Connect reports the machine's signed policy. Only the machine's owner and administrators may attach (`machine_owner_required`). Whoever creates the route owns its app and, unless an administrator picks LAB or INFRA, it lives under their username (MEMBER), administrators included; an administrator may change the zone and owner later.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -11358,6 +11548,7 @@
     },
     "/api/v1/admin/apps": {
       "post": {
+        "description": "Creates an app. Whoever creates it owns it, administrators too; its owner or an administrator hands it on later (`owner` in `PATCH /api/v1/admin/apps/{id}`).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -11441,8 +11632,7 @@
           "cli",
           "api_token"
         ],
-        "x-hsulab-scope": "apps:write",
-        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
+        "x-hsulab-scope": "apps:write"
       },
       "get": {
         "parameters": [
@@ -16214,6 +16404,162 @@
           }
         ],
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每小時 120 次（每人）"
+      }
+    },
+    "/api/v1/admin/users/{id}/delete": {
+      "post": {
+        "description": "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self). The NAS account is deleted in the background.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/deletion": {
+      "get": {
+        "description": "What deleting this account removes, hands to the 管理員 role and keeps. Nothing changes. Administrators only.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDeletion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "管理"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
       }
     },
     "/api/v1/admin/users/{id}/email": {
