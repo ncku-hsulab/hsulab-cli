@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/clientstream"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
@@ -60,6 +61,12 @@ type TargetKeys interface {
 type Authorizer interface {
 	// VerifyRequester proves a requester from its chain proof and the handshake's static key.
 	VerifyRequester(links []policy.Envelope, noiseStatic []byte) (policystore.Requester, error)
+	// VerifyTerminalRequester proves a browser terminal from a v2 requester proof and the handshake's static
+	// key at now, for a new stream (PROTOCOL.md 12.8).
+	VerifyTerminalRequester(proof policy.RequesterProof, noiseStatic []byte, now time.Time) (policystore.Requester, policy.TerminalKey, error)
+	// TerminalKeyLive reports whether a browser stream opened with key may stay open at now: before expiresAt,
+	// with the key, its signer and the delegating Passkey unrevoked.
+	TerminalKeyLive(now time.Time, key policy.TerminalKey) error
 	// VerifyTarget checks an access entry's genesis policy against the Noise key it carries.
 	VerifyTarget(machineID string, genesis, noiseKey []byte) error
 	// Authorize decides one stream.
@@ -605,15 +612,15 @@ func (m *Manager) forwardConn(d mount, local net.Conn) {
 		GrantId:         d.grantID,
 		TargetMachineId: d.machineID,
 	}
-	if err := WriteHeader(stream, hdr); err != nil {
+	if err := clientstream.WriteHeader(stream, hdr); err != nil {
 		_ = stream.Close()
 		return
 	}
-	if err := WriteProof(stream, m.self().Proof); err != nil {
+	if err := clientstream.WriteProof(stream, m.self().Proof); err != nil {
 		_ = stream.Close()
 		return
 	}
-	prologue, err := Prologue(hdr)
+	prologue, err := clientstream.Prologue(hdr)
 	if err != nil {
 		_ = stream.Close()
 		return
@@ -667,7 +674,7 @@ func (m *Manager) Recheck() {
 	var stale []*splice
 	for sp := range m.splices {
 		if sp.kind == policystore.KindSSH {
-			if !m.recheckSSH(sp) {
+			if !m.recheckSSH(now, sp) {
 				stale = append(stale, sp)
 			}
 			continue

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/clientstream"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
@@ -19,7 +20,7 @@ import (
 )
 
 // SSHPort is the sshd port every HsuLab machine serves SSH on. SSH tunnels always end here.
-const SSHPort = 22
+const SSHPort = clientstream.SSHPort
 
 // SSHGate decides SSH tunnels on the target side (PROTOCOL section 8.7). The sshd package
 // implements it. It checks the grant named in the StreamHeader against the verified policy and
@@ -51,22 +52,16 @@ func OpenSSHStream(ctx context.Context, sess transport.Session, self Self, machi
 	if err != nil {
 		return nil, err
 	}
-	hdr := &controlv1.StreamHeader{
-		Kind:            controlv1.StreamHeader_KIND_SSH,
-		Port:            SSHPort,
-		Requester:       &controlv1.Requester{UserId: self.UserID, DeviceKeyId: self.DeviceKeyID},
-		GrantId:         grantID,
-		TargetMachineId: machineID,
-	}
-	if err := WriteHeader(st, hdr); err != nil {
+	hdr := clientstream.NewSSHHeader(self.UserID, self.DeviceKeyID, machineID, grantID)
+	if err := clientstream.WriteHeader(st, hdr); err != nil {
 		_ = st.Close()
 		return nil, err
 	}
-	if err := WriteProof(st, self.Proof); err != nil {
+	if err := clientstream.WriteProof(st, self.Proof); err != nil {
 		_ = st.Close()
 		return nil, err
 	}
-	prologue, err := Prologue(hdr)
+	prologue, err := clientstream.Prologue(hdr)
 	if err != nil {
 		_ = st.Close()
 		return nil, err
@@ -201,33 +196,52 @@ func (m *Manager) machineByName(name string) (Machine, bool) {
 
 // serveSSH answers one KIND_SSH stream after the header and proof have been read. It is the SSH
 // counterpart of the FORWARD branch in serveTarget: the same proof, Noise handshake and exact-grant
-// rules, with the SSHGate deciding and the local sshd as the only destination.
-func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader, proof []policy.Envelope, prologue []byte) {
+// rules, with the SSHGate deciding and the local sshd as the only destination. A v2 proof is a browser
+// terminal (PROTOCOL.md 12.8): its terminal key is the requester's device key, and the stream closes at the
+// key's expiresAt or when the key, its signer or the delegating Passkey is revoked.
+func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader, proof policy.RequesterProof, prologue []byte) {
 	if m.cfg.SSH == nil {
 		m.cfg.Log.Info("ssh refused", "reason", errSSHDisabled.Error())
 		_ = st.Close()
 		return
 	}
 	grantID := hdr.GetGrantId()
-	var requester policystore.Requester
+	var (
+		requester policystore.Requester
+		terminal  *policy.TerminalKey
+	)
 	authorize := func(static []byte) error {
-		req, err := m.cfg.Policy.VerifyRequester(proof, static)
+		now := m.nowFunc()
+		var (
+			req policystore.Requester
+			key *policy.TerminalKey
+			err error
+		)
+		if proof.Terminal != nil {
+			var k policy.TerminalKey
+			req, k, err = m.cfg.Policy.VerifyTerminalRequester(proof, static, now)
+			key = &k
+		} else {
+			req, err = m.cfg.Policy.VerifyRequester(proof.Links, static)
+		}
 		if err != nil {
 			return err
 		}
+		// The relay sets the requester from its authenticated session: the device, or for a browser the
+		// terminal key it checked the hello against. It must be the key the proof proves.
 		claimed := hdr.GetRequester()
 		if claimed == nil || req.DeviceKeyID != claimed.GetDeviceKeyId() || req.UserID != claimed.GetUserId() {
 			return errors.New("requester does not match the chain proof")
 		}
-		if err := m.cfg.SSH.Allow(m.nowFunc(), req, grantID); err != nil {
+		if err := m.cfg.SSH.Allow(now, req, grantID); err != nil {
 			return err
 		}
-		requester = req
+		requester, terminal = req, key
 		return nil
 	}
 	conn, err := noise.Respond(ctx, st, m.self().Noise, prologue, authorize)
 	if err != nil {
-		m.cfg.Log.Info("ssh rejected", "reason", rejectReason(err))
+		m.cfg.Log.Info("ssh rejected", "reason", rejectReason(err), "terminal", proof.Terminal != nil)
 		_ = st.Close()
 		return
 	}
@@ -239,7 +253,7 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 		return
 	}
 	target := policystore.Target{GrantID: grantID}
-	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH}
+	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH, terminal: terminal}
 	m.spMu.Lock()
 	m.splices[sp] = struct{}{}
 	m.spMu.Unlock()
@@ -250,14 +264,26 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 		delete(m.splices, sp)
 		m.spMu.Unlock()
 	}()
+	if terminal != nil {
+		// Recheck also closes it, but only on its next tick: end the stream at expiresAt itself.
+		expiry := time.AfterFunc(terminal.ExpiresAt.Sub(m.nowFunc()), func() {
+			m.cfg.Log.Info("closing stream: terminal key expired", "kind", sp.kind)
+			sp.kill()
+		})
+		defer expiry.Stop()
+	}
 	spliceDuplex(asDuplex(local), conn)
 	sp.kill()
 }
 
-// recheckSSH closes an SSH splice when the gate no longer allows it.
-func (m *Manager) recheckSSH(sp *splice) bool {
+// recheckSSH reports whether an SSH splice may stay open: the gate still allows it and, for a browser
+// terminal, its key has not expired or been revoked.
+func (m *Manager) recheckSSH(now time.Time, sp *splice) bool {
 	if m.cfg.SSH == nil {
 		return false
 	}
-	return m.cfg.SSH.Allow(m.nowFunc(), sp.req, sp.target.GrantID) == nil
+	if sp.terminal != nil && m.cfg.Policy.TerminalKeyLive(now, *sp.terminal) != nil {
+		return false
+	}
+	return m.cfg.SSH.Allow(now, sp.req, sp.target.GrantID) == nil
 }

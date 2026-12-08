@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -26,6 +27,12 @@ type routeAuth struct {
 func (routeAuth) VerifyRequester([]policy.Envelope, []byte) (policystore.Requester, error) {
 	return policystore.Requester{}, nil
 }
+
+func (routeAuth) VerifyTerminalRequester(policy.RequesterProof, []byte, time.Time) (policystore.Requester, policy.TerminalKey, error) {
+	return policystore.Requester{}, policy.TerminalKey{}, errors.New("no terminals")
+}
+
+func (routeAuth) TerminalKeyLive(time.Time, policy.TerminalKey) error { return nil }
 
 func (routeAuth) VerifyTarget(string, []byte, []byte) error { return nil }
 

@@ -151,3 +151,23 @@ func TestDecideRefusesRevokedDeviceKey(t *testing.T) {
 		t.Fatalf("live device refused: accounts=%v code=%s", accounts, code)
 	}
 }
+
+// A browser terminal's certificate names its terminal key as the device part (`<user>:<grant>:<terminalKeyId>`,
+// PROTOCOL.md 12.8). The index treats it like any device key of that user: entries that bind no device accept
+// it, a device-bound grant does not, and its revocation (a device_key feed item) refuses it.
+func TestDecideTerminalKeyID(t *testing.T) {
+	const terminal = "sha256:7e57000000000000000000000000000000000000000000000000000000000000"
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	user := "11111111-1111-4111-8111-111111111111"
+	idx := testIndex(true)
+	if accounts, code := Decide(idx, user+":g-active:"+terminal, "alice", now); code != ReasonActive || len(accounts) != 1 {
+		t.Fatalf("terminal key under a grant: %v %s", accounts, code)
+	}
+	if _, code := Decide(idx, user+":g-device:"+terminal, "alice", now); code != ReasonDeviceMismatch {
+		t.Fatalf("terminal key under a device-bound grant: %s", code)
+	}
+	idx.RevokedDeviceKeys = []string{terminal}
+	if _, code := Decide(idx, user+":g-active:"+terminal, "alice", now); code != ReasonDeviceRevoked {
+		t.Fatalf("revoked terminal key: %s", code)
+	}
+}

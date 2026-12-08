@@ -850,8 +850,97 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	if s.doc == nil {
 		return Requester{}, ErrNoPolicy
 	}
+	chain, last, err := s.replayLocked(links, false)
+	if err != nil {
+		return Requester{}, err
+	}
+	pinned, err := policy.DecodeBase64URL(last.NoiseKey)
+	if err != nil || !bytes.Equal(pinned, noiseStatic) {
+		return Requester{}, errors.New("device noise key does not match the handshake")
+	}
+	return s.requesterLocked(chain.UserID, last.NewKey.KeyID, chain.Keys[0].ID), nil
+}
+
+// VerifyTerminalRequester proves a browser terminal from a v2 requester proof (PROTOCOL.md 12.8, "Requester
+// proof v2 (target side)") at now, for a new stream whose Noise handshake authenticated noiseStatic. In order:
+// the chain replays from the links with this machine's revocations (it may end in an implicit Passkey root,
+// trusted only through the terminal key or its delegation); the terminal key verifies against that chain; it
+// names this machine; it may open a stream now; its Noise key is noiseStatic; and neither the key, its signer
+// nor the Passkey behind a session key is revoked. The requester is the user with the terminal key as device
+// key, and Owner and Admin follow the chain root as for any device of that chain (12.7 on lab machines).
+func (s *Store) VerifyTerminalRequester(proof policy.RequesterProof, noiseStatic []byte, now time.Time) (Requester, policy.TerminalKey, error) {
+	if proof.Terminal == nil {
+		return Requester{}, policy.TerminalKey{}, errors.New("not a terminal proof")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc == nil {
+		return Requester{}, policy.TerminalKey{}, ErrNoPolicy
+	}
+	chain, _, err := s.replayLocked(proof.Links, true)
+	if err != nil {
+		return Requester{}, policy.TerminalKey{}, err
+	}
+	key, err := s.verifier.VerifyTerminalKey(*proof.Terminal, chain, proof.Delegation, now)
+	if err != nil {
+		return Requester{}, policy.TerminalKey{}, err
+	}
+	if key.MachineID != s.doc.MachineID {
+		return Requester{}, policy.TerminalKey{}, errors.New("terminal key is for another machine")
+	}
+	if err := key.CanOpen(now); err != nil {
+		return Requester{}, policy.TerminalKey{}, err
+	}
+	if !bytes.Equal(key.NoiseKey, noiseStatic) {
+		return Requester{}, policy.TerminalKey{}, errors.New("terminal noise key does not match the handshake")
+	}
+	if err := s.terminalRevokedLocked(key); err != nil {
+		return Requester{}, policy.TerminalKey{}, err
+	}
+	// A chain that is only an implicit Passkey root has no members: VerifyTerminalKey trusted that root as the
+	// one Passkey candidate, so the Passkey that signed (the document or its delegation) is the root.
+	var root string
+	switch {
+	case !chain.HasPendingRoot():
+		root = chain.Keys[0].ID
+	case key.DelegationKeyID != "":
+		root = key.DelegationKeyID
+	default:
+		root = key.SignerKeyID
+	}
+	return s.requesterLocked(chain.UserID, key.Key.ID, root), key, nil
+}
+
+// TerminalKeyLive reports whether a stream opened with key may stay open at now: before its expiresAt, and
+// with none of the key, its signer or the delegating Passkey revoked. The delegation expiring does not end it
+// (PROTOCOL.md 12.8, "Delegation expiry").
+func (s *Store) TerminalKeyLive(now time.Time, key policy.TerminalKey) error {
+	if !now.Before(key.ExpiresAt) {
+		return errors.New("terminal_key_expired")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.terminalRevokedLocked(key)
+}
+
+// terminalRevokedLocked refuses a terminal key when it, its signer or the Passkey that delegated its session
+// key is revoked. The reason is a stable code.
+func (s *Store) terminalRevokedLocked(key policy.TerminalKey) error {
+	for _, id := range []string{key.Key.ID, key.SignerKeyID, key.DelegationKeyID} {
+		if _, bad := s.revKeys[id]; bad && id != "" {
+			return errors.New("terminal_key_revoked")
+		}
+	}
+	return nil
+}
+
+// replayLocked replays a chain proof with this machine's revocations, as policy's replayState does: a link
+// signed by a revoked key must sit below the key's revocation position, on the canonical chain. It returns the
+// chain and the last link. allowPending keeps a proof that is only an implicit Passkey root (a terminal key or
+// its delegation then decides whether that root is trusted); otherwise such a proof is refused.
+func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
 	if len(links) == 0 || len(links) > policy.MaxChainLinks {
-		return Requester{}, fmt.Errorf("chain proof must have 1 to %d links", policy.MaxChainLinks)
+		return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain proof must have 1 to %d links", policy.MaxChainLinks)
 	}
 	var chain policy.DeviceChain
 	var last policy.DeviceLink
@@ -860,11 +949,11 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	for i, link := range links {
 		raw, err := policy.DecodeBase64URL(link.Payload)
 		if err != nil {
-			return Requester{}, fmt.Errorf("chain link %d: %w", i, err)
+			return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain link %d: %w", i, err)
 		}
 		var head policy.DeviceLink
 		if err := json.Unmarshal(raw, &head); err != nil {
-			return Requester{}, fmt.Errorf("chain link %d: %w", i, err)
+			return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain link %d: %w", i, err)
 		}
 		if i == 0 {
 			chain = policy.NewDeviceChain(head.UserID)
@@ -872,14 +961,14 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 		for _, sig := range link.Signatures {
 			if at, bad := s.state.RevokedKeys[sig.KeyID]; bad {
 				if chain.Length >= at.ChainSeq {
-					return Requester{}, fmt.Errorf("chain link %d: %w", i, &policy.Error{Code: policy.CodeSignerRevoked, Detail: "signed by a revoked key"})
+					return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain link %d: %w", i, &policy.Error{Code: policy.CodeSignerRevoked, Detail: "signed by a revoked key"})
 				}
 				signedRevoked[sig.KeyID] = true
 			}
 		}
 		linked, next, err := chain.AcceptLink(link, s.verifier)
 		if err != nil {
-			return Requester{}, fmt.Errorf("chain link %d: %w", i, err)
+			return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain link %d: %w", i, err)
 		}
 		chain, last = next, linked
 		// A revoked key's position is canonical only when the replayed head at its chain length is the head the
@@ -892,24 +981,25 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	}
 	for id := range signedRevoked {
 		if !canonical[id] {
-			return Requester{}, fmt.Errorf("%w", &policy.Error{Code: policy.CodeRevokedSignerFork, Detail: "a link signed by revoked key " + id + " is not on the canonical chain"})
+			return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("%w", &policy.Error{Code: policy.CodeRevokedSignerFork, Detail: "a link signed by revoked key " + id + " is not on the canonical chain"})
 		}
 	}
-	if chain.HasPendingRoot() {
-		return Requester{}, errors.New("passkey root is not followed by a link it signed")
+	if chain.HasPendingRoot() && !allowPending {
+		return policy.DeviceChain{}, policy.DeviceLink{}, errors.New("passkey root is not followed by a link it signed")
 	}
-	pinned, err := policy.DecodeBase64URL(last.NoiseKey)
-	if err != nil || !bytes.Equal(pinned, noiseStatic) {
-		return Requester{}, errors.New("device noise key does not match the handshake")
-	}
-	root := chain.Keys[0].ID
+	return chain, last, nil
+}
+
+// requesterLocked is the requester for a device (or terminal key) of the chain that userID's root pins: Owner
+// when that root is a pinned signer, Roles and Admin from the verified directory.
+func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 	owner := false
 	for _, sc := range s.state.Signers {
-		if sc.UserID == chain.UserID && sc.RootKeyID == root {
+		if sc.UserID == userID && sc.RootKeyID == root {
 			owner = true
 		}
 	}
-	req := Requester{UserID: chain.UserID, DeviceKeyID: last.NewKey.KeyID, RootKeyID: root, Owner: owner}
+	req := Requester{UserID: userID, DeviceKeyID: deviceKeyID, RootKeyID: root, Owner: owner}
 	if s.dir != nil {
 		if roles, admin, ok := s.dir.Member(req.UserID); ok {
 			req.Roles, req.Admin = roles, admin
@@ -920,7 +1010,7 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	if s.doc.Kind == KindLabMachine && !req.Admin {
 		req.Owner = false
 	}
-	return req, nil
+	return req
 }
 
 // VerifyTarget checks one access entry for another machine (PROTOCOL S6). genesis must be that

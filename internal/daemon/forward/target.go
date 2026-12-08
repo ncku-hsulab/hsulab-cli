@@ -1,7 +1,9 @@
 package forward
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -10,7 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/clientstream"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
@@ -28,7 +32,9 @@ type splice struct {
 	local  net.Conn
 	// peer is the noise connection for FORWARD and SSH, and the relay stream itself for HTTP_ROUTE.
 	peer io.Closer
-	once sync.Once
+	// terminal is the browser terminal key of an SSH stream opened with a v2 proof, nil otherwise.
+	terminal *policy.TerminalKey
+	once     sync.Once
 }
 
 // kill closes both ends; the copy loops end and the splice goes away.
@@ -43,10 +49,10 @@ func (s *splice) kill() {
 // the requester's chain proof, run the Noise responder, and inside the handshake (before the
 // responder answers) prove the requester from its chain, check it against the header and the
 // policy for the exact grant; then dial the loopback service and splice. A refusal at any step
-// closes the stream without data.
+// closes the stream without data. A browser terminal's v2 proof opens SSH only (PROTOCOL.md 12.8).
 func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 	_ = st.SetDeadline(time.Now().Add(headerDeadline))
-	hdr, err := ReadHeader(st)
+	hdr, err := clientstream.ReadHeader(st)
 	if err != nil || (hdr.GetKind() != controlv1.StreamHeader_KIND_FORWARD && hdr.GetKind() != controlv1.StreamHeader_KIND_SSH && hdr.GetKind() != controlv1.StreamHeader_KIND_HTTP_ROUTE) {
 		_ = st.Close()
 		return
@@ -55,12 +61,17 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 		m.serveHTTPRoute(ctx, st, hdr)
 		return
 	}
-	proof, err := ReadProof(st)
+	proof, err := readRequesterProof(st)
 	if err != nil {
 		_ = st.Close()
 		return
 	}
-	prologue, err := Prologue(hdr)
+	if proof.Terminal != nil && hdr.GetKind() != controlv1.StreamHeader_KIND_SSH {
+		m.cfg.Log.Info("terminal key refused", "kind", hdr.GetKind().String(), "reason", "terminal_ssh_only")
+		_ = st.Close()
+		return
+	}
+	prologue, err := clientstream.Prologue(hdr)
 	if err != nil {
 		_ = st.Close()
 		return
@@ -72,7 +83,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 	target := policystore.Target{Service: hdr.GetService(), Port: int(hdr.GetPort()), GrantID: hdr.GetGrantId()}
 	var requester policystore.Requester
 	authorize := func(static []byte) error {
-		req, err := m.cfg.Policy.VerifyRequester(proof, static)
+		req, err := m.cfg.Policy.VerifyRequester(proof.Links, static)
 		if err != nil {
 			return err
 		}
@@ -115,6 +126,27 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 	// A policy change between the handshake and the dial is caught by the next Recheck.
 	spliceDuplex(asDuplex(local), conn)
 	sp.kill()
+}
+
+// readRequesterProof reads the proof frame after the StreamHeader (PROTOCOL.md 12.8, "Proof readers"): a v1
+// array leniently as before (clientstream.ReadProof, for current CLIs), a v2 object strictly
+// (policy.ParseRequesterProof).
+func readRequesterProof(r io.Reader) (policy.RequesterProof, error) {
+	var frame bytes.Buffer
+	links, err := clientstream.ReadProof(io.TeeReader(r, &frame))
+	if err == nil {
+		return policy.RequesterProof{Links: links}, nil
+	}
+	// ReadProof reads the whole frame (uint32 length, then JSON) before it decodes the array, so a v2 object
+	// fails only in decoding, with the complete frame recorded.
+	raw := frame.Bytes()
+	if len(raw) < 4 || int64(len(raw)-4) != int64(binary.BigEndian.Uint32(raw)) {
+		return policy.RequesterProof{}, err
+	}
+	if body := bytes.TrimLeft(raw[4:], " \t\r\n"); len(body) == 0 || body[0] != '{' {
+		return policy.RequesterProof{}, err
+	}
+	return policy.ParseRequesterProof(raw[4:])
 }
 
 // rejectReason keeps log lines to stable codes; peer-supplied text never reaches the log.
