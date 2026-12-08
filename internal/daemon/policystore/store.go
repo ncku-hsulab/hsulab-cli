@@ -799,6 +799,39 @@ type Directory interface {
 	Member(userID string) (roles []string, admin bool, ok bool)
 }
 
+// KindLabMachine is the machine-policy kind of a lab machine.
+const KindLabMachine = "LAB"
+
+// adminLister is the optional part of a Directory that lists administrators (directory.Cache).
+type adminLister interface {
+	Admins() (ids []string, freshUntil time.Time, ok bool)
+}
+
+// Admins returns the current administrators from a fresh directory snapshot and when that answer expires.
+// It is empty without a fresh snapshot. The principals index lists them for the "admin" pseudo-grant.
+func (s *Store) Admins() ([]string, time.Time) {
+	s.mu.Lock()
+	dir := s.dir
+	s.mu.Unlock()
+	al, ok := dir.(adminLister)
+	if !ok {
+		return nil, time.Time{}
+	}
+	ids, until, ok := al.Admins()
+	if !ok {
+		return nil, time.Time{}
+	}
+	return ids, until
+}
+
+// IsLab reports whether the verified policy is a lab machine's. A lab machine belongs to the lab: its
+// pinned signers hold owner rights only while they are current administrators (2026-12-08).
+func (s *Store) IsLab() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.doc != nil && s.doc.Kind == KindLabMachine
+}
+
 // SetDirectory installs the directory used for role grants and the admin pseudo-grant.
 func (s *Store) SetDirectory(d Directory) {
 	s.mu.Lock()
@@ -881,6 +914,11 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 		if roles, admin, ok := s.dir.Member(req.UserID); ok {
 			req.Roles, req.Admin = roles, admin
 		}
+	}
+	// A lab machine has no personal owner: a pinned signer keeps owner rights only while Portal's
+	// verified directory still lists them as an administrator (fails closed without a fresh snapshot).
+	if s.doc.Kind == KindLabMachine && !req.Admin {
+		req.Owner = false
 	}
 	return req, nil
 }

@@ -3,7 +3,21 @@ package machinecmd
 import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("machinecmd", i18n.Catalog{
+	// admins.go
+	"admins_off_alone":    {En: "--off cannot be combined with --ssh or --tunnel", Zh: "--off 不能和 --ssh 或 --tunnel 一起使用"},
+	"admins_ssh_empty":    {En: "--ssh needs at least one account, e.g. --ssh root", Zh: "--ssh 至少要一個帳號，例如 --ssh root"},
+	"admins_not_lab":      {En: "%s is a personal machine; administrator access is for lab machines", Zh: "%s 是個人機器；管理員存取只用於實驗室機器"},
+	"hint_admins_not_lab": {En: "Share a personal machine with people instead (dashboard › Connect › 存取)", Zh: "個人機器請改用分享（主控台 › Connect › 存取）"},
+	"label_admin_ssh":     {En: "Administrators log in as", Zh: "管理員登入帳號"},
+	"label_admin_tunnel":  {En: "Administrators reach services", Zh: "管理員可連服務"},
+	"admins_none":         {En: "none", Zh: "無"},
+	"yes_label":           {En: "yes", Zh: "是"},
+	"no_label":            {En: "no", Zh: "否"},
+	"confirm_admins":      {En: "Every current Portal administrator will be able to reach %s: log in as %s; services: %s. Sign?", Zh: "所有目前的 Portal 管理員都能連到 %s：登入帳號 %s；連服務：%s。要簽署嗎？"},
 	// add.go
+	"lab_signers_missing":      {En: "Connect did not list the administrators for this lab machine; update Connect and try again", Zh: "Connect 沒有提供這台實驗室機器的管理員名單，請更新 Connect 後再試"},
+	"lab_signer_not_self":      {En: "Your device chain is not among the administrators who sign lab machines", Zh: "你的裝置鏈不在簽署實驗室機器的管理員之中"},
+	"label_lab_signers":        {En: "Signed by (administrators)", Zh: "簽署者（管理員）"},
 	"name_rule":                {En: "Machine names use lowercase letters, digits and hyphens (-), don't start or end with a hyphen, and are 1 to 40 characters", Zh: "機器名稱只能使用小寫英文字母、數字與連字號（-），不能以連字號開頭或結尾，長度為 1 到 40 個字元"},
 	"ssh_target_hint":          {En: "Enter user@host, e.g. ops@gpu1.example.edu", Zh: "請輸入 user@host，例如 ops@gpu1.example.edu"},
 	"which_machine":            {En: "Which machine?", Zh: "要加入哪台？"},

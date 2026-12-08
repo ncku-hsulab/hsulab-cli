@@ -376,48 +376,64 @@ type serviceEdit func([]policy.Service) ([]policy.Service, error)
 // editServices signs the machine's next policy version with services edited and uploads it. When another
 // change lands first (409), it reads the new draft and tries once more.
 func editServices(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey, id connectapi.Id, edit serviceEdit) (uint64, []policy.Service, error) {
-	var lastErr error
-	for range 2 {
-		doc, err := policyDraft(ctx, api, id)
-		if err != nil {
-			return 0, nil, err
-		}
+	var next []policy.Service
+	version, err := editPolicy(ctx, api, key, id, func(doc *policy.MachinePolicy) error {
 		current := slices.Clone(doc.Services)
 		if current == nil {
 			current = []policy.Service{}
 		}
-		next, err := edit(current)
+		edited, err := edit(current)
 		if err != nil {
-			return 0, nil, err
+			return err
 		}
-		doc.Services = next
+		doc.Services, next = edited, edited
+		return nil
+	})
+	return version, next, err
+}
+
+// policyEdit changes the next policy version in place.
+type policyEdit func(*policy.MachinePolicy) error
+
+// editPolicy signs the machine's next policy version as edit changes it and uploads it. When another change
+// lands first (409), it reads the new draft and tries once more. It returns the version stored.
+func editPolicy(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey, id connectapi.Id, edit policyEdit) (uint64, error) {
+	var lastErr error
+	for range 2 {
+		doc, err := policyDraft(ctx, api, id)
+		if err != nil {
+			return 0, err
+		}
+		if err := edit(&doc); err != nil {
+			return 0, err
+		}
 		doc.IssuedAt = policy.NewTimestamp(time.Now())
 		_, chains, err := chainProof(ctx, api)
 		if err != nil {
-			return 0, nil, err
+			return 0, err
 		}
 		env, err := key.Sign(doc)
 		if err != nil {
-			return 0, nil, err
+			return 0, err
 		}
 		env.Chains = chains
 		canon, err := env.Canonical()
 		if err != nil {
-			return 0, nil, err
+			return 0, err
 		}
 		resp, err := api.UploadMachinePolicyWithBodyWithResponse(ctx, id, "application/json", bytes.NewReader(canon))
 		if err != nil {
-			return 0, nil, err
+			return 0, err
 		}
 		if resp.StatusCode() == http.StatusCreated {
-			return doc.Version, next, nil
+			return doc.Version, nil
 		}
 		lastErr = apiError(resp.StatusCode(), resp.Body)
 		if resp.StatusCode() != http.StatusConflict {
 			break
 		}
 	}
-	return 0, nil, explainSignRefused(lastErr)
+	return 0, explainSignRefused(lastErr)
 }
 
 // explainSignRefused adds what to do when Connect refuses the signature.

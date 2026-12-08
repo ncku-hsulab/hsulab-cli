@@ -59,8 +59,9 @@ type IndexEntry struct {
 }
 
 // BuildIndex derives the index from the verified policy at now. It is pure given the policy
-// source, so it is tested with fixtures. Admin and role grants are left out: their membership is
-// not known offline, so they fail closed for certificate logins. A person the account map names
+// source, so it is tested with fixtures. Role grants are left out: their membership is not known
+// offline, so they fail closed for certificate logins. Administrators are listed from the fresh
+// verified directory with an expiry (adminsAllowed.sshAccounts). A person the account map names
 // nowhere gets the same-name default (PROTOCOL.md 12.5).
 func BuildIndex(p Policy, now time.Time) (Index, error) {
 	return buildIndex(p, now, true)
@@ -84,13 +85,34 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	idx.Enabled = true
 	idx.RevokedDeviceKeys = p.RevokedDeviceKeys()
 	revoked := func(keyID string) bool { return keyID != "" && slices.Contains(idx.RevokedDeviceKeys, keyID) }
-	// The owner's chains: any device of the chain, for the accounts the account map gives them.
+	admins, adminsUntil := p.Admins()
+	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
+	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
 	for _, s := range doc.Signers {
+		if p.IsLab() && !slices.Contains(admins, s.UserID) {
+			continue
+		}
 		accounts := p.LoginAccounts(s.UserID, s.RootKeyID, sameName)
 		req := policystore.Requester{UserID: s.UserID, RootKeyID: s.RootKeyID, Owner: true}
 		allowed := allowedAccounts(p, now, req, policystore.GrantOwner, accounts)
 		if len(allowed) > 0 {
 			idx.Entries = append(idx.Entries, IndexEntry{GrantID: policystore.GrantOwner, UserID: s.UserID, Accounts: allowed})
+		}
+	}
+	// Administrators: the "admin" pseudo-grant for adminsAllowed.sshAccounts, any device of their chain. The
+	// list comes from the verified directory and the entry expires with it, so a removed administrator loses
+	// certificate logins at the next directory refresh, and at the latest when the snapshot goes stale.
+	if len(doc.AdminsAllowed.SSHAccounts) > 0 && !adminsUntil.IsZero() {
+		for _, id := range admins {
+			req := policystore.Requester{UserID: id, Admin: true}
+			allowed := allowedAccounts(p, now, req, policystore.GrantAdmin, doc.AdminsAllowed.SSHAccounts)
+			if len(allowed) == 0 {
+				continue
+			}
+			idx.Entries = append(idx.Entries, IndexEntry{
+				GrantID: policystore.GrantAdmin, UserID: id, Accounts: allowed,
+				ValidBefore: adminsUntil.UTC().Format(time.RFC3339),
+			})
 		}
 	}
 	// Grants to people: only user grantees, because they pin a chain root.

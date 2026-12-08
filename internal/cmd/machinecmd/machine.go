@@ -31,7 +31,7 @@ holds the machine key; Connect stores only the public key and the signed policy.
 Add this computer with ` + "`hsulab machine add`" + ` (it asks for sudo when needed), or enroll a remote
 machine over SSH with ` + "`hsulab machine add --ssh user@host`" + `. The name is derived when --name is omitted.`,
 	}
-	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f))
+	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newAdminsCmd(f))
 	return cmd
 }
 

@@ -105,6 +105,8 @@ type enrollResult struct {
 	// (wordlist.Fingerprint, PROTOCOL 12.1 D13). SignerWords come from the approval response.
 	MachineWords string `json:"machineWords,omitempty"`
 	SignerWords  string `json:"signerChainWords,omitempty"`
+	// Signers names the administrators a LAB genesis pinned.
+	Signers []string `json:"signers,omitempty"`
 	// installed is set once hsulabd is installed by this enrollment, so a failed attempt can roll it back.
 	installed bool
 }
@@ -162,6 +164,15 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	if err != nil {
 		return res, err
 	}
+	// A lab machine belongs to the lab: its genesis pins every current administrator chain, as Connect
+	// lists them, so any of them can sign later changes. A join token pins its own set instead.
+	if kind == "LAB" && joinSecret == "" {
+		signers, names, err := labSigners(enrollment, inputs.Signer)
+		if err != nil {
+			return res, err
+		}
+		inputs.Signers, res.Signers = signers, names
+	}
 	approval, err := signGenesis(key, inputs, res.MachineID, name, kind, now())
 	if err != nil {
 		return res, err
@@ -170,7 +181,7 @@ func enrollSSH(ctx context.Context, ssh sshRunner, api *connectapi.ClientWithRes
 	if err != nil {
 		return res, err
 	}
-	push, err := json.Marshal(map[string]any{"signers": []policy.SignerChain{inputs.Signer}, "envelope": json.RawMessage(approval), "machineProof": proof})
+	push, err := json.Marshal(map[string]any{"signers": inputs.signerSet(), "envelope": json.RawMessage(approval), "machineProof": proof})
 	if err != nil {
 		return res, err
 	}
@@ -244,7 +255,9 @@ func approveEnrollment(ctx context.Context, api *connectapi.ClientWithResponses,
 // local device key: the user's chain root (pinned signer), the chain links that prove the device
 // key's membership, and the machine's key IDs.
 type genesisInputs struct {
-	Signer       policy.SignerChain
+	Signer policy.SignerChain
+	// Signers is the pinned signer set when it is more than the approver's own chain (a LAB genesis).
+	Signers      []policy.SignerChain
 	Chain        []policy.ChainProof
 	MachineKeyID string
 	NoiseKeyID   string
@@ -256,6 +269,35 @@ type genesisInputs struct {
 	// MACHINE link must chain onto.
 	ChainSeq uint64
 	HeadHash string
+}
+
+// signerSet is the genesis signer set: Signers when set, else the approver's own chain.
+func (in genesisInputs) signerSet() []policy.SignerChain {
+	if len(in.Signers) > 0 {
+		return in.Signers
+	}
+	return []policy.SignerChain{in.Signer}
+}
+
+// labSigners reads the administrator chains a LAB genesis must pin from the enrollment Connect created,
+// with their names for the result. The approver's own chain must be one of them.
+func labSigners(enr *connectapi.Enrollment, self policy.SignerChain) ([]policy.SignerChain, []string, error) {
+	if enr.Signers == nil || len(*enr.Signers) == 0 {
+		return nil, nil, &clierr.Error{Exit: clierr.ExitError, Code: "lab_signers_missing", Message: msg.T("lab_signers_missing")}
+	}
+	var chains []policy.SignerChain
+	var names []string
+	mine := false
+	for _, s := range *enr.Signers {
+		c := policy.SignerChain{UserID: s.UserId.String(), RootKeyID: s.ChainRootKeyId}
+		mine = mine || c == self
+		chains = append(chains, c)
+		names = append(names, s.Name)
+	}
+	if !mine {
+		return nil, nil, &clierr.Error{Exit: clierr.ExitError, Code: "lab_signer_not_self", Message: msg.T("lab_signer_not_self")}
+	}
+	return chains, names, nil
 }
 
 // genesisInputsFor reads the caller's device chain from Connect: the user ID and chain root, and the
@@ -439,7 +481,7 @@ func signGenesis(key *deviceKey, in genesisInputs, machineID, name, kind string,
 		Version:       1,
 		PrevHash:      "",
 		Kind:          kind,
-		Signers:       []policy.SignerChain{in.Signer},
+		Signers:       in.signerSet(),
 		AdminsAllowed: policy.AdminsAllowed{Tunnel: false, SSHAccounts: []string{}},
 		SSH: policy.SSHPolicy{
 			Enabled:      false,

@@ -28,6 +28,7 @@ machine over SSH with `hsulab machine add --ssh user@host`. The name is derived 
 * [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
 * [hsulab machine accounts](hsulab_machine_accounts.md)	 - Local accounts hsulabd created on a shared machine
 * [hsulab machine add](hsulab_machine_add.md)	 - Enroll this computer or a remote machine with HsuLab Connect
+* [hsulab machine admins](hsulab_machine_admins.md)	 - Let Portal administrators log in to a lab machine
 * [hsulab machine join-token](hsulab_machine_join-token.md)	 - Create a join token for bulk lab enrollment (signed by your device key)
 * [hsulab machine list](hsulab_machine_list.md)	 - List machines you own or that are shared with you
 * [hsulab machine remove](hsulab_machine_remove.md)	 - Remove a machine and revoke everything it granted

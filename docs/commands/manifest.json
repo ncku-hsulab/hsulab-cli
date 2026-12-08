@@ -1673,6 +1673,36 @@
       "operations": []
     },
     {
+      "path": "hsulab machine admins",
+      "use": "admins \u003cmachine\u003e [--ssh root] [--tunnel] | --off",
+      "short": "Let Portal administrators log in to a lab machine",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "off",
+          "usage": "take administrator access away",
+          "default": "false"
+        },
+        {
+          "name": "ssh",
+          "usage": "local accounts administrators may log in as (comma-separated), e.g. root",
+          "default": "[]"
+        },
+        {
+          "name": "tunnel",
+          "usage": "also let administrators reach the machine's published services",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before widening access",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
       "path": "hsulab machine join-token",
       "use": "join-token",
       "short": "Create a join token for bulk lab enrollment (signed by your device key)",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -245,6 +246,9 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 		t.Field("Machine", res.Name+" ("+res.MachineID+")")
 		if res.MachineWords != "" {
 			t.Field("Machine words", res.MachineWords)
+		}
+		if len(res.Signers) > 0 {
+			t.Field(msg.T("label_lab_signers"), strings.Join(res.Signers, "、"))
 		}
 		if res.SignerWords != "" {
 			t.Field("Signer chain words", res.SignerWords)

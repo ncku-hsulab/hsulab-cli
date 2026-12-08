@@ -22,6 +22,11 @@ type Policy interface {
 	// LoginAccounts lists the accounts one user chain logs in as: the account map, else (sameName) the
 	// same-name default (policystore.Store.LoginAccounts).
 	LoginAccounts(userID, rootKeyID string, sameName bool) []string
+	// Admins lists the current administrators from a fresh verified directory and when that list expires
+	// (policystore.Store.Admins). Empty without a fresh directory.
+	Admins() ([]string, time.Time)
+	// IsLab reports a lab machine, whose signers hold owner rights only while they are administrators.
+	IsLab() bool
 }
 
 // Gate decides SSH tunnels toward the local sshd (forward.SSHGate). A tunnel is allowed when the

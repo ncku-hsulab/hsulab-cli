@@ -732,9 +732,14 @@ paths:
           required: false
           description: "Opaque cursor: the `next` value of the previous page."
           schema: {type: string}
+        - name: kind
+          in: query
+          required: false
+          description: "Only sessions of this kind; the cursor pages within it."
+          schema: {type: string, enum: [SSH, FORWARD, ROUTE]}
       responses:
         "200":
-          description: One page of sessions. `next` is null on the last page.
+          description: One page of sessions. `next` is null on the last page. A machine keeps at most its newest 5000 within the 30 days.
           content:
             application/json:
               schema:
@@ -2908,6 +2913,16 @@ components:
         signerChainFingerprint:
           type: string
           description: Fingerprint of the approver's signer chain, shown on the machine for local confirmation.
+        signers:
+          type: array
+          description: Method B, LAB without a join secret. The current administrator chains the genesis must pin exactly (2026-12-08).
+          items:
+            type: object
+            required: [userId, name, chainRootKeyId]
+            properties:
+              userId: {type: string, format: uuid}
+              name: {type: string}
+              chainRootKeyId: {type: string}
         machineWords:
           type: string
           description: Six words of the machine key (method A poll, after approval).

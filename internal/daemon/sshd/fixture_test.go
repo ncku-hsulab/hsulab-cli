@@ -93,7 +93,7 @@ func (o owner) proofFor(t *testing.T, devicePub ed25519.PublicKey, n noise.Keypa
 }
 
 // genesisDoc is version 1 of the machine policy with the given SSH settings and grants.
-func (o owner) genesis(t *testing.T, machine noise.Keypair, ssh policy.SSHPolicy, grants []policy.Grant) []byte {
+func (o owner) genesis(t *testing.T, machine noise.Keypair, ssh policy.SSHPolicy, grants []policy.Grant, mutate ...func(*policy.MachinePolicy)) []byte {
 	t.Helper()
 	if ssh.AccountMap == nil {
 		ssh.AccountMap = []policy.AccountMap{}
@@ -111,6 +111,9 @@ func (o owner) genesis(t *testing.T, machine noise.Keypair, ssh policy.SSHPolicy
 		Grants:        grants,
 		IssuedAt:      policy.NewTimestamp(time.Now().UTC()),
 	}
+	for _, m := range mutate {
+		m(&doc)
+	}
 	return o.approvalFor(t, doc, machine.Public)
 }
 
@@ -124,7 +127,7 @@ type world struct {
 	store       *policystore.Store
 }
 
-func newWorld(t *testing.T, sshFor func(o owner) policy.SSHPolicy, grants func(o owner) []policy.Grant) world {
+func newWorld(t *testing.T, sshFor func(o owner) policy.SSHPolicy, grants func(o owner) []policy.Grant, mutate ...func(*policy.MachinePolicy)) world {
 	t.Helper()
 	o := newOwner(t)
 	machine, err := noise.GenerateKeypair()
@@ -146,7 +149,7 @@ func newWorld(t *testing.T, sshFor func(o owner) policy.SSHPolicy, grants func(o
 			gs[i].DeviceKey = policy.KeyIDFor(devPub)
 		}
 	}
-	genesis := o.genesis(t, machine, sshFor(o), gs)
+	genesis := o.genesis(t, machine, sshFor(o), gs, mutate...)
 	st, err := policystore.Open(filepath.Join(t.TempDir(), "policy.json"), fxMachineID, fxMachineKeyID, nil, fxVerifier)
 	if err != nil {
 		t.Fatal(err)

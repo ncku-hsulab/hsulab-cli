@@ -494,6 +494,22 @@ func (c *Cache) Member(userID string) (roles []string, admin bool, ok bool) {
 	return nil, false, false
 }
 
+// Admins returns the IDs of the active administrators in a fresh snapshot and when that snapshot stops
+// being fresh. ok is false without a fresh snapshot, so administrator access fails closed.
+func (c *Cache) Admins() (ids []string, freshUntil time.Time, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have || c.now().Sub(c.at) > CacheTTL {
+		return nil, time.Time{}, false
+	}
+	for _, u := range c.snap.Users {
+		if u.Admin && u.Status == "ACTIVE" {
+			ids = append(ids, u.ID)
+		}
+	}
+	return ids, c.at.Add(CacheTTL), true
+}
+
 // Username returns the Portal username of an active user from a fresh snapshot. ok is false when the
 // snapshot is missing or stale, or the user is unknown or not active, so the same-name default fails closed.
 func (c *Cache) Username(userID string) (string, bool) {
