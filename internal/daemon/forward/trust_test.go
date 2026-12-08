@@ -16,7 +16,7 @@ func TestChangedMachineKeyIsRefusedUntilTrusted(t *testing.T) {
 	defer cancel()
 	w := newFxWorld(t, ownerGrant)
 	clientMgr, _, _ := forwardWorld(t, ctx, w, nil)
-	clientMgr.cfg.Policy = clientStore(t)
+	clientMgr.cfg.Policy = anchoredClientStore(t, w.owner)
 
 	if err := clientMgr.ApplyAccessView(ctx, mountView(1, "gpu1", w, w.target.Public, w.genesis)); err != nil {
 		t.Fatal(err)

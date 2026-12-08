@@ -797,6 +797,11 @@ func granteeMatches(g policy.Grantee, req Requester) bool {
 // requester then has no roles and no admin status.
 type Directory interface {
 	Member(userID string) (roles []string, admin bool, ok bool)
+	// PasskeyBound reports whether rootKeyID is a signing Passkey of userID in a fresh snapshot (PROTOCOL.md 12.1a).
+	// Roles and admin status apply to a chain only through such a root.
+	PasskeyBound(userID, rootKeyID string) bool
+	// PasskeyKeyIDs returns the signing Passkey key IDs of userID. fresh is false without a fresh snapshot.
+	PasskeyKeyIDs(userID string) (ids []string, fresh bool)
 }
 
 // KindLabMachine is the machine-policy kind of a lab machine.
@@ -990,8 +995,22 @@ func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy
 	return chain, last, nil
 }
 
+// Refresh recomputes the rights of an already proven requester from the current policy and directory, with the
+// same rules as VerifyRequester: Owner, Roles and Admin follow its chain root and user ID as of now. Rechecks call
+// it on every open stream, so an administrator demoted in Portal loses root on that stream (PROTOCOL.md 12.7).
+func (s *Store) Refresh(req Requester) Requester {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc == nil {
+		return Requester{UserID: req.UserID, DeviceKeyID: req.DeviceKeyID, RootKeyID: req.RootKeyID}
+	}
+	return s.requesterLocked(req.UserID, req.DeviceKeyID, req.RootKeyID)
+}
+
 // requesterLocked is the requester for a device (or terminal key) of the chain that userID's root pins: Owner
-// when that root is a pinned signer, Roles and Admin from the verified directory.
+// when that root is a pinned signer, Roles and Admin from the verified directory. Directory rights apply only when
+// the root is one of the user's Passkeys in the directory: a chain that names a user ID with any other root (a
+// self-made chain, for example) gets no roles and no administrator status.
 func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 	owner := false
 	for _, sc := range s.state.Signers {
@@ -1000,7 +1019,7 @@ func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 		}
 	}
 	req := Requester{UserID: userID, DeviceKeyID: deviceKeyID, RootKeyID: root, Owner: owner}
-	if s.dir != nil {
+	if s.dir != nil && s.dir.PasskeyBound(req.UserID, root) {
 		if roles, admin, ok := s.dir.Member(req.UserID); ok {
 			req.Roles, req.Admin = roles, admin
 		}
@@ -1035,15 +1054,61 @@ func (s *Store) VerifyTarget(machineID string, genesis, noiseKey []byte) error {
 	// self-consistent genesis that merely claims the owner's user ID (signed by someone else's chain) is refused.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ownsLocally(ap.Genesis.OwnerUserID) && !s.pinnedSignerIn(ap.Genesis.Signers, ap.Genesis.OwnerUserID) {
-		return ErrGenesisOwnerMismatch
+	owner := ap.Genesis.OwnerUserID
+	if s.ownsLocally(owner) {
+		if !s.pinnedSignerIn(ap.Genesis.Signers, owner) {
+			return ErrGenesisOwnerMismatch
+		}
+		return nil
 	}
-	return nil
+	// Any other genesis is anchored by the directory: one of its signer chains must be a Passkey of its owner, or,
+	// on a lab machine, of a current administrator (PROTOCOL.md 12.7). Without a fresh snapshot this fails closed.
+	return s.anchorTargetLocked(ap.Genesis)
 }
 
 // ErrGenesisOwnerMismatch means a machine's genesis claims the local owner but is not signed by a chain root that
 // the local policy pins for that owner.
 var ErrGenesisOwnerMismatch = errors.New("genesis names the local owner but is not signed by the owner's pinned chain")
+
+// ErrTargetDirectoryStale refuses a target genesis for a non-local owner while no fresh directory snapshot exists,
+// so its signers cannot be anchored to Passkeys (fail closed).
+var ErrTargetDirectoryStale = errors.New("target genesis needs a fresh directory snapshot to anchor its signers")
+
+// ErrTargetUnanchored refuses a target genesis none of whose signer chains is a Passkey of its owner (or, for a lab
+// machine, of a current administrator) in the fresh directory.
+var ErrTargetUnanchored = errors.New("target genesis signers are not a Passkey of its owner or of a lab administrator")
+
+// anchorTargetLocked requires a genesis signer chain whose root is a signing Passkey of that same signer's user, where
+// the user is the genesis owner, or on a lab machine any current administrator. The caller holds s.mu.
+func (s *Store) anchorTargetLocked(g policy.MachinePolicy) error {
+	if s.dir == nil {
+		return ErrTargetDirectoryStale
+	}
+	if _, fresh := s.dir.PasskeyKeyIDs(g.OwnerUserID); !fresh {
+		return ErrTargetDirectoryStale
+	}
+	candidates := []string{g.OwnerUserID}
+	if g.Kind == KindLabMachine {
+		al, ok := s.dir.(adminLister)
+		if !ok {
+			return ErrTargetDirectoryStale
+		}
+		admins, _, fresh := al.Admins()
+		if !fresh {
+			return ErrTargetDirectoryStale
+		}
+		candidates = append(candidates, admins...)
+	}
+	for _, sc := range g.Signers {
+		if !slices.Contains(candidates, sc.UserID) {
+			continue
+		}
+		if ids, fresh := s.dir.PasskeyKeyIDs(sc.UserID); fresh && slices.Contains(ids, sc.RootKeyID) {
+			return nil
+		}
+	}
+	return ErrTargetUnanchored
+}
 
 // ownsLocally reports whether userID is a signer the local policy pins (the owner of this person's machines).
 func (s *Store) ownsLocally(userID string) bool {

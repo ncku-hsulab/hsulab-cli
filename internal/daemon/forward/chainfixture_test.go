@@ -167,6 +167,15 @@ func clientStore(t *testing.T) *policystore.Store {
 	return st
 }
 
+// anchoredClientStore is clientStore with the owner's Passkey in a fresh directory, so the owner's genesis documents
+// are anchored to a Passkey (PROTOCOL.md 12.8) and their machines can mount.
+func anchoredClientStore(t *testing.T, o fxOwner) *policystore.Store {
+	t.Helper()
+	st := clientStore(t)
+	st.SetDirectory(passkeyDir{passkey: o.pin.ID})
+	return st
+}
+
 // approvalFor builds the enrollment approval bundle for doc (PROTOCOL.md 12.1a). The MACHINE link is the root's next
 // chain entry for the zero Ed25519 key, which the fixture's machine key ID names, with the given Noise key. The root
 // signs the bundle and attaches its own link as the chain proof.

@@ -26,6 +26,7 @@ func (m *Manager) ApplyAccessView(ctx context.Context, view *controlv1.AccessVie
 		return nil
 	}
 	machines := make([]Machine, 0, len(view.GetEntries()))
+	awaitingDirectory := false
 	for _, e := range view.GetEntries() {
 		if e.GetMachineId() == "" || !names.ValidLabel(e.GetMachineName()) {
 			m.cfg.Log.Warn("access entry refused", "reason", "entry_invalid")
@@ -36,6 +37,8 @@ func (m *Manager) ApplyAccessView(ctx context.Context, view *controlv1.AccessVie
 		}
 		if err := m.cfg.Policy.VerifyTarget(e.GetMachineId(), e.GetGenesisPolicy(), e.GetNoiseKey()); err != nil {
 			m.cfg.Log.Warn("access entry refused", "machine", e.GetMachineId(), "reason", policy.CodeOf(err))
+			// Without a fresh directory the entry may anchor later: Recheck re-applies this view then.
+			awaitingDirectory = awaitingDirectory || errors.Is(err, policystore.ErrTargetDirectoryStale)
 			continue
 		}
 		if err := m.trustTargetKey(e.GetMachineId(), e.GetMachineName(), e.GetNoiseKey()); err != nil {
@@ -63,6 +66,7 @@ func (m *Manager) ApplyAccessView(ctx context.Context, view *controlv1.AccessVie
 	m.mu.Lock()
 	m.accessVer = view.GetVersion()
 	m.lastView = view
+	m.awaitingDirectory = awaitingDirectory
 	m.mu.Unlock()
 	return m.SetAccess(ctx, machines)
 }

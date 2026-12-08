@@ -3,6 +3,7 @@ package policystore
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -65,13 +66,18 @@ func TestVerifyTargetRequiresPinnedOwnerChain(t *testing.T) {
 		t.Fatal("a genesis signed by a look-alike chain for the owner's user ID was accepted")
 	}
 
-	// A genesis for an unrelated owner is not this owner's to judge here: it is accepted as before (the key is
-	// then pinned on first use by the forward client).
+	// A genesis for an unrelated owner is not the local owner's to judge: it is anchored by the directory instead
+	// (PROTOCOL.md 12.8). Without a fresh snapshot it is refused, and with one it is accepted once a signer is that
+	// owner's Passkey.
 	other := newSigner(t)
 	otherDoc := baseDoc(other, 1, "", now)
 	otherDoc.NoiseKeyID = policy.KeyIDFor(noise)
 	otherGenesis := other.approvalWith(t, otherDoc, make([]byte, 32), noise)
+	if err := local.VerifyTarget(machineID, otherGenesis, noise); !errors.Is(err, ErrTargetDirectoryStale) {
+		t.Fatalf("another owner's genesis without a directory: %v, want ErrTargetDirectoryStale", err)
+	}
+	local.SetDirectory(fakeDirectory{ok: true, passkeys: []string{other.pin.ID}})
 	if err := local.VerifyTarget(machineID, otherGenesis, noise); err != nil {
-		t.Fatalf("another owner's genesis refused: %v", err)
+		t.Fatalf("another owner's anchored genesis refused: %v", err)
 	}
 }

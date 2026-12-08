@@ -2,19 +2,28 @@ package policystore
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
+// fakeDirectory answers for every user: the same roles and admin status, and passkeys as their signing Passkeys.
 type fakeDirectory struct {
-	roles []string
-	admin bool
-	ok    bool
+	roles    []string
+	admin    bool
+	ok       bool
+	passkeys []string
 }
 
 func (f fakeDirectory) Member(string) ([]string, bool, bool) { return f.roles, f.admin, f.ok }
+
+func (f fakeDirectory) PasskeyBound(_ string, root string) bool {
+	return f.ok && slices.Contains(f.passkeys, root)
+}
+
+func (f fakeDirectory) PasskeyKeyIDs(string) ([]string, bool) { return f.passkeys, f.ok }
 
 const labRole = "cccccccc-1111-4111-8111-111111111111"
 
@@ -60,7 +69,7 @@ func TestRoleGrantAndAdminFromDirectory(t *testing.T) {
 // match role grants once the Portal snapshot says so.
 func TestVerifyRequesterReadsDirectory(t *testing.T) {
 	f := newProofFixture(t)
-	f.st.SetDirectory(fakeDirectory{roles: []string{labRole}, admin: true, ok: true})
+	f.st.SetDirectory(fakeDirectory{roles: []string{labRole}, admin: true, ok: true, passkeys: []string{f.owner.pin.ID}})
 	req, err := f.st.VerifyRequester(f.proof, f.noise)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +77,7 @@ func TestVerifyRequesterReadsDirectory(t *testing.T) {
 	if !req.Admin || len(req.Roles) != 1 || req.Roles[0] != labRole {
 		t.Fatalf("requester = %+v, want roles and admin from the directory", req)
 	}
-	f.st.SetDirectory(fakeDirectory{ok: false})
+	f.st.SetDirectory(fakeDirectory{ok: false, passkeys: []string{f.owner.pin.ID}})
 	if req, _ := f.st.VerifyRequester(f.proof, f.noise); req.Admin || len(req.Roles) != 0 {
 		t.Fatal("requester kept roles after the snapshot went stale")
 	}

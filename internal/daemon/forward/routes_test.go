@@ -36,6 +36,8 @@ func (routeAuth) TerminalKeyLive(time.Time, policy.TerminalKey) error { return n
 
 func (routeAuth) VerifyTarget(string, []byte, []byte) error { return nil }
 
+func (routeAuth) Refresh(req policystore.Requester) policystore.Requester { return req }
+
 func (a routeAuth) ServicePort(service string) (int, bool) {
 	if service != "web" {
 		return 0, false

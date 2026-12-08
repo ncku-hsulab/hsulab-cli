@@ -71,6 +71,9 @@ type Authorizer interface {
 	VerifyTarget(machineID string, genesis, noiseKey []byte) error
 	// Authorize decides one stream.
 	Authorize(now time.Time, req policystore.Requester, kind policystore.Kind, target policystore.Target) policystore.Decision
+	// Refresh recomputes a proven requester's rights (Owner, Roles, Admin) from the current policy and directory.
+	// Rechecks use it so an open stream loses rights the moment they are gone (PROTOCOL.md 12.7).
+	Refresh(req policystore.Requester) policystore.Requester
 	// ServicePort is the port the verified policy publishes for a service. A public route dials this port,
 	// never the one the relay names (PROTOCOL HTTP_ROUTE; the relay is not trusted for ports).
 	ServicePort(service string) (int, bool)
@@ -153,6 +156,9 @@ type Manager struct {
 	access    map[string]Machine    // persistent mounts from the last access view
 	accessVer uint64                // version of the last applied access view
 	lastView  *controlv1.AccessView // the last view applied, re-applied when a changed key is confirmed
+	// awaitingDirectory is set when the last view had an entry refused only because no fresh directory snapshot
+	// anchored its genesis. Recheck re-applies lastView once a snapshot arrives (PROTOCOL.md 12.8).
+	awaitingDirectory bool
 	// pendingKeys holds a machine's new Noise key that differs from the pinned one; it is not used until confirmed.
 	pendingKeys map[string][]byte
 	// keyAlerts holds the zh-Hant message for each machine whose key changed, shown by `connect status`.
@@ -667,25 +673,35 @@ func (m *Manager) Serve(ctx context.Context, sess transport.Session) {
 func (m *Manager) ActiveStreams() int { return int(m.active.Load()) }
 
 // Recheck closes target-side streams that the current policy no longer allows. Called after
-// revocations and policy changes, and periodically.
+// revocations and policy changes, and periodically. Each stream's requester is recomputed from its proven
+// identity first, so a demoted administrator loses the admin and root rights of an open stream (PROTOCOL.md 12.7).
 func (m *Manager) Recheck() {
+	m.mu.Lock()
+	reapply, view := m.awaitingDirectory, m.lastView
+	m.mu.Unlock()
+	if reapply && view != nil {
+		if err := m.ApplyAccessView(context.Background(), view); err != nil {
+			m.cfg.Log.Info("access view re-applied with mount problems", "version", view.GetVersion(), "error", err)
+		}
+	}
 	now := m.nowFunc()
 	m.spMu.Lock()
 	var stale []*splice
 	for sp := range m.splices {
+		req := m.cfg.Policy.Refresh(sp.req)
 		if sp.kind == policystore.KindSSH {
-			if !m.recheckSSH(now, sp) {
+			if !m.recheckSSH(now, sp, req) {
 				stale = append(stale, sp)
 			}
 			continue
 		}
 		if sp.kind == policystore.KindHTTPRoute {
-			if d := m.cfg.Policy.Authorize(now, sp.req, policystore.KindHTTPRoute, sp.target); !d.Allowed {
+			if d := m.cfg.Policy.Authorize(now, req, policystore.KindHTTPRoute, sp.target); !d.Allowed {
 				stale = append(stale, sp)
 			}
 			continue
 		}
-		d := m.cfg.Policy.Authorize(now, sp.req, policystore.KindForward, sp.target)
+		d := m.cfg.Policy.Authorize(now, req, policystore.KindForward, sp.target)
 		if !d.Allowed {
 			stale = append(stale, sp)
 		}

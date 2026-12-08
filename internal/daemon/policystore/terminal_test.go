@@ -343,11 +343,11 @@ func TestTerminalRequesterLabOwnerFollowsAdmin(t *testing.T) {
 	}
 	k := newBrowserKey(t)
 	proof := f.byPasskey(t, k, machineID, f.now)
-	f.st.SetDirectory(fakeDirectory{ok: true})
+	f.st.SetDirectory(fakeDirectory{ok: true, passkeys: []string{f.owner.pin.ID}})
 	if req, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err != nil || req.Owner {
 		t.Fatalf("non-admin signer on a lab machine: %+v %v", req, err)
 	}
-	f.st.SetDirectory(fakeDirectory{ok: true, admin: true})
+	f.st.SetDirectory(fakeDirectory{ok: true, admin: true, passkeys: []string{f.owner.pin.ID}})
 	if req, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err != nil || !req.Owner || !req.Admin {
 		t.Fatalf("admin signer on a lab machine: %+v %v", req, err)
 	}

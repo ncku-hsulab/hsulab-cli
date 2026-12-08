@@ -149,6 +149,8 @@ func TestVerifyTargetChecksGenesisNoiseKey(t *testing.T) {
 	doc := baseDoc(owner, 1, "", now)
 	doc.NoiseKeyID = policy.KeyIDFor(noise)
 	genesis := owner.approvalWith(t, doc, make([]byte, 32), noise)
+	// The genesis signer must be a Passkey of its owner in the fresh directory (PROTOCOL.md 12.8, trust anchors).
+	st.SetDirectory(fakeDirectory{ok: true, passkeys: []string{owner.pin.ID}})
 	if err := st.VerifyTarget(machineID, genesis, noise); err != nil {
 		t.Fatalf("genesis refused: %v", err)
 	}

@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -60,6 +61,9 @@ type User struct {
 	Status   string   `json:"status"`
 	Admin    bool     `json:"admin"`
 	Roles    []string `json:"roles"`
+	// PasskeyKeyIDs are the signing-capable Passkey key IDs (`sha256:` + hex) of this user (PROTOCOL.md 12.1a, P1).
+	// A chain root counts as this person's only when it is one of them. A missing field is an empty list.
+	PasskeyKeyIDs []string `json:"passkeyKeyIds"`
 }
 
 // Role names a role by ID.
@@ -508,6 +512,33 @@ func (c *Cache) Admins() (ids []string, freshUntil time.Time, ok bool) {
 		}
 	}
 	return ids, c.at.Add(CacheTTL), true
+}
+
+// PasskeyKeyIDs returns the signing Passkey key IDs of an ACTIVE user from a fresh snapshot. fresh is false when
+// no fresh snapshot is held (callers fail closed). ids is empty for an unknown or inactive user.
+func (c *Cache) PasskeyKeyIDs(userID string) (ids []string, fresh bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have || c.now().Sub(c.at) > CacheTTL {
+		return nil, false
+	}
+	for _, u := range c.snap.Users {
+		if u.ID == userID && u.Status == "ACTIVE" {
+			return append([]string(nil), u.PasskeyKeyIDs...), true
+		}
+	}
+	return nil, true
+}
+
+// PasskeyBound reports whether rootKeyID is one of the signing Passkeys of the ACTIVE user userID in a fresh
+// snapshot. Directory-derived rights (roles, administrator status) apply to a chain only when its root is bound
+// like this, so a self-made chain that merely names a user ID gets none (PROTOCOL.md 12.7, 12.8).
+func (c *Cache) PasskeyBound(userID, rootKeyID string) bool {
+	if rootKeyID == "" {
+		return false
+	}
+	ids, fresh := c.PasskeyKeyIDs(userID)
+	return fresh && slices.Contains(ids, rootKeyID)
 }
 
 // Username returns the Portal username of an active user from a fresh snapshot. ok is false when the

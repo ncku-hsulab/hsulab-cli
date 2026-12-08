@@ -277,13 +277,13 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 }
 
 // recheckSSH reports whether an SSH splice may stay open: the gate still allows it and, for a browser
-// terminal, its key has not expired or been revoked.
-func (m *Manager) recheckSSH(now time.Time, sp *splice) bool {
+// terminal, its key has not expired or been revoked. req is the splice's requester recomputed as of now.
+func (m *Manager) recheckSSH(now time.Time, sp *splice, req policystore.Requester) bool {
 	if m.cfg.SSH == nil {
 		return false
 	}
 	if sp.terminal != nil && m.cfg.Policy.TerminalKeyLive(now, *sp.terminal) != nil {
 		return false
 	}
-	return m.cfg.SSH.Allow(now, sp.req, sp.target.GrantID) == nil
+	return m.cfg.SSH.Allow(now, req, sp.target.GrantID) == nil
 }

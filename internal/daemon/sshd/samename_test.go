@@ -21,6 +21,11 @@ type fakeDir struct {
 }
 
 func (d fakeDir) Member(id string) ([]string, bool, bool) { return nil, false, id == d.userID }
+
+// PasskeyBound trusts every root: the same-name default tests do not exercise Passkey binding.
+func (d fakeDir) PasskeyBound(string, string) bool { return true }
+
+func (d fakeDir) PasskeyKeyIDs(string) ([]string, bool) { return nil, true }
 func (d fakeDir) Username(id string) (string, bool) {
 	return d.username, id == d.userID && d.username != ""
 }

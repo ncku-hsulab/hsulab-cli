@@ -22,6 +22,11 @@ func (d labDir) Member(id string) ([]string, bool, bool) {
 
 func (d labDir) Admins() ([]string, time.Time, bool) { return d.admins, d.until, !d.until.IsZero() }
 
+// PasskeyBound trusts every root: these tests cover administrator rights, not Passkey binding (policystore does).
+func (d labDir) PasskeyBound(string, string) bool { return true }
+
+func (d labDir) PasskeyKeyIDs(string) ([]string, bool) { return nil, !d.until.IsZero() }
+
 func labPolicy(doc *policy.MachinePolicy) {
 	doc.Kind = "LAB"
 	doc.AdminsAllowed = policy.AdminsAllowed{SSHAccounts: []string{"root"}}

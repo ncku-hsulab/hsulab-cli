@@ -638,7 +638,7 @@ func TestAccessViewDrivesMounts(t *testing.T) {
 	defer cancel()
 	w := newFxWorld(t, ownerGrant)
 	clientMgr, _, nw := forwardWorld(t, ctx, w, nil)
-	client := clientStore(t)
+	client := anchoredClientStore(t, w.owner)
 	clientMgr.cfg.Policy = client
 
 	if err := clientMgr.ApplyAccessView(ctx, mountView(1, "gpu1", w, w.target.Public, w.genesis)); err != nil {
