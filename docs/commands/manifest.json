@@ -317,6 +317,11 @@
           "name": "via",
           "usage": "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)",
           "default": ""
+        },
+        {
+          "name": "zone",
+          "usage": "hosted: member (\u003cname\u003e.\u003cusername\u003e.apps.hsulab.net, your own), lab (\u003cname\u003e.apps.hsulab.net) or infra (\u003cname\u003e.infra.hsulab.net); lab and infra are for administrators",
+          "default": "member"
         }
       ],
       "operations": [

@@ -465,6 +465,9 @@
                 ],
                 "format": "uuid"
               },
+              "iconPreset": {
+                "$ref": "#/components/schemas/IconPreset"
+              },
               "owner": {
                 "$ref": "#/components/schemas/AppOwner"
               },
@@ -521,6 +524,7 @@
               "directoryRoles",
               "sortOrder",
               "iconId",
+              "iconPreset",
               "owner",
               "section",
               "maintenance",
@@ -1195,12 +1199,29 @@
           "hostname": {
             "type": "string"
           },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "ingress": {
             "type": "string",
             "enum": [
               "INTERNAL",
               "WAN"
             ]
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
+            ]
+          },
+          "namespace": {
+            "type": "string"
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
@@ -1315,7 +1336,10 @@
           "name",
           "hostnameLabel",
           "hostname",
+          "customHost",
           "ingress",
+          "zone",
+          "namespace",
           "upstream",
           "machine",
           "enabled",
@@ -1505,6 +1529,22 @@
               "WAN"
             ],
             "default": "WAN"
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
+            ]
+          },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 253
           },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
@@ -1834,6 +1874,26 @@
               "WAN"
             ]
           },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
+            ],
+            "default": "LAB"
+          },
+          "namespace": {
+            "type": "string",
+            "default": ""
+          },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
@@ -1974,6 +2034,27 @@
               "null"
             ]
           },
+          "infraSuffix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "zonesAllowed": {
+            "type": "boolean"
+          },
+          "labDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labDomainsAllowed": {
+            "type": "boolean"
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -2021,6 +2102,11 @@
           "allowAnyUpstream",
           "suffix",
           "internalSuffix",
+          "infraSuffix",
+          "namespace",
+          "zonesAllowed",
+          "labDomains",
+          "labDomainsAllowed",
           "roles",
           "networks",
           "routes",
@@ -2169,6 +2255,26 @@
           "categories"
         ]
       },
+      "ApplicationIconPreset": {
+        "type": "object",
+        "properties": {
+          "icon": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]{0,95}Icon$",
+            "description": "A Hugeicons free icon by its export name, e.g. `Home01Icon`."
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "The tile's background as #RRGGBB. The glyph colour is derived from it: a dark shade of the same hue on light colours, a light tint otherwise, at least 4.5:1."
+          }
+        },
+        "required": [
+          "icon",
+          "color"
+        ],
+        "additionalProperties": false
+      },
       "ApplicationIconSaved": {
         "type": "object",
         "properties": {
@@ -2207,13 +2313,26 @@
             "items": {
               "type": "string"
             }
+          },
+          "iconId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon)."
+          },
+          "iconPreset": {
+            "$ref": "#/components/schemas/IconPreset"
           }
         },
         "required": [
           "id",
           "label",
           "url",
-          "roles"
+          "roles",
+          "iconId",
+          "iconPreset"
         ]
       },
       "ApplicationLinkInput": {
@@ -2790,6 +2909,110 @@
           }
         ]
       },
+      "CustomHostCheck": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string",
+            "format": "ip"
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "missing",
+              "mismatch",
+              "unreachable",
+              null
+            ]
+          },
+          "proxied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "host",
+          "expected",
+          "found",
+          "reason",
+          "proxied"
+        ]
+      },
+      "CustomHostCheckInput": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "routeId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "host"
+        ]
+      },
+      "CustomHostDnsProblem": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "custom_host_dns"
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string",
+            "format": "ip"
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "mismatch",
+              "unreachable"
+            ]
+          },
+          "proxied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "error",
+          "host",
+          "expected",
+          "found",
+          "reason",
+          "proxied"
+        ]
+      },
       "DeleteAppRoute": {
         "type": "object",
         "properties": {
@@ -2892,12 +3115,21 @@
           "url": {
             "type": "string",
             "format": "uri"
+          },
+          "iconId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon)."
           }
         },
         "required": [
           "id",
           "label",
-          "url"
+          "url",
+          "iconId"
         ]
       },
       "DirectorySettings": {
@@ -3551,6 +3783,26 @@
           "existing",
           "invalid",
           "members"
+        ]
+      },
+      "IconPreset": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "icon": {
+            "type": "string",
+            "description": "Hugeicons export name."
+          },
+          "color": {
+            "type": "string",
+            "description": "The tile's #RRGGBB background; the glyph colour derives from it."
+          }
+        },
+        "required": [
+          "icon",
+          "color"
         ]
       },
       "LinkedIdentity": {
@@ -5714,6 +5966,22 @@
               "WAN"
             ]
           },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "LAB",
+              "INFRA",
+              "MEMBER"
+            ]
+          },
+          "customHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 253
+          },
           "upstream": {
             "$ref": "#/components/schemas/AppRouteUpstream"
           },
@@ -7308,7 +7576,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayConfigInvalid"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomHostDnsProblem"
+                    }
+                  ]
                 }
               }
             }
@@ -7336,6 +7611,146 @@
           "api_token"
         ],
         "x-hsulab-scope": "apps:write"
+      }
+    },
+    "/api/v1/admin/app-routes/custom-host-check": {
+      "post": {
+        "description": "Checks a custom domain before saving it (重新檢查): the same rules a save applies (format, reserved hosts, lab domains for administrators only, not taken by another route), then whether public DNS resolves it to exactly `wanAddress`. Changes nothing.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:read`）　**限流**：每分鐘 30 次（每人）",
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomHostCheckInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomHostCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "路由與閘道"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:read",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "custom-host-check",
+            "limit": 30,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
       }
     },
     "/api/v1/admin/app-routes/networks": {
@@ -7903,7 +8318,7 @@
     },
     "/api/v1/admin/app-routes/{id}": {
       "patch": {
-        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid; nothing is saved then.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "description": "Changes the fields sent; the change takes effect at once. With an older `expectedRevision` the save still goes through when nobody changed the same fields since (fields sent unchanged are ignored); otherwise 409 names the fields and who changed them. 422 when the gateway configuration would become invalid, or (`custom_host_dns`) when a new custom domain does not resolve to `wanAddress` yet; nothing is saved then.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -7998,7 +8413,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayConfigInvalid"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomHostDnsProblem"
+                    }
+                  ]
                 }
               }
             }
@@ -9991,7 +10413,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GatewayConfigInvalid"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayConfigInvalid"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomHostDnsProblem"
+                    }
+                  ]
                 }
               }
             }
@@ -11486,6 +11915,7 @@
     },
     "/api/v1/admin/apps/{id}/icon": {
       "post": {
+        "description": "Upload the app's icon: PNG, JPEG or WebP up to 2 MiB, stored as a 128 × 128 WebP. An opaque, roughly square image fills the tile; others keep a margin.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）",
         "parameters": [
           {
             "schema": {
@@ -11509,9 +11939,11 @@
                     "none"
                   ]
                 }
-              ]
+              ],
+              "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap)."
             },
             "required": true,
+            "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap).",
             "name": "if-match",
             "in": "header"
           }
@@ -11677,22 +12109,22 @@
         "x-hsulab-rate-limits": [
           {
             "name": "icon-upload",
-            "limit": 5,
+            "limit": 60,
             "windowSeconds": 60,
             "per": "user"
           },
           {
             "name": "icon-upload-all",
-            "limit": 20,
+            "limit": 300,
             "windowSeconds": 60,
             "per": "site"
           }
-        ],
-        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 5 次（每人）；每分鐘 20 次（全站）"
+        ]
       }
     },
-    "/api/v1/admin/apps/{id}/icon/remove": {
+    "/api/v1/admin/apps/{id}/icon/preset": {
       "post": {
+        "description": "Set the app's icon from 圖示庫: a Hugeicons free glyph centred on a full tile of the chosen colour. Unknown icon names give `unknown_icon`. Shares the upload budget.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）",
         "parameters": [
           {
             "schema": {
@@ -11716,9 +12148,219 @@
                     "none"
                   ]
                 }
-              ]
+              ],
+              "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap)."
             },
             "required": true,
+            "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap).",
+            "name": "if-match",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationIconPreset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationIconSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "icon-upload",
+            "limit": 60,
+            "windowSeconds": 60,
+            "per": "user"
+          },
+          {
+            "name": "icon-upload-all",
+            "limit": 300,
+            "windowSeconds": 60,
+            "per": "site"
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/apps/{id}/icon/remove": {
+      "post": {
+        "description": "Remove the app's icon; 我的應用 shows its monogram again.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "none"
+                  ]
+                }
+              ],
+              "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap)."
+            },
+            "required": true,
+            "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap).",
             "name": "if-match",
             "in": "header"
           }
@@ -11806,8 +12448,7 @@
           "cli",
           "api_token"
         ],
-        "x-hsulab-scope": "apps:write",
-        "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/apps/{id}/links": {
@@ -12300,6 +12941,571 @@
         ],
         "x-hsulab-scope": "apps:write",
         "description": "**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限"
+      }
+    },
+    "/api/v1/admin/apps/{id}/links/{linkId}/icon": {
+      "post": {
+        "description": "Upload an extra link's icon, with the same formats and limits as an app icon. It shows before the link's label in 我的應用.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "linkId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "none"
+                  ]
+                }
+              ],
+              "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap)."
+            },
+            "required": true,
+            "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap).",
+            "name": "if-match",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationIconSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "icon-upload",
+            "limit": 60,
+            "windowSeconds": 60,
+            "per": "user"
+          },
+          {
+            "name": "icon-upload-all",
+            "limit": 300,
+            "windowSeconds": 60,
+            "per": "site"
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/apps/{id}/links/{linkId}/icon/preset": {
+      "post": {
+        "description": "Set an extra link's icon from 圖示庫, as for an app icon.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "linkId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "none"
+                  ]
+                }
+              ],
+              "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap)."
+            },
+            "required": true,
+            "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap).",
+            "name": "if-match",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationIconPreset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationIconSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write",
+        "x-hsulab-rate-limits": [
+          {
+            "name": "icon-upload",
+            "limit": 60,
+            "windowSeconds": 60,
+            "per": "user"
+          },
+          {
+            "name": "icon-upload-all",
+            "limit": 300,
+            "windowSeconds": 60,
+            "per": "site"
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/apps/{id}/links/{linkId}/icon/remove": {
+      "post": {
+        "description": "Remove an extra link's icon.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "linkId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "none"
+                  ]
+                }
+              ],
+              "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap)."
+            },
+            "required": true,
+            "description": "The current icon id, or `none` when there is no icon yet (compare-and-swap).",
+            "name": "if-match",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "apps:write"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "apps:write"
       }
     },
     "/api/v1/admin/apps/{id}/owner-candidates": {
@@ -15986,6 +17192,7 @@
     },
     "/api/v1/apps/{id}/icon": {
       "get": {
+        "description": "The app's icon, to whoever sees the app in 我的應用 or manages it. Never cached by shared caches.\n\n**呼叫方式**：不需登入　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -15999,7 +17206,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Private processed icon",
+            "description": "Private processed icon (128 × 128 WebP)",
             "content": {
               "image/webp": {
                 "schema": {
@@ -16048,8 +17255,84 @@
         ],
         "x-hsulab-callers": [
           "anyone"
+        ]
+      }
+    },
+    "/api/v1/apps/{id}/links/{linkId}/icon": {
+      "get": {
+        "description": "An extra link's icon, to whoever sees that link in 我的應用 (a link limited to some roles only to them) or manages the app.\n\n**呼叫方式**：不需登入　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "linkId",
+            "in": "path"
+          }
         ],
-        "description": "**呼叫方式**：不需登入　**限流**：不限"
+        "responses": {
+          "200": {
+            "description": "Private processed icon (128 × 128 WebP)",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "應用"
+        ],
+        "security": [
+          {}
+        ],
+        "x-hsulab-callers": [
+          "anyone"
+        ]
       }
     },
     "/api/v1/apps/{id}/opened": {
@@ -16127,7 +17410,7 @@
     },
     "/api/v1/cli/automation/challenge": {
       "post": {
-        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 10 次（每人）",
+        "description": "A sign-in challenge for an automation test account's key (60 seconds). The answer is the same for an unknown account or key. Sign the `hsulab.automation-login/1` document and redeem it with the `urn:hsulab:params:oauth:grant-type:automation-key` grant.\n\n**呼叫方式**：不需登入　**限流**：每分鐘 30 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -16195,7 +17478,7 @@
         "x-hsulab-rate-limits": [
           {
             "name": "automation-challenge",
-            "limit": 10,
+            "limit": 30,
             "windowSeconds": 60,
             "per": "user"
           }
@@ -17308,7 +18591,7 @@
         "tags": [
           "Connect 橋接"
         ],
-        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 30 次（每人）",
+        "description": "P6. A 5-minute ES256 access token for HsuLab Connect (`aud` = the requested resource, which must be the Connect origin). Signed-in, fully verified, active accounts only: the browser session (same-origin POST) or the CLI's Portal API access token. Claims: iss, aud, sub, username, roles, admin, sid, auth_time, iat, exp.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 120 次（每人）",
         "requestBody": {
           "description": "OK",
           "content": {
@@ -17419,7 +18702,7 @@
         "x-hsulab-rate-limits": [
           {
             "name": "connect-token",
-            "limit": 30,
+            "limit": 120,
             "windowSeconds": 60,
             "per": "user"
           }
@@ -18539,12 +19822,12 @@
         "x-hsulab-rate-limits": [
           {
             "name": "nas-strength",
-            "limit": 20,
+            "limit": 120,
             "windowSeconds": 60,
             "per": "user"
           }
         ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 20 次（每人）"
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 120 次（每人）"
       }
     },
     "/api/v1/me/nas/password/reveal": {
@@ -19680,12 +20963,12 @@
         "x-hsulab-rate-limits": [
           {
             "name": "notification-test",
-            "limit": 1,
-            "windowSeconds": 30,
+            "limit": 5,
+            "windowSeconds": 60,
             "per": "user"
           }
         ],
-        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每 30 秒 1 次（每人）"
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 5 次（每人）"
       }
     },
     "/api/v1/me/security/device-approval": {

@@ -73,6 +73,7 @@ type Hosted struct {
 	service     string
 	connectMode string
 	subdomain   string
+	zone        string
 	insecure    bool
 }
 
@@ -87,8 +88,10 @@ func RegisterHosted(cmd *cobra.Command) *Hosted {
 	flags.StringVar(&h.service, "service", "", "hosted --via connect: the service name the machine declares")
 	flags.StringVar(&h.connectMode, "connect-mode", "auto", "hosted --via connect: auto (自動), direct (直連) or relay (經中繼)")
 	flags.StringVar(&h.subdomain, "subdomain", "", "hosted: hostname label (default: --slug)")
+	flags.StringVar(&h.zone, "zone", "member", "hosted: member (<name>.<username>.apps.hsulab.net, your own), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net); lab and infra are for administrators")
 	flags.BoolVar(&h.insecure, "insecure", false, "hosted --via direct: accept an invalid upstream TLS certificate")
 	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"direct", "connect"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("zone", cobra.FixedCompletions([]string{"member", "lab", "infra"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("connect-mode", cobra.FixedCompletions([]string{"auto", "direct", "relay"}, cobra.ShellCompDirectiveNoFileComp))
 	return h
 }
@@ -101,7 +104,7 @@ func (h *Hosted) Category() string         { return h.access.category }
 
 // HostedOnlyFlags are flags that only make sense for --kind hosted.
 var HostedOnlyFlags = []string{
-	"via", "upstream", "machine", "service", "connect-mode", "subdomain", "insecure",
+	"via", "upstream", "machine", "service", "connect-mode", "subdomain", "zone", "insecure",
 	"access", "externals", "allow", "ingress", "rule", "token-header",
 }
 
@@ -136,7 +139,16 @@ func (h *Hosted) Create(cmd *cobra.Command, f *cmdutil.Factory, name, slug, prot
 	if label == "" {
 		return nil, clierr.UsageError("%s", msg.T("hosted_needs_subdomain"))
 	}
-	suffix := routeSuffix(overview, string(*input.Ingress))
+	zone, err := parseZone(h.zone)
+	if err != nil {
+		return nil, err
+	}
+	input.Zone = &zone
+	if zone == portal.AppRouteInputZoneINFRA {
+		wan := portal.AppRouteInputIngressWAN
+		input.Ingress = &wan
+	}
+	suffix := routeParent(overview, string(*input.Ingress), string(zone), "")
 	if input.HostnameLabel, err = labelFromSubdomain(label, suffix); err != nil {
 		return nil, err
 	}

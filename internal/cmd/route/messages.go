@@ -14,6 +14,8 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"subdomain_other":       {En: "%s isn't under %s", Zh: "%s 不在 %s 底下"},
 	"subdomain_nested":      {En: "%s has more than one name before %s", Zh: "%s 在 %s 前只能有一層名稱"},
 	"subdomain_no_suffix":   {En: "--subdomain takes one name, not %s", Zh: "--subdomain 只填一層名稱，不是 %s"},
+	"zone_invalid":          {En: "--zone %q: use member, lab or infra", Zh: "--zone %q：請用 member、lab 或 infra"},
+	"hint_zone_admin_only":  {En: "only administrators put a route in lab or infra; leave --zone out for your own service", Zh: "只有管理員能把路由放在 lab 或 infra；個人服務不必加 --zone"},
 	"hint_subdomain":        {En: "--subdomain takes a name such as notebook, which becomes notebook.%s", Zh: "--subdomain 只填名稱，例如 notebook，網址就是 notebook.%s"},
 	"hint_subdomain_plain":  {En: "--subdomain takes a name such as notebook", Zh: "--subdomain 只填名稱，例如 notebook"},
 	"hint_label_rule":       {En: "use lowercase letters, digits and -, up to 63 characters; the URL becomes <name>.%s", Zh: "名稱只能用小寫英文、數字和 -，最多 63 字；網址會是 <名稱>.%s"},

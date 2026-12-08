@@ -24,6 +24,46 @@ func routeSuffix(o *portal.AppRoutesOverview, ingress string) string {
 	return ""
 }
 
+// routeParent is the name a route's label sits under: its suffix for a lab app, the
+// infrastructure suffix, or <namespace>.<suffix> for a person's own service. namespace is the
+// route's own ("" for a new route: the caller's, from the overview).
+func routeParent(o *portal.AppRoutesOverview, ingress, zone, namespace string) string {
+	if o == nil {
+		return ""
+	}
+	switch strings.ToUpper(zone) {
+	case "INFRA":
+		if o.InfraSuffix != nil && *o.InfraSuffix != "" {
+			return *o.InfraSuffix
+		}
+		return routeSuffix(o, "WAN")
+	case "MEMBER":
+		suffix := routeSuffix(o, ingress)
+		if namespace == "" {
+			namespace = o.Namespace
+		}
+		if namespace == "" || suffix == "" {
+			return suffix
+		}
+		return namespace + "." + suffix
+	}
+	return routeSuffix(o, ingress)
+}
+
+// parseZone reads --zone: member (one's own service, the default), lab or infra
+// (administrators only).
+func parseZone(value string) (portal.AppRouteInputZone, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "member":
+		return portal.AppRouteInputZoneMEMBER, nil
+	case "lab":
+		return portal.AppRouteInputZoneLAB, nil
+	case "infra":
+		return portal.AppRouteInputZoneINFRA, nil
+	}
+	return "", clierr.UsageError("%s", msg.T("zone_invalid", value))
+}
+
 // labelFromSubdomain reads --subdomain. A bare name is returned lowercased for the Portal to
 // check. A full hostname is accepted when it is directly under suffix, so a pasted URL host
 // works; any other domain is refused here, before a request, with the domain routes can use.
@@ -71,6 +111,8 @@ func withHostnameHint(err error, suffix string) error {
 		}
 	case "reserved_hostname", "hostname_exists":
 		e.Hint = msg.T("hint_other_name")
+	case "zone_admin_only":
+		e.Hint = msg.T("hint_zone_admin_only")
 	}
 	return err
 }

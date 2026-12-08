@@ -11,8 +11,10 @@ its ID, hostname, hostname label or the slug of the app it serves; `hsulab app r
 the same command. Create one with `hsulab app create --kind hosted` or `hsulab expose`.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
-(*.apps.hsulab.net) are public. Creating, changing and deleting a route takes effect when it
-is saved.
+(*.apps.hsulab.net) are public. Your own services live under your username
+(<name>.<username>.apps.hsulab.net); administrators also run lab apps (<name>.apps.hsulab.net,
+--zone lab) and infrastructure (<name>.infra.hsulab.net, --zone infra). Creating, changing and
+deleting a route takes effect when it is saved.
 
 To publish a service on this computer, `hsulab expose` is quicker: it creates, checks and
 publishes the route, and `hsulab expose stop` removes it again.

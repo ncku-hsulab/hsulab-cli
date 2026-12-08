@@ -532,6 +532,27 @@ func (e AppRouteStatusReason) Valid() bool {
 	}
 }
 
+// Defines values for AppRouteZone.
+const (
+	AppRouteZoneINFRA  AppRouteZone = "INFRA"
+	AppRouteZoneLAB    AppRouteZone = "LAB"
+	AppRouteZoneMEMBER AppRouteZone = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteZone enum.
+func (e AppRouteZone) Valid() bool {
+	switch e {
+	case AppRouteZoneINFRA:
+		return true
+	case AppRouteZoneLAB:
+		return true
+	case AppRouteZoneMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppRouteAccessPolicyMode.
 const (
 	AppRouteAccessPolicyModePUBLIC AppRouteAccessPolicyMode = "PUBLIC"
@@ -706,6 +727,27 @@ func (e AppRouteChangedStatusReason) Valid() bool {
 	}
 }
 
+// Defines values for AppRouteChangedZone.
+const (
+	AppRouteChangedZoneINFRA  AppRouteChangedZone = "INFRA"
+	AppRouteChangedZoneLAB    AppRouteChangedZone = "LAB"
+	AppRouteChangedZoneMEMBER AppRouteChangedZone = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteChangedZone enum.
+func (e AppRouteChangedZone) Valid() bool {
+	switch e {
+	case AppRouteChangedZoneINFRA:
+		return true
+	case AppRouteChangedZoneLAB:
+		return true
+	case AppRouteChangedZoneMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AppRouteConflictError.
 const (
 	RouteRevisionConflict AppRouteConflictError = "route_revision_conflict"
@@ -805,6 +847,27 @@ func (e AppRouteInputLease) Valid() bool {
 	case Service:
 		return true
 	case Temporary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteInputZone.
+const (
+	AppRouteInputZoneINFRA  AppRouteInputZone = "INFRA"
+	AppRouteInputZoneLAB    AppRouteInputZone = "LAB"
+	AppRouteInputZoneMEMBER AppRouteInputZone = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteInputZone enum.
+func (e AppRouteInputZone) Valid() bool {
+	switch e {
+	case AppRouteInputZoneINFRA:
+		return true
+	case AppRouteInputZoneLAB:
+		return true
+	case AppRouteInputZoneMEMBER:
 		return true
 	default:
 		return false
@@ -1012,6 +1075,27 @@ const (
 func (e AppRouteSnapshotV) Valid() bool {
 	switch e {
 	case N2:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AppRouteSnapshotZone.
+const (
+	AppRouteSnapshotZoneINFRA  AppRouteSnapshotZone = "INFRA"
+	AppRouteSnapshotZoneLAB    AppRouteSnapshotZone = "LAB"
+	AppRouteSnapshotZoneMEMBER AppRouteSnapshotZone = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the AppRouteSnapshotZone enum.
+func (e AppRouteSnapshotZone) Valid() bool {
+	switch e {
+	case AppRouteSnapshotZoneINFRA:
+		return true
+	case AppRouteSnapshotZoneLAB:
+		return true
+	case AppRouteSnapshotZoneMEMBER:
 		return true
 	default:
 		return false
@@ -1390,6 +1474,66 @@ func (e CreatedUserStatus) Valid() bool {
 	case CreatedUserStatusDISABLED:
 		return true
 	case CreatedUserStatusPENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomHostCheckReason.
+const (
+	CustomHostCheckReasonLessThannil CustomHostCheckReason = "<nil>"
+	CustomHostCheckReasonMismatch    CustomHostCheckReason = "mismatch"
+	CustomHostCheckReasonMissing     CustomHostCheckReason = "missing"
+	CustomHostCheckReasonUnreachable CustomHostCheckReason = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the CustomHostCheckReason enum.
+func (e CustomHostCheckReason) Valid() bool {
+	switch e {
+	case CustomHostCheckReasonLessThannil:
+		return true
+	case CustomHostCheckReasonMismatch:
+		return true
+	case CustomHostCheckReasonMissing:
+		return true
+	case CustomHostCheckReasonUnreachable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomHostDnsProblemError.
+const (
+	CustomHostDns CustomHostDnsProblemError = "custom_host_dns"
+)
+
+// Valid indicates whether the value is a known member of the CustomHostDnsProblemError enum.
+func (e CustomHostDnsProblemError) Valid() bool {
+	switch e {
+	case CustomHostDns:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CustomHostDnsProblemReason.
+const (
+	CustomHostDnsProblemReasonMismatch    CustomHostDnsProblemReason = "mismatch"
+	CustomHostDnsProblemReasonMissing     CustomHostDnsProblemReason = "missing"
+	CustomHostDnsProblemReasonUnreachable CustomHostDnsProblemReason = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the CustomHostDnsProblemReason enum.
+func (e CustomHostDnsProblemReason) Valid() bool {
+	switch e {
+	case CustomHostDnsProblemReasonMismatch:
+		return true
+	case CustomHostDnsProblemReasonMissing:
+		return true
+	case CustomHostDnsProblemReasonUnreachable:
 		return true
 	default:
 		return false
@@ -2719,6 +2863,27 @@ func (e UpdateAppRouteIngress) Valid() bool {
 	}
 }
 
+// Defines values for UpdateAppRouteZone.
+const (
+	UpdateAppRouteZoneINFRA  UpdateAppRouteZone = "INFRA"
+	UpdateAppRouteZoneLAB    UpdateAppRouteZone = "LAB"
+	UpdateAppRouteZoneMEMBER UpdateAppRouteZone = "MEMBER"
+)
+
+// Valid indicates whether the value is a known member of the UpdateAppRouteZone enum.
+func (e UpdateAppRouteZone) Valid() bool {
+	switch e {
+	case UpdateAppRouteZoneINFRA:
+		return true
+	case UpdateAppRouteZoneLAB:
+		return true
+	case UpdateAppRouteZoneMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateApplicationDirectoryRoles.
 const (
 	UpdateApplicationDirectoryRolesAdmin         UpdateApplicationDirectoryRoles = "admin"
@@ -3106,6 +3271,21 @@ func (e PostApiV1AdminAppsIdIconParamsIfMatch1) Valid() bool {
 	}
 }
 
+// Defines values for PostApiV1AdminAppsIdIconPresetParamsIfMatch1.
+const (
+	PostApiV1AdminAppsIdIconPresetParamsIfMatch1None PostApiV1AdminAppsIdIconPresetParamsIfMatch1 = "none"
+)
+
+// Valid indicates whether the value is a known member of the PostApiV1AdminAppsIdIconPresetParamsIfMatch1 enum.
+func (e PostApiV1AdminAppsIdIconPresetParamsIfMatch1) Valid() bool {
+	switch e {
+	case PostApiV1AdminAppsIdIconPresetParamsIfMatch1None:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostApiV1AdminAppsIdIconRemoveParamsIfMatch1.
 const (
 	PostApiV1AdminAppsIdIconRemoveParamsIfMatch1None PostApiV1AdminAppsIdIconRemoveParamsIfMatch1 = "none"
@@ -3115,6 +3295,51 @@ const (
 func (e PostApiV1AdminAppsIdIconRemoveParamsIfMatch1) Valid() bool {
 	switch e {
 	case PostApiV1AdminAppsIdIconRemoveParamsIfMatch1None:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1.
+const (
+	PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1None PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1 = "none"
+)
+
+// Valid indicates whether the value is a known member of the PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1 enum.
+func (e PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1) Valid() bool {
+	switch e {
+	case PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1None:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1.
+const (
+	PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1None PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1 = "none"
+)
+
+// Valid indicates whether the value is a known member of the PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1 enum.
+func (e PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1) Valid() bool {
+	switch e {
+	case PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1None:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1.
+const (
+	PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1None PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1 = "none"
+)
+
+// Valid indicates whether the value is a known member of the PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1 enum.
+func (e PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1) Valid() bool {
+	switch e {
+	case PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1None:
 		return true
 	default:
 		return false
@@ -3416,6 +3641,7 @@ type AdminApplication struct {
 	DirectoryRoles []string            `json:"directoryRoles"`
 	Enabled        bool                `json:"enabled"`
 	IconId         *openapi_types.UUID `json:"iconId"`
+	IconPreset     *IconPreset         `json:"iconPreset"`
 	Id             openapi_types.UUID  `json:"id"`
 
 	// Linkable An OIDC/SAML app that may be attached to a route (not reserved or linked).
@@ -3649,6 +3875,7 @@ type AppRoute struct {
 	AccessRoles    []string             `json:"accessRoles"`
 	ApplicationId  openapi_types.UUID   `json:"applicationId"`
 	Category       string               `json:"category"`
+	CustomHost     *string              `json:"customHost"`
 	DirectoryRoles []string             `json:"directoryRoles"`
 	Enabled        bool                 `json:"enabled"`
 	Hostname       string               `json:"hostname"`
@@ -3659,6 +3886,7 @@ type AppRoute struct {
 	Listed         bool                 `json:"listed"`
 	Machine        *AppRouteMachine     `json:"machine"`
 	Name           string               `json:"name"`
+	Namespace      string               `json:"namespace"`
 	Revision       int                  `json:"revision"`
 	Rules          []struct {
 		Audience *AppRouteRulesAudience `json:"audience,omitempty"`
@@ -3673,6 +3901,7 @@ type AppRoute struct {
 	TokenHeader     *string               `json:"tokenHeader"`
 	UpdatedAt       time.Time             `json:"updatedAt"`
 	Upstream        *AppRouteUpstream     `json:"upstream"`
+	Zone            AppRouteZone          `json:"zone"`
 }
 
 // AppRouteAccess defines model for AppRoute.Access.
@@ -3696,6 +3925,9 @@ type AppRouteStatus string
 // AppRouteStatusReason defines model for AppRoute.StatusReason.
 type AppRouteStatusReason string
 
+// AppRouteZone defines model for AppRoute.Zone.
+type AppRouteZone string
+
 // AppRouteAccessPolicy defines model for AppRouteAccessPolicy.
 type AppRouteAccessPolicy struct {
 	Externals struct {
@@ -3718,6 +3950,7 @@ type AppRouteChanged struct {
 	AccessRoles    []string               `json:"accessRoles"`
 	ApplicationId  openapi_types.UUID     `json:"applicationId"`
 	Category       string                 `json:"category"`
+	CustomHost     *string                `json:"customHost"`
 	DirectoryRoles []string               `json:"directoryRoles"`
 	Enabled        bool                   `json:"enabled"`
 	Hostname       string                 `json:"hostname"`
@@ -3728,6 +3961,7 @@ type AppRouteChanged struct {
 	Listed         bool                   `json:"listed"`
 	Machine        *AppRouteMachine       `json:"machine"`
 	Name           string                 `json:"name"`
+	Namespace      string                 `json:"namespace"`
 	Receipt        RouteChangeReceipt     `json:"receipt"`
 	Revision       int                    `json:"revision"`
 	Rules          []struct {
@@ -3743,6 +3977,7 @@ type AppRouteChanged struct {
 	TokenHeader     *string                      `json:"tokenHeader"`
 	UpdatedAt       time.Time                    `json:"updatedAt"`
 	Upstream        *AppRouteUpstream            `json:"upstream"`
+	Zone            AppRouteChangedZone          `json:"zone"`
 }
 
 // AppRouteChangedAccess defines model for AppRouteChanged.Access.
@@ -3765,6 +4000,9 @@ type AppRouteChangedStatus string
 
 // AppRouteChangedStatusReason defines model for AppRouteChanged.StatusReason.
 type AppRouteChangedStatusReason string
+
+// AppRouteChangedZone defines model for AppRouteChanged.Zone.
+type AppRouteChangedZone string
 
 // AppRouteConflict defines model for AppRouteConflict.
 type AppRouteConflict struct {
@@ -3803,6 +4041,7 @@ type AppRouteInput struct {
 	AccessPolicy    *AppRouteAccessPolicy  `json:"accessPolicy,omitempty"`
 	AccessRoles     []string               `json:"accessRoles"`
 	Category        *string                `json:"category,omitempty"`
+	CustomHost      *string                `json:"customHost"`
 	DirectoryRoles  []string               `json:"directoryRoles"`
 	Enabled         bool                   `json:"enabled"`
 	HostnameLabel   string                 `json:"hostnameLabel"`
@@ -3816,6 +4055,7 @@ type AppRouteInput struct {
 	SourceAllowlist []string               `json:"sourceAllowlist"`
 	TokenHeader     *string                `json:"tokenHeader"`
 	Upstream        *AppRouteUpstream      `json:"upstream"`
+	Zone            *AppRouteInputZone     `json:"zone,omitempty"`
 }
 
 // AppRouteInputAccess defines model for AppRouteInput.Access.
@@ -3826,6 +4066,9 @@ type AppRouteInputIngress string
 
 // AppRouteInputLease defines model for AppRouteInput.Lease.
 type AppRouteInputLease string
+
+// AppRouteInputZone defines model for AppRouteInput.Zone.
+type AppRouteInputZone string
 
 // AppRouteLease defines model for AppRouteLease.
 type AppRouteLease struct {
@@ -3897,6 +4140,7 @@ type AppRouteSnapshot struct {
 	Access          AppRouteAccessPolicy    `json:"access"`
 	AccessRoles     []string                `json:"accessRoles"`
 	Category        string                  `json:"category"`
+	CustomHost      *string                 `json:"customHost"`
 	DirectoryRoles  []string                `json:"directoryRoles"`
 	Enabled         bool                    `json:"enabled"`
 	HostnameLabel   string                  `json:"hostnameLabel"`
@@ -3904,11 +4148,13 @@ type AppRouteSnapshot struct {
 	Listed          bool                    `json:"listed"`
 	Machine         *AppRouteMachineTarget  `json:"machine"`
 	Name            string                  `json:"name"`
+	Namespace       *string                 `json:"namespace,omitempty"`
 	Rules           []AppRouteRule          `json:"rules"`
 	SourceAllowlist []string                `json:"sourceAllowlist"`
 	TokenHeader     *string                 `json:"tokenHeader"`
 	Upstream        *AppRouteUpstream       `json:"upstream"`
 	V               AppRouteSnapshotV       `json:"v"`
+	Zone            *AppRouteSnapshotZone   `json:"zone,omitempty"`
 }
 
 // AppRouteSnapshotIngress defines model for AppRouteSnapshot.Ingress.
@@ -3916,6 +4162,9 @@ type AppRouteSnapshotIngress string
 
 // AppRouteSnapshotV defines model for AppRouteSnapshot.V.
 type AppRouteSnapshotV float32
+
+// AppRouteSnapshotZone defines model for AppRouteSnapshot.Zone.
+type AppRouteSnapshotZone string
 
 // AppRouteUpstream defines model for AppRouteUpstream.
 type AppRouteUpstream struct {
@@ -3930,12 +4179,16 @@ type AppRouteUpstreamScheme string
 
 // AppRoutesOverview defines model for AppRoutesOverview.
 type AppRoutesOverview struct {
-	AllowAnyUpstream bool              `json:"allowAnyUpstream"`
-	Configured       bool              `json:"configured"`
-	Gateways         []GatewayAgent    `json:"gateways"`
-	InternalSuffix   *string           `json:"internalSuffix"`
-	Networks         []UpstreamNetwork `json:"networks"`
-	Roles            []struct {
+	AllowAnyUpstream  bool              `json:"allowAnyUpstream"`
+	Configured        bool              `json:"configured"`
+	Gateways          []GatewayAgent    `json:"gateways"`
+	InfraSuffix       *string           `json:"infraSuffix"`
+	InternalSuffix    *string           `json:"internalSuffix"`
+	LabDomains        []string          `json:"labDomains"`
+	LabDomainsAllowed bool              `json:"labDomainsAllowed"`
+	Namespace         string            `json:"namespace"`
+	Networks          []UpstreamNetwork `json:"networks"`
+	Roles             []struct {
 		Key   string `json:"key"`
 		Label string `json:"label"`
 	} `json:"roles"`
@@ -3944,6 +4197,7 @@ type AppRoutesOverview struct {
 	Sync          GatewaySync `json:"sync"`
 	WanAddress    *string     `json:"wanAddress"`
 	WanConfigured bool        `json:"wanConfigured"`
+	ZonesAllowed  bool        `json:"zonesAllowed"`
 }
 
 // AppUser defines model for AppUser.
@@ -3991,6 +4245,15 @@ type ApplicationCategories struct {
 	Categories []string `json:"categories"`
 }
 
+// ApplicationIconPreset defines model for ApplicationIconPreset.
+type ApplicationIconPreset struct {
+	// Color The tile's background as #RRGGBB. The glyph colour is derived from it: a dark shade of the same hue on light colours, a light tint otherwise, at least 4.5:1.
+	Color string `json:"color"`
+
+	// Icon A Hugeicons free icon by its export name, e.g. `Home01Icon`.
+	Icon string `json:"icon"`
+}
+
 // ApplicationIconSaved defines model for ApplicationIconSaved.
 type ApplicationIconSaved struct {
 	IconId openapi_types.UUID     `json:"iconId"`
@@ -4002,10 +4265,13 @@ type ApplicationIconSavedOk bool
 
 // ApplicationLink defines model for ApplicationLink.
 type ApplicationLink struct {
-	Id    openapi_types.UUID `json:"id"`
-	Label string             `json:"label"`
-	Roles []string           `json:"roles"`
-	Url   string             `json:"url"`
+	// IconId The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon).
+	IconId     *openapi_types.UUID `json:"iconId"`
+	IconPreset *IconPreset         `json:"iconPreset"`
+	Id         openapi_types.UUID  `json:"id"`
+	Label      string              `json:"label"`
+	Roles      []string            `json:"roles"`
+	Url        string              `json:"url"`
 }
 
 // ApplicationLinkInput defines model for ApplicationLinkInput.
@@ -4201,6 +4467,41 @@ type CreatedUserNasTier string
 // CreatedUserStatus defines model for CreatedUser.Status.
 type CreatedUserStatus string
 
+// CustomHostCheck defines model for CustomHostCheck.
+type CustomHostCheck struct {
+	Expected string                 `json:"expected"`
+	Found    []string               `json:"found"`
+	Host     string                 `json:"host"`
+	Ok       bool                   `json:"ok"`
+	Proxied  bool                   `json:"proxied"`
+	Reason   *CustomHostCheckReason `json:"reason"`
+}
+
+// CustomHostCheckReason defines model for CustomHostCheck.Reason.
+type CustomHostCheckReason string
+
+// CustomHostCheckInput defines model for CustomHostCheckInput.
+type CustomHostCheckInput struct {
+	Host    string              `json:"host"`
+	RouteId *openapi_types.UUID `json:"routeId,omitempty"`
+}
+
+// CustomHostDnsProblem defines model for CustomHostDnsProblem.
+type CustomHostDnsProblem struct {
+	Error    CustomHostDnsProblemError  `json:"error"`
+	Expected string                     `json:"expected"`
+	Found    []string                   `json:"found"`
+	Host     string                     `json:"host"`
+	Proxied  bool                       `json:"proxied"`
+	Reason   CustomHostDnsProblemReason `json:"reason"`
+}
+
+// CustomHostDnsProblemError defines model for CustomHostDnsProblem.Error.
+type CustomHostDnsProblemError string
+
+// CustomHostDnsProblemReason defines model for CustomHostDnsProblem.Reason.
+type CustomHostDnsProblemReason string
+
 // DeleteAppRoute defines model for DeleteAppRoute.
 type DeleteAppRoute struct {
 	DeleteSso *bool `json:"deleteSso,omitempty"`
@@ -4245,9 +4546,11 @@ type DirectoryApplicationType string
 
 // DirectoryLink defines model for DirectoryLink.
 type DirectoryLink struct {
-	Id    openapi_types.UUID `json:"id"`
-	Label string             `json:"label"`
-	Url   string             `json:"url"`
+	// IconId The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon).
+	IconId *openapi_types.UUID `json:"iconId"`
+	Id     openapi_types.UUID  `json:"id"`
+	Label  string              `json:"label"`
+	Url    string              `json:"url"`
 }
 
 // DirectorySettings defines model for DirectorySettings.
@@ -4437,6 +4740,15 @@ type GuestsAdded struct {
 	Existing []string `json:"existing"`
 	Invalid  []string `json:"invalid"`
 	Members  []string `json:"members"`
+}
+
+// IconPreset defines model for IconPreset.
+type IconPreset struct {
+	// Color The tile's #RRGGBB background; the glyph colour derives from it.
+	Color string `json:"color"`
+
+	// Icon Hugeicons export name.
+	Icon string `json:"icon"`
 }
 
 // LinkedIdentity defines model for LinkedIdentity.
@@ -5135,6 +5447,7 @@ type UpdateAppRoute struct {
 	AccessPolicy     *AppRouteAccessPolicy  `json:"accessPolicy,omitempty"`
 	AccessRoles      *[]string              `json:"accessRoles,omitempty"`
 	Category         *string                `json:"category,omitempty"`
+	CustomHost       *string                `json:"customHost"`
 	DirectoryRoles   *[]string              `json:"directoryRoles,omitempty"`
 	Enabled          *bool                  `json:"enabled,omitempty"`
 	ExpectedRevision int                    `json:"expectedRevision"`
@@ -5147,6 +5460,7 @@ type UpdateAppRoute struct {
 	SourceAllowlist  *[]string              `json:"sourceAllowlist,omitempty"`
 	TokenHeader      *string                `json:"tokenHeader"`
 	Upstream         *AppRouteUpstream      `json:"upstream"`
+	Zone             *UpdateAppRouteZone    `json:"zone,omitempty"`
 }
 
 // UpdateAppRouteAccess defines model for UpdateAppRoute.Access.
@@ -5154,6 +5468,9 @@ type UpdateAppRouteAccess string
 
 // UpdateAppRouteIngress defines model for UpdateAppRoute.Ingress.
 type UpdateAppRouteIngress string
+
+// UpdateAppRouteZone defines model for UpdateAppRoute.Zone.
+type UpdateAppRouteZone string
 
 // UpdateApplication defines model for UpdateApplication.
 type UpdateApplication struct {
@@ -5357,6 +5674,11 @@ type UserSecurity struct {
 // UserSecurityIdentities defines model for UserSecurity.Identities.
 type UserSecurityIdentities string
 
+// PostApiV1AdminAppRoutes422JSONResponseBody defines the 422 response body for PostApiV1AdminAppRoutes for application/json ContentType.
+type PostApiV1AdminAppRoutes422JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetApiV1AdminAppRoutesSyncParams defines parameters for GetApiV1AdminAppRoutesSync.
 type GetApiV1AdminAppRoutesSyncParams struct {
 	Since *string `form:"since,omitempty" json:"since,omitempty"`
@@ -5364,6 +5686,11 @@ type GetApiV1AdminAppRoutesSyncParams struct {
 
 // PatchApiV1AdminAppRoutesId409JSONResponseBody defines the 409 response body for PatchApiV1AdminAppRoutesId for application/json ContentType.
 type PatchApiV1AdminAppRoutesId409JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// PatchApiV1AdminAppRoutesId422JSONResponseBody defines the 422 response body for PatchApiV1AdminAppRoutesId for application/json ContentType.
+type PatchApiV1AdminAppRoutesId422JSONResponseBody struct {
 	union json.RawMessage
 }
 
@@ -5402,6 +5729,11 @@ type PostApiV1AdminAppRoutesIdRevert409JSONResponseBody struct {
 	union json.RawMessage
 }
 
+// PostApiV1AdminAppRoutesIdRevert422JSONResponseBody defines the 422 response body for PostApiV1AdminAppRoutesIdRevert for application/json ContentType.
+type PostApiV1AdminAppRoutesIdRevert422JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // GetApiV1AdminAppsParams defines parameters for GetApiV1AdminApps.
 type GetApiV1AdminAppsParams struct {
 	// Owner Only apps the signed-in person owns. Members always get only their own.
@@ -5413,6 +5745,7 @@ type GetApiV1AdminAppsParamsOwner string
 
 // PostApiV1AdminAppsIdIconParams defines parameters for PostApiV1AdminAppsIdIcon.
 type PostApiV1AdminAppsIdIconParams struct {
+	// IfMatch The current icon id, or `none` when there is no icon yet (compare-and-swap).
 	IfMatch PostApiV1AdminAppsIdIconParamsIfMatch `json:"if-match"`
 }
 
@@ -5427,8 +5760,26 @@ type PostApiV1AdminAppsIdIconParamsIfMatch struct {
 	union json.RawMessage
 }
 
+// PostApiV1AdminAppsIdIconPresetParams defines parameters for PostApiV1AdminAppsIdIconPreset.
+type PostApiV1AdminAppsIdIconPresetParams struct {
+	// IfMatch The current icon id, or `none` when there is no icon yet (compare-and-swap).
+	IfMatch PostApiV1AdminAppsIdIconPresetParamsIfMatch `json:"if-match"`
+}
+
+// PostApiV1AdminAppsIdIconPresetParamsIfMatch0 defines parameters for PostApiV1AdminAppsIdIconPreset.
+type PostApiV1AdminAppsIdIconPresetParamsIfMatch0 = openapi_types.UUID
+
+// PostApiV1AdminAppsIdIconPresetParamsIfMatch1 defines parameters for PostApiV1AdminAppsIdIconPreset.
+type PostApiV1AdminAppsIdIconPresetParamsIfMatch1 string
+
+// PostApiV1AdminAppsIdIconPresetParamsIfMatch defines parameters for PostApiV1AdminAppsIdIconPreset.
+type PostApiV1AdminAppsIdIconPresetParamsIfMatch struct {
+	union json.RawMessage
+}
+
 // PostApiV1AdminAppsIdIconRemoveParams defines parameters for PostApiV1AdminAppsIdIconRemove.
 type PostApiV1AdminAppsIdIconRemoveParams struct {
+	// IfMatch The current icon id, or `none` when there is no icon yet (compare-and-swap).
 	IfMatch PostApiV1AdminAppsIdIconRemoveParamsIfMatch `json:"if-match"`
 }
 
@@ -5440,6 +5791,57 @@ type PostApiV1AdminAppsIdIconRemoveParamsIfMatch1 string
 
 // PostApiV1AdminAppsIdIconRemoveParamsIfMatch defines parameters for PostApiV1AdminAppsIdIconRemove.
 type PostApiV1AdminAppsIdIconRemoveParamsIfMatch struct {
+	union json.RawMessage
+}
+
+// PostApiV1AdminAppsIdLinksLinkIdIconParams defines parameters for PostApiV1AdminAppsIdLinksLinkIdIcon.
+type PostApiV1AdminAppsIdLinksLinkIdIconParams struct {
+	// IfMatch The current icon id, or `none` when there is no icon yet (compare-and-swap).
+	IfMatch PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch `json:"if-match"`
+}
+
+// PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0 defines parameters for PostApiV1AdminAppsIdLinksLinkIdIcon.
+type PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0 = openapi_types.UUID
+
+// PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1 defines parameters for PostApiV1AdminAppsIdLinksLinkIdIcon.
+type PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1 string
+
+// PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch defines parameters for PostApiV1AdminAppsIdLinksLinkIdIcon.
+type PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch struct {
+	union json.RawMessage
+}
+
+// PostApiV1AdminAppsIdLinksLinkIdIconPresetParams defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconPreset.
+type PostApiV1AdminAppsIdLinksLinkIdIconPresetParams struct {
+	// IfMatch The current icon id, or `none` when there is no icon yet (compare-and-swap).
+	IfMatch PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch `json:"if-match"`
+}
+
+// PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0 defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconPreset.
+type PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0 = openapi_types.UUID
+
+// PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1 defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconPreset.
+type PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1 string
+
+// PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconPreset.
+type PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch struct {
+	union json.RawMessage
+}
+
+// PostApiV1AdminAppsIdLinksLinkIdIconRemoveParams defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconRemove.
+type PostApiV1AdminAppsIdLinksLinkIdIconRemoveParams struct {
+	// IfMatch The current icon id, or `none` when there is no icon yet (compare-and-swap).
+	IfMatch PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch `json:"if-match"`
+}
+
+// PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0 defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconRemove.
+type PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0 = openapi_types.UUID
+
+// PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1 defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconRemove.
+type PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1 string
+
+// PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch defines parameters for PostApiV1AdminAppsIdLinksLinkIdIconRemove.
+type PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch struct {
 	union json.RawMessage
 }
 
@@ -5596,6 +5998,9 @@ type PostApiV1AdminAccessTokensIdRotateJSONRequestBody = RotateAccessToken
 // PostApiV1AdminAppRoutesJSONRequestBody defines body for PostApiV1AdminAppRoutes for application/json ContentType.
 type PostApiV1AdminAppRoutesJSONRequestBody = AppRouteInput
 
+// PostApiV1AdminAppRoutesCustomHostCheckJSONRequestBody defines body for PostApiV1AdminAppRoutesCustomHostCheck for application/json ContentType.
+type PostApiV1AdminAppRoutesCustomHostCheckJSONRequestBody = CustomHostCheckInput
+
 // PostApiV1AdminAppRoutesNetworksJSONRequestBody defines body for PostApiV1AdminAppRoutesNetworks for application/json ContentType.
 type PostApiV1AdminAppRoutesNetworksJSONRequestBody = UpstreamNetworkInput
 
@@ -5649,6 +6054,9 @@ type PostApiV1AdminAppsJSONRequestBody = CreateApplication
 // PatchApiV1AdminAppsIdJSONRequestBody defines body for PatchApiV1AdminAppsId for application/json ContentType.
 type PatchApiV1AdminAppsIdJSONRequestBody = UpdateApplication
 
+// PostApiV1AdminAppsIdIconPresetJSONRequestBody defines body for PostApiV1AdminAppsIdIconPreset for application/json ContentType.
+type PostApiV1AdminAppsIdIconPresetJSONRequestBody = ApplicationIconPreset
+
 // PostApiV1AdminAppsIdLinksJSONRequestBody defines body for PostApiV1AdminAppsIdLinks for application/json ContentType.
 type PostApiV1AdminAppsIdLinksJSONRequestBody = ApplicationLinkInput
 
@@ -5657,6 +6065,9 @@ type PutApiV1AdminAppsIdLinksOrderJSONRequestBody = ApplicationLinkOrder
 
 // PatchApiV1AdminAppsIdLinksLinkIdJSONRequestBody defines body for PatchApiV1AdminAppsIdLinksLinkId for application/json ContentType.
 type PatchApiV1AdminAppsIdLinksLinkIdJSONRequestBody = UpdateApplicationLink
+
+// PostApiV1AdminAppsIdLinksLinkIdIconPresetJSONRequestBody defines body for PostApiV1AdminAppsIdLinksLinkIdIconPreset for application/json ContentType.
+type PostApiV1AdminAppsIdLinksLinkIdIconPresetJSONRequestBody = ApplicationIconPreset
 
 // PutApiV1AdminAppsIdPositionJSONRequestBody defines body for PutApiV1AdminAppsIdPosition for application/json ContentType.
 type PutApiV1AdminAppsIdPositionJSONRequestBody = AppPosition
@@ -6956,6 +7367,68 @@ func (t *UpdateApplication_Owner) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsGatewayConfigInvalid returns the union data inside the PostApiV1AdminAppRoutes422JSONResponseBody as a GatewayConfigInvalid
+func (t PostApiV1AdminAppRoutes422JSONResponseBody) AsGatewayConfigInvalid() (GatewayConfigInvalid, error) {
+	var body GatewayConfigInvalid
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGatewayConfigInvalid overwrites any union data inside the PostApiV1AdminAppRoutes422JSONResponseBody as the provided GatewayConfigInvalid
+func (t *PostApiV1AdminAppRoutes422JSONResponseBody) FromGatewayConfigInvalid(v GatewayConfigInvalid) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGatewayConfigInvalid performs a merge with any union data inside the PostApiV1AdminAppRoutes422JSONResponseBody, using the provided GatewayConfigInvalid
+func (t *PostApiV1AdminAppRoutes422JSONResponseBody) MergeGatewayConfigInvalid(v GatewayConfigInvalid) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCustomHostDnsProblem returns the union data inside the PostApiV1AdminAppRoutes422JSONResponseBody as a CustomHostDnsProblem
+func (t PostApiV1AdminAppRoutes422JSONResponseBody) AsCustomHostDnsProblem() (CustomHostDnsProblem, error) {
+	var body CustomHostDnsProblem
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCustomHostDnsProblem overwrites any union data inside the PostApiV1AdminAppRoutes422JSONResponseBody as the provided CustomHostDnsProblem
+func (t *PostApiV1AdminAppRoutes422JSONResponseBody) FromCustomHostDnsProblem(v CustomHostDnsProblem) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCustomHostDnsProblem performs a merge with any union data inside the PostApiV1AdminAppRoutes422JSONResponseBody, using the provided CustomHostDnsProblem
+func (t *PostApiV1AdminAppRoutes422JSONResponseBody) MergeCustomHostDnsProblem(v CustomHostDnsProblem) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PostApiV1AdminAppRoutes422JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostApiV1AdminAppRoutes422JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsAppRouteConflict returns the union data inside the PatchApiV1AdminAppRoutesId409JSONResponseBody as a AppRouteConflict
 func (t PatchApiV1AdminAppRoutesId409JSONResponseBody) AsAppRouteConflict() (AppRouteConflict, error) {
 	var body AppRouteConflict
@@ -7018,6 +7491,68 @@ func (t *PatchApiV1AdminAppRoutesId409JSONResponseBody) UnmarshalJSON(b []byte) 
 	return err
 }
 
+// AsGatewayConfigInvalid returns the union data inside the PatchApiV1AdminAppRoutesId422JSONResponseBody as a GatewayConfigInvalid
+func (t PatchApiV1AdminAppRoutesId422JSONResponseBody) AsGatewayConfigInvalid() (GatewayConfigInvalid, error) {
+	var body GatewayConfigInvalid
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGatewayConfigInvalid overwrites any union data inside the PatchApiV1AdminAppRoutesId422JSONResponseBody as the provided GatewayConfigInvalid
+func (t *PatchApiV1AdminAppRoutesId422JSONResponseBody) FromGatewayConfigInvalid(v GatewayConfigInvalid) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGatewayConfigInvalid performs a merge with any union data inside the PatchApiV1AdminAppRoutesId422JSONResponseBody, using the provided GatewayConfigInvalid
+func (t *PatchApiV1AdminAppRoutesId422JSONResponseBody) MergeGatewayConfigInvalid(v GatewayConfigInvalid) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCustomHostDnsProblem returns the union data inside the PatchApiV1AdminAppRoutesId422JSONResponseBody as a CustomHostDnsProblem
+func (t PatchApiV1AdminAppRoutesId422JSONResponseBody) AsCustomHostDnsProblem() (CustomHostDnsProblem, error) {
+	var body CustomHostDnsProblem
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCustomHostDnsProblem overwrites any union data inside the PatchApiV1AdminAppRoutesId422JSONResponseBody as the provided CustomHostDnsProblem
+func (t *PatchApiV1AdminAppRoutesId422JSONResponseBody) FromCustomHostDnsProblem(v CustomHostDnsProblem) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCustomHostDnsProblem performs a merge with any union data inside the PatchApiV1AdminAppRoutesId422JSONResponseBody, using the provided CustomHostDnsProblem
+func (t *PatchApiV1AdminAppRoutesId422JSONResponseBody) MergeCustomHostDnsProblem(v CustomHostDnsProblem) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PatchApiV1AdminAppRoutesId422JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PatchApiV1AdminAppRoutesId422JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsAppRouteConflict returns the union data inside the PostApiV1AdminAppRoutesIdRevert409JSONResponseBody as a AppRouteConflict
 func (t PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) AsAppRouteConflict() (AppRouteConflict, error) {
 	var body AppRouteConflict
@@ -7076,6 +7611,68 @@ func (t PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) MarshalJSON() ([]byt
 }
 
 func (t *PostApiV1AdminAppRoutesIdRevert409JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGatewayConfigInvalid returns the union data inside the PostApiV1AdminAppRoutesIdRevert422JSONResponseBody as a GatewayConfigInvalid
+func (t PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) AsGatewayConfigInvalid() (GatewayConfigInvalid, error) {
+	var body GatewayConfigInvalid
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGatewayConfigInvalid overwrites any union data inside the PostApiV1AdminAppRoutesIdRevert422JSONResponseBody as the provided GatewayConfigInvalid
+func (t *PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) FromGatewayConfigInvalid(v GatewayConfigInvalid) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGatewayConfigInvalid performs a merge with any union data inside the PostApiV1AdminAppRoutesIdRevert422JSONResponseBody, using the provided GatewayConfigInvalid
+func (t *PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) MergeGatewayConfigInvalid(v GatewayConfigInvalid) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCustomHostDnsProblem returns the union data inside the PostApiV1AdminAppRoutesIdRevert422JSONResponseBody as a CustomHostDnsProblem
+func (t PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) AsCustomHostDnsProblem() (CustomHostDnsProblem, error) {
+	var body CustomHostDnsProblem
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCustomHostDnsProblem overwrites any union data inside the PostApiV1AdminAppRoutesIdRevert422JSONResponseBody as the provided CustomHostDnsProblem
+func (t *PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) FromCustomHostDnsProblem(v CustomHostDnsProblem) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCustomHostDnsProblem performs a merge with any union data inside the PostApiV1AdminAppRoutesIdRevert422JSONResponseBody, using the provided CustomHostDnsProblem
+func (t *PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) MergeCustomHostDnsProblem(v CustomHostDnsProblem) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostApiV1AdminAppRoutesIdRevert422JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -7159,6 +7756,85 @@ func (t *PostApiV1AdminAppsIdIconParamsIfMatch) UnmarshalJSON(b []byte) error {
 	return err
 }
 
+// AsPostApiV1AdminAppsIdIconPresetParamsIfMatch0 returns the union data inside the PostApiV1AdminAppsIdIconPresetParamsIfMatch as a PostApiV1AdminAppsIdIconPresetParamsIfMatch0
+func (t PostApiV1AdminAppsIdIconPresetParamsIfMatch) AsPostApiV1AdminAppsIdIconPresetParamsIfMatch0() (PostApiV1AdminAppsIdIconPresetParamsIfMatch0, error) {
+	var body PostApiV1AdminAppsIdIconPresetParamsIfMatch0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdIconPresetParamsIfMatch0 overwrites any union data inside the PostApiV1AdminAppsIdIconPresetParamsIfMatch as the provided PostApiV1AdminAppsIdIconPresetParamsIfMatch0
+func (t *PostApiV1AdminAppsIdIconPresetParamsIfMatch) FromPostApiV1AdminAppsIdIconPresetParamsIfMatch0(v PostApiV1AdminAppsIdIconPresetParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdIconPresetParamsIfMatch0 performs a merge with any union data inside the PostApiV1AdminAppsIdIconPresetParamsIfMatch, using the provided PostApiV1AdminAppsIdIconPresetParamsIfMatch0
+func (t *PostApiV1AdminAppsIdIconPresetParamsIfMatch) MergePostApiV1AdminAppsIdIconPresetParamsIfMatch0(v PostApiV1AdminAppsIdIconPresetParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPostApiV1AdminAppsIdIconPresetParamsIfMatch1 returns the union data inside the PostApiV1AdminAppsIdIconPresetParamsIfMatch as a PostApiV1AdminAppsIdIconPresetParamsIfMatch1
+func (t PostApiV1AdminAppsIdIconPresetParamsIfMatch) AsPostApiV1AdminAppsIdIconPresetParamsIfMatch1() (PostApiV1AdminAppsIdIconPresetParamsIfMatch1, error) {
+	var body PostApiV1AdminAppsIdIconPresetParamsIfMatch1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdIconPresetParamsIfMatch1 overwrites any union data inside the PostApiV1AdminAppsIdIconPresetParamsIfMatch as the provided PostApiV1AdminAppsIdIconPresetParamsIfMatch1
+func (t *PostApiV1AdminAppsIdIconPresetParamsIfMatch) FromPostApiV1AdminAppsIdIconPresetParamsIfMatch1(v PostApiV1AdminAppsIdIconPresetParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdIconPresetParamsIfMatch1 performs a merge with any union data inside the PostApiV1AdminAppsIdIconPresetParamsIfMatch, using the provided PostApiV1AdminAppsIdIconPresetParamsIfMatch1
+func (t *PostApiV1AdminAppsIdIconPresetParamsIfMatch) MergePostApiV1AdminAppsIdIconPresetParamsIfMatch1(v PostApiV1AdminAppsIdIconPresetParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// The text is taken as a string.
+func (t *PostApiV1AdminAppsIdIconPresetParamsIfMatch) UnmarshalText(text []byte) error {
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *PostApiV1AdminAppsIdIconPresetParamsIfMatch) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t PostApiV1AdminAppsIdIconPresetParamsIfMatch) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostApiV1AdminAppsIdIconPresetParamsIfMatch) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsPostApiV1AdminAppsIdIconRemoveParamsIfMatch0 returns the union data inside the PostApiV1AdminAppsIdIconRemoveParamsIfMatch as a PostApiV1AdminAppsIdIconRemoveParamsIfMatch0
 func (t PostApiV1AdminAppsIdIconRemoveParamsIfMatch) AsPostApiV1AdminAppsIdIconRemoveParamsIfMatch0() (PostApiV1AdminAppsIdIconRemoveParamsIfMatch0, error) {
 	var body PostApiV1AdminAppsIdIconRemoveParamsIfMatch0
@@ -7234,6 +7910,243 @@ func (t PostApiV1AdminAppsIdIconRemoveParamsIfMatch) MarshalJSON() ([]byte, erro
 }
 
 func (t *PostApiV1AdminAppsIdIconRemoveParamsIfMatch) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0 returns the union data inside the PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch as a PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0
+func (t PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) AsPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0() (PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0, error) {
+	var body PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0 overwrites any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch as the provided PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) FromPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0(v PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0 performs a merge with any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch, using the provided PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) MergePostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0(v PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1 returns the union data inside the PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch as a PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1
+func (t PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) AsPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1() (PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1, error) {
+	var body PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1 overwrites any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch as the provided PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) FromPostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1(v PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1 performs a merge with any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch, using the provided PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) MergePostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1(v PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// The text is taken as a string.
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) UnmarshalText(text []byte) error {
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconParamsIfMatch) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0 returns the union data inside the PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch as a PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0
+func (t PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) AsPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0() (PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0, error) {
+	var body PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0 overwrites any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch as the provided PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) FromPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0(v PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0 performs a merge with any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch, using the provided PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) MergePostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0(v PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1 returns the union data inside the PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch as a PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1
+func (t PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) AsPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1() (PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1, error) {
+	var body PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1 overwrites any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch as the provided PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) FromPostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1(v PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1 performs a merge with any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch, using the provided PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) MergePostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1(v PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// The text is taken as a string.
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) UnmarshalText(text []byte) error {
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconPresetParamsIfMatch) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0 returns the union data inside the PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch as a PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0
+func (t PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) AsPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0() (PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0, error) {
+	var body PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0 overwrites any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch as the provided PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) FromPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0(v PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0 performs a merge with any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch, using the provided PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) MergePostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0(v PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1 returns the union data inside the PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch as a PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1
+func (t PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) AsPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1() (PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1, error) {
+	var body PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1 overwrites any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch as the provided PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) FromPostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1(v PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1 performs a merge with any union data inside the PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch, using the provided PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) MergePostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1(v PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// The text is taken as a string.
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) UnmarshalText(text []byte) error {
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PostApiV1AdminAppsIdLinksLinkIdIconRemoveParamsIfMatch) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

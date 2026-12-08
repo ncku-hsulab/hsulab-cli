@@ -190,6 +190,11 @@ var PortalExceptions = []Exception{
 	{"* /api/v1/apps/me*", "for apps: an app reads its own users with its access token"},
 	{"POST /api/v1/apps/{id}/opened", "dashboard telemetry: records that the directory opened an app"},
 	{"GET /api/v1/apps/{id}/icon", "public image the directory shows"},
+	{"GET /api/v1/apps/{id}/links/{linkId}/icon", "public image the directory shows"},
+	// Added to the Portal on 2026-12-08 before their commands; to be covered in the next CLI round.
+	{"POST /api/v1/admin/apps/{id}/icon/preset", "pending command (圖示庫 presets, 2026-12-08)"},
+	{"POST /api/v1/admin/apps/{id}/links/{linkId}/icon*", "pending command (link icons, 2026-12-08)"},
+	{"POST /api/v1/admin/app-routes/custom-host-check", "the dashboard's pre-save DNS check; saving a custom host runs the same check"},
 	// Server internals.
 	{"POST /api/v1/admin/app-routes/publish", "deprecated no-op; hidden `route publish` does not call it"},
 	{"GET /api/v1/admin/app-routes/sync", "gateway agent status for the admin console"},

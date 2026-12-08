@@ -29,8 +29,10 @@ its ID, hostname, hostname label or the slug of the app it serves; ` + "`hsulab 
 the same command. Create one with ` + "`hsulab app create --kind hosted`" + ` or ` + "`hsulab expose`" + `.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
-(*.apps.hsulab.net) are public. Creating, changing and deleting a route takes effect when it
-is saved.
+(*.apps.hsulab.net) are public. Your own services live under your username
+(<name>.<username>.apps.hsulab.net); administrators also run lab apps (<name>.apps.hsulab.net,
+--zone lab) and infrastructure (<name>.infra.hsulab.net, --zone infra). Creating, changing and
+deleting a route takes effect when it is saved.
 
 To publish a service on this computer, ` + "`hsulab expose`" + ` is quicker: it creates, checks and
 publishes the route, and ` + "`hsulab expose stop`" + ` removes it again.`,
@@ -206,7 +208,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				patch["name"] = opts.name
 			}
 			if flags.Changed("subdomain") {
-				label, err := labelFromSubdomain(opts.label, routeSuffix(overview, ingressAfter(r, patch)))
+				label, err := labelFromSubdomain(opts.label, routeParent(overview, ingressAfter(r, patch), string(r.Zone), r.Namespace))
 				if err != nil {
 					return err
 				}
@@ -253,7 +255,7 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 				if up, ok := patch["upstream"].(portal.AppRouteUpstream); ok {
 					err = explainUpstreamError(err, up.Host)
 				}
-				return withHostnameHint(err, routeSuffix(overview, ingressAfter(r, patch)))
+				return withHostnameHint(err, routeParent(overview, ingressAfter(r, patch), string(r.Zone), r.Namespace))
 			}
 			if updated.Upstream != nil && isServiceName(updated.Upstream.Host) {
 				warnNotServed(cmd.Context(), f, svc, updated.Id.String(), updated.Upstream.Host)

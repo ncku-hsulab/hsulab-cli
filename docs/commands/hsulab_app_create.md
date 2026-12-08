@@ -84,6 +84,7 @@ hsulab app create --kind bookmark|sso|hosted [flags]
       --upstream string               hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc
       --url string                    where it lives (bookmark, sso: required)
       --via string                    hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)
+      --zone string                   hosted: member (<name>.<username>.apps.hsulab.net, your own), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net); lab and infra are for administrators (default "member")
 ```
 
 ### Options inherited from parent commands

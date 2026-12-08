@@ -90,3 +90,26 @@ func TestExposeRefusesAnotherDomainLocally(t *testing.T) {
 		t.Fatalf("%d create requests sent", creates)
 	}
 }
+
+func TestRouteParentFollowsTheZone(t *testing.T) {
+	wan, internal, infra := "apps.hsulab.net", "int.hsulab.net", "infra.hsulab.net"
+	o := &portal.AppRoutesOverview{Suffix: &wan, InternalSuffix: &internal, InfraSuffix: &infra, Namespace: "shixuan"}
+	cases := []struct{ ingress, zone, namespace, want string }{
+		{"WAN", "MEMBER", "", "shixuan.apps.hsulab.net"},
+		{"INTERNAL", "MEMBER", "", "shixuan.int.hsulab.net"},
+		{"WAN", "MEMBER", "henry", "henry.apps.hsulab.net"},
+		{"WAN", "LAB", "", "apps.hsulab.net"},
+		{"INTERNAL", "INFRA", "", "infra.hsulab.net"},
+	}
+	for _, c := range cases {
+		if got := routeParent(o, c.ingress, c.zone, c.namespace); got != c.want {
+			t.Errorf("routeParent(%s, %s, %q) = %q, want %q", c.ingress, c.zone, c.namespace, got, c.want)
+		}
+	}
+	if label, err := labelFromSubdomain("kartsim.shixuan.apps.hsulab.net", routeParent(o, "WAN", "MEMBER", "")); err != nil || label != "kartsim" {
+		t.Errorf("a pasted member host reads as its label: %q, %v", label, err)
+	}
+	if _, err := parseZone("galaxy"); err == nil {
+		t.Error("an unknown --zone is refused")
+	}
+}

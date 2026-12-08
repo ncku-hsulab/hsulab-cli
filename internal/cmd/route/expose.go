@@ -236,7 +236,8 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		}
 	}
 
-	suffix := routeSuffix(overview, string(*input.Ingress))
+	// What `hsulab expose` publishes is the caller's own service (MEMBER).
+	suffix := routeParent(overview, string(*input.Ingress), "MEMBER", "")
 	if opts.subdomain != "" {
 		if opts.subdomain, err = labelFromSubdomain(opts.subdomain, suffix); err != nil {
 			return err
