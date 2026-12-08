@@ -20,11 +20,13 @@ func TestCachePasskeyBinding(t *testing.T) {
 
 	clock := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	c := NewCache(func() time.Time { return clock })
-	c.Put(Snapshot{Format: 1, Generation: 1, Users: []User{
+	if err := c.Put(Snapshot{Format: 1, Generation: 1, IssuedAt: clock.Format(time.RFC3339Nano), Users: []User{
 		{ID: "u1", Status: "ACTIVE", PasskeyKeyIDs: []string{"sha256:aa"}},
 		{ID: "u2", Status: "DISABLED", PasskeyKeyIDs: []string{"sha256:bb"}},
 		{ID: "u3", Status: "ACTIVE"},
-	}})
+	}}); err != nil {
+		t.Fatal(err)
+	}
 
 	if !c.PasskeyBound("u1", "sha256:aa") {
 		t.Fatal("the user's own Passkey is not bound")

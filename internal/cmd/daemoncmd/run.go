@@ -85,10 +85,18 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	}
 	// Role and admin status come from Portal's verified directory snapshot. Until the relay delivers
 	// one, the cache is empty and role grants fail closed.
-	dirCache := directory.NewCache(nil)
+	dirCache, err := directory.OpenCache(layout.DirectoryStatePath(), time.Now)
+	if err != nil {
+		return err
+	}
 	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath(), time.Now)
 	if err != nil {
 		return err
+	}
+	// Portal's stream keys come from the Portal origin this machine was installed with, never from the relay (H2).
+	keysClient := &http.Client{Timeout: time.Minute}
+	fetchPortalKeys := func(ctx context.Context) ([]directory.JWK, error) {
+		return directory.FetchStreamKeys(ctx, keysClient, settings.Get().PortalOrigin)
 	}
 	store.SetDirectory(dirCache)
 	dialer, err := newDialer(layout.StateDir)
@@ -162,21 +170,22 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	sampler := metrics.NewSampler()
 	sampler.SetGPUCount(hardware.GPUCount)
 	d := core.New(core.Deps{
-		Log:        log,
-		Identity:   ident,
-		Settings:   settings,
-		Version:    build.Version,
-		Dialer:     dialer,
-		Policy:     store,
-		Commands:   disp,
-		Sampler:    sampler,
-		Inventory:  hardware.Get,
-		Streams:    sshStreamsHook,
-		HostKeys:   hostKeysFor(sshd.Paths{Root: h.Root}, settings, ident),
-		SshdStatus: sshd.StatusSource{Paths: sshd.Paths{Root: h.Root}, Policy: store, Usernames: dirCache.Username}.Status,
-		Directory:  dirCache,
-		PortalKeys: portalKeys,
-		Accounts:   accountsOps,
+		Log:             log,
+		Identity:        ident,
+		Settings:        settings,
+		Version:         build.Version,
+		Dialer:          dialer,
+		Policy:          store,
+		Commands:        disp,
+		Sampler:         sampler,
+		Inventory:       hardware.Get,
+		Streams:         sshStreamsHook,
+		HostKeys:        hostKeysFor(sshd.Paths{Root: h.Root}, settings, ident),
+		SshdStatus:      sshd.StatusSource{Paths: sshd.Paths{Root: h.Root}, Policy: store, Usernames: dirCache.Username}.Status,
+		Directory:       dirCache,
+		PortalKeys:      portalKeys,
+		FetchPortalKeys: fetchPortalKeys,
+		Accounts:        accountsOps,
 	})
 
 	owner := settings.Get()

@@ -115,6 +115,12 @@ type Deps struct {
 	// disables the proof exchange; role grants then fail closed.
 	Directory  *directory.Cache
 	PortalKeys *directory.KeySet
+	// FetchPortalKeys reads Portal's P2 key set from the Portal origin over HTTPS (PROTOCOL.md 12.1c, H2). It is the
+	// only source of Portal keys: the relay's copy is ignored. Nil means no key can be fetched, so proofs signed by
+	// keys not yet trusted wait.
+	FetchPortalKeys func(ctx context.Context) ([]directory.JWK, error)
+	// KeysRetry is the shortest time between two Portal key fetches (zero uses portalKeysRetry).
+	KeysRetry time.Duration
 	// Accounts is the shared-server side (account removal, confirmed creation, ledger report). Nil
 	// disables it: the daemon then answers those messages with shared_server_unsupported.
 	Accounts AccountOps
@@ -137,8 +143,12 @@ type Daemon struct {
 
 	mu     sync.Mutex
 	status Status
-	// pendingProof is a directory proof that waits for the Portal key set that verifies it.
+	// pendingProof is a directory proof that waits for the Portal key set that verifies it (under mu).
 	pendingProof *directory.Proof
+	// keysFetchedAt is when the Portal keys were last fetched from the origin (under mu); keysWanted asks
+	// directoryWatch to fetch them again.
+	keysFetchedAt time.Time
+	keysWanted    chan struct{}
 	// dirStatus is the last DirectoryStatus sent to the relay; it is sent again only when it changes (under mu).
 	dirStatus directoryStatus
 	// sessionSend sends on the current relay session's control stream; nil while disconnected.
@@ -192,7 +202,7 @@ func New(deps Deps) *Daemon {
 		deps.Log.Warn("no path id: the relay cannot tell a restarted daemon apart", "error", err)
 		pathID = nil
 	}
-	return &Daemon{deps: deps, pathID: pathID}
+	return &Daemon{deps: deps, pathID: pathID, keysWanted: make(chan struct{}, 1)}
 }
 
 // ActiveSessions counts open data streams (forwards). The updater installs only when it is zero,
@@ -569,7 +579,8 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 			d.deps.Log.Warn("machine settings not saved", "error", err.Error())
 		}
 	case *controlv1.Envelope_PortalKeys:
-		d.acceptPortalKeys(b.PortalKeys.GetJwks())
+		// The relay's copy of the Portal key set is never trusted (PROTOCOL.md 12.1c, H2). The keys come from the
+		// Portal origin (refreshPortalKeys), so the message is ignored.
 	case *controlv1.Envelope_DirectoryProof:
 		d.acceptDirectoryProof(directory.Proof{
 			Body: string(b.DirectoryProof.GetBody()), Signature: policy.EncodeBase64URL(b.DirectoryProof.GetSignature()), KID: b.DirectoryProof.GetKid(),

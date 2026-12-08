@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -12,12 +11,24 @@ import (
 )
 
 // directoryCheckInterval is how often the daemon looks at the directory snapshot's age. The
-// snapshot expires after directory.CacheTTL (5 min), so a check every 30 s asks for a fresh proof in
-// time and never more than once per check.
+// snapshot expires after directory.CacheTTL (5 min) counted from its issuedAt, so a check every 30 s
+// asks for a fresh proof in time and never more than once per check.
 const directoryCheckInterval = 30 * time.Second
 
+// portalKeysInterval is how often the Portal stream keys are refetched from the Portal origin, even when
+// no proof asks for them (PROTOCOL.md 12.1c, H2).
+const portalKeysInterval = time.Hour
+
+// portalKeysRetry is the shortest time between two fetches of the Portal stream keys, so a Portal that
+// is down, or a proof signed by an unknown key, cannot make the daemon fetch on every proof.
+const portalKeysRetry = time.Minute
+
+// portalKeysTimeout bounds one fetch of the Portal stream keys.
+const portalKeysTimeout = 30 * time.Second
+
 // directoryWatch asks the relay for Portal's directory proof at session start and whenever the held
-// snapshot is stale (PROTOCOL 12.1, "Role grants and the admin pseudo-grant").
+// snapshot is stale (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). The Portal keys come from
+// the Portal origin before the first proof, and again when a proof is signed by a key not yet trusted.
 func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelope)) {
 	if d.deps.Directory == nil || d.deps.PortalKeys == nil {
 		return
@@ -25,9 +36,12 @@ func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelo
 	request := func() {
 		send(&controlv1.Envelope{Body: &controlv1.Envelope_DirectoryProofRequest{DirectoryProofRequest: &controlv1.DirectoryProofRequest{}}})
 	}
+	d.refreshPortalKeys(ctx)
 	request()
 	ticker := time.NewTicker(directoryCheckInterval)
 	defer ticker.Stop()
+	keysTicker := time.NewTicker(portalKeysInterval)
+	defer keysTicker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -36,51 +50,93 @@ func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelo
 			if !d.deps.Directory.Fresh() {
 				request()
 			}
+		case <-keysTicker.C:
+			d.refreshPortalKeys(ctx)
+		case <-d.keysWanted:
+			d.refreshPortalKeys(ctx)
 		}
 	}
 }
 
-// acceptPortalKeys takes Portal's P2 JWK set (`{"keys": [...]}`). The first set is trusted on first
-// use. Later sets only add key material: trust comes from an endorsement chain in a signed snapshot
-// or from a machine-signer pin (PortalKeyPin), never from the relay's copy of the set.
-func (d *Daemon) acceptPortalKeys(jwks []byte) {
-	if d.deps.PortalKeys == nil {
+// refreshPortalKeys fetches Portal's P2 key set from the Portal origin this machine was installed with and
+// accepts it. The relay is never a source of keys (PROTOCOL.md 12.1c, H2). A proof that waited for a key
+// is checked again once the keys arrive.
+func (d *Daemon) refreshPortalKeys(ctx context.Context) {
+	if d.deps.FetchPortalKeys == nil || d.deps.PortalKeys == nil {
 		return
 	}
-	var set struct {
-		Keys []directory.JWK `json:"keys"`
-	}
-	if err := json.Unmarshal(jwks, &set); err != nil {
-		d.deps.Log.Warn("portal keys refused", "error", "unreadable")
+	d.mu.Lock()
+	d.keysFetchedAt = time.Now()
+	d.mu.Unlock()
+	fctx, cancel := context.WithTimeout(ctx, portalKeysTimeout)
+	defer cancel()
+	keys, err := d.deps.FetchPortalKeys(fctx)
+	if err != nil {
+		d.deps.Log.Warn("portal keys not fetched", "error", err.Error())
 		return
 	}
-	if err := d.deps.PortalKeys.AcceptSet(set.Keys); err != nil {
+	if err := d.deps.PortalKeys.AcceptOrigin(keys); err != nil {
 		d.deps.Log.Warn("portal keys refused", "error", err.Error())
 		return
 	}
-	// A proof that arrived before its key set is checked now.
-	if d.pendingProof != nil {
-		p := *d.pendingProof
-		d.pendingProof = nil
-		d.acceptDirectoryProof(p)
+	if p := d.takePendingProof(); p != nil {
+		d.acceptDirectoryProof(*p)
 	}
 }
 
-// acceptDirectoryProof verifies a signed snapshot under the trusted Portal keys. A proof signed by a
-// key this daemon does not trust yet waits for the matching key set.
+// wantPortalKeys asks directoryWatch to fetch the Portal keys again, at most once per portalKeysRetry.
+func (d *Daemon) wantPortalKeys() {
+	if d.deps.FetchPortalKeys == nil || d.keysWanted == nil {
+		return
+	}
+	retry := portalKeysRetry
+	if d.deps.KeysRetry > 0 {
+		retry = d.deps.KeysRetry
+	}
+	d.mu.Lock()
+	recent := !d.keysFetchedAt.IsZero() && time.Since(d.keysFetchedAt) < retry
+	d.mu.Unlock()
+	if recent {
+		return
+	}
+	select {
+	case d.keysWanted <- struct{}{}:
+	default:
+	}
+}
+
+// setPendingProof keeps a proof until the Portal key that signed it is known.
+func (d *Daemon) setPendingProof(p directory.Proof) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.pendingProof = &p
+}
+
+// takePendingProof returns and clears the waiting proof, if any.
+func (d *Daemon) takePendingProof() *directory.Proof {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	p := d.pendingProof
+	d.pendingProof = nil
+	return p
+}
+
+// acceptDirectoryProof verifies a signed snapshot under the trusted Portal keys. A proof signed by a key this
+// daemon does not trust yet waits for the Portal origin to supply that key.
 func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 	if d.deps.Directory == nil || d.deps.PortalKeys == nil {
 		return
 	}
 	snap, err := d.deps.PortalKeys.Verify(p)
 	if errors.Is(err, directory.ErrUntrustedKey) {
-		// Until a Portal key set has arrived, a proof simply waits for it: that is not an untrusted key, so nothing is
-		// reported (the relay would log a re-pin warning about a new machine's first proof). Once keys are present and
-		// the proof still fails, the kid is reported as untrusted.
+		// Until the Portal keys have been fetched, a proof simply waits for them: that is not an untrusted key, so
+		// nothing is reported (the relay would log a re-pin warning about a new machine's first proof). Once keys are
+		// present and the proof still fails, the kid is reported as untrusted.
 		if len(d.deps.PortalKeys.Trusted()) > 0 {
 			d.reportDirectoryStatus(false, p.KID)
 		}
-		d.pendingProof = &p
+		d.setPendingProof(p)
+		d.wantPortalKeys()
 		return
 	}
 	if err != nil {
@@ -88,7 +144,10 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 		return
 	}
 	d.reportDirectoryStatus(true, p.KID)
-	d.deps.Directory.Put(snap)
+	if err := d.deps.Directory.Put(snap); err != nil {
+		d.deps.Log.Warn("directory snapshot refused", "error", err.Error())
+		return
+	}
 	// Usernames feed the same-name SSH default, so the principals index is rebuilt (PROTOCOL.md 12.5).
 	d.recheckStreams()
 }
@@ -126,6 +185,6 @@ func (d *Daemon) acceptPortalPin(kids []string, issuedAt time.Time) error {
 		return err
 	}
 	// Snapshots verified under the old keys are no longer evidence; the next proof is fetched fresh.
-	d.pendingProof = nil
+	d.takePendingProof()
 	return nil
 }

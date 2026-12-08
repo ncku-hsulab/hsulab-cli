@@ -115,7 +115,9 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 			})
 		}
 	}
-	// Grants to people: only user grantees, because they pin a chain root.
+	// Grants to people: only user grantees, because they pin a chain root. Such an entry lasts no longer than the
+	// directory snapshot that shows the person ACTIVE (PROTOCOL.md 12.1c, H4).
+	dirUntil, dirFresh := p.DirectoryFreshUntil()
 	for _, g := range doc.Grants {
 		if g.Grantee.Type != "user" || !slices.Contains(g.Permissions, "SSH") || revoked(g.DeviceKey) {
 			continue
@@ -130,7 +132,16 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 			continue
 		}
 		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, Accounts: allowed}
-		if g.ExpiresAt != nil {
+		if g.Grantee.Type == "user" {
+			if !dirFresh {
+				continue
+			}
+			until := dirUntil
+			if g.ExpiresAt != nil && g.ExpiresAt.Before(until) {
+				until = g.ExpiresAt.Time
+			}
+			entry.ValidBefore = until.UTC().Format(time.RFC3339)
+		} else if g.ExpiresAt != nil {
 			entry.ValidBefore = g.ExpiresAt.Time.UTC().Format(time.RFC3339)
 		}
 		idx.Entries = append(idx.Entries, entry)

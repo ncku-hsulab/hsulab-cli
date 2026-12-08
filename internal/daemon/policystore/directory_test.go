@@ -25,6 +25,9 @@ func (f fakeDirectory) PasskeyBound(_ string, root string) bool {
 
 func (f fakeDirectory) PasskeyKeyIDs(string) ([]string, bool) { return f.passkeys, f.ok }
 
+// FreshUntil: a fresh snapshot lasts an hour here (directory.Cache reports the real bound).
+func (f fakeDirectory) FreshUntil() (time.Time, bool) { return time.Now().Add(time.Hour), f.ok }
+
 const labRole = "cccccccc-1111-4111-8111-111111111111"
 
 func TestRoleGrantAndAdminFromDirectory(t *testing.T) {

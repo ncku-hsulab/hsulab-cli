@@ -157,6 +157,8 @@ func newWorld(t *testing.T, sshFor func(o owner) policy.SSHPolicy, grants func(o
 	if _, err := st.InstallGenesis([]policy.SignerChain{{UserID: o.userID, RootKeyID: o.pin.ID}}, genesis, time.Now()); err != nil {
 		t.Fatalf("install genesis: %v", err)
 	}
+	// Every user is ACTIVE in a fresh snapshot (user grants need it, PROTOCOL.md 12.1c H4).
+	st.SetDirectory(activeDir{})
 	return world{
 		owner: o, device: device, devicePub: devPub, deviceKeyID: policy.KeyIDFor(devPub),
 		proof: o.proofFor(t, devPub, device), store: st,
@@ -294,3 +296,12 @@ func (o owner) approvalFor(t *testing.T, doc policy.MachinePolicy, noisePub []by
 
 // fxMachineKeyID is the key ID of the zero Ed25519 key that the fixtures use as the machine key.
 var fxMachineKeyID = policy.KeyIDFor(make([]byte, 32))
+
+// activeDir lists every user as an ACTIVE member of a snapshot that is fresh for an hour, with no roles, no
+// administrators and no Passkey bindings.
+type activeDir struct{}
+
+func (activeDir) Member(string) ([]string, bool, bool)  { return nil, false, true }
+func (activeDir) PasskeyBound(string, string) bool      { return false }
+func (activeDir) PasskeyKeyIDs(string) ([]string, bool) { return nil, true }
+func (activeDir) FreshUntil() (time.Time, bool)         { return time.Now().Add(time.Hour), true }

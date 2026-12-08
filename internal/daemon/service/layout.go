@@ -113,6 +113,10 @@ func (l Layout) LedgerPath() string { return filepath.Join(l.StateDir, "ledger.j
 // PortalKeysPath is the persisted trusted Portal stream-key set (PROTOCOL 12.1, key rotation).
 func (l Layout) PortalKeysPath() string { return filepath.Join(l.StateDir, "portal-keys.json") }
 
+// DirectoryStatePath is the persisted directory watermark: the highest snapshot generation accepted and its
+// issuedAt, so a restart refuses an older snapshot (PROTOCOL.md 12.1c, H1).
+func (l Layout) DirectoryStatePath() string { return filepath.Join(l.StateDir, "directory-state.json") }
+
 // Spec describes the service to install.
 type Spec struct {
 	// Exe is the absolute path of the binary the service runs (BinaryPath).

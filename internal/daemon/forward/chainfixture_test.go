@@ -130,6 +130,7 @@ func newFxWorld(t *testing.T, grantFor func(o fxOwner) []policy.Grant) fxWorld {
 	}
 	genesis := o.genesis(t, target, grantFor(o))
 	st, err := policystore.Open(filepath.Join(t.TempDir(), "policy.json"), fxMachineID, fxMachineKeyID, nil, fxVerifier)
+	st.SetDirectory(activeDirectory{}) // every user is ACTIVE in a fresh snapshot (PROTOCOL.md 12.1c, H4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +162,7 @@ func (w fxWorld) deviceSelf() Self {
 func clientStore(t *testing.T) *policystore.Store {
 	t.Helper()
 	st, err := policystore.Open(filepath.Join(t.TempDir(), "client.json"), "", "", nil, fxVerifier)
+	st.SetDirectory(activeDirectory{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,3 +214,12 @@ func (o fxOwner) approvalFor(t *testing.T, doc policy.MachinePolicy, noisePub []
 
 // fxMachineKeyID is the key ID of the zero Ed25519 key that the fixtures use as the machine key.
 var fxMachineKeyID = policy.KeyIDFor(make([]byte, 32))
+
+// activeDirectory lists every user as ACTIVE in a snapshot that is fresh for an hour, with no roles, administrators
+// or Passkey bindings.
+type activeDirectory struct{}
+
+func (activeDirectory) Member(string) ([]string, bool, bool)  { return nil, false, true }
+func (activeDirectory) PasskeyBound(string, string) bool      { return false }
+func (activeDirectory) PasskeyKeyIDs(string) ([]string, bool) { return nil, true }
+func (activeDirectory) FreshUntil() (time.Time, bool)         { return time.Now().Add(time.Hour), true }

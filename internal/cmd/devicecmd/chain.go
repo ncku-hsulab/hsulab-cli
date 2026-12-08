@@ -2,7 +2,6 @@ package devicecmd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
-	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -39,16 +37,6 @@ const (
 	chainFirstUse                  // no passkey and no chain yet: this computer's key starts the chain
 )
 
-// containsKey reports whether key is one of the chain's public keys.
-func containsKey(keys []string, key string) bool {
-	for _, k := range keys {
-		if k == key {
-			return true
-		}
-	}
-	return false
-}
-
 // decideChainStep picks the step from the public keys in the chain (base64url), this computer's public
 // key, and whether the account has a passkey. A passkey-only account starts its chain in the browser.
 func decideChainStep(chainKeys []string, mine string, hasPasskey bool) chainStep {
@@ -68,12 +56,10 @@ type chainEnv interface {
 	chainKeys(ctx context.Context) ([]string, error)
 	hasPasskey(ctx context.Context) (bool, error)
 	link(ctx context.Context) error
-	firstUse(ctx context.Context) error
-	login(ctx context.Context) error
+	needPasskey(ctx context.Context) error
 }
 
-// ensureChainWith performs the step that decideChainStep chooses. A "recent sign-in" refusal from the
-// first use runs the browser sign-in once more and tries again.
+// ensureChainWith performs the step that decideChainStep chooses.
 func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *iostreams.IOStreams) error {
 	keys, err := env.chainKeys(ctx)
 	if err != nil {
@@ -99,26 +85,9 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 		}
 		return env.link(ctx)
 	}
-	err = env.firstUse(ctx)
-	if isRefusal(err, "recent_verification_required") {
-		cmdutil.Status(streams, "%s", msg.T("chain_relogin"))
-		if err := env.login(ctx); err != nil {
-			return err
-		}
-		err = env.firstUse(ctx)
-	}
-	if isRefusal(err, "device_chain_seq_mismatch") {
-		// The chain moved on since it was read: an earlier run may already have linked this computer. That is
-		// success when this key is in the chain now.
-		if after, listErr := env.chainKeys(ctx); listErr == nil && containsKey(after, mine) {
-			return nil
-		}
-	}
-	if err != nil {
-		return explainFirstUseError(err)
-	}
-	cmdutil.Status(streams, "%s", msg.T("chain_started"))
-	return nil
+	// No computer and no passkey: the first computer is only ever authorized by a passkey, so the CLI does not
+	// create the root. It opens the Portal passkey page and stops.
+	return env.needPasskey(ctx)
 }
 
 // EnsureChain makes sure this computer's key can sign for the person's devices. It signs in first when
@@ -142,7 +111,7 @@ func EnsureChain(ctx context.Context, f *cmdutil.Factory, s Session, label strin
 	if err != nil {
 		return err
 	}
-	env := &liveChain{f: f, portal: portal, label: label, noBrowser: noBrowser, handOff: s.HandOff, loginFn: s.Login}
+	env := &liveChain{f: f, portal: portal, label: label, noBrowser: noBrowser, handOff: s.HandOff}
 	return ensureChainWith(ctx, env, policy.EncodeBase64URL(pinned.Public), f.IOStreams)
 }
 
@@ -153,7 +122,6 @@ type liveChain struct {
 	label     string
 	noBrowser bool
 	handOff   bool
-	loginFn   func(ctx context.Context) error
 }
 
 func (c *liveChain) chainKeys(ctx context.Context) ([]string, error) {
@@ -221,19 +189,18 @@ func decideRelink(ctx context.Context, streams *iostreams.IOStreams, err error) 
 	return true, nil
 }
 
-func (c *liveChain) firstUse(ctx context.Context) error {
-	key, err := devicekey.Load(c.portal)
-	if err != nil {
-		return fmt.Errorf("%s: %w", msg.T("prepare_key"), err)
+// needPasskey opens the Portal passkey page for an account without a passkey. The CLI never creates the
+// first computer itself: the passkey is added on the web first, then the link runs again.
+func (c *liveChain) needPasskey(context.Context) error {
+	url := c.portal + "/security/passkeys"
+	streams := c.f.IOStreams
+	switch {
+	case c.noBrowser || c.f.Browser(url) != nil:
+		cmdutil.Status(streams, "%s", msg.T("link_open_manually", url))
+	default:
+		cmdutil.Status(streams, "%s", msg.T("passkey_root_opened", url))
 	}
-	return registerChainRoot(ctx, c.f, key, c.label)
-}
-
-func (c *liveChain) login(ctx context.Context) error {
-	if c.loginFn == nil {
-		return nil
-	}
-	return c.loginFn(ctx)
+	return &clierr.Error{Exit: clierr.ExitError, Code: "passkey_root_required", Message: msg.T("passkey_root_needed"), Hint: msg.T("passkey_root_hint")}
 }
 
 // passkeyItem is one passkey of the signed-in person, from GET /api/v1/me/passkeys.
@@ -265,66 +232,6 @@ func (e *rootRefused) Error() string { return msg.T("root_refused", e.Code) }
 func isRefusal(err error, code string) bool {
 	var refused *rootRefused
 	return errors.As(err, &refused) && refused.Code == code
-}
-
-// registerChainRoot starts the chain with this computer's key (only for accounts without a passkey).
-// Connect records it under the sign-in's fresh auth_time.
-func registerChainRoot(ctx context.Context, f *cmdutil.Factory, key *devicekey.Key, label string) error {
-	client, err := connectapi.NewAuthorizedClient(f.HTTP(), connectapi.NewTokens(f.Portal))
-	if err != nil {
-		return err
-	}
-	list, err := client.ListDeviceKeysWithResponse(ctx)
-	if err != nil {
-		return err
-	}
-	if list.JSON200 == nil {
-		return errors.New(msg.T("chain_unreadable", list.StatusCode()))
-	}
-	pinned, err := key.Pinned()
-	if err != nil {
-		return err
-	}
-	link := policy.DeviceLink{
-		Type:     policy.TypeDeviceLink,
-		UserID:   list.JSON200.UserId.String(),
-		ChainSeq: 0,
-		NewKey:   pinned.Ref(label),
-		NoiseKey: policy.EncodeBase64URL(key.X25519Public()),
-		Label:    label,
-	}
-	env, err := key.Sign(link)
-	if err != nil {
-		return err
-	}
-	// Envelope has the same JSON shape in the policy package and in the generated client.
-	raw, err := json.Marshal(env)
-	if err != nil {
-		return err
-	}
-	var envelope connectapi.Envelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return err
-	}
-	pub := policy.EncodeBase64URL(key.Ed25519Public())
-	body, err := connectapi.DeviceKeyBody(connectapi.CreateDeviceKeyRequest{
-		Kind: connectapi.CreateDeviceKeyRequestKindCLI, Label: label, Link: envelope, PublicKey: &pub,
-	})
-	if err != nil {
-		return err
-	}
-	resp, err := client.CreateDeviceKeyWithResponse(ctx, body)
-	if err != nil {
-		return err
-	}
-	if resp.JSON201 != nil {
-		return nil
-	}
-	var problem struct {
-		Code string `json:"code"`
-	}
-	_ = json.Unmarshal(resp.Body, &problem)
-	return &rootRefused{Code: problem.Code}
 }
 
 // explainFirstUseError turns a refused first link into an error with the next step.

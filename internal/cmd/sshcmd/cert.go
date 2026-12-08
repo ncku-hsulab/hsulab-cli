@@ -16,7 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// RenewBefore is how long before expiry a certificate is renewed. Certificates last 8 hours.
+// RenewBefore is how long before expiry a certificate is renewed. Certificates last one hour (PROTOCOL.md 12.1c).
 const RenewBefore = 30 * time.Minute
 
 // Keys are the user's SSH key and certificate under the managed directory (~/.config/hsulab/ssh).

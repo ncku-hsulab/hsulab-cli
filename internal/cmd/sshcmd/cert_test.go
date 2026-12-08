@@ -80,7 +80,7 @@ func (f *fakeRemote) SignCert(_ context.Context, machineID, publicKey string) (C
 	}
 	valid := f.validFor
 	if valid == 0 {
-		valid = 8 * time.Hour
+		valid = time.Hour
 	}
 	now := time.Now()
 	cert := &ssh.Certificate{

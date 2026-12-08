@@ -27,6 +27,9 @@ type Policy interface {
 	Admins() ([]string, time.Time)
 	// IsLab reports a lab machine, whose signers hold owner rights only while they are administrators.
 	IsLab() bool
+	// DirectoryFreshUntil says when the verified directory snapshot stops being fresh (policystore.Store). User-grant
+	// entries of the principals index expire then (PROTOCOL.md 12.1c, H4).
+	DirectoryFreshUntil() (time.Time, bool)
 }
 
 // Gate decides SSH tunnels toward the local sshd (forward.SSHGate). A tunnel is allowed when the

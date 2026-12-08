@@ -153,6 +153,8 @@ func openStore(t *testing.T, path string, genesis []policy.SignerChain) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Every user is ACTIVE in a fresh snapshot unless a test says otherwise (user grants need it, H4).
+	st.SetDirectory(fakeDirectory{ok: true})
 	return st
 }
 

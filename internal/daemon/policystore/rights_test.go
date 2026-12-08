@@ -138,6 +138,7 @@ func TestVerifyTargetNeedsAnchoredSigner(t *testing.T) {
 	doc.NoiseKeyID = policy.KeyIDFor(noise)
 	genesis := owner.approvalWith(t, doc, make([]byte, 32), noise)
 
+	st.SetDirectory(nil) // no directory at all (openStore installs an all-ACTIVE one)
 	if err := st.VerifyTarget(machineID, genesis, noise); !errors.Is(err, ErrTargetDirectoryStale) {
 		t.Fatalf("no directory: %v, want ErrTargetDirectoryStale", err)
 	}

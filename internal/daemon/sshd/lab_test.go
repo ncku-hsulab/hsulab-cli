@@ -16,6 +16,9 @@ type labDir struct {
 	until  time.Time
 }
 
+// FreshUntil: the lab directory is fresh for an hour.
+func (d labDir) FreshUntil() (time.Time, bool) { return time.Now().Add(time.Hour), true }
+
 func (d labDir) Member(id string) ([]string, bool, bool) {
 	return nil, slices.Contains(d.admins, id), true
 }

@@ -13,6 +13,7 @@ func TestAccessViewMountsWhenDirectoryArrivesLater(t *testing.T) {
 	w := newFxWorld(t, ownerGrant)
 	clientMgr, _, _ := forwardWorld(t, ctx, w, nil)
 	st := clientStore(t)
+	st.SetDirectory(nil) // no snapshot yet (clientStore installs an all-ACTIVE one)
 	clientMgr.cfg.Policy = st
 
 	if err := clientMgr.ApplyAccessView(ctx, mountView(1, "gpu1", w, w.target.Public, w.genesis)); err != nil {

@@ -41,6 +41,8 @@ func (f *flipPolicy) Admins() ([]string, time.Time) { return f.inner.Admins() }
 
 func (f *flipPolicy) IsLab() bool { return f.inner.IsLab() }
 
+func (f *flipPolicy) DirectoryFreshUntil() (time.Time, bool) { return f.inner.DirectoryFreshUntil() }
+
 func (f *flipPolicy) Authorize(now time.Time, req policystore.Requester, kind policystore.Kind, target policystore.Target) policystore.Decision {
 	return f.inner.Authorize(now, req, kind, target)
 }

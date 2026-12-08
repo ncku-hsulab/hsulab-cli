@@ -22,6 +22,9 @@ type fakeDir struct {
 
 func (d fakeDir) Member(id string) ([]string, bool, bool) { return nil, false, id == d.userID }
 
+// FreshUntil: the same-name test directory is fresh for an hour.
+func (d fakeDir) FreshUntil() (time.Time, bool) { return time.Now().Add(time.Hour), true }
+
 // PasskeyBound trusts every root: the same-name default tests do not exercise Passkey binding.
 func (d fakeDir) PasskeyBound(string, string) bool { return true }
 

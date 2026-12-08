@@ -778,7 +778,7 @@ func (s *Store) matchGrant(now time.Time, req Requester, perm, id string) (polic
 		if g.DeviceKey != "" && g.DeviceKey != req.DeviceKeyID {
 			return policy.Grant{}, false
 		}
-		if !granteeMatches(g.Grantee, req) {
+		if !granteeMatches(g.Grantee, req) || !s.grantOwnerActive(g.Grantee) {
 			return policy.Grant{}, false
 		}
 		return g, true
@@ -798,6 +798,38 @@ func granteeMatches(g policy.Grantee, req Requester) bool {
 		return slices.Contains(req.Roles, g.ID)
 	}
 	return false
+}
+
+// grantOwnerActive reports whether a grant's grantee is still a person Portal lists as ACTIVE in a fresh directory
+// snapshot (PROTOCOL.md 12.1c, H4). A user grant counts only then, so a disabled user loses it even when the
+// unsigned relay feed has not said so. Role grants already get their roles only from an ACTIVE member.
+func (s *Store) grantOwnerActive(g policy.Grantee) bool {
+	if g.Type != "user" {
+		return true
+	}
+	if s.dir == nil {
+		return false
+	}
+	_, _, ok := s.dir.Member(g.ID)
+	return ok
+}
+
+// freshUntiler is the optional part of a Directory that says when its snapshot stops being fresh (directory.Cache).
+type freshUntiler interface {
+	FreshUntil() (time.Time, bool)
+}
+
+// DirectoryFreshUntil returns when the held directory snapshot stops being fresh. ok is false without one. The
+// principals index bounds its user-grant entries by it, so they expire with the snapshot (H4).
+func (s *Store) DirectoryFreshUntil() (time.Time, bool) {
+	s.mu.Lock()
+	dir := s.dir
+	s.mu.Unlock()
+	fu, ok := dir.(freshUntiler)
+	if !ok {
+		return time.Time{}, false
+	}
+	return fu.FreshUntil()
 }
 
 // Directory answers role membership and admin status from Portal's verified directory snapshot

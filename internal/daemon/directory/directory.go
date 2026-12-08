@@ -2,22 +2,32 @@
 // daemon can evaluate role membership and admin status offline. This is the documented weaker
 // case: roles and admin come from Portal, not from Connect (PROTOCOL U-follow-ups, user decision).
 //
-// Trust: the Portal stream key set (P2) is trusted on first use. Later key sets may add a key only
-// when that key was announced under a trusted key; keys missing from a later set are retired.
-// A snapshot is accepted only when its signature verifies under a trusted key, and it stays usable
-// for CacheTTL after it arrives. After that a daemon has no roles and no admin status.
+// Trust (PROTOCOL.md 12.1c, H2): the Portal stream keys (P2) come only from the Portal origin this
+// machine was installed with, over HTTPS (FetchStreamKeys). The relay never supplies keys. A key
+// outside that set is trusted only through an endorsement chain in a signed snapshot from a key that
+// is already trusted, or through a machine-signer pin (PortalKeyPin).
+//
+// Freshness (PROTOCOL.md 12.1c, H1): a snapshot is judged by the issuedAt that Portal signed into its
+// body, never by when it arrived. It counts for CacheTTL after issuedAt, and issuedAt may not be more
+// than maxClockSkew ahead. The highest generation accepted, with its issuedAt, is kept on disk, so an
+// earlier generation is refused after a restart too.
 package directory
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,8 +35,25 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
-// CacheTTL is how long a verified snapshot is trusted for role decisions.
+// CacheTTL is how long a verified snapshot is trusted for role decisions, counted from its issuedAt.
 const CacheTTL = 5 * time.Minute
+
+// maxClockSkew is how far a snapshot's issuedAt may lie ahead of this machine's clock.
+const maxClockSkew = 2 * time.Minute
+
+// maxStreamKeysBody bounds the P2 response read from the Portal origin.
+const maxStreamKeysBody = 64 << 10
+
+// StreamKeysPath is Portal's public P2 path (CONNECT-BRIDGE P2).
+const StreamKeysPath = "/api/v1/connect-bridge/stream-keys"
+
+// Errors from Cache.Put. A refused snapshot leaves the held state unchanged.
+var (
+	ErrNoIssuedAt     = errors.New("directory: snapshot has no issuedAt")
+	ErrSnapshotStale  = errors.New("directory: snapshot issuedAt is older than CacheTTL")
+	ErrSnapshotFuture = errors.New("directory: snapshot issuedAt is in the future")
+	ErrSnapshotOlder  = errors.New("directory: snapshot is older than the highest one accepted")
+)
 
 // JWK is one Portal stream key from P2: kid is the key ID and x the raw Ed25519 public key.
 type JWK struct {
@@ -42,13 +69,27 @@ type Proof struct {
 	KID       string `json:"kid"`
 }
 
-// Snapshot is the verified P1 body that role decisions use.
+// Snapshot is the verified P1 body that role decisions use. IssuedAt is the time Portal signed the body
+// (RFC 3339, UTC, milliseconds); it is inside the signature.
 type Snapshot struct {
 	Format     int    `json:"format"`
 	Generation uint64 `json:"generation"`
 	KeyID      string `json:"keyId"`
+	IssuedAt   string `json:"issuedAt"`
 	Users      []User `json:"users"`
 	Roles      []Role `json:"roles"`
+}
+
+// Issued returns the snapshot's issuedAt. A snapshot without one is refused.
+func (s Snapshot) Issued() (time.Time, error) {
+	if s.IssuedAt == "" {
+		return time.Time{}, ErrNoIssuedAt
+	}
+	t, err := time.Parse(time.RFC3339Nano, s.IssuedAt)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("directory: snapshot issuedAt: %w", err)
+	}
+	return t, nil
 }
 
 // User is one account in the snapshot. Roles holds role IDs. Admin is Portal's explicit administrator
@@ -188,9 +229,10 @@ func (k *KeySet) Trusted() []string {
 	return out
 }
 
-// AcceptSet takes Portal's P2 key set. The material is remembered; trust is not changed, except
-// the first set, which is trusted on first use when no trusted key is held yet.
-func (k *KeySet) AcceptSet(keys []JWK) error {
+// AcceptOrigin takes Portal's P2 key set as fetched from the Portal origin (FetchStreamKeys). Every key in it
+// is trusted: the HTTPS origin is the trust root. Keys already trusted stay trusted, so a key that leaves the
+// set keeps verifying the snapshots it signed until an endorsement or a pin says otherwise.
+func (k *KeySet) AcceptOrigin(keys []JWK) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.init()
@@ -205,16 +247,62 @@ func (k *KeySet) AcceptSet(keys []JWK) error {
 		}
 		decoded[j.KID] = pub
 	}
+	prev := k.trusted
+	next := make(map[string]trustedKey, len(prev)+len(decoded))
+	for id, t := range prev {
+		next[id] = t
+	}
 	for id, pub := range decoded {
 		k.known[id] = pub
-	}
-	if len(k.trusted) == 0 {
-		for id, pub := range decoded {
-			k.trusted[id] = trustedKey{pub: pub}
+		if _, ok := next[id]; !ok {
+			next[id] = trustedKey{pub: pub}
 		}
-		return k.saveLocked()
+	}
+	k.trusted = next
+	if err := k.saveLocked(); err != nil {
+		k.trusted = prev
+		return err
 	}
 	return nil
+}
+
+// FetchStreamKeys reads Portal's P2 key set from the Portal origin (origin is https://host[:port]) and returns it.
+// The relay never supplies these keys (PROTOCOL.md 12.1c, H2). A non-200 answer, an oversized body or a body
+// without keys is an error.
+func FetchStreamKeys(ctx context.Context, client *http.Client, origin string) ([]JWK, error) {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("directory: portal origin %q must be an https origin", origin)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(origin, "/")+StreamKeysPath, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("directory: stream keys status %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxStreamKeysBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxStreamKeysBody {
+		return nil, errors.New("directory: stream keys response too large")
+	}
+	var set struct {
+		Keys []JWK `json:"keys"`
+	}
+	if err := json.Unmarshal(raw, &set); err != nil {
+		return nil, fmt.Errorf("directory: stream keys: %w", err)
+	}
+	if len(set.Keys) == 0 {
+		return nil, errors.New("directory: stream keys: empty set")
+	}
+	return set.Keys, nil
 }
 
 func decodeKey(j JWK) (ed25519.PublicKey, error) {
@@ -443,16 +531,33 @@ func (k *KeySet) saveLocked() error {
 	return os.Rename(tmp, k.path)
 }
 
-// Cache keeps the latest verified snapshot for CacheTTL. It implements policystore.Directory.
+// Cache keeps the latest verified snapshot for CacheTTL, counted from its issuedAt. It implements
+// policystore.Directory. With a path it also keeps the watermark (the highest accepted generation and its
+// issuedAt) on disk.
 type Cache struct {
 	mu   sync.Mutex
 	now  func() time.Time
+	path string
 	snap Snapshot
+	// at is the issuedAt of snap: freshness runs from it, never from when the snapshot arrived.
 	at   time.Time
 	have bool
+	mark watermark
 }
 
-// NewCache returns an empty cache; now is the clock (nil uses time.Now).
+// watermark is the highest snapshot accepted.
+type watermark struct {
+	generation uint64
+	issued     time.Time
+	set        bool
+}
+
+type watermarkFile struct {
+	Generation uint64 `json:"generation"`
+	IssuedAt   string `json:"issuedAt"`
+}
+
+// NewCache returns an empty cache without persistence; now is the clock (nil uses time.Now).
 func NewCache(now func() time.Time) *Cache {
 	if now == nil {
 		now = time.Now
@@ -460,21 +565,94 @@ func NewCache(now func() time.Time) *Cache {
 	return &Cache{now: now}
 }
 
-// Put stores a snapshot that Verify accepted. A snapshot older than the one held is ignored.
-func (c *Cache) Put(s Snapshot) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.have && s.Generation < c.snap.Generation {
-		return
+// OpenCache returns a cache whose watermark is kept at path. A missing file is an empty watermark; a file that
+// does not decode is an error, so the daemon fails closed on directory decisions.
+func OpenCache(path string, now func() time.Time) (*Cache, error) {
+	c := NewCache(now)
+	c.path = path
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, nil
 	}
-	c.snap, c.at, c.have = s, c.now(), true
+	if err != nil {
+		return nil, err
+	}
+	var f watermarkFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("directory: decode %s: %w", path, err)
+	}
+	issued, err := time.Parse(time.RFC3339Nano, f.IssuedAt)
+	if err != nil {
+		return nil, fmt.Errorf("directory: decode %s: issuedAt: %w", path, err)
+	}
+	c.mark = watermark{generation: f.Generation, issued: issued, set: true}
+	return c, nil
 }
 
-// Fresh reports whether a snapshot is held and still inside CacheTTL.
+// Put stores a snapshot that Verify accepted, after the freshness and ordering checks: its issuedAt is at most
+// CacheTTL old and at most maxClockSkew ahead of the clock, and its generation is not below the highest one
+// accepted (an equal generation needs an issuedAt that is not earlier). The watermark is written before the
+// snapshot is held, so a snapshot the daemon could not remember is not held either.
+func (c *Cache) Put(s Snapshot) error {
+	issued, err := s.Issued()
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	if issued.After(now.Add(maxClockSkew)) {
+		return ErrSnapshotFuture
+	}
+	if now.Sub(issued) > CacheTTL {
+		return ErrSnapshotStale
+	}
+	if c.mark.set {
+		if s.Generation < c.mark.generation || (s.Generation == c.mark.generation && issued.Before(c.mark.issued)) {
+			return ErrSnapshotOlder
+		}
+	}
+	next := watermark{generation: s.Generation, issued: issued, set: true}
+	if c.path != "" {
+		if err := saveWatermark(c.path, next); err != nil {
+			return err
+		}
+	}
+	c.mark = next
+	c.snap, c.at, c.have = s, issued, true
+	return nil
+}
+
+// FreshUntil returns when the held snapshot stops being fresh. ok is false when none is held.
+func (c *Cache) FreshUntil() (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have {
+		return time.Time{}, false
+	}
+	return c.at.Add(CacheTTL), true
+}
+
+// Fresh reports whether a snapshot is held and still inside CacheTTL of its issuedAt.
 func (c *Cache) Fresh() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.have && c.now().Sub(c.at) <= CacheTTL
+}
+
+func saveWatermark(path string, w watermark) error {
+	data, err := json.MarshalIndent(watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // Member returns the role IDs of an ACTIVE user and whether that user is an administrator. It

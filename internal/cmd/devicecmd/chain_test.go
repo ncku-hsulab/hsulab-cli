@@ -29,24 +29,17 @@ func TestDecideChainStep(t *testing.T) {
 	}
 }
 
-// fakeChain records which step EnsureChain took. refusals are returned by firstUse in order; nil means success.
+// fakeChain records which step EnsureChain took.
 type fakeChain struct {
-	// keysAfter, when set, is what chainKeys reports after the first use (the chain moved on).
-	keysAfter  []string
 	keys       []string
 	keysErr    error
 	passkey    bool
 	passkeyErr error
-	refusals   []error
 	calls      []string
-	firstUses  int
 }
 
 func (f *fakeChain) chainKeys(context.Context) ([]string, error) {
 	f.calls = append(f.calls, "keys")
-	if f.firstUses > 0 && f.keysAfter != nil {
-		return f.keysAfter, f.keysErr
-	}
 	return f.keys, f.keysErr
 }
 
@@ -60,19 +53,9 @@ func (f *fakeChain) link(context.Context) error {
 	return nil
 }
 
-func (f *fakeChain) firstUse(context.Context) error {
-	f.calls = append(f.calls, "firstUse")
-	i := f.firstUses
-	f.firstUses++
-	if i < len(f.refusals) {
-		return f.refusals[i]
-	}
-	return nil
-}
-
-func (f *fakeChain) login(context.Context) error {
-	f.calls = append(f.calls, "login")
-	return nil
+func (f *fakeChain) needPasskey(context.Context) error {
+	f.calls = append(f.calls, "needPasskey")
+	return &clierr.Error{Exit: clierr.ExitError, Code: "passkey_root_required", Message: msg.T("passkey_root_needed")}
 }
 
 func streamsForTest() *iostreams.IOStreams {
@@ -94,7 +77,7 @@ func TestEnsureChainReadyDoesNothing(t *testing.T) {
 	if err := ensureChainWith(context.Background(), env, "mine", streamsForTest()); err != nil {
 		t.Fatal(err)
 	}
-	if hasCall(env.calls, "link") || hasCall(env.calls, "firstUse") {
+	if hasCall(env.calls, "link") || hasCall(env.calls, "needPasskey") {
 		t.Fatalf("calls %v: a ready chain needs no link", env.calls)
 	}
 }
@@ -104,7 +87,7 @@ func TestEnsureChainWithoutThisComputerRunsPendingLink(t *testing.T) {
 	if err := ensureChainWith(context.Background(), env, "mine", streamsForTest()); err != nil {
 		t.Fatal(err)
 	}
-	if !hasCall(env.calls, "link") || hasCall(env.calls, "firstUse") {
+	if !hasCall(env.calls, "link") || hasCall(env.calls, "needPasskey") {
 		t.Fatalf("calls %v: want the pending link only", env.calls)
 	}
 }
@@ -115,43 +98,20 @@ func TestEnsureChainEmptyWithPasskeyRunsPendingLink(t *testing.T) {
 	if err := ensureChainWith(context.Background(), env, "mine", s); err != nil {
 		t.Fatal(err)
 	}
-	if !hasCall(env.calls, "link") || hasCall(env.calls, "firstUse") {
+	if !hasCall(env.calls, "link") || hasCall(env.calls, "needPasskey") {
 		t.Fatalf("calls %v: a passkey account must start in the browser", env.calls)
 	}
 }
 
-func TestEnsureChainEmptyWithoutPasskeyStartsWithThisComputer(t *testing.T) {
+func TestEnsureChainEmptyWithoutPasskeyAsksForAPasskeyFirst(t *testing.T) {
 	env := &fakeChain{}
-	s := streamsForTest()
-	if err := ensureChainWith(context.Background(), env, "mine", s); err != nil {
-		t.Fatal(err)
-	}
-	if !hasCall(env.calls, "firstUse") || hasCall(env.calls, "link") {
-		t.Fatalf("calls %v: want the first-use root", env.calls)
-	}
-}
-
-func TestEnsureChainRecentSignInRefusalSignsInAgainOnce(t *testing.T) {
-	env := &fakeChain{refusals: []error{&rootRefused{Code: "recent_verification_required"}}}
-	s, _, _, errOut := iostreams.Test()
-	if err := ensureChainWith(context.Background(), env, "mine", s); err != nil {
-		t.Fatal(err)
-	}
-	if !hasCall(env.calls, "login") || env.firstUses != 2 {
-		t.Fatalf("calls %v, firstUses %d: want one login and a retry", env.calls, env.firstUses)
-	}
-	if !strings.Contains(errOut.String(), "重新登入") {
-		t.Errorf("status %q should say why the sign-in runs again", errOut.String())
-	}
-}
-
-func TestEnsureChainRecentSignInRefusalTwiceIsAZhError(t *testing.T) {
-	refusal := &rootRefused{Code: "recent_verification_required"}
-	env := &fakeChain{refusals: []error{refusal, refusal}}
 	err := ensureChainWith(context.Background(), env, "mine", streamsForTest())
 	var ce *clierr.Error
-	if !errors.As(err, &ce) || ce.Code != "recent_verification_required" || !strings.Contains(ce.Message, "登入不夠新") {
-		t.Fatalf("got %v, want a zh-Hant recent-sign-in error", err)
+	if !errors.As(err, &ce) || ce.Code != "passkey_root_required" {
+		t.Fatalf("got %v, want the passkey_root_required error", err)
+	}
+	if !hasCall(env.calls, "needPasskey") || hasCall(env.calls, "link") {
+		t.Fatalf("calls %v: the CLI must not create the first root", env.calls)
 	}
 }
 
@@ -179,7 +139,7 @@ func TestEnsureChainUnreadablePasskeyListUsesThePendingLink(t *testing.T) {
 	if err := ensureChainWith(context.Background(), env, "mine", s); err != nil {
 		t.Fatalf("an unreadable passkey list must not fail enrollment: %v", err)
 	}
-	if !hasCall(env.calls, "link") || hasCall(env.calls, "firstUse") {
+	if !hasCall(env.calls, "link") || hasCall(env.calls, "needPasskey") {
 		t.Fatalf("calls %v: want the pending link, not a first-use root", env.calls)
 	}
 	if strings.Contains(errOut.String(), "http_404") {
@@ -238,46 +198,5 @@ func TestDecideRelinkLeavesOtherErrorsAlone(t *testing.T) {
 	other := errors.New("offline")
 	if again, err := decideRelink(context.Background(), nil, other); again || !errors.Is(err, other) {
 		t.Fatalf("got %v, %v", again, err)
-	}
-}
-
-func TestEnsureChainSeqMismatchIsSuccessWhenThisKeyIsLinked(t *testing.T) {
-	// A second run finds the first run's link: first use answers device_chain_seq_mismatch, and the key is in the
-	// chain now. That is success, not an error.
-	env := &fakeChain{
-		refusals:  []error{&rootRefused{Code: "device_chain_seq_mismatch"}},
-		keysAfter: []string{"mine"},
-	}
-	if err := ensureChainWith(context.Background(), env, "mine", streamsForTest()); err != nil {
-		t.Fatalf("an already linked key must be success: %v", err)
-	}
-}
-
-func TestEnsureChainSeqMismatchWithoutTheKeyIsAnError(t *testing.T) {
-	env := &fakeChain{
-		refusals:  []error{&rootRefused{Code: "device_chain_seq_mismatch"}},
-		keysAfter: []string{"someone-else"},
-	}
-	if err := ensureChainWith(context.Background(), env, "mine", streamsForTest()); err == nil {
-		t.Fatal("a seq mismatch without this key in the chain must still fail")
-	}
-}
-
-func TestEnsureChainRecentRefusalLogsInWithReverifyOnceAndDoesNotLoop(t *testing.T) {
-	// The reverify sign-in must not start the chain again. The fake counts logins: exactly one.
-	refusal := &rootRefused{Code: "recent_verification_required"}
-	env := &fakeChain{refusals: []error{refusal, refusal}}
-	err := ensureChainWith(context.Background(), env, "mine", streamsForTest())
-	if err == nil {
-		t.Fatal("a refusal after the one re-verification must fail")
-	}
-	logins := 0
-	for _, c := range env.calls {
-		if c == "login" {
-			logins++
-		}
-	}
-	if logins != 1 {
-		t.Fatalf("logins %d, want exactly one re-verification", logins)
 	}
 }
