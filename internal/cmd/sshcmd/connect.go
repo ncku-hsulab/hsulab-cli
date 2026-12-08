@@ -379,7 +379,10 @@ func parseMachineID(s string) (uuid.UUID, error) {
 func (m *Machine) applyExtras(mine bool, extra machineExtras) {
 	m.GrantID = extra.GrantID
 	m.Mine, m.Online, m.OS, m.Disabled = mine, extra.Online, extra.OS, extra.Disabled
-	m.CanSSH = mine || contains(extra.Permissions, "SSH")
+	// A lab administrator holds no owner or grant permission on a LAB machine; Connect offers their admin login as
+	// sshLogin (PROTOCOL.md 12.7). grantId "admin" is not a signal here: Connect names it for any administrator,
+	// including on a personal machine they do not own.
+	m.CanSSH = mine || contains(extra.Permissions, "SSH") || (extra.SSHLogin != nil && len(extra.SSHLogin.Accounts) > 0)
 	for _, r := range extra.Reductions {
 		m.Reductions = append(m.Reductions, r.Kind)
 	}
