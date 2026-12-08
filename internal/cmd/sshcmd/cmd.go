@@ -97,7 +97,7 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 connection goes through hsulabd when it runs, or directly to the relay with this computer's device
 key otherwise; a login to the computer you are on goes to its own sshd. Host keys come from the
 machine's signed host-keys document, so there is no trust-on-first-use prompt. Logins use an
-8-hour HsuLab certificate that ssh gets and renews by itself.
+1-hour HsuLab certificate that ssh gets and renews by itself.
 
   hsulab ssh setup       set up this computer and check every machine you can reach
   hsulab ssh status      show what is set up here and what each machine still needs
@@ -134,7 +134,7 @@ func newSetupCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Set up SSH on this computer and check every machine you can reach",
 		Long: `Writes the managed block to ~/.ssh/config (idempotent; the rest of the file keeps its meaning),
 creates this computer's SSH key, signs you in when needed, and checks every machine you can reach:
-online, SSH on, your access, its signed host keys, your 8-hour certificate and the account you log
+online, SSH on, your access, its signed host keys, your 1-hour certificate and the account you log
 in as. It fixes what it can and says what to do for the rest.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

@@ -108,7 +108,7 @@ type AccountRemote interface {
 	ConfirmationStatus(ctx context.Context, machineID, confirmationID string) (status, code string, err error)
 }
 
-// Certificate is a short-lived user certificate issued by Connect (8 hours).
+// Certificate is a short-lived user certificate issued by Connect (1 hour).
 type Certificate struct {
 	Line        string
 	ValidBefore time.Time

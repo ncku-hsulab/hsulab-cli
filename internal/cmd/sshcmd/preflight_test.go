@@ -376,3 +376,16 @@ type testDevice struct{}
 func (testDevice) KeyID() string                            { return "sha256:test" }
 func (testDevice) Noise() noise.Keypair                     { return noise.Keypair{} }
 func (testDevice) TLSConfig(time.Time) (*tls.Config, error) { return &tls.Config{}, nil }
+
+// An administrator's root on a lab machine is named by the signed policy (sshLogin), so the machine
+// reporting root as a system account does not stop it; the system rule is for same-name and mapped logins.
+func TestPreflightGrantedSystemAccountIsAllowed(t *testing.T) {
+	m, doc := reachable(t)
+	m.Login = &SSHLogin{Accounts: []string{"root"}}
+	m.Sshd = &SshdStatus{Listening: true, HostKeys: true, Accounts: []SSHAccount{{Username: "root", Exists: true, System: true}}}
+	r := &fakeRemote{machine: m, hostKeys: doc}
+	rep, _ := preflightFor(t, r, Local{}, true).Run(context.Background(), gpu1, "root")
+	if c := checkNamed(rep, "account"); c.State == StateFail {
+		t.Fatalf("account = %+v", c)
+	}
+}

@@ -5,7 +5,7 @@ Let Portal administrators log in to a lab machine
 ### Synopsis
 
 A lab machine belongs to the lab, not to the person who added it. This sets what every current
-Portal administrator may do on it: log in over Connect SSH as the given local accounts (with an 8-hour
+Portal administrator may do on it: log in over Connect SSH as the given local accounts (with an 1-hour
 Portal certificate), and with --tunnel reach its published services. People who stop being
 administrators lose it at once. It signs a new policy version with this computer's device key.
 

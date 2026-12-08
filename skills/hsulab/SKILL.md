@@ -592,7 +592,7 @@ login is optional per machine and is switched on by the owner.
 
 - `hsulab ssh setup` writes one managed block to `~/.ssh/config`, creates the SSH key, signs in when
   needed (browser), and checks every machine the person can reach: online, SSH on, access, signed host
-  keys (pinned), the 8-hour certificate (fetched), and the account ssh logs in as. It fixes what it can
+  keys (pinned), the 1-hour certificate (fetched), and the account ssh logs in as. It fixes what it can
   and prints one line per remaining problem with the Portal page or command to fix it. It is idempotent;
   the block goes at the top and ends with `Match all`, so the rest of the file keeps its meaning (it
   also repairs the 0.1.19 block that did not). Changing a person's SSH config is a system change: ask

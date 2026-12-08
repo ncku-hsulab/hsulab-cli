@@ -387,8 +387,13 @@ func (p Preflight) account(host string, m Machine, self bool, login string, cert
 		c.Message = msg.T("pf_wrong_account", login, m.Name, strings.Join(m.Login.Accounts, ", "), m.Login.Accounts[0]+"@"+host)
 		return c, true
 	}
+	// An account the signed policy names for this person (an administrator's root on a lab machine) is
+	// theirs even when the machine reports it as a system account: the system rule only stops same-name and
+	// mapped logins from landing on one by accident.
+	granted := (cert.usable && slices.Contains(cert.accounts, login)) ||
+		(m.Login != nil && slices.Contains(m.Login.Accounts, login))
 	// The machine's own report: the account is missing there, or is a system account it never logs in to.
-	if a, ok := m.Sshd.account(login); ok && !self {
+	if a, ok := m.Sshd.account(login); ok && !self && (!a.System || !granted) {
 		page := machinePage(p.PortalOrigin, m.Name, "ssh")
 		switch {
 		case a.System && m.Mine:
