@@ -50,6 +50,15 @@ func routeParent(o *portal.AppRoutesOverview, ingress, zone, namespace string) s
 	return routeSuffix(o, ingress)
 }
 
+// zoneText is a route's zone (歸屬) for tables: lab, infra, or member with whose service it is.
+func zoneText(r portal.AppRoute) string {
+	zone := strings.ToLower(string(r.Zone))
+	if r.Zone == portal.AppRouteZoneMEMBER && r.Namespace != "" {
+		return zone + " (" + r.Namespace + ")"
+	}
+	return zone
+}
+
 // parseZone reads --zone: member (one's own service, the default), lab or infra
 // (administrators only).
 func parseZone(value string) (portal.AppRouteInputZone, error) {

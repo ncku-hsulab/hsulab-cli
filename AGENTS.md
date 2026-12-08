@@ -13,6 +13,7 @@ Read `README.md` and `docs/ARCHITECTURE.md` first. When this checkout sits besid
 - Production drift is checked daily inside the HsuLab cluster (not GitHub Actions); when the
   `HsuLabContractDrift` alert fires, sync from the production URLs as in `docs/RELEASING.md`.
 - Generated files (`internal/api/*/…gen.go`, `internal/api/*/openapi.json`, `internal/richtext/schema.json`,
+  `internal/cmd/application/hugeicons.txt`,
   `docs/commands/` including `manifest.json`) are
   never edited by hand.
 - Keep each feature in its own `internal/cmd/<feature>` package; share code through `internal/`

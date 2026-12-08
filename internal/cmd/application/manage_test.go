@@ -363,7 +363,7 @@ func TestIconAndLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	upload := p.sent("POST", appsPath+"/"+grafanaID+"/icon")[0]
-	if upload.contentType != "application/octet-stream" || upload.ifMatch != tokenID || string(upload.raw) != "\x89PNG\r\n\x1a\n" {
+	if upload.contentType != "image/png" || upload.ifMatch != tokenID || string(upload.raw) != "\x89PNG\r\n\x1a\n" {
 		t.Fatalf("upload: %+v", upload)
 	}
 	svg := filepath.Join(dir, "icon.svg")

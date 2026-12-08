@@ -192,6 +192,8 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"no_route":                    {En: "No route %q that you can manage", Zh: "沒有你能管理的路由 %q"},
 	"col_hostname":                {En: "HOSTNAME", Zh: "主機名稱"},
 	"col_access":                  {En: "ACCESS", Zh: "存取保護"},
+	"col_zone":                    {En: "ZONE", Zh: "歸屬"},
+	"label_zone":                  {En: "Zone", Zh: "歸屬"},
 	"col_ingress":                 {En: "INGRESS", Zh: "入口"},
 	"col_enabled":                 {En: "ENABLED", Zh: "啟用"},
 	"label_name":                  {En: "Name", Zh: "名稱"},

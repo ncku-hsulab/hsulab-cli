@@ -47,7 +47,8 @@ internal/i18n/         message language (locale, HSULAB_LANG), per-package catal
 internal/cmdtest/      test harness: commands against fake servers
 internal/apicoverage/  which command calls each API operation, and why the others have none
 skills/                Agent Skills shipped with the CLI (embedded by agentcmd)
-tools/                 sync-contracts.sh + trimspec + jsonfmt (contract vendoring), contractdiff
+tools/                 sync-contracts.sh + trimspec + jsonfmt (contract vendoring), genicons
+                       (圖示庫 icon names from the Portal's Hugeicons package), contractdiff
                        (drift report), gendocs (command reference and manifest.json)
 ```
 

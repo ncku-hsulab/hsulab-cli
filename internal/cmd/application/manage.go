@@ -1,13 +1,10 @@
 package application
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/google/uuid"
@@ -410,70 +407,20 @@ already moved and exits with the error; run it again to finish.`,
 	return cmd
 }
 
-// iconExtensions are the image types the Portal accepts for icons (it checks the bytes too).
-var iconExtensions = []string{".png", ".jpg", ".jpeg", ".webp"}
-
-// iconVersion is the If-Match value the Portal compares before replacing an icon.
-func iconVersion(a *portal.AdminApplication) http.Header {
-	current := "none"
-	if a.IconId != nil {
-		current = a.IconId.String()
-	}
-	return http.Header{"If-Match": {current}}
+// links lists an application's extra links.
+func links(ctx context.Context, svc service, a *portal.AdminApplication) ([]portal.ApplicationLink, error) {
+	var out []portal.ApplicationLink
+	return out, svc.client.Do(ctx, api.Request{Method: http.MethodGet, Path: appsPath + "/" + a.Id.String() + "/links"}, &out)
 }
 
-func newIconCmd(f *cmdutil.Factory) *cobra.Command {
-	cmd := &cobra.Command{Use: "icon", Short: "Set or remove an application's icon"}
-	set := &cobra.Command{
-		Use:   "set <app> <file>",
-		Short: "Upload an icon (PNG, JPEG or WebP, not animated; it is fitted into a square)",
-		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if !contains(iconExtensions, strings.ToLower(filepath.Ext(args[1]))) {
-				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "unsupported_media_type", Message: msg.T("bad_icon_type", args[1])}
-			}
-			data, err := os.ReadFile(args[1])
-			if err != nil {
-				return clierr.UsageError("%s", err.Error())
-			}
-			svc, a, err := target(cmd, f, args[0])
-			if err != nil {
-				return err
-			}
-			out := &portal.ApplicationIconSaved{}
-			if err := svc.client.Do(cmd.Context(), api.Request{
-				Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/icon", Body: bytes.NewReader(data), ContentType: "application/octet-stream", Header: iconVersion(a),
-			}, out); err != nil {
-				return err
-			}
-			return printDone(f, out, msg.T("label_icon_set"), a.Name)
-		},
+// findLink picks a link by ID or label.
+func findLink(all []portal.ApplicationLink, ref string) (*portal.ApplicationLink, error) {
+	for i := range all {
+		if all[i].Id.String() == ref || all[i].Label == ref {
+			return &all[i], nil
+		}
 	}
-	var yes bool
-	remove := &cobra.Command{
-		Use:   "remove <app>",
-		Short: "Remove the icon (the directory shows the name's first letter)",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, a, err := target(cmd, f, args[0])
-			if err != nil {
-				return err
-			}
-			if a.IconId == nil {
-				return &clierr.Error{Exit: clierr.ExitNotFound, Code: "no_icon", Message: msg.T("no_icon", a.Name)}
-			}
-			if err := cmdutil.Confirm(f.IOStreams, yes, msg.T("confirm_icon_remove", a.Name)); err != nil {
-				return err
-			}
-			if err := svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/icon/remove", Header: iconVersion(a)}, nil); err != nil {
-				return err
-			}
-			return printDone(f, map[string]any{"id": a.Id, "icon": nil}, msg.T("label_icon_removed"), a.Name)
-		},
-	}
-	remove.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
-	cmd.AddCommand(set, remove)
-	return cmd
+	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_link", ref)}
 }
 
 func newLinksCmd(f *cmdutil.Factory) *cobra.Command {
@@ -483,19 +430,8 @@ func newLinksCmd(f *cmdutil.Factory) *cobra.Command {
 		Example: `  hsulab app links add grafana --label 文件 --url https://grafana.com/docs
   hsulab app links add grafana --label 管理 --url https://grafana.apps.hsulab.net/admin --role admin
   hsulab app links order grafana 管理 文件
+  hsulab app links icon set-preset grafana 文件 --icon BookOpen01Icon --color 1D5FD1
   hsulab app links remove grafana 文件`,
-	}
-	links := func(ctx context.Context, svc service, a *portal.AdminApplication) ([]portal.ApplicationLink, error) {
-		var out []portal.ApplicationLink
-		return out, svc.client.Do(ctx, api.Request{Method: http.MethodGet, Path: appsPath + "/" + a.Id.String() + "/links"}, &out)
-	}
-	findLink := func(all []portal.ApplicationLink, ref string) (*portal.ApplicationLink, error) {
-		for i := range all {
-			if all[i].Id.String() == ref || all[i].Label == ref {
-				return &all[i], nil
-			}
-		}
-		return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_link", ref)}
 	}
 	printLinks := func(all []portal.ApplicationLink) error {
 		printer, err := f.Printer()
@@ -503,13 +439,13 @@ func newLinksCmd(f *cmdutil.Factory) *cobra.Command {
 			return err
 		}
 		return printer.Print(all, func(t *output.Table) {
-			t.Header(msg.T("col_label"), msg.T("col_url"), msg.T("col_roles"), "ID")
+			t.Header(msg.T("col_label"), msg.T("col_url"), msg.T("col_roles"), msg.T("col_icon"), "ID")
 			for _, l := range all {
 				roles := strings.Join(l.Roles, ",")
 				if roles == "" {
 					roles = msg.T("same_as_app")
 				}
-				t.Row(l.Label, l.Url, roles, l.Id.String())
+				t.Row(l.Label, l.Url, roles, iconText(l.IconId, l.IconPreset), l.Id.String())
 			}
 		})
 	}
@@ -669,7 +605,7 @@ func newLinksCmd(f *cmdutil.Factory) *cobra.Command {
 			return printLinks(ordered)
 		},
 	}
-	cmd.AddCommand(list, add, update, remove, order)
+	cmd.AddCommand(list, add, update, remove, order, newLinkIconCmd(f))
 	return cmd
 }
 

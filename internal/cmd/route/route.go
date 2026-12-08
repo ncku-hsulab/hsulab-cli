@@ -97,12 +97,27 @@ func findWithOverview(ctx context.Context, svc service, ref string) (*portal.App
 }
 
 func newListCmd(f *cmdutil.Factory) *cobra.Command {
-	return &cobra.Command{
+	var zone string
+	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List routes and the publication state",
-		Args:    cobra.NoArgs,
+		Long: `List the routes you can see. ZONE (歸屬) is whose name space a route lives in: member
+(someone's own service, with their username: <name>.<username>.apps.hsulab.net), lab
+(<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net); --zone shows only one.`,
+		Example: `  hsulab route list
+  hsulab route list --zone lab
+  hsulab route list --zone member -o json --jq '.routes[].hostname'`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			var only portal.AppRouteZone
+			if cmd.Flags().Changed("zone") {
+				z, err := parseZone(zone)
+				if err != nil {
+					return err
+				}
+				only = portal.AppRouteZone(z)
+			}
 			svc, err := portalService(f)
 			if err != nil {
 				return err
@@ -111,19 +126,31 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if only != "" {
+				kept := []portal.AppRoute{}
+				for _, r := range overview.Routes {
+					if r.Zone == only {
+						kept = append(kept, r)
+					}
+				}
+				overview.Routes = kept
+			}
 			printer, err := f.Printer()
 			if err != nil {
 				return err
 			}
 			return printer.Print(overview, func(t *output.Table) {
-				t.Header(msg.T("col_hostname"), msg.T("col_upstream"), msg.T("col_access"), msg.T("col_ingress"), msg.T("col_enabled"), "ID")
+				t.Header(msg.T("col_hostname"), msg.T("col_zone"), msg.T("col_upstream"), msg.T("col_access"), msg.T("col_ingress"), msg.T("col_enabled"), "ID")
 				for _, r := range overview.Routes {
-					t.Row(r.Hostname, UpstreamText(r),
+					t.Row(r.Hostname, zoneText(r), UpstreamText(r),
 						describeAccess(r), strings.ToLower(string(r.Ingress)), strconv.FormatBool(r.Enabled), r.Id.String())
 				}
 			})
 		},
 	}
+	cmd.Flags().StringVar(&zone, "zone", "", "only routes in this zone (歸屬): member, lab or infra")
+	_ = cmd.RegisterFlagCompletionFunc("zone", cobra.FixedCompletions([]string{"member", "lab", "infra"}, cobra.ShellCompDirectiveNoFileComp))
+	return cmd
 }
 
 func newGetCmd(f *cmdutil.Factory) *cobra.Command {
@@ -147,6 +174,7 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 			return printer.Print(r, func(t *output.Table) {
 				t.Field(msg.T("label_name"), r.Name)
 				t.Field(msg.T("label_url"), routeURL(*r))
+				t.Field(msg.T("label_zone"), zoneText(*r))
 				t.Field(msg.T("label_upstream"), UpstreamText(*r))
 				t.Field(msg.T("label_access"), describeAccess(*r))
 				t.Field(msg.T("label_ingress"), strings.ToLower(string(r.Ingress)))

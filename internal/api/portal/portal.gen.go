@@ -4,6 +4,7 @@
 package portal
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1777,6 +1778,39 @@ const (
 func (e GatewayProbeRateLimitedError) Valid() bool {
 	switch e {
 	case RateLimited:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IconGlyphElementsTag.
+const (
+	Circle   IconGlyphElementsTag = "circle"
+	Ellipse  IconGlyphElementsTag = "ellipse"
+	Line     IconGlyphElementsTag = "line"
+	Path     IconGlyphElementsTag = "path"
+	Polygon  IconGlyphElementsTag = "polygon"
+	Polyline IconGlyphElementsTag = "polyline"
+	Rect     IconGlyphElementsTag = "rect"
+)
+
+// Valid indicates whether the value is a known member of the IconGlyphElementsTag enum.
+func (e IconGlyphElementsTag) Valid() bool {
+	switch e {
+	case Circle:
+		return true
+	case Ellipse:
+		return true
+	case Line:
+		return true
+	case Path:
+		return true
+	case Polygon:
+		return true
+	case Polyline:
+		return true
+	case Rect:
 		return true
 	default:
 		return false
@@ -4265,6 +4299,9 @@ type ApplicationIconSavedOk bool
 
 // ApplicationLink defines model for ApplicationLink.
 type ApplicationLink struct {
+	// IconGlyph Set when the icon has no background: draw this glyph on the chip instead of the image.
+	IconGlyph *IconGlyph `json:"iconGlyph"`
+
 	// IconId The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon).
 	IconId     *openapi_types.UUID `json:"iconId"`
 	IconPreset *IconPreset         `json:"iconPreset"`
@@ -4546,6 +4583,9 @@ type DirectoryApplicationType string
 
 // DirectoryLink defines model for DirectoryLink.
 type DirectoryLink struct {
+	// IconGlyph Set when the icon has no background: draw this glyph on the chip instead of the image.
+	IconGlyph *IconGlyph `json:"iconGlyph"`
+
 	// IconId The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon).
 	IconId *openapi_types.UUID `json:"iconId"`
 	Id     openapi_types.UUID  `json:"id"`
@@ -4742,12 +4782,52 @@ type GuestsAdded struct {
 	Members  []string `json:"members"`
 }
 
+// IconGlyph Set when the icon has no background: draw this glyph on the chip instead of the image.
+type IconGlyph struct {
+	// Color The glyph's #RRGGBB, or null for the chip's text colour (light and dark).
+	Color    *string `json:"color"`
+	Elements []struct {
+		// Attributes SVG attributes in React/camelCase form (strokeWidth, fillRule, …).
+		Attributes map[string]IconGlyph_Elements_Attributes_AdditionalProperties `json:"attributes"`
+		Tag        IconGlyphElementsTag                                          `json:"tag"`
+	} `json:"elements"`
+}
+
+// IconGlyphElementsAttributes0 defines model for IconGlyph.Elements.Attributes.0.
+type IconGlyphElementsAttributes0 = string
+
+// IconGlyphElementsAttributes1 defines model for IconGlyph.Elements.Attributes.1.
+type IconGlyphElementsAttributes1 = float32
+
+// IconGlyph_Elements_Attributes_AdditionalProperties defines model for IconGlyph.Elements.Attributes.AdditionalProperties.
+type IconGlyph_Elements_Attributes_AdditionalProperties struct {
+	union json.RawMessage
+}
+
+// IconGlyphElementsTag defines model for IconGlyph.Elements.Tag.
+type IconGlyphElementsTag string
+
 // IconPreset defines model for IconPreset.
 type IconPreset struct {
-	// Color The tile's #RRGGBB background; the glyph colour derives from it.
-	Color string `json:"color"`
+	// Color The tile's #RRGGBB background; the glyph colour derives from it. Null (links only): no background.
+	Color *string `json:"color"`
+
+	// GlyphColor Without a background: the glyph's #RRGGBB, or null for the chip's text colour.
+	GlyphColor *string `json:"glyphColor"`
 
 	// Icon Hugeicons export name.
+	Icon string `json:"icon"`
+}
+
+// LinkIconPreset defines model for LinkIconPreset.
+type LinkIconPreset struct {
+	// Color The tile's background as #RRGGBB, or null for none: the glyph is then drawn on the link's chip.
+	Color *string `json:"color"`
+
+	// GlyphColor Without a background only: the glyph's #RRGGBB colour. Null or absent follows the chip's text colour (light and dark).
+	GlyphColor *string `json:"glyphColor"`
+
+	// Icon A Hugeicons free icon by its export name, e.g. `Home01Icon`.
 	Icon string `json:"icon"`
 }
 
@@ -6067,7 +6147,7 @@ type PutApiV1AdminAppsIdLinksOrderJSONRequestBody = ApplicationLinkOrder
 type PatchApiV1AdminAppsIdLinksLinkIdJSONRequestBody = UpdateApplicationLink
 
 // PostApiV1AdminAppsIdLinksLinkIdIconPresetJSONRequestBody defines body for PostApiV1AdminAppsIdLinksLinkIdIconPreset for application/json ContentType.
-type PostApiV1AdminAppsIdLinksLinkIdIconPresetJSONRequestBody = ApplicationIconPreset
+type PostApiV1AdminAppsIdLinksLinkIdIconPresetJSONRequestBody = LinkIconPreset
 
 // PutApiV1AdminAppsIdPositionJSONRequestBody defines body for PutApiV1AdminAppsIdPosition for application/json ContentType.
 type PutApiV1AdminAppsIdPositionJSONRequestBody = AppPosition
@@ -7239,6 +7319,94 @@ func (t ApplicationSsoSettings) MarshalJSON() ([]byte, error) {
 }
 
 func (t *ApplicationSsoSettings) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsIconGlyphElementsAttributes0 returns the union data inside the IconGlyph_Elements_Attributes_AdditionalProperties as a IconGlyphElementsAttributes0
+func (t IconGlyph_Elements_Attributes_AdditionalProperties) AsIconGlyphElementsAttributes0() (IconGlyphElementsAttributes0, error) {
+	var body IconGlyphElementsAttributes0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromIconGlyphElementsAttributes0 overwrites any union data inside the IconGlyph_Elements_Attributes_AdditionalProperties as the provided IconGlyphElementsAttributes0
+func (t *IconGlyph_Elements_Attributes_AdditionalProperties) FromIconGlyphElementsAttributes0(v IconGlyphElementsAttributes0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeIconGlyphElementsAttributes0 performs a merge with any union data inside the IconGlyph_Elements_Attributes_AdditionalProperties, using the provided IconGlyphElementsAttributes0
+func (t *IconGlyph_Elements_Attributes_AdditionalProperties) MergeIconGlyphElementsAttributes0(v IconGlyphElementsAttributes0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsIconGlyphElementsAttributes1 returns the union data inside the IconGlyph_Elements_Attributes_AdditionalProperties as a IconGlyphElementsAttributes1
+func (t IconGlyph_Elements_Attributes_AdditionalProperties) AsIconGlyphElementsAttributes1() (IconGlyphElementsAttributes1, error) {
+	var body IconGlyphElementsAttributes1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromIconGlyphElementsAttributes1 overwrites any union data inside the IconGlyph_Elements_Attributes_AdditionalProperties as the provided IconGlyphElementsAttributes1
+func (t *IconGlyph_Elements_Attributes_AdditionalProperties) FromIconGlyphElementsAttributes1(v IconGlyphElementsAttributes1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeIconGlyphElementsAttributes1 performs a merge with any union data inside the IconGlyph_Elements_Attributes_AdditionalProperties, using the provided IconGlyphElementsAttributes1
+func (t *IconGlyph_Elements_Attributes_AdditionalProperties) MergeIconGlyphElementsAttributes1(v IconGlyphElementsAttributes1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// UnmarshalText sets the union from the text of a path, query, header or cookie
+// parameter, which carries no JSON type.
+// Text that is exactly a JSON number, with nothing around it, is taken as one; anything else is a string.
+func (t *IconGlyph_Elements_Attributes_AdditionalProperties) UnmarshalText(text []byte) error {
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	decoder.UseNumber()
+	if len(bytes.TrimSpace(text)) == len(text) && json.Valid(text) && decoder.Decode(&value) == nil {
+		if number, ok := value.(json.Number); ok {
+			t.union = json.RawMessage(number.String())
+			return nil
+		}
+	}
+	b, err := runtime.JSONMarshal(string(text))
+	if err != nil {
+		return err
+	}
+	t.union = b
+	return nil
+}
+
+// Bind implements runtime.Binder, which binds exploded query parameters; see UnmarshalText.
+func (t *IconGlyph_Elements_Attributes_AdditionalProperties) Bind(src string) error {
+	return t.UnmarshalText([]byte(src))
+}
+
+func (t IconGlyph_Elements_Attributes_AdditionalProperties) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *IconGlyph_Elements_Attributes_AdditionalProperties) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

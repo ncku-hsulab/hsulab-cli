@@ -2324,6 +2324,9 @@
           },
           "iconPreset": {
             "$ref": "#/components/schemas/IconPreset"
+          },
+          "iconGlyph": {
+            "$ref": "#/components/schemas/IconGlyph"
           }
         },
         "required": [
@@ -2332,7 +2335,8 @@
           "url",
           "roles",
           "iconId",
-          "iconPreset"
+          "iconPreset",
+          "iconGlyph"
         ]
       },
       "ApplicationLinkInput": {
@@ -3123,13 +3127,17 @@
             ],
             "format": "uuid",
             "description": "The link's icon (GET /api/v1/apps/{id}/links/{linkId}/icon)."
+          },
+          "iconGlyph": {
+            "$ref": "#/components/schemas/IconGlyph"
           }
         },
         "required": [
           "id",
           "label",
           "url",
-          "iconId"
+          "iconId",
+          "iconGlyph"
         ]
       },
       "DirectorySettings": {
@@ -3785,6 +3793,65 @@
           "members"
         ]
       },
+      "IconGlyph": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "type": "string",
+                  "enum": [
+                    "path",
+                    "circle",
+                    "rect",
+                    "ellipse",
+                    "line",
+                    "polyline",
+                    "polygon"
+                  ]
+                },
+                "attributes": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "description": "SVG attributes in React/camelCase form (strokeWidth, fillRule, …)."
+                }
+              },
+              "required": [
+                "tag",
+                "attributes"
+              ]
+            },
+            "maxItems": 64
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The glyph's #RRGGBB, or null for the chip's text colour (light and dark)."
+          }
+        },
+        "required": [
+          "elements",
+          "color"
+        ],
+        "description": "Set when the icon has no background: draw this glyph on the chip instead of the image."
+      },
       "IconPreset": {
         "type": [
           "object",
@@ -3796,14 +3863,56 @@
             "description": "Hugeicons export name."
           },
           "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tile's #RRGGBB background; the glyph colour derives from it. Null (links only): no background."
+          },
+          "glyphColor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Without a background: the glyph's #RRGGBB, or null for the chip's text colour."
+          }
+        },
+        "required": [
+          "icon",
+          "color",
+          "glyphColor"
+        ]
+      },
+      "LinkIconPreset": {
+        "type": "object",
+        "properties": {
+          "icon": {
             "type": "string",
-            "description": "The tile's #RRGGBB background; the glyph colour derives from it."
+            "pattern": "^[A-Z][A-Za-z0-9]{0,95}Icon$",
+            "description": "A Hugeicons free icon by its export name, e.g. `Home01Icon`."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "The tile's background as #RRGGBB, or null for none: the glyph is then drawn on the link's chip."
+          },
+          "glyphColor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "description": "Without a background only: the glyph's #RRGGBB colour. Null or absent follows the chip's text colour (light and dark)."
           }
         },
         "required": [
           "icon",
           "color"
-        ]
+        ],
+        "additionalProperties": false
       },
       "LinkedIdentity": {
         "type": "object",
@@ -11956,6 +12065,24 @@
                 "type": "string",
                 "format": "binary"
               }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
             }
           }
         },
@@ -12995,6 +13122,24 @@
                 "type": "string",
                 "format": "binary"
               }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
             }
           }
         },
@@ -13163,7 +13308,7 @@
     },
     "/api/v1/admin/apps/{id}/links/{linkId}/icon/preset": {
       "post": {
-        "description": "Set an extra link's icon from 圖示庫, as for an app icon.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）",
+        "description": "Set an extra link's icon from 圖示庫. Unlike an app icon the background may be null: the glyph is then drawn on the link's chip in the chip's text colour or `glyphColor` (the stored image is the glyph on transparency, for clients that only show images).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：每分鐘 60 次（每人）；每分鐘 300 次（全站）",
         "parameters": [
           {
             "schema": {
@@ -13210,7 +13355,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApplicationIconPreset"
+                "$ref": "#/components/schemas/LinkIconPreset"
               }
             }
           }

@@ -399,7 +399,7 @@
     {
       "path": "hsulab app icon",
       "use": "icon",
-      "short": "Set or remove an application's icon",
+      "short": "Set or remove an application's icon: an image, or a 圖示庫 glyph on a color",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -422,6 +422,14 @@
       ]
     },
     {
+      "path": "hsulab app icon search",
+      "use": "search \u003cwords\u003e...",
+      "short": "Find 圖示庫 icon names (Hugeicons free icons) for --icon",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
       "path": "hsulab app icon set",
       "use": "set \u003capp\u003e \u003cfile\u003e",
       "short": "Upload an icon (PNG, JPEG or WebP, not animated; it is fitted into a square)",
@@ -429,6 +437,27 @@
       "flags": [],
       "operations": [
         "POST /api/v1/admin/apps/{id}/icon"
+      ]
+    },
+    {
+      "path": "hsulab app icon set-preset",
+      "use": "set-preset \u003capp\u003e --icon \u003cname\u003e --color \u003cRRGGBB\u003e",
+      "short": "Use a 圖示庫 icon: a Hugeicons free glyph centered on a tile of the color",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "color",
+          "usage": "the tile's background as RRGGBB or \"#RRGGBB\"; the glyph color is derived from it",
+          "default": ""
+        },
+        {
+          "name": "icon",
+          "usage": "Hugeicons free icon name, e.g. Home01Icon (find one with `hsulab app icon search`)",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/apps/{id}/icon/preset"
       ]
     },
     {
@@ -463,6 +492,72 @@
       ],
       "operations": [
         "POST /api/v1/admin/apps/{id}/links"
+      ]
+    },
+    {
+      "path": "hsulab app links icon",
+      "use": "icon",
+      "short": "Set or remove a link's icon, shown before its label in 我的應用",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab app links icon remove",
+      "use": "remove \u003capp\u003e \u003clink\u003e",
+      "short": "Remove a link's icon",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/apps/{id}/links/{linkId}/icon/remove"
+      ]
+    },
+    {
+      "path": "hsulab app links icon set-preset",
+      "use": "set-preset \u003capp\u003e \u003clink\u003e --icon \u003cname\u003e (--color \u003cRRGGBB\u003e | --no-background)",
+      "short": "Use a 圖示庫 icon for a link, on a colored tile or with no background",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "color",
+          "usage": "the tile's background as RRGGBB or \"#RRGGBB\"; the glyph color is derived from it",
+          "default": ""
+        },
+        {
+          "name": "glyph-color",
+          "usage": "with --no-background: the glyph's color as RRGGBB or \"#RRGGBB\" (default: the chip's text color)",
+          "default": ""
+        },
+        {
+          "name": "icon",
+          "usage": "Hugeicons free icon name, e.g. Home01Icon (find one with `hsulab app icon search`)",
+          "default": ""
+        },
+        {
+          "name": "no-background",
+          "usage": "no tile (透明): the glyph sits on the link's chip, in its text color",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/apps/{id}/links/{linkId}/icon/preset"
+      ]
+    },
+    {
+      "path": "hsulab app links icon upload",
+      "use": "upload \u003capp\u003e \u003clink\u003e \u003cfile\u003e",
+      "short": "Upload a link's icon (PNG, JPEG or WebP, as for an app icon)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/admin/apps/{id}/links/{linkId}/icon"
       ]
     },
     {
@@ -2370,7 +2465,13 @@
       "aliases": [
         "ls"
       ],
-      "flags": [],
+      "flags": [
+        {
+          "name": "zone",
+          "usage": "only routes in this zone (歸屬): member, lab or infra",
+          "default": ""
+        }
+      ],
       "operations": [
         "GET /api/v1/admin/app-routes"
       ]

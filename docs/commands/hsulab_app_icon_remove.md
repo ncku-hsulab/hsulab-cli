@@ -22,5 +22,5 @@ hsulab app icon remove <app> [flags]
 
 ### SEE ALSO
 
-* [hsulab app icon](hsulab_app_icon.md)	 - Set or remove an application's icon
+* [hsulab app icon](hsulab_app_icon.md)	 - Set or remove an application's icon: an image, or a 圖示庫 glyph on a color
 

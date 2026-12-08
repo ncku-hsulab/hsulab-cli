@@ -13,6 +13,10 @@
 #                    in WEBSITE_DIR, default ../website, with bun)
 #   CONNECT_OPENAPI  hsulab-connect OpenAPI YAML  (default ../hsulab-connect/api/openapi.yaml;
 #                    "skip" keeps the vendored copy: it has no public URL)
+#   HUGEICONS_PKG    the @hugeicons/core-free-icons package the Portal installs, for the
+#                    `hsulab app icon search` name list (default
+#                    ../portal/node_modules/@hugeicons/core-free-icons; "skip", or a missing
+#                    default, keeps the committed list: the drift check has no checkout)
 # JSON is re-indented by tools/jsonfmt, so a compact download compares byte for byte with the
 # committed copy.
 set -eu
@@ -65,6 +69,11 @@ fi
 
 if [ "$connect" != skip ]; then
 	cp "$(fetch "$connect" connect.yaml)" internal/api/connect/openapi.yaml
+fi
+
+hugeicons="${HUGEICONS_PKG:-../portal/node_modules/@hugeicons/core-free-icons}"
+if [ "$hugeicons" != skip ] && { [ -n "${HUGEICONS_PKG:-}" ] || [ -d "$hugeicons" ]; }; then
+	go run ./tools/genicons -pkg "$hugeicons" -out internal/cmd/application/hugeicons.txt
 fi
 
 go generate ./...

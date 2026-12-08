@@ -1,7 +1,9 @@
 package route
 
 import (
+	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -111,5 +113,45 @@ func TestRouteParentFollowsTheZone(t *testing.T) {
 	}
 	if _, err := parseZone("galaxy"); err == nil {
 		t.Error("an unknown --zone is refused")
+	}
+}
+
+func TestListZones(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	p := newManageFake()
+	member := strings.Replace(connectRoute, `"hostname":"gpu.apps.hsulab.net"`, `"hostname":"gpu.ada.apps.hsulab.net","zone":"MEMBER","namespace":"ada"`, 1)
+	lab := strings.NewReplacer(connectRouteID, "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a1011",
+		`"hostname":"gpu.apps.hsulab.net"`, `"hostname":"wiki.apps.hsulab.net","zone":"LAB","namespace":""`).Replace(connectRoute)
+	p.answers["GET "+basePath] = `{"routes":[` + member + `,` + lab + `],"networks":[],"gateways":[],"suffixes":{"WAN":"apps.hsulab.net"}}`
+	env := cmdtest.New(t, p, nil)
+
+	env.Factory.Output.Format = "table"
+	if err := env.Run(NewCmd, "list"); err != nil {
+		t.Fatal(err)
+	}
+	out := env.Out.String()
+	if !strings.Contains(out, "ZONE") || !strings.Contains(out, "member (ada)") || !regexp.MustCompile(`wiki\.apps\.hsulab\.net +lab +`).MatchString(out) {
+		t.Fatalf("zone column:\n%s", out)
+	}
+
+	env.Factory.Output.Format = "json"
+	if err := env.Run(NewCmd, "list", "--zone", "LAB"); err != nil {
+		t.Fatal(err)
+	}
+	var overview portal.AppRoutesOverview
+	if err := json.Unmarshal(env.Out.Bytes(), &overview); err != nil {
+		t.Fatal(err)
+	}
+	if len(overview.Routes) != 1 || overview.Routes[0].Hostname != "wiki.apps.hsulab.net" {
+		t.Fatalf("--zone lab: %+v", overview.Routes)
+	}
+	if err := env.Run(NewCmd, "list", "--zone", "infra"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(env.Out.String(), `"routes": []`) {
+		t.Fatalf("--zone infra keeps an empty list: %s", env.Out.String())
+	}
+	if err := env.Run(NewCmd, "list", "--zone", "nope"); err == nil || err.Exit != clierr.ExitUsage {
+		t.Fatalf("bad --zone: %v", err)
 	}
 }

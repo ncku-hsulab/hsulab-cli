@@ -316,7 +316,7 @@ Debug reachability with `hsulab route probe <host:port>` (an IP or a cluster Ser
 `--websocket`, `--insecure`).
 
 ```sh
-hsulab route list                             # routes and where they forward to
+hsulab route list                             # routes, zone (歸屬: member (<username>), lab, infra) and where they forward to; --zone lab|infra|member filters
 hsulab route get <id|hostname|label|app>
 hsulab route update notebook --access roles --role member   # takes effect when saved
 hsulab route delete notebook                  # removed from the gateway at once; --delete-sso also removes the linked app
@@ -376,6 +376,9 @@ hsulab app order grafana notebook wiki        # each after the previous in its s
 hsulab app owner candidates grafana           # people and team roles it can be handed to
 hsulab app owner set grafana --person ada     # asks; --role <key|name> hands it to a team role; --none = administrators only
 hsulab app icon set grafana logo.png          # PNG, JPEG or WebP
+hsulab app icon search server                 # 圖示庫 names (Hugeicons free icons, list ships with the CLI)
+hsulab app icon set-preset grafana --icon ServerStackIcon --color 1D5FD1   # glyph on a tile; color with or without #
+hsulab app links icon set-preset grafana 文件 --icon BookOpen01Icon --no-background [--glyph-color C62A36]   # or --color; `links icon upload`/`remove` too
 hsulab app links add grafana --label 文件 --url https://grafana.com/docs [--role admin]
 hsulab app links order grafana 管理 文件
 hsulab app favorite grafana                   # pin in your 我的應用 (--off to unpin)

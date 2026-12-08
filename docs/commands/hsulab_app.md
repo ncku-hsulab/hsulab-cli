@@ -58,7 +58,7 @@ is served by a route: change its address and who may open it with `hsulab route 
 * [hsulab app enable](hsulab_app_enable.md)	 - Enable an application
 * [hsulab app favorite](hsulab_app_favorite.md)	 - Pin an application to the top of your directory (我的應用), or unpin it with --off
 * [hsulab app get](hsulab_app_get.md)	 - Show one application
-* [hsulab app icon](hsulab_app_icon.md)	 - Set or remove an application's icon
+* [hsulab app icon](hsulab_app_icon.md)	 - Set or remove an application's icon: an image, or a 圖示庫 glyph on a color
 * [hsulab app links](hsulab_app_links.md)	 - Extra links shown under an application in 我的應用 (docs, admin page, …)
 * [hsulab app list](hsulab_app_list.md)	 - List applications you manage, or the ones in your directory (我的應用)
 * [hsulab app order](hsulab_app_order.md)	 - Put applications in this order in the directory
