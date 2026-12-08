@@ -1118,6 +1118,11 @@
           "default": ""
         },
         {
+          "name": "scope",
+          "usage": "full (default), or connect: only HsuLab Connect, for shared servers",
+          "default": ""
+        },
+        {
           "name": "user",
           "usage": "with --device: also ask this account's signed-in apps to approve (default: the account last signed in here)",
           "default": ""

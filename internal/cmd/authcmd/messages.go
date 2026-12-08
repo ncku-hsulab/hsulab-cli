@@ -48,4 +48,11 @@ var msg = i18n.Register("authcmd", i18n.Catalog{
 	"label_note":           {En: "Note", Zh: "注意"},
 	"token_mode_note":      {En: "Portal API only; the website API, HsuLab Connect and Passkey signing need hsulab auth login", Zh: "只能用在 Portal API；網站 API、HsuLab Connect 與 Passkey 簽署需要 hsulab auth login"},
 	"login_with_env_token": {En: "%s is set: commands keep using that API token instead of this sign-in until you unset it.", Zh: "已設定 %s：在取消設定之前，指令仍會使用那個 API 權杖，而不是這次登入。"},
+	// auth.go: --scope connect (HsuLab Connect only)
+	"flag_scope":            {En: "full (default), or connect: only HsuLab Connect, for shared servers", Zh: "full（預設）或 connect：只用於 Connect，適合共用伺服器"},
+	"scope_invalid":         {En: "--scope must be full or connect, not %q", Zh: "--scope 只能是 full 或 connect，不能是 %q"},
+	"connect_only_no_chain": {En: "Connect-only sign-in: this computer's device chain is not set up. Run hsulab auth login for signing.", Zh: "僅限 Connect 的登入不設定這台電腦的簽署裝置鏈；需要簽署時請執行 hsulab auth login。"},
+	"label_access":          {En: "Access", Zh: "權限"},
+	"access_connect":        {En: "HsuLab Connect only", Zh: "僅限 Connect"},
+	"access_full":           {En: "Full", Zh: "完整"},
 })

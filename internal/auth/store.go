@@ -52,6 +52,16 @@ type Credentials struct {
 	Identity     Identity               `json:"identity"`
 	DeviceName   string                 `json:"deviceName,omitempty"`
 	SignedInAt   time.Time              `json:"signedInAt"`
+	// Scope is AccessConnect for a connect-only sign-in; empty (a full sign-in) for credentials stored before it existed.
+	Scope string `json:"scope,omitempty"`
+}
+
+// AccessLevel is the sign-in's access level: AccessConnect or AccessFull.
+func (c *Credentials) AccessLevel() string {
+	if c.Scope == AccessConnect {
+		return AccessConnect
+	}
+	return AccessFull
 }
 
 // Store persists credentials in the OS keychain, falling back to an owner-only file when no

@@ -58,6 +58,8 @@ hsulab auth status          # exit 3 when not signed in or the sign-in ended
 
 If `auth status` exits 3 (`not_logged_in`, `session_ended`), ask the user to run
 `hsulab auth login` themselves (`hsulab auth login --device` on a machine without a browser).
+`hsulab auth login --scope connect` makes a Connect-only sign-in for a shared server; `auth status` then shows
+"僅限 Connect" as the access. Use it only when the user asks for it.
 A person approves the sign-in in the Portal; you cannot do it for them.
 A browser sign-in can also add this computer's key to the person's signed devices. The person
 chooses that on the sign-in page; `--device` never offers it, so tell them to approve it on the web later.

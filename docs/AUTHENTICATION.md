@@ -37,6 +37,13 @@ session, listed under the account's signed-in devices as "HsuLab CLI (*device na
 from the server on every request, never from the token. Signing out of the browser does not end it. Revoking it there, `hsulab auth logout`,
 disabling the account or signing out everywhere ends it immediately.
 
+A sign-in can be narrowed to HsuLab Connect with `hsulab auth login --scope connect`, for a shared
+server that only needs to reach its machines. Its session may only create Connect tokens and read its own
+identity and status: it cannot administer the Portal, sign device links, or manage other sign-ins. The
+sign-in names this computer's enrolled machine when there is one (`hsulab_machine_id`; it grants nothing),
+and `hsulab auth status` shows the access as "僅限 Connect". A web session can lower a sign-in to connect
+(登入裝置), but never raise it again.
+
 Some actions need an identity check from the last five minutes, exactly as in the web
 interface: changing an application's OIDC or SAML settings, creating or rotating client secrets,
 and changing NAS access. They fail with `recent_login_required` (exit 4). `hsulab auth verify`

@@ -23,6 +23,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
@@ -45,6 +46,8 @@ type loginOptions struct {
 	deviceName string
 	noBrowser  bool
 	user       string
+	// scope is "" (the stored access, or full for a new sign-in), "full", or "connect" (HsuLab Connect only).
+	scope string
 	// skipChain is set when the sign-in runs inside the device-chain bootstrap itself: that bootstrap must not
 	// start again, or a refused chain start would sign in again forever.
 	skipChain bool
@@ -73,6 +76,7 @@ your behalf. The browser continues to that approval right after sign-in; each co
 once.`,
 		Example: `  hsulab auth login
   hsulab auth login --device
+  hsulab auth login --scope connect
   hsulab auth login --portal http://localhost:5173`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -82,9 +86,13 @@ once.`,
 			if opts.device && opts.web {
 				return clierr.UsageError("%s", msg.T("device_and_web"))
 			}
+			if opts.scope != "" && opts.scope != auth.AccessFull && opts.scope != auth.AccessConnect {
+				return clierr.UsageError("%s", msg.T("scope_invalid", opts.scope))
+			}
 			return runLogin(cmd.Context(), f, opts, false)
 		},
 	}
+	cmd.Flags().StringVar(&opts.scope, "scope", "", msg.T("flag_scope"))
 	cmd.Flags().BoolVar(&opts.device, "device", false, "use a code entered on another device (no local browser)")
 	cmd.Flags().BoolVar(&opts.web, "web", false, "use the local browser even over SSH")
 	cmd.Flags().BoolVar(&opts.noBrowser, "no-browser", false, "print the sign-in link instead of opening a browser")
@@ -161,6 +169,19 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	}
 	deviceName = sanitizeDeviceName(deviceName)
 	request := auth.Request{DeviceName: deviceName, Reverify: reverify}
+	// A new sign-in is full unless --scope connect asks for Connect only; a re-verification keeps the stored access.
+	scope := opts.scope
+	if scope == "" && reverify {
+		if creds, err := manager.Credentials(); err == nil {
+			scope = creds.AccessLevel()
+		}
+	}
+	if scope == auth.AccessConnect {
+		request.Scope = auth.ScopeConnect
+	}
+	if machineID, ok := localMachineID(ctx); ok {
+		request.MachineID = machineID
+	}
 
 	streams := f.IOStreams
 	var result *auth.LoginResult
@@ -239,6 +260,7 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 			return browserLoginError(err)
 		}
 	}
+	result.Scope = request.Scope
 	if err := manager.Save(ctx, server, result, deviceName); err != nil {
 		return fmt.Errorf("%s: %w", msg.T("save_credentials"), err)
 	}
@@ -264,7 +286,10 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	}
 	// After sign-in the device chain must include this computer. The bootstrap starts the chain or runs
 	// the browser link itself, so the person never has to run a setup command (any sign-in mode).
-	if !opts.skipChain {
+	if result.Scope == auth.ScopeConnect {
+		// A connect-only sign-in cannot sign device links; it only reaches Connect (for a shared server).
+		cmdutil.Status(streams, "%s", msg.T("connect_only_no_chain"))
+	} else if !opts.skipChain {
 		session := DeviceSession(f)
 		// The browser that approved this sign-in got this computer's key (connect_key) and, when the chain already
 		// exists, continues to the signing page for it on its own: no second tab (signing UX, 2026-12-03).
@@ -279,11 +304,12 @@ func runLogin(ctx context.Context, f *cmdutil.Factory, opts *loginOptions, rever
 	if err != nil {
 		return err
 	}
-	view := statusView{Portal: manager.Portal, Identity: result.Identity, DeviceName: deviceName, Store: manager.Store.Location(), WebsiteAPI: server.WebsiteAPIBase}
+	view := statusView{Portal: manager.Portal, Identity: result.Identity, DeviceName: deviceName, Store: manager.Store.Location(), WebsiteAPI: server.WebsiteAPIBase, Access: accessOf(result.Scope)}
 	return printer.Print(view, func(t *output.Table) {
 		t.Field("Signed in to", manager.Portal)
 		t.Field("Account", accountLabel(result.Identity))
 		t.Field("Device", deviceName)
+		t.Field(msg.T("label_access"), accessLabel(view.Access))
 		t.Field("Credentials", manager.Store.Location())
 	})
 }
@@ -467,6 +493,23 @@ type statusView struct {
 	// Credential is what commands send: "session" (the sign-in) or "api_token" (HSULAB_TOKEN).
 	Credential string `json:"credential"`
 	APIToken   string `json:"apiToken,omitempty"`
+	// Access is what the sign-in may reach: "full", or "connect" (HsuLab Connect only).
+	Access string `json:"access,omitempty"`
+}
+
+// accessOf is the stored access value of a sign-in made with scope (auth.ScopeConnect or empty).
+func accessOf(scope string) string {
+	if scope == auth.ScopeConnect {
+		return auth.AccessConnect
+	}
+	return auth.AccessFull
+}
+
+func accessLabel(access string) string {
+	if access == auth.AccessConnect {
+		return msg.T("access_connect")
+	}
+	return msg.T("access_full")
 }
 
 // tokenStatus is auth status when HSULAB_TOKEN is set: whose token it is, checked with the Portal.
@@ -577,12 +620,13 @@ API 權杖, commands use it instead of the sign-in, and status says so.`,
 			view := statusView{
 				Portal: creds.Portal, Identity: creds.Identity, DeviceName: creds.DeviceName, SignedInAt: &signedIn,
 				Store: manager.Store.Location(), WebsiteAPI: creds.Server.WebsiteAPIBase, Active: &active,
-				Credential: "session",
+				Credential: "session", Access: creds.AccessLevel(),
 			}
 			return printer.Print(view, func(t *output.Table) {
 				t.Field("Portal", creds.Portal)
 				t.Field("Account", accountLabel(creds.Identity))
 				t.Field(msg.T("label_credential"), msg.T("credential_session"))
+				t.Field(msg.T("label_access"), accessLabel(view.Access))
 				t.Field("Device", creds.DeviceName)
 				t.Field("Signed in", creds.SignedInAt.Local().Format(time.DateTime))
 				t.Field("Credentials", manager.Store.Location())
@@ -671,3 +715,18 @@ func HasStoredSignIn(f *cmdutil.Factory) (bool, error) {
 // signInCheckTimeout bounds the Portal call that checks a stored sign-in. A dead network must not hold the person
 // at a blank screen.
 const signInCheckTimeout = 15 * time.Second
+
+// localMachineID is the machine ID of this computer's hsulabd when it runs and is enrolled (the same answer
+// machinecmd gives; kept here so this package does not depend on the machine commands).
+func localMachineID(ctx context.Context) (string, bool) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var st localapi.Status
+	if err := localapi.NewClient(localapi.Endpoint).Get(ctx, "status", &st); err != nil {
+		return "", false
+	}
+	if st.MachineID == "" || st.Removed {
+		return "", false
+	}
+	return st.MachineID, true
+}

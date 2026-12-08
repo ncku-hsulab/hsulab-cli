@@ -19,6 +19,19 @@ import (
 // current roles from the server on every request, never from the token.
 const Scopes = "openid profile email roles offline_access"
 
+// ScopeConnect is the OAuth scope of a sign-in that may only reach HsuLab Connect (`hsulab auth login --scope
+// connect`, for shared servers). Portal narrows the session to it when the scope parameter names it (CLI_CONNECT_SCOPE).
+const ScopeConnect = "connect"
+
+// ConnectScopes is the scope requested for a connect-only sign-in: identity, refresh, and the connect scope.
+const ConnectScopes = "openid offline_access " + ScopeConnect
+
+// Access levels of a sign-in, as stored and shown.
+const (
+	AccessFull    = "full"
+	AccessConnect = "connect"
+)
+
 // TokenResponse is a successful token endpoint answer.
 type TokenResponse struct {
 	AccessToken  string `json:"access_token"`

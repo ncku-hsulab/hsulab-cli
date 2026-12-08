@@ -71,6 +71,7 @@ func (m *Manager) Save(ctx context.Context, server ServerConfig, result *LoginRe
 		Identity:   result.Identity,
 		DeviceName: deviceName,
 		SignedInAt: now,
+		Scope:      result.Scope,
 	}
 	return m.withLock(func() error {
 		previous, loadErr := m.Credentials()

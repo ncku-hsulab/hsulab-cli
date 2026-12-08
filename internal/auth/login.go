@@ -18,6 +18,8 @@ import (
 type LoginResult struct {
 	Token    *TokenResponse
 	Identity Identity
+	// Scope is the access the sign-in asked for: ScopeConnect for a connect-only sign-in, empty for a full one.
+	Scope string
 }
 
 // resources lists every API the sign-in may later obtain access tokens for. The Portal only
@@ -64,6 +66,27 @@ type Request struct {
 	// LoginHint names the account a device-code sign-in is for (the one this computer last signed in to, or
 	// --user). Portal then also asks that account's signed-in apps to approve, with a number to match.
 	LoginHint string
+	// Scope is ScopeConnect for a connect-only sign-in; empty asks for a full one.
+	Scope string
+	// MachineID is the enrolled hsulabd machine this computer is, when there is one. Portal labels the sign-in with
+	// it and grants nothing by it (hsulab_machine_id).
+	MachineID string
+}
+
+// oauthScope is the scope parameter this sign-in asks for.
+func (r Request) oauthScope() string {
+	if r.Scope == ScopeConnect {
+		return ConnectScopes
+	}
+	return Scopes
+}
+
+// LoginScope is the stored access value for a sign-in made with this request.
+func (r Request) LoginScope() string {
+	if r.Scope == ScopeConnect {
+		return AccessConnect
+	}
+	return AccessFull
 }
 
 func (r Request) params() url.Values {
@@ -74,8 +97,14 @@ func (r Request) params() url.Values {
 	if r.LoginHint != "" {
 		params.Set("login_hint", r.LoginHint)
 	}
+	if r.MachineID != "" {
+		params.Set(MachineParam, r.MachineID)
+	}
 	return params
 }
+
+// MachineParam is the authorization and device-request parameter naming this computer's enrolled machine.
+const MachineParam = "hsulab_machine_id"
 
 // ErrLoopbackUnavailable means no local port could be opened for the browser's redirect, which
 // security software or a policy can forbid; the device-code sign-in needs no port.
@@ -103,7 +132,7 @@ func BrowserLogin(ctx context.Context, client *http.Client, server ServerConfig,
 		"response_type":         {"code"},
 		"client_id":             {server.ClientID},
 		"redirect_uri":          {redirectURI},
-		"scope":                 {Scopes},
+		"scope":                 {request.oauthScope()},
 		"state":                 {state},
 		"code_challenge":        {pkceChallenge(verifier)},
 		"code_challenge_method": {"S256"},
@@ -227,7 +256,7 @@ func StartDevice(ctx context.Context, client *http.Client, server ServerConfig, 
 	}
 	form := url.Values{
 		"client_id": {server.ClientID},
-		"scope":     {Scopes},
+		"scope":     {request.oauthScope()},
 		"resource":  resources(server),
 	}
 	for key, values := range request.params() {
