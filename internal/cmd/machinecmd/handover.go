@@ -611,20 +611,8 @@ func changeVersion(change connectapi.AuthorityChange) (uint64, error) {
 	return uint64(change.Version), nil
 }
 
-// offerHashOf is the hash an acceptance signs: the document's canonical form without its acceptance (PROTOCOL.md 12.1b).
-func offerHashOf(doc policy.MachinePolicy) (string, error) {
-	offer := doc
-	if doc.AuthorityChange != nil {
-		c := *doc.AuthorityChange
-		c.Acceptance = nil
-		offer.AuthorityChange = &c
-	}
-	raw, err := jcs.Marshal(offer)
-	if err != nil {
-		return "", err
-	}
-	return policy.HashBase64URL(raw), nil
-}
+// offerHashOf is the hash an acceptance signs (PROTOCOL.md 12.1b); the protocol computes it.
+func offerHashOf(doc policy.MachinePolicy) (string, error) { return policy.OfferHash(doc) }
 
 // explainHandoverRefused adds what to do when Connect refuses a handover step.
 func explainHandoverRefused(err error) error {
