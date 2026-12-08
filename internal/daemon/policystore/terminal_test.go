@@ -338,6 +338,8 @@ func TestTerminalRequesterLabOwnerFollowsAdmin(t *testing.T) {
 	f := newTerminalFixture(t)
 	doc := baseDoc(f.owner, 2, headOf(t, mustEnvelope(t, f.st)), f.now)
 	doc.Kind = KindLabMachine
+	// Turning a personal machine into a lab one changes its authority: it must be declared (PROTOCOL.md 12.1b).
+	doc.AuthorityChange = &policy.AuthorityChange{To: policy.Authority{Type: "lab", UserID: f.owner.userID}}
 	if _, err := f.st.Accept(f.owner.envelope(t, doc), f.now); err != nil {
 		t.Fatal(err)
 	}

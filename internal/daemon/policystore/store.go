@@ -214,6 +214,14 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 		RevokedKeys:  map[string]policy.RevokedKey{},
 		MachineKey:   machineKey,
 	}
+	// The kind is the authority's (PROTOCOL.md 12.1b). It is not persisted separately: the stored head names it.
+	if s.state.Version > 0 {
+		kind, err := storedKind(p.Envelope)
+		if err != nil {
+			return nil, fmt.Errorf("decode %s: %w", path, err)
+		}
+		s.state.Kind = kind
+	}
 	for _, id := range p.Revoked {
 		s.state.Revoked[id] = struct{}{}
 	}
@@ -1249,4 +1257,21 @@ func revokedKeysJSON(keys map[string]policy.RevokedKey) map[string]json.RawMessa
 		out[id] = raw
 	}
 	return out
+}
+
+// storedKind reads the kind of the machine-policy version held in a persisted envelope.
+func storedKind(raw []byte) (string, error) {
+	env, err := policy.DecodeEnvelope(raw)
+	if err != nil {
+		return "", err
+	}
+	payload, err := policy.DecodeBase64URL(env.Payload)
+	if err != nil {
+		return "", err
+	}
+	doc, err := policy.MachinePolicyOf(payload)
+	if err != nil {
+		return "", err
+	}
+	return doc.Kind, nil
 }
