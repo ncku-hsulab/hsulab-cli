@@ -25,13 +25,16 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `Manage app routes: hostnames under the lab's app suffix that the gateway forwards to a
 self-hosted service, directly (an address) or through HsuLab Connect (a machine's service).
 Members see and manage the routes they own; administrators see all. A route can be named by
-its ID, hostname, hostname label or the slug of the app it serves; ` + "`hsulab app route`" + ` is
-the same command. Create one with ` + "`hsulab app create --kind hosted`" + ` or ` + "`hsulab expose`" + `.
+its ID, hostname, the slug of the app it serves, <label>.<prefix> or its hostname label; a
+label that several routes share (kartsim.apps, kartsim.ada.apps) is refused as ambiguous,
+with their hostnames. ` + "`hsulab app route`" + ` is the same command. Create one with
+` + "`hsulab app create --kind hosted`" + ` or ` + "`hsulab expose`" + `; either is your own service
+(zone member) unless an administrator chooses --zone lab or infra.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
-(*.apps.hsulab.net) are public. Your own services live under your username
-(<name>.<username>.apps.hsulab.net); administrators also run lab apps (<name>.apps.hsulab.net,
---zone lab) and infrastructure (<name>.infra.hsulab.net, --zone infra). Creating, changing and
+(*.apps.hsulab.net) are public. Your own services live under your personal prefix
+(<name>.<prefix>.apps.hsulab.net; the prefix is your username by default); administrators
+also run lab apps (<name>.apps.hsulab.net, --zone lab) and infrastructure (<name>.infra.hsulab.net, --zone infra). Creating, changing and
 deleting a route takes effect when it is saved.
 
 To publish a service on this computer, ` + "`hsulab expose`" + ` is quicker: it creates, checks and
@@ -58,7 +61,7 @@ func portalService(f *cmdutil.Factory) (service, error) {
 	return service{client: client}, nil
 }
 
-// find resolves a route by ID, hostname or hostname label.
+// find resolves a route by ID, hostname, app slug, <label>.<namespace> or hostname label.
 func find(ctx context.Context, svc service, ref string) (*portal.AppRoute, error) {
 	r, _, err := findWithOverview(ctx, svc, ref)
 	return r, err
@@ -78,22 +81,57 @@ func findWithOverview(ctx context.Context, svc service, ref string) (*portal.App
 	if err != nil {
 		return nil, nil, err
 	}
-	ref = strings.ToLower(ref)
-	for i := range overview.Routes {
-		r := &overview.Routes[i]
-		if r.Id.String() == ref || r.Hostname == ref || r.HostnameLabel == ref {
-			return r, overview, nil
+	r, err := pickRoute(overview.Routes, ref, func(slug string) (string, bool) { return svc.appIDBySlug(ctx, slug) })
+	if err != nil {
+		return nil, nil, err
+	}
+	return r, overview, nil
+}
+
+// pickRoute finds the route ref names, most exact first: its ID or full hostname; the slug of
+// the app it serves; <label>.<namespace> (a member's own service); then a bare hostname label.
+// Labels are unique only within a zone and namespace (kartsim.apps, kartsim.alice.apps,
+// kartsim.bob.apps), so a label that names more than one route is refused, never guessed.
+func pickRoute(routes []portal.AppRoute, ref string, appID func(slug string) (string, bool)) (*portal.AppRoute, error) {
+	ref = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(ref)), ".")
+	for i := range routes {
+		if routes[i].Id.String() == ref || strings.EqualFold(routes[i].Hostname, ref) {
+			return &routes[i], nil
 		}
 	}
 	// An app slug: a self-hosted service is the app its route serves.
-	if appID, ok := svc.appIDBySlug(ctx, ref); ok {
-		for i := range overview.Routes {
-			if overview.Routes[i].ApplicationId.String() == appID {
-				return &overview.Routes[i], overview, nil
+	if id, ok := appID(ref); ok {
+		for i := range routes {
+			if routes[i].ApplicationId.String() == id {
+				return &routes[i], nil
 			}
 		}
 	}
-	return nil, nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_route", ref)}
+	for i := range routes {
+		if routes[i].Namespace != "" && strings.EqualFold(routes[i].HostnameLabel+"."+routes[i].Namespace, ref) {
+			return &routes[i], nil
+		}
+	}
+	var matches []*portal.AppRoute
+	for i := range routes {
+		if strings.EqualFold(routes[i].HostnameLabel, ref) {
+			matches = append(matches, &routes[i])
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_route", ref)}
+	case 1:
+		return matches[0], nil
+	}
+	hosts := make([]string, len(matches))
+	for i, r := range matches {
+		hosts[i] = r.Hostname
+	}
+	return nil, &clierr.Error{
+		Exit: clierr.ExitUsage, Code: "ambiguous", Message: msg.T("ambiguous_route", ref, len(matches)),
+		Hint: msg.T("hint_ambiguous_route", strings.Join(hosts, ", ")), Details: map[string]any{"hostnames": hosts},
+	}
 }
 
 func newListCmd(f *cmdutil.Factory) *cobra.Command {
@@ -103,7 +141,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 		Aliases: []string{"ls"},
 		Short:   "List routes and the publication state",
 		Long: `List the routes you can see. ZONE (歸屬) is whose name space a route lives in: member
-(someone's own service, with their username: <name>.<username>.apps.hsulab.net), lab
+(someone's own service, with their personal prefix: <name>.<prefix>.apps.hsulab.net), lab
 (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net); --zone shows only one.`,
 		Example: `  hsulab route list
   hsulab route list --zone lab
@@ -112,6 +150,9 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var only portal.AppRouteZone
 			if cmd.Flags().Changed("zone") {
+				if strings.TrimSpace(zone) == "" {
+					return clierr.UsageError("%s", msg.T("zone_invalid", zone))
+				}
 				z, err := parseZone(zone)
 				if err != nil {
 					return err
@@ -155,7 +196,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 
 func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "get <id|hostname|label|app>",
+		Use:   "get <id|hostname|app|label>",
 		Short: "Show one route",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

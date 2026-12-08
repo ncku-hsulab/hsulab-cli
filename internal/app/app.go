@@ -24,6 +24,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
+	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 	"github.com/ncku-hsulab/hsulab-cli/internal/update"
 )
 
@@ -100,7 +101,7 @@ func reportError(f *cmdutil.Factory, err error) int {
 		encoded, _ := json.Marshal(map[string]any{"error": payload})
 		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, string(encoded))
 	} else {
-		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, msg.T("error_line", e.Error()))
+		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, msg.T("error_line", output.Sanitize(e.Error(), true)))
 		// Structured details (a server's error body, local check results) are for programs:
 		// --output json shows them, and HSULAB_DEBUG on a terminal.
 		if e.Details != nil && os.Getenv("HSULAB_DEBUG") != "" {
@@ -109,7 +110,7 @@ func reportError(f *cmdutil.Factory, err error) int {
 			}
 		}
 		if e.Hint != "" {
-			_, _ = fmt.Fprintln(f.IOStreams.ErrOut, msg.T("hint_line", e.Hint))
+			_, _ = fmt.Fprintln(f.IOStreams.ErrOut, msg.T("hint_line", output.Sanitize(e.Hint, true)))
 		}
 	}
 	return int(e.Exit)

@@ -50,6 +50,16 @@ var msg = i18n.Register("api", i18n.Catalog{
 	"code_invalid_token_header":     {En: "The token header name isn't valid.", Zh: "Token 標頭名稱不正確。"},
 	"code_route_revision_conflict":  {En: "Someone changed this route in the meantime.", Zh: "這條路由剛被其他人修改。"},
 	"code_duplicate_slug":           {En: "That slug is already in use.", Zh: "這個網址代稱已被使用。"},
+	"code_zone_admin_only":          {En: "Only administrators put a route in lab or infra.", Zh: "只有管理員能把路由放在 lab 或 infra。"},
+	"code_zone_unavailable":         {En: "This Portal has no domain for that zone.", Zh: "這個 Portal 沒有這個歸屬的網域。"},
+	"code_zone_needs_owner":         {En: "A member route needs a person as the app's owner.", Zh: "成員的路由需要由一個人擔任應用的負責人。"},
+	"code_infra_needs_sign_in":      {En: "Infrastructure routes always require sign-in.", Zh: "基礎設施路由一定要登入。"},
+	"code_unknown_icon":             {En: "There is no 圖示庫 icon with that name.", Zh: "圖示庫沒有這個名稱的圖示。"},
+	"code_invalid_color":            {En: "That color isn't valid here.", Zh: "這個顏色不能用在這裡。"},
+	"code_unsupported_icon":         {En: "Icons are PNG, JPEG or WebP images, not animated.", Zh: "圖示只接受 PNG、JPEG 或 WebP，且不能是動畫。"},
+	"code_invalid_icon":             {En: "That image can't be read.", Zh: "無法讀取這張圖片。"},
+	"code_icon_too_large":           {En: "Icons are at most 2 MiB.", Zh: "圖示最大 2 MiB。"},
+	"code_icon_version_conflict":    {En: "Someone changed this icon in the meantime.", Zh: "這個圖示剛被其他人修改。"},
 })
 
 // describeCode is a short sentence for an error code the server sent without a message, or "".

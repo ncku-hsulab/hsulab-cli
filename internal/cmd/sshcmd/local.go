@@ -17,6 +17,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
 // localSSHDAddr is this computer's sshd. hsulabd splices tunnels to the same address.
@@ -102,7 +103,7 @@ func explain(stderr io.Writer, err error) error {
 	}
 	e := clierr.AsError(err)
 	if stderr != nil {
-		_, _ = fmt.Fprintln(stderr, "hsulab: "+e.Error()+codeSuffix(stderr, e.Code))
+		_, _ = fmt.Fprintln(stderr, "hsulab: "+output.Sanitize(e.Error(), true)+codeSuffix(stderr, e.Code))
 		if e.Err != nil {
 			debugf("hsulab ssh: %v", e.Err)
 		}
@@ -115,7 +116,7 @@ func warn(stderr io.Writer, c Check) {
 	if stderr == nil || c.Message == "" {
 		return
 	}
-	_, _ = fmt.Fprintln(stderr, "hsulab: "+c.Message+codeSuffix(stderr, c.Code))
+	_, _ = fmt.Fprintln(stderr, "hsulab: "+output.Sanitize(c.Message, true)+codeSuffix(stderr, c.Code))
 }
 
 // codeSuffix is " (code)", dim on a terminal; empty for codes that only restate the message.

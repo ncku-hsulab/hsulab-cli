@@ -5,7 +5,7 @@ List routes and the publication state
 ### Synopsis
 
 List the routes you can see. ZONE (歸屬) is whose name space a route lives in: member
-(someone's own service, with their username: <name>.<username>.apps.hsulab.net), lab
+(someone's own service, with their personal prefix: <name>.<prefix>.apps.hsulab.net), lab
 (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net); --zone shows only one.
 
 ```

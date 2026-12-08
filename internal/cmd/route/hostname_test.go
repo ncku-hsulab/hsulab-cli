@@ -122,7 +122,7 @@ func TestListZones(t *testing.T) {
 	member := strings.Replace(connectRoute, `"hostname":"gpu.apps.hsulab.net"`, `"hostname":"gpu.ada.apps.hsulab.net","zone":"MEMBER","namespace":"ada"`, 1)
 	lab := strings.NewReplacer(connectRouteID, "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a1011",
 		`"hostname":"gpu.apps.hsulab.net"`, `"hostname":"wiki.apps.hsulab.net","zone":"LAB","namespace":""`).Replace(connectRoute)
-	p.answers["GET "+basePath] = `{"routes":[` + member + `,` + lab + `],"networks":[],"gateways":[],"suffixes":{"WAN":"apps.hsulab.net"}}`
+	p.answers["GET "+basePath] = `{"routes":[` + member + `,` + lab + `],"networks":[],"gateways":[],"suffix":"apps.hsulab.net","internalSuffix":"int.hsulab.net"}`
 	env := cmdtest.New(t, p, nil)
 
 	env.Factory.Output.Format = "table"
@@ -151,7 +151,122 @@ func TestListZones(t *testing.T) {
 	if !strings.Contains(env.Out.String(), `"routes": []`) {
 		t.Fatalf("--zone infra keeps an empty list: %s", env.Out.String())
 	}
-	if err := env.Run(NewCmd, "list", "--zone", "nope"); err == nil || err.Exit != clierr.ExitUsage {
-		t.Fatalf("bad --zone: %v", err)
+	for _, bad := range []string{"nope", "", " "} {
+		if err := env.Run(NewCmd, "list", "--zone", bad); err == nil || err.Exit != clierr.ExitUsage {
+			t.Fatalf("--zone %q: %v", bad, err)
+		}
+	}
+}
+
+func TestPickRoute(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	route := func(id, label, namespace, zone, app string) portal.AppRoute {
+		var r portal.AppRoute
+		host := label + ".apps.hsulab.net"
+		if namespace != "" {
+			host = label + "." + namespace + ".apps.hsulab.net"
+		}
+		raw := `{"id":"` + id + `","applicationId":"` + app + `","hostname":"` + host + `","hostnameLabel":"` + label + `","namespace":"` + namespace + `","zone":"` + zone + `"}`
+		if err := json.Unmarshal([]byte(raw), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	const (
+		labID   = "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2001"
+		aliceID = "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2002"
+		bobID   = "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2003"
+		wikiID  = "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2004"
+		appBob  = "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2013"
+	)
+	routes := []portal.AppRoute{
+		route(labID, "kartsim", "", "LAB", "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2011"),
+		route(aliceID, "kartsim", "alice", "MEMBER", "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2012"),
+		route(bobID, "kartsim", "bob", "MEMBER", appBob),
+		route(wikiID, "wiki", "", "LAB", "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a2014"),
+	}
+	slugs := map[string]string{"bob-kart": appBob, "kartsim": appBob}
+	appID := func(slug string) (string, bool) { id, ok := slugs[slug]; return id, ok }
+	for ref, want := range map[string]string{
+		"kartsim.apps.hsulab.net":      labID,   // full hostname
+		"KartSim.Bob.Apps.HsuLab.net.": bobID,   // any case, trailing dot
+		aliceID:                        aliceID, // ID
+		"bob-kart":                     bobID,   // app slug
+		"kartsim.alice":                aliceID, // <label>.<namespace>
+		"wiki":                         wikiID,  // a label only one route has
+	} {
+		r, err := pickRoute(routes, ref, appID)
+		if err != nil || r.Id.String() != want {
+			t.Fatalf("%q: %v %v", ref, r, err)
+		}
+	}
+	// An app slug beats a label: "kartsim" is the slug of Bob's app here.
+	if r, err := pickRoute(routes, "kartsim", appID); err != nil || r.Id.String() != bobID {
+		t.Fatalf("app slug before label: %v %v", r, err)
+	}
+	// Without that slug the label names three routes: refused, with every hostname.
+	none := func(string) (string, bool) { return "", false }
+	_, err := pickRoute(routes, "kartsim", none)
+	var e *clierr.Error
+	if !errors.As(err, &e) || e.Code != "ambiguous" || e.Exit != clierr.ExitUsage ||
+		!strings.Contains(e.Hint, "kartsim.alice.apps.hsulab.net") || !strings.Contains(e.Hint, "kartsim.bob.apps.hsulab.net") || !strings.Contains(e.Hint, "kartsim.apps.hsulab.net") {
+		t.Fatalf("ambiguous label: %+v", err)
+	}
+	if _, err := pickRoute(routes, "nope", none); !errors.As(err, &e) || e.Exit != clierr.ExitNotFound {
+		t.Fatalf("unknown: %v", err)
+	}
+
+	// Commands go through it: delete by an ambiguous label sends nothing.
+	p := newManageFake()
+	p.answers["GET "+basePath] = `{"routes":[` + strings.Replace(connectRoute, `"hostname":"gpu.apps.hsulab.net"`, `"hostname":"gpu.apps.hsulab.net","namespace":"","zone":"LAB"`, 1) + `,` +
+		strings.NewReplacer(connectRouteID, bobID, `"hostname":"gpu.apps.hsulab.net"`, `"hostname":"gpu.bob.apps.hsulab.net","namespace":"bob","zone":"MEMBER"`).Replace(connectRoute) +
+		`],"networks":[],"gateways":[],"suffix":"apps.hsulab.net","internalSuffix":"int.hsulab.net"}`
+	p.answers["GET /api/v1/admin/apps"] = `[]`
+	env := cmdtest.New(t, p, nil)
+	if err := env.Run(NewCmd, "delete", "gpu", "--yes"); err == nil || err.Code != "ambiguous" {
+		t.Fatalf("delete by ambiguous label: %v", err)
+	}
+	for key := range p.calls {
+		if !strings.HasPrefix(key, "GET ") {
+			t.Fatalf("nothing may change on an ambiguous name: %s", key)
+		}
+	}
+	if err := env.Run(NewCmd, "get", "gpu.bob"); err != nil || !strings.Contains(env.Out.String(), bobID) {
+		t.Fatalf("label.namespace: %v", err)
+	}
+}
+
+func TestZoneHints(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	for code, part := range map[string]string{
+		"zone_needs_owner":    "owner set --person",
+		"zone_unavailable":    "another --zone",
+		"infra_needs_sign_in": "--access sso",
+	} {
+		err := withHostnameHint(&clierr.Error{Code: code, Exit: clierr.ExitInvalid}, "apps.hsulab.net")
+		var e *clierr.Error
+		if !errors.As(err, &e) || !strings.Contains(e.Hint, part) {
+			t.Fatalf("%s: %+v", code, err)
+		}
+	}
+}
+
+func TestExposeStopAmbiguousName(t *testing.T) {
+	defer i18n.Set(i18n.English)()
+	_ = cmdtest.New(t, newManageFake(), nil) // a private config directory
+	for id, host := range map[string]string{
+		"0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a3001": "notebook.apps.hsulab.net",
+		"0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a3002": "notebook.ada.apps.hsulab.net",
+	} {
+		if err := saveRecord(exposeRecord{RouteID: id, Hostname: host, Kind: kindService}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var e *clierr.Error
+	if _, err := findRecord("notebook"); !errors.As(err, &e) || e.Code != "ambiguous" || !strings.Contains(e.Hint, "notebook.ada.apps.hsulab.net") {
+		t.Fatalf("ambiguous: %v", err)
+	}
+	if r, err := findRecord("notebook.ada.apps.hsulab.net"); err != nil || r.RouteID != "0b4f7f1e-2a7e-4c55-9d43-4cfb9b0a3002" {
+		t.Fatalf("by hostname: %v %v", r, err)
 	}
 }

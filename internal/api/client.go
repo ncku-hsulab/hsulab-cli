@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
@@ -195,6 +196,9 @@ func (c *Client) decodeError(_ Request, res *Response) error {
 		e.Exit = clierr.ExitRateLimited
 		if retry := res.Header.Get("Retry-After"); retry != "" {
 			e.Hint = msg.T("hint_retry_after", retry)
+			if seconds, err := strconv.Atoi(strings.TrimSpace(retry)); err == nil && seconds >= 0 {
+				e.Err = &retryAfter{wait: time.Duration(seconds) * time.Second}
+			}
 		} else if p.RetryAfter != nil {
 			e.Hint = msg.T("hint_retry_after_n", *p.RetryAfter)
 		}
@@ -208,6 +212,20 @@ func (c *Client) decodeError(_ Request, res *Response) error {
 		e.Message = msg.T("refused", serviceName(c.Service), code)
 	}
 	return e
+}
+
+// retryAfter carries a 429 answer's Retry-After (in seconds) inside its clierr.Error.
+type retryAfter struct{ wait time.Duration }
+
+func (r *retryAfter) Error() string { return "retry after " + r.wait.String() }
+
+// RetryAfter is how long a rate-limited answer asked to wait, when it said so in seconds.
+func RetryAfter(err error) (time.Duration, bool) {
+	var r *retryAfter
+	if errors.As(err, &r) {
+		return r.wait, true
+	}
+	return 0, false
 }
 
 // StatusCode returns the HTTP status.

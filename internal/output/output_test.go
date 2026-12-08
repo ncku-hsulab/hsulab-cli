@@ -1,6 +1,7 @@
 package output
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -65,5 +66,28 @@ func TestTableAlignsWideCharacters(t *testing.T) {
 		} else if got != want {
 			t.Fatalf("misaligned: %q starts its last column at %d, want %d\n%s", line, got, want, out.String())
 		}
+	}
+}
+
+func TestTableStripsControlSequences(t *testing.T) {
+	var out bytes.Buffer
+	tbl := &Table{}
+	tbl.Header("NAME", "NOTE")
+	tbl.Row("evil\x1b]0;pwned\x07\x1b[2J", "line\nbreak\u202eabc")
+	tbl.Field("Name", "a\x9b31mb")
+	if err := tbl.render(&out); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, bad := range []string{"\x1b", "\x07", "\x9b", "\u202e", "line\nbreak"} {
+		if strings.Contains(got, bad) {
+			t.Fatalf("%q left in %q", bad, got)
+		}
+	}
+	if !strings.Contains(got, "line break") || !strings.Contains(got, "evil�]0;pwned") {
+		t.Fatalf("text around control characters is kept: %q", got)
+	}
+	if Sanitize("plain 中文 text", false) != "plain 中文 text" || Sanitize("a\nb\tc\x1b", true) != "a\nb\tc�" {
+		t.Fatal("Sanitize")
 	}
 }

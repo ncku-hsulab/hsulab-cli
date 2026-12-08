@@ -142,7 +142,7 @@ func newGetCmd(f *cmdutil.Factory) *cobra.Command {
 				t.Field(msg.T("label_enabled"), strconv.FormatBool(a.Enabled))
 				t.Field(msg.T("label_owner"), ownerText(a.Owner))
 				if v.SignIn != nil {
-					t.Field(msg.T("label_sign_in_app"), v.SignIn.Slug)
+					t.Field(msg.T("label_sign_in_app"), signInText(v.SignIn))
 				}
 				if partOf != nil {
 					t.Field(msg.T("label_part_of"), partOf.Slug)

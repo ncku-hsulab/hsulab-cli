@@ -41,12 +41,17 @@ func (s service) appIDBySlug(ctx context.Context, slug string) (string, bool) {
 	var apps []struct {
 		ID   string `json:"id"`
 		Slug string `json:"slug"`
+		// RouteApplicationID: a sign-in app linked to a route is part of the route's app.
+		RouteApplicationID *string `json:"routeApplicationId"`
 	}
 	if err := s.client.Do(ctx, api.Request{Method: http.MethodGet, Path: "/api/v1/admin/apps"}, &apps); err != nil {
 		return "", false
 	}
 	for _, a := range apps {
 		if a.Slug == slug {
+			if a.RouteApplicationID != nil && *a.RouteApplicationID != "" {
+				return *a.RouteApplicationID, true
+			}
 			return a.ID, true
 		}
 	}
@@ -88,7 +93,7 @@ func RegisterHosted(cmd *cobra.Command) *Hosted {
 	flags.StringVar(&h.service, "service", "", "hosted --via connect: the service name the machine declares")
 	flags.StringVar(&h.connectMode, "connect-mode", "auto", "hosted --via connect: auto (自動), direct (直連) or relay (經中繼)")
 	flags.StringVar(&h.subdomain, "subdomain", "", "hosted: hostname label (default: --slug)")
-	flags.StringVar(&h.zone, "zone", "member", "hosted: member (<name>.<username>.apps.hsulab.net, your own), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net); lab and infra are for administrators")
+	flags.StringVar(&h.zone, "zone", "member", "hosted: member (<name>.<prefix>.apps.hsulab.net under your personal prefix, owned by you; the default for everyone, administrators included), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net, always wan); lab and infra are for administrators")
 	flags.BoolVar(&h.insecure, "insecure", false, "hosted --via direct: accept an invalid upstream TLS certificate")
 	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"direct", "connect"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("zone", cobra.FixedCompletions([]string{"member", "lab", "infra"}, cobra.ShellCompDirectiveNoFileComp))
@@ -145,6 +150,10 @@ func (h *Hosted) Create(cmd *cobra.Command, f *cmdutil.Factory, name, slug, prot
 	}
 	input.Zone = &zone
 	if zone == portal.AppRouteInputZoneINFRA {
+		// Infrastructure names are public only; an explicit --ingress internal is a mistake.
+		if cmd.Flags().Changed("ingress") && *input.Ingress != portal.AppRouteInputIngressWAN {
+			return nil, clierr.UsageError("%s", msg.T("infra_wan_only"))
+		}
 		wan := portal.AppRouteInputIngressWAN
 		input.Ingress = &wan
 	}

@@ -66,7 +66,7 @@ const connectRoute = `{"id":"` + connectRouteID + `","applicationId":"` + connec
 func newManageFake() *manageFake {
 	return &manageFake{calls: map[string][]recorded{}, status: map[string]int{}, answers: map[string]string{
 		"GET " + basePath: `{"routes":[` + connectRoute + `],"networks":[{"id":"` + networkID + `","cidr":"10.70.20.0/24","label":"lab","routes":2}],
-		  "gateways":[],"suffixes":{"WAN":"apps.hsulab.net"}}`,
+		  "gateways":[],"suffix":"apps.hsulab.net","internalSuffix":"int.hsulab.net"}`,
 		"GET /api/v1/admin/apps": `[{"id":"` + connectAppID + `","slug":"lab-gpu"}]`,
 	}}
 }

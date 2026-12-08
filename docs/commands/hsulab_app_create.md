@@ -24,9 +24,12 @@ Create an application of one of the Portal's three kinds:
 
 --role is who may use it (sso: who may sign in; bookmark: who sees it; hosted: with
 --access roles). 顯示在應用目錄 (--listed), 類別 (--category) and --directory-role place it in
-the app directory; 位置 is set with hsulab app order. The owner is you, or the admin role
-(管理員) when an administrator creates it (a hosted app in --zone lab or infra too); hand it on
-with `hsulab app owner set`.
+the app directory; 位置 is set with hsulab app order.
+
+A hosted app is your own service by default (--zone member, under your personal prefix, owned by
+you), administrators included; administrators choose --zone lab or infra for the lab's apps,
+which belong to the admin role (管理員). A bookmark or SSO app is yours, or the admin role's when
+an administrator creates it. Hand it on with `hsulab app owner set`.
 
 A new application may start disabled (an SSO app always does: every sign-in fails until it is
 enabled). The result shows its status and, while disabled, the next step: for an SSO app
@@ -85,7 +88,7 @@ hsulab app create --kind bookmark|sso|hosted [flags]
       --upstream string               hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc
       --url string                    where it lives (bookmark, sso: required)
       --via string                    hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)
-      --zone string                   hosted: member (<name>.<username>.apps.hsulab.net, your own), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net); lab and infra are for administrators (default "member")
+      --zone string                   hosted: member (<name>.<prefix>.apps.hsulab.net under your personal prefix, owned by you; the default for everyone, administrators included), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net, always wan); lab and infra are for administrators (default "member")
 ```
 
 ### Options inherited from parent commands

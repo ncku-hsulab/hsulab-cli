@@ -220,7 +220,9 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	if !overview.Configured {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "gateway_not_configured", Message: msg.T("no_gateway")}
 	}
-	input := portal.AppRouteInput{Enabled: !opts.disabled}
+	// Your own service, under your personal prefix (namespace): said outright rather than left to the Portal's default.
+	member := portal.AppRouteInputZoneMEMBER
+	input := portal.AppRouteInput{Enabled: !opts.disabled, Zone: &member}
 	if err := opts.access.apply(&input); err != nil {
 		return err
 	}

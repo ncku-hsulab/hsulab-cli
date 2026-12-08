@@ -6,12 +6,14 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/spf13/cobra"
@@ -52,17 +54,70 @@ func iconText(id *openapi_types.UUID, preset *portal.IconPreset) string {
 	return "-"
 }
 
-// readIcon reads an image file for upload and its content type.
+// maxIconBytes is the Portal's upload limit for icons (2 MiB).
+const maxIconBytes = 2 << 20
+
+// readIcon reads an image file for upload and its content type. A file over the Portal's limit
+// is refused before it is read.
 func readIcon(path string) ([]byte, string, error) {
 	contentType, ok := iconTypes[strings.ToLower(filepath.Ext(path))]
 	if !ok {
-		return nil, "", &clierr.Error{Exit: clierr.ExitInvalid, Code: "unsupported_media_type", Message: msg.T("bad_icon_type", path)}
+		return nil, "", &clierr.Error{Exit: clierr.ExitInvalid, Code: "unsupported_icon", Message: msg.T("bad_icon_type", path)}
 	}
-	data, err := os.ReadFile(path)
+	info, err := os.Stat(path)
 	if err != nil {
 		return nil, "", clierr.UsageError("%s", err.Error())
 	}
+	if !info.Mode().IsRegular() {
+		return nil, "", clierr.UsageError("%s", msg.T("icon_not_file", path))
+	}
+	if info.Size() > maxIconBytes {
+		return nil, "", &clierr.Error{Exit: clierr.ExitInvalid, Code: "icon_too_large", Message: msg.T("icon_too_large", path)}
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, "", clierr.UsageError("%s", err.Error())
+	}
+	defer func() { _ = file.Close() }()
+	// The file may have grown since Stat: read one byte past the limit to notice.
+	data, err := io.ReadAll(io.LimitReader(file, maxIconBytes+1))
+	if err != nil {
+		return nil, "", clierr.UsageError("%s", err.Error())
+	}
+	if len(data) > maxIconBytes {
+		return nil, "", &clierr.Error{Exit: clierr.ExitInvalid, Code: "icon_too_large", Message: msg.T("icon_too_large", path)}
+	}
 	return data, contentType, nil
+}
+
+// iconRetries and iconMaxWait bound how often and how long an icon change waits when the Portal
+// is busy with another icon (429 with a short Retry-After). Longer waits are budgets: reported.
+const (
+	iconRetries = 3
+	iconMaxWait = 5 * time.Second
+)
+
+// iconWait waits between retries; tests shorten it.
+var iconWait = time.After
+
+// saveIcon sends an icon change, retrying while the Portal asks to wait a few seconds. request
+// builds a fresh request each time (an upload body is read once).
+func saveIcon(ctx context.Context, svc service, request func() api.Request, out any) error {
+	for attempt := 0; ; attempt++ {
+		err := svc.client.Do(ctx, request(), out)
+		wait, ok := api.RetryAfter(err)
+		if err == nil || !ok || attempt >= iconRetries || wait > iconMaxWait {
+			return iconError(err)
+		}
+		if wait <= 0 {
+			wait = time.Second
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-iconWait(wait):
+		}
+	}
 }
 
 // presetFlags are the 圖示庫 choice: a Hugeicons free glyph and the tile's color. A link's icon
@@ -110,35 +165,43 @@ func colorValue(value string) string {
 	return strings.ToUpper(value)
 }
 
-// iconName is --icon as the Portal knows it: another case, or no Icon suffix, becomes the export
-// name; an unknown name goes as given.
-func (p *presetFlags) iconName() string { return canonicalIcon(strings.TrimSpace(p.icon)) }
-
 // body is an app icon's preset request.
-func (p *presetFlags) body() portal.ApplicationIconPreset {
-	return portal.ApplicationIconPreset{Icon: p.iconName(), Color: colorValue(p.color)}
+func (p *presetFlags) body() (portal.ApplicationIconPreset, error) {
+	name, err := canonicalIcon(p.icon)
+	return portal.ApplicationIconPreset{Icon: name, Color: colorValue(p.color)}, err
 }
 
 // linkBody is a link icon's preset request: a tile color, or none with an optional glyph color.
-func (p *presetFlags) linkBody() portal.LinkIconPreset {
-	out := portal.LinkIconPreset{Icon: p.iconName()}
+func (p *presetFlags) linkBody() (portal.LinkIconPreset, error) {
+	name, err := canonicalIcon(p.icon)
+	out := portal.LinkIconPreset{Icon: name}
 	if p.noBackground {
 		if p.glyph != "" {
 			glyph := colorValue(p.glyph)
 			out.GlyphColor = &glyph
 		}
-		return out
+		return out, err
 	}
 	color := colorValue(p.color)
 	out.Color = &color
-	return out
+	return out, err
 }
 
-// iconError adds where to find icon names to the Portal's refusal of an unknown one.
+// iconError adds what to do to the Portal's icon refusals.
 func iconError(err error) error {
 	var e *clierr.Error
-	if errors.As(err, &e) && e.Code == "unknown_icon" && e.Hint == "" {
+	if !errors.As(err, &e) || e.Hint != "" {
+		return err
+	}
+	switch e.Code {
+	case "unknown_icon":
 		e.Hint = msg.T("hint_unknown_icon")
+	case "invalid_color":
+		e.Hint = msg.T("hint_invalid_color")
+	case "unsupported_icon", "invalid_icon":
+		e.Hint = msg.T("hint_unsupported_icon")
+	case "icon_version_conflict":
+		e.Hint = msg.T("hint_icon_version_conflict")
 	}
 	return err
 }
@@ -166,24 +229,51 @@ var iconCatalog = sync.OnceValue(func() []IconName {
 	return out
 })
 
-// canonicalIcon is the export name for name when it differs only in case or a missing Icon
-// suffix (home → HomeIcon); otherwise name itself.
-func canonicalIcon(name string) string {
-	want := strings.ToLower(name)
-	if !strings.HasSuffix(want, "icon") {
-		want += "icon"
+// iconKey is a name with case and separators dropped: book-open-01, BookOpen01 and bookopen01
+// are the same key.
+func iconKey(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
 	}
-	for _, g := range iconCatalog() {
+	return b.String()
+}
+
+// canonicalIcon is the glyph's name (what `icon search` lists) for any of its names: exactly as
+// listed first (House is HomeIcon), then in any case, with or without separators or the Icon
+// suffix (home, book-open-01). An …Icon name wins over a plain alias with the same key (braces
+// is BracesIcon; Braces, as listed, is FirstBracketIcon). A name in no glyph is refused here,
+// with where to look; the Portal accepts only …Icon export names.
+func canonicalIcon(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	key := iconKey(name)
+	icons := iconCatalog()
+	for _, g := range icons {
 		for _, n := range append([]string{g.Name}, g.Aliases...) {
 			if n == name {
-				return name
-			}
-			if strings.ToLower(n) == want && strings.HasSuffix(n, "Icon") {
-				return n
+				return g.Name, nil
 			}
 		}
 	}
-	return name
+	if key != "" {
+		for _, g := range icons {
+			for _, n := range append([]string{g.Name}, g.Aliases...) {
+				if k := iconKey(n); strings.HasSuffix(n, "Icon") && (k == key || k == key+"icon") {
+					return g.Name, nil
+				}
+			}
+		}
+		for _, g := range icons {
+			for _, n := range g.Aliases {
+				if !strings.HasSuffix(n, "Icon") && iconKey(n) == key {
+					return g.Name, nil
+				}
+			}
+		}
+	}
+	return "", &clierr.Error{Exit: clierr.ExitInvalid, Code: "unknown_icon", Message: msg.T("unknown_icon", name), Hint: msg.T("hint_unknown_icon")}
 }
 
 // searchIcons keeps the glyphs whose names contain every word of the query, as 圖示庫 searches.
@@ -240,8 +330,8 @@ func newIconCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			out := &portal.ApplicationIconSaved{}
-			if err := svc.client.Do(cmd.Context(), api.Request{
-				Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/icon", Body: bytes.NewReader(data), ContentType: contentType, Header: iconVersion(a.IconId),
+			if err := saveIcon(cmd.Context(), svc, func() api.Request {
+				return api.Request{Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/icon", Body: bytes.NewReader(data), ContentType: contentType, Header: iconVersion(a.IconId)}
 			}, out); err != nil {
 				return err
 			}
@@ -256,18 +346,22 @@ func newIconCmd(f *cmdutil.Factory) *cobra.Command {
 full tile of the color you pick. The glyph's color is derived from the background (a dark shade
 on light colors, a light tint otherwise). Find names with ` + "`hsulab app icon search`" + `.`,
 		Example: `  hsulab app icon set-preset grafana --icon DashboardSpeed01Icon --color 1D5FD1
-  hsulab app icon set-preset wiki --icon book-open-01 --color "#1F7A4D"`,
+  hsulab app icon set-preset wiki --icon book-open-01 --color "#1F7A4D"   # any name icon search lists, any case`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			body, err := preset.body()
+			if err != nil {
+				return err
+			}
 			svc, a, err := target(cmd, f, args[0])
 			if err != nil {
 				return err
 			}
 			out := &portal.ApplicationIconSaved{}
-			if err := svc.client.Do(cmd.Context(), api.Request{
-				Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/icon/preset", Body: preset.body(), Header: iconVersion(a.IconId),
+			if err := saveIcon(cmd.Context(), svc, func() api.Request {
+				return api.Request{Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/icon/preset", Body: body, Header: iconVersion(a.IconId)}
 			}, out); err != nil {
-				return iconError(err)
+				return err
 			}
 			return printDone(f, out, msg.T("label_icon_set"), a.Name)
 		},
@@ -290,7 +384,7 @@ on light colors, a light tint otherwise). Find names with ` + "`hsulab app icon 
 				return err
 			}
 			if err := svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPost, Path: appsPath + "/" + a.Id.String() + "/icon/remove", Header: iconVersion(a.IconId)}, nil); err != nil {
-				return err
+				return iconError(err)
 			}
 			return printDone(f, map[string]any{"id": a.Id, "icon": nil}, msg.T("label_icon_removed"), a.Name)
 		},
@@ -366,8 +460,8 @@ func newLinkIconCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			out := &portal.ApplicationIconSaved{}
-			if err := svc.client.Do(cmd.Context(), api.Request{
-				Method: http.MethodPost, Path: linkPath(a, l), Body: bytes.NewReader(data), ContentType: contentType, Header: iconVersion(l.IconId),
+			if err := saveIcon(cmd.Context(), svc, func() api.Request {
+				return api.Request{Method: http.MethodPost, Path: linkPath(a, l), Body: bytes.NewReader(data), ContentType: contentType, Header: iconVersion(l.IconId)}
 			}, out); err != nil {
 				return err
 			}
@@ -387,15 +481,19 @@ chip, in the chip's text color (light and dark) or in --glyph-color. Find names 
   hsulab app links icon set-preset grafana 管理 --icon Settings01Icon --no-background --glyph-color C62A36`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			body, err := preset.linkBody()
+			if err != nil {
+				return err
+			}
 			svc, a, l, err := linkTarget(cmd.Context(), cmd, f, args[0], args[1])
 			if err != nil {
 				return err
 			}
 			out := &portal.ApplicationIconSaved{}
-			if err := svc.client.Do(cmd.Context(), api.Request{
-				Method: http.MethodPost, Path: linkPath(a, l) + "/preset", Body: preset.linkBody(), Header: iconVersion(l.IconId),
+			if err := saveIcon(cmd.Context(), svc, func() api.Request {
+				return api.Request{Method: http.MethodPost, Path: linkPath(a, l) + "/preset", Body: body, Header: iconVersion(l.IconId)}
 			}, out); err != nil {
-				return iconError(err)
+				return err
 			}
 			return printDone(f, out, msg.T("label_icon_set"), l.Label)
 		},
@@ -418,7 +516,7 @@ chip, in the chip's text color (light and dark) or in --glyph-color. Find names 
 				return err
 			}
 			if err := svc.client.Do(cmd.Context(), api.Request{Method: http.MethodPost, Path: linkPath(a, l) + "/remove", Header: iconVersion(l.IconId)}, nil); err != nil {
-				return err
+				return iconError(err)
 			}
 			return printDone(f, map[string]any{"id": l.Id, "icon": nil}, msg.T("label_icon_removed"), l.Label)
 		},

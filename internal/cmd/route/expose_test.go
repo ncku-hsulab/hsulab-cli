@@ -285,6 +285,9 @@ func TestExposeChecksCreatesAndPublishes(t *testing.T) {
 	if portal.created["access"] != "SSO_ROLES" || portal.created["ingress"] != "INTERNAL" {
 		t.Fatalf("unexpected access settings: %v", portal.created)
 	}
+	if portal.created["zone"] != "MEMBER" {
+		t.Fatalf("expose is the caller's own service, said outright: %v", portal.created["zone"])
+	}
 	if portal.created["lease"] != "temporary" || portal.created["leaseDevice"] == "" {
 		t.Fatalf("a temporary lease with the device name must be requested: %v", portal.created)
 	}

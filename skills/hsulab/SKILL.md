@@ -316,8 +316,9 @@ Debug reachability with `hsulab route probe <host:port>` (an IP or a cluster Ser
 `--websocket`, `--insecure`).
 
 ```sh
-hsulab route list                             # routes, zone (歸屬: member (<username>), lab, infra) and where they forward to; --zone lab|infra|member filters
-hsulab route get <id|hostname|label|app>
+hsulab app create --kind hosted …             # --zone member (default for everyone, admins too: <name>.<prefix>.apps under your personal prefix, owned by you) | lab | infra (admins; admin role owns them; infra is always wan)
+hsulab route list                             # routes, zone (歸屬: member (<prefix>), lab, infra) and where they forward to; --zone lab|infra|member filters
+hsulab route get <id|hostname|app|label.prefix|label>   # a label several routes share (kartsim.apps, kartsim.ada.apps) is refused as `ambiguous`: use the hostname
 hsulab route update notebook --access roles --role member   # takes effect when saved
 hsulab route delete notebook                  # removed from the gateway at once; --delete-sso also removes the linked app
 hsulab app delete grafana                     # shows what goes with it, then asks; a route-backed app takes its route along; first-party apps (NAS, Portal, deployment-configured) show warnings and need the slug typed

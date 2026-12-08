@@ -97,7 +97,7 @@ const routeJSON = `{"id":"` + routeID + `","applicationId":"` + notebookID + `",
  "accessRoles":[],"sourceAllowlist":[],"listed":true,"directoryRoles":[],"category":"計算","rules":[],"tokenHeader":null,"revision":3,
  "lease":null,"updatedAt":"2026-12-04T00:00:00Z"}`
 
-const overviewJSON = `{"routes":[` + routeJSON + `],"networks":[],"gateways":[],"suffixes":{"WAN":"apps.hsulab.net","INTERNAL":"int.hsulab.net"},
+const overviewJSON = `{"routes":[` + routeJSON + `],"networks":[],"gateways":[],"suffix":"apps.hsulab.net","internalSuffix":"int.hsulab.net",
  "allowAnyUpstream":false,"roles":[]}`
 
 func newFake() *fakePortal {
@@ -177,11 +177,21 @@ func TestCreateHostedDirectAndConnect(t *testing.T) {
 	}
 	direct := p.sent("POST", "/api/v1/admin/app-routes")[0].body
 	upstream, _ := direct["upstream"].(map[string]any)
+	if direct["zone"] != "MEMBER" {
+		t.Fatalf("the default zone is the caller's own (member) for everyone: %v", direct["zone"])
+	}
 	if direct["hostnameLabel"] != "notebook" || upstream["host"] != "10.70.20.15" || upstream["port"] != float64(8888) || direct["machine"] != nil {
 		t.Fatalf("direct body: %v", direct)
 	}
 	if patch := p.sent("PATCH", appsPath+"/"+notebookID); len(patch) != 1 || patch[0].body["description"] != "Jupyter" {
 		t.Fatalf("description goes to the route's app: %v", patch)
+	}
+
+	// Infrastructure is public only: an explicit --ingress internal is refused, not overridden.
+	err := env.Run(NewCmd, "create", "--kind", "hosted", "--via", "direct", "--slug", "dns", "--name", "DNS",
+		"--upstream", "10.70.20.15:80", "--zone", "infra", "--ingress", "internal")
+	if err == nil || err.Exit != clierr.ExitUsage || len(p.sent("POST", "/api/v1/admin/app-routes")) != 1 {
+		t.Fatalf("--zone infra --ingress internal: %v", err)
 	}
 
 	t.Setenv("HSULAB_CONNECT", portalURL(t, env)+"/connect")
@@ -194,7 +204,7 @@ func TestCreateHostedDirectAndConnect(t *testing.T) {
 	if viaConnect["upstream"] != nil || machine["machineId"] != machineID || machine["service"] != "jupyter" || machine["mode"] != "AUTO" {
 		t.Fatalf("connect body: %v", viaConnect)
 	}
-	err := env.Run(NewCmd, "create", "--kind", "hosted", "--via", "connect", "--slug", "lab-gpu", "--name", "GPU",
+	err = env.Run(NewCmd, "create", "--kind", "hosted", "--via", "connect", "--slug", "lab-gpu", "--name", "GPU",
 		"--machine", "gpu-01", "--service", "ssh")
 	if err == nil || err.Code != "service_not_found" || !strings.Contains(err.Hint, "jupyter") {
 		t.Fatalf("unknown service: %v", err)
@@ -244,6 +254,31 @@ func TestListOneEntryPerApp(t *testing.T) {
 	if !strings.Contains(out, "SIGN-IN") || !strings.Contains(out, "notebook-sso") || !strings.Contains(out, "role 管理員 (admin)") {
 		t.Fatalf("table:\n%s", out)
 	}
+	// --kind filters before folding: a linked sign-in app is an SSO app.
+	env.Factory.Output.Format = "json"
+	if err := env.Run(NewCmd, "list", "--kind", "sso"); err != nil {
+		t.Fatal(err)
+	}
+	if out := env.Out.String(); !strings.Contains(out, `"slug": "notebook-sso"`) || !strings.Contains(out, `"slug": "grafana"`) {
+		t.Fatalf("--kind sso keeps the linked sign-in app:\n%s", out)
+	}
+	// A disabled sign-in app shows as disabled.
+	p.answers["GET "+appsPath] = reply(strings.Replace(appsJSON, `"slug":"notebook-sso","name":"Notebook sign-in","type":"OIDC","url":"https://notebook.apps.hsulab.net","enabled":true`,
+		`"slug":"notebook-sso","name":"Notebook sign-in","type":"OIDC","url":"https://notebook.apps.hsulab.net","enabled":false`, 1))
+	if err := env.Run(NewCmd, "list", "--kind", "hosted"); err != nil {
+		t.Fatal(err)
+	}
+	if out := env.Out.String(); !strings.Contains(out, `"enabled": false`) || !strings.Contains(out, `"slug": "notebook-sso"`) {
+		t.Fatalf("signIn.enabled:\n%s", out)
+	}
+	env.Factory.Output.Format = "table"
+	if err := env.Run(NewCmd, "list"); err != nil {
+		t.Fatal(err)
+	}
+	if out := env.Out.String(); !strings.Contains(out, "notebook-sso (disabled)") {
+		t.Fatalf("disabled sign-in app in the table:\n%s", out)
+	}
+	p.answers["GET "+appsPath] = reply(appsJSON)
 	// --mine is the Portal's definition: ?owner=me.
 	env.Factory.Output.Format = "json"
 	if err := env.Run(NewCmd, "list", "--mine"); err != nil {
@@ -434,7 +469,7 @@ func TestIconAndLinks(t *testing.T) {
 	}
 	svg := filepath.Join(dir, "icon.svg")
 	_ = os.WriteFile(svg, []byte("<svg/>"), 0o600)
-	if err := env.Run(NewCmd, "icon", "set", "grafana", svg); err == nil || err.Code != "unsupported_media_type" {
+	if err := env.Run(NewCmd, "icon", "set", "grafana", svg); err == nil || err.Code != "unsupported_icon" {
 		t.Fatalf("svg: %v", err)
 	}
 	if err := env.Run(NewCmd, "links", "order", "grafana", "管理"); err != nil {

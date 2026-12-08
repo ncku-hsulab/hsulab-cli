@@ -73,13 +73,26 @@ type appView struct {
 
 // signInApp names a route's linked OIDC/SAML app.
 type signInApp struct {
-	ID   openapi_types.UUID `json:"id"`
-	Slug string             `json:"slug"`
-	Kind string             `json:"kind"`
+	ID      openapi_types.UUID `json:"id"`
+	Slug    string             `json:"slug"`
+	Kind    string             `json:"kind"`
+	Enabled bool               `json:"enabled"`
+}
+
+// signInText is the linked sign-in app for tables: its slug, marked when it is disabled.
+func signInText(s *signInApp) string {
+	switch {
+	case s == nil:
+		return "-"
+	case !s.Enabled:
+		return msg.T("sign_in_disabled", s.Slug)
+	}
+	return s.Slug
 }
 
 // entries folds each route's linked sign-in app into the route's entry, as 我的應用 lists them:
-// a record whose routeApplicationId names an app in the list is left out.
+// a record whose routeApplicationId names an app in the list is left out. Filter first: a
+// sign-in app stays when its route's app was filtered away (app list --kind sso).
 func entries(apps []portal.AdminApplication) []portal.AdminApplication {
 	out := make([]portal.AdminApplication, 0, len(apps))
 	for _, a := range apps {
@@ -117,7 +130,7 @@ func routesByApp(ctx context.Context, f *cmdutil.Factory, apps []portal.AdminApp
 func view(a portal.AdminApplication, routes map[string]portal.AppRoute, all []portal.AdminApplication) appView {
 	v := appView{AdminApplication: a, Kind: kindOf(a)}
 	if s := byID(all, a.SsoApplicationId); s != nil {
-		v.SignIn = &signInApp{ID: s.Id, Slug: s.Slug, Kind: kindLabel(*s, nil)}
+		v.SignIn = &signInApp{ID: s.Id, Slug: s.Slug, Kind: kindLabel(*s, nil), Enabled: s.Enabled}
 	}
 	if r, ok := routes[a.Id.String()]; ok {
 		v.Via = route.Via(r)
@@ -163,11 +176,15 @@ them (administrators manage others without owning them).
 				return err
 			}
 			routes := routesByApp(cmd.Context(), f, apps)
-			views := []appView{}
-			for _, a := range entries(apps) {
+			kept := []portal.AdminApplication{}
+			for _, a := range apps {
 				if kind == "" || kindOf(a) == kind {
-					views = append(views, view(a, routes, apps))
+					kept = append(kept, a)
 				}
+			}
+			views := []appView{}
+			for _, a := range entries(kept) {
+				views = append(views, view(a, routes, apps))
 			}
 			printer, err := f.Printer()
 			if err != nil {
@@ -176,11 +193,7 @@ them (administrators manage others without owning them).
 			return printer.Print(views, func(t *output.Table) {
 				t.Header(msg.T("col_slug"), msg.T("col_name"), msg.T("col_kind"), msg.T("col_sign_in"), msg.T("col_category"), msg.T("col_enabled"), msg.T("col_owner"), "ID")
 				for _, v := range views {
-					signIn := "-"
-					if v.SignIn != nil {
-						signIn = v.SignIn.Slug
-					}
-					t.Row(v.Slug, v.Name, kindLabel(v.AdminApplication, routes), signIn, v.Category, yesNo(v.Enabled), ownerText(v.Owner), v.Id.String())
+					t.Row(v.Slug, v.Name, kindLabel(v.AdminApplication, routes), signInText(v.SignIn), v.Category, yesNo(v.Enabled), ownerText(v.Owner), v.Id.String())
 				}
 			})
 		},

@@ -147,8 +147,28 @@ func findRecord(name string) (*exposeRecord, error) {
 	}
 	name = strings.ToLower(strings.TrimSpace(name))
 	for i, r := range records {
-		if strings.EqualFold(r.RouteID, name) || strings.EqualFold(r.Hostname, name) || agentLabel(r.Hostname) == name {
+		if strings.EqualFold(r.RouteID, name) || strings.EqualFold(r.Hostname, name) {
 			return &records[i], nil
+		}
+	}
+	// A bare name: labels repeat across zones (notebook.apps and notebook.<you>.apps).
+	var matches []int
+	for i, r := range records {
+		if agentLabel(r.Hostname) == name {
+			matches = append(matches, i)
+		}
+	}
+	if len(matches) == 1 {
+		return &records[matches[0]], nil
+	}
+	if len(matches) > 1 {
+		hosts := make([]string, len(matches))
+		for i, m := range matches {
+			hosts[i] = records[m].Hostname
+		}
+		return nil, &clierr.Error{
+			Exit: clierr.ExitUsage, Code: "ambiguous", Message: msg.T("ambiguous_route", name, len(matches)),
+			Hint: msg.T("hint_ambiguous_route", strings.Join(hosts, ", ")), Details: map[string]any{"hostnames": hosts},
 		}
 	}
 	return nil, &clierr.Error{

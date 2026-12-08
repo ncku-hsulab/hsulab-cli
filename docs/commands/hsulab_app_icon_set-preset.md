@@ -16,7 +16,7 @@ hsulab app icon set-preset <app> --icon <name> --color <RRGGBB> [flags]
 
 ```
   hsulab app icon set-preset grafana --icon DashboardSpeed01Icon --color 1D5FD1
-  hsulab app icon set-preset wiki --icon book-open-01 --color "#1F7A4D"
+  hsulab app icon set-preset wiki --icon book-open-01 --color "#1F7A4D"   # any name icon search lists, any case
 ```
 
 ### Options

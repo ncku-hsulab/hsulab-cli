@@ -9,6 +9,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
+	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
 // Confirm asks a yes/no question on the terminal. Without a terminal it refuses unless yes is
@@ -33,6 +34,7 @@ func ReadInput(streams *iostreams.IOStreams, value string) ([]byte, error) {
 }
 
 // Status prints a progress line to stderr for people; machine output stays clean on stdout.
+// Control characters in what servers or other people wrote are not passed to the terminal.
 func Status(streams *iostreams.IOStreams, format string, args ...any) {
-	_, _ = fmt.Fprintf(streams.ErrOut, format+"\n", args...)
+	_, _ = fmt.Fprintln(streams.ErrOut, output.Sanitize(fmt.Sprintf(format, args...), true))
 }

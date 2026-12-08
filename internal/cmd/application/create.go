@@ -51,9 +51,12 @@ func newCreateCmd(f *cmdutil.Factory) *cobra.Command {
 
 --role is who may use it (sso: who may sign in; bookmark: who sees it; hosted: with
 --access roles). 顯示在應用目錄 (--listed), 類別 (--category) and --directory-role place it in
-the app directory; 位置 is set with hsulab app order. The owner is you, or the admin role
-(管理員) when an administrator creates it (a hosted app in --zone lab or infra too); hand it on
-with ` + "`hsulab app owner set`" + `.
+the app directory; 位置 is set with hsulab app order.
+
+A hosted app is your own service by default (--zone member, under your personal prefix, owned by
+you), administrators included; administrators choose --zone lab or infra for the lab's apps,
+which belong to the admin role (管理員). A bookmark or SSO app is yours, or the admin role's when
+an administrator creates it. Hand it on with ` + "`hsulab app owner set`" + `.
 
 A new application may start disabled (an SSO app always does: every sign-in fails until it is
 enabled). The result shows its status and, while disabled, the next step: for an SSO app

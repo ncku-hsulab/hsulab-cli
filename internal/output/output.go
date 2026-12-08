@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/itchyny/gojq"
 	"github.com/mattn/go-runewidth"
@@ -41,6 +42,7 @@ type Printer struct {
 	out    io.Writer
 	format Format
 	jq     *gojq.Code
+	tty    bool
 }
 
 // New validates the options and picks a default: tables on a terminal, JSON otherwise.
@@ -57,7 +59,7 @@ func New(streams *iostreams.IOStreams, opts Options) (*Printer, error) {
 	default:
 		return nil, fmt.Errorf("unknown output format %q (use %s)", opts.Format, strings.Join(Formats, ", "))
 	}
-	p := &Printer{out: streams.Out, format: format}
+	p := &Printer{out: streams.Out, format: format, tty: streams.IsStdoutTTY()}
 	if opts.JQ != "" {
 		if format == FormatTable && opts.Format != "" {
 			return nil, errors.New("--jq cannot be combined with --output table")
@@ -132,6 +134,10 @@ func (p *Printer) runJQ(value any) error {
 			return fmt.Errorf("--jq: %w", err)
 		}
 		if s, isString := result.(string); isString {
+			// Raw strings go to a terminal without control sequences; a pipe gets them as stored.
+			if p.tty {
+				s = Sanitize(s, true)
+			}
 			if _, err := fmt.Fprintln(p.out, s); err != nil {
 				return err
 			}
@@ -192,9 +198,53 @@ func (t *Table) render(out io.Writer) error {
 	return writeAligned(out, lines)
 }
 
+// Sanitize makes text that others typed (names, labels, descriptions) safe to print on a
+// terminal: control characters (C0, DEL, C1, so no escape sequence can move the cursor, recolour
+// or rewrite what is on screen) and bidirectional overrides become U+FFFD. keepLines keeps
+// newlines and tabs; a table cell gets spaces for them instead.
+func Sanitize(s string, keepLines bool) string {
+	clean := utf8.ValidString(s) // a stray 0x9b byte is CSI on 8-bit terminals; ranging makes it U+FFFD
+	for _, r := range s {
+		if unsafeRune(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case (r == '\n' || r == '\t') && keepLines:
+			b.WriteRune(r)
+		case r == '\n' || r == '\t' || r == '\r':
+			b.WriteByte(' ')
+		case unsafeRune(r):
+			b.WriteRune('\uFFFD')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func unsafeRune(r rune) bool {
+	return r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) ||
+		(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0x200e || r == 0x200f || r == 0x061c
+}
+
 // writeAligned pads cells to the widest cell of their column by display width, so CJK and
 // other wide characters (two terminal columns each) line up; columns are two spaces apart.
 func writeAligned(out io.Writer, lines [][]string) error {
+	safe := make([][]string, len(lines))
+	for i, cells := range lines {
+		safe[i] = make([]string, len(cells))
+		for j, cell := range cells {
+			safe[i][j] = Sanitize(cell, false)
+		}
+	}
+	lines = safe
 	widths := []int{}
 	for _, cells := range lines {
 		for i, cell := range cells {

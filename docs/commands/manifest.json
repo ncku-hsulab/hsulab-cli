@@ -320,7 +320,7 @@
         },
         {
           "name": "zone",
-          "usage": "hosted: member (\u003cname\u003e.\u003cusername\u003e.apps.hsulab.net, your own), lab (\u003cname\u003e.apps.hsulab.net) or infra (\u003cname\u003e.infra.hsulab.net); lab and infra are for administrators",
+          "usage": "hosted: member (\u003cname\u003e.\u003cprefix\u003e.apps.hsulab.net under your personal prefix, owned by you; the default for everyone, administrators included), lab (\u003cname\u003e.apps.hsulab.net) or infra (\u003cname\u003e.infra.hsulab.net, always wan); lab and infra are for administrators",
           "default": "member"
         }
       ],
@@ -2304,7 +2304,7 @@
     },
     {
       "path": "hsulab route get",
-      "use": "get \u003cid|hostname|label|app\u003e",
+      "use": "get \u003cid|hostname|app|label\u003e",
       "short": "Show one route",
       "aliases": [],
       "flags": [],

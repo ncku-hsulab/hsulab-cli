@@ -3,7 +3,7 @@
 Show one route
 
 ```
-hsulab route get <id|hostname|label|app> [flags]
+hsulab route get <id|hostname|app|label> [flags]
 ```
 
 ### Options

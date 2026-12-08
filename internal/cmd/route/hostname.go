@@ -122,6 +122,12 @@ func withHostnameHint(err error, suffix string) error {
 		e.Hint = msg.T("hint_other_name")
 	case "zone_admin_only":
 		e.Hint = msg.T("hint_zone_admin_only")
+	case "zone_unavailable":
+		e.Hint = msg.T("hint_zone_unavailable")
+	case "zone_needs_owner":
+		e.Hint = msg.T("hint_zone_needs_owner")
+	case "infra_needs_sign_in":
+		e.Hint = msg.T("hint_infra_needs_sign_in")
 	}
 	return err
 }

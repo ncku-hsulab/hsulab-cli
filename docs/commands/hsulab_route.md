@@ -7,13 +7,16 @@ Manage Portal app routes (gateway hostnames)
 Manage app routes: hostnames under the lab's app suffix that the gateway forwards to a
 self-hosted service, directly (an address) or through HsuLab Connect (a machine's service).
 Members see and manage the routes they own; administrators see all. A route can be named by
-its ID, hostname, hostname label or the slug of the app it serves; `hsulab app route` is
-the same command. Create one with `hsulab app create --kind hosted` or `hsulab expose`.
+its ID, hostname, the slug of the app it serves, <label>.<prefix> or its hostname label; a
+label that several routes share (kartsim.apps, kartsim.ada.apps) is refused as ambiguous,
+with their hostnames. `hsulab app route` is the same command. Create one with
+`hsulab app create --kind hosted` or `hsulab expose`; either is your own service
+(zone member) unless an administrator chooses --zone lab or infra.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
-(*.apps.hsulab.net) are public. Your own services live under your username
-(<name>.<username>.apps.hsulab.net); administrators also run lab apps (<name>.apps.hsulab.net,
---zone lab) and infrastructure (<name>.infra.hsulab.net, --zone infra). Creating, changing and
+(*.apps.hsulab.net) are public. Your own services live under your personal prefix
+(<name>.<prefix>.apps.hsulab.net; the prefix is your username by default); administrators
+also run lab apps (<name>.apps.hsulab.net, --zone lab) and infrastructure (<name>.infra.hsulab.net, --zone infra). Creating, changing and
 deleting a route takes effect when it is saved.
 
 To publish a service on this computer, `hsulab expose` is quicker: it creates, checks and
