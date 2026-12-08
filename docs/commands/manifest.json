@@ -1798,6 +1798,85 @@
       "operations": []
     },
     {
+      "path": "hsulab machine handover",
+      "use": "handover [\u003cmachine\u003e] [--to \u003cusername\u003e|lab] [--previous-owner keep|remove]",
+      "short": "Hand a machine to another person or to the lab",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "previous-owner",
+          "usage": "the previous owner: keep (stays a member) or remove (loses access)",
+          "default": ""
+        },
+        {
+          "name": "to",
+          "usage": "the new owner: a Portal username, or lab",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before proposing or signing",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine handover accept",
+      "use": "accept \u003cid\u003e",
+      "short": "Accept a machine offered to you",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "accept without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine handover cancel",
+      "use": "cancel \u003cid\u003e",
+      "short": "Cancel an open handover",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine handover complete",
+      "use": "complete \u003cid\u003e",
+      "short": "Sign and apply a handover the new owner has accepted",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "sign without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine handover decline",
+      "use": "decline \u003cid\u003e",
+      "short": "Decline a machine offered to you",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab machine handover list",
+      "use": "list",
+      "short": "List handovers waiting for you and open ones on your machines",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
       "path": "hsulab machine join-token",
       "use": "join-token",
       "short": "Create a join token for bulk lab enrollment (signed by your device key)",

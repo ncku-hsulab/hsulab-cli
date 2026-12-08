@@ -542,6 +542,14 @@ with the binary's full path.
   the old one. It revokes every device of the old chain, ends grants that depend on them, and each machine
   then needs `hsulab machine reset-lock` (no `sudo`). It is destructive: run it only when the person asks, and let
   them confirm. It signs in again in the browser when the sign-in is older than 5 minutes.
+- `hsulab machine handover <machine> --to <username>|lab [--previous-owner keep|remove]` changes who controls a
+  machine. `--to lab` signs and applies at once with this computer's device key, after the person confirms.
+  A person target only gets a proposal: that person must run `hsulab machine handover accept <id>` on their own
+  computer (it shows six words; the person compares them), and then a current signer runs
+  `hsulab machine handover complete <id>`. `hsulab machine handover list` shows offers waiting for the
+  person and open changes on machines they can see; `decline <id>` and `cancel <id>` end a change without
+  touching the machine. Only the person decides whether they accept, decline or sign: never accept, decline or
+  complete for them, and ask before any step that changes the owner.
 - `hsulab machine join-token --count N --expires 1h` creates a token for bulk lab enrollment. It
   is shown once; hand it to the person, do not store it.
 - `hsulab daemon status` shows whether the daemon runs. `hsulab daemon install` and
