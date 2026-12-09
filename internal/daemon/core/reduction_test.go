@@ -106,3 +106,50 @@ func TestReplayCompleteReplacesReductionOverlay(t *testing.T) {
 		t.Fatal("a reduction the relay no longer holds is still in force")
 	}
 }
+
+// A policy version accepted during the replay clears the replayed reductions before its feed_seq, which Connect
+// cleared when it accepted the version, and keeps the ones after it (PROTOCOL.md 12.26). The same applies live.
+func TestPolicyFeedSeqClearsSupersededReductions(t *testing.T) {
+	store, err := policystore.Open(filepath.Join(t.TempDir(), "policy.json"), "", "", nil,
+		policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := New(Deps{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Policy: store})
+	send := func(*controlv1.Envelope) {}
+	pong := make(chan struct{}, 1)
+	handle := func(env *controlv1.Envelope) {
+		t.Helper()
+		if done, err := d.handle(context.Background(), env, send, pong); done || err != nil {
+			t.Fatalf("handle: done=%v err=%v", done, err)
+		}
+	}
+	reduction := func(seq uint64, kind string) *controlv1.Envelope {
+		return &controlv1.Envelope{Body: &controlv1.Envelope_Reduction{Reduction: &controlv1.Reduction{Seq: seq, Kind: kind, ServerTime: timestamppb.Now()}}}
+	}
+	complete := &controlv1.Envelope{Body: &controlv1.Envelope_ReplayComplete{ReplayComplete: &controlv1.ReplayComplete{FeedSeq: 20}}}
+
+	// Replay: two reductions, then a live version accepted at feed seq 10 arrives before ReplayComplete.
+	d.catchingUp, d.caughtReductions = true, nil
+	handle(reduction(5, "disable_portal_cert"))
+	handle(reduction(12, "disable_ssh"))
+	d.clearSupersededReductions(10)
+	handle(complete)
+	if store.PortalCertDisabled() {
+		t.Fatal("a reduction the version superseded survived the replay")
+	}
+	if !store.Reduced("disable_ssh", "") {
+		t.Fatal("a reduction accepted after the version was lifted")
+	}
+	// Live: a version at feed seq 30 lifts seq 12, and a stale replay of seq 12 cannot bring it back.
+	d.clearSupersededReductions(30)
+	if store.Reduced("disable_ssh", "") {
+		t.Fatal("a live version kept a superseded reduction")
+	}
+	d.catchingUp, d.caughtReductions = true, nil
+	handle(reduction(12, "disable_ssh"))
+	handle(complete)
+	if store.Reduced("disable_ssh", "") {
+		t.Fatal("a replay restored a superseded reduction")
+	}
+}

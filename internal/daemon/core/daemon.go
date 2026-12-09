@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"time"
 
@@ -555,13 +556,7 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 				Version: version, Ok: false, ErrorCode: code,
 			})
 		} else {
-			// A version the relay delivers live was accepted by Connect after every reduction held, which Connect
-			// therefore cleared (acceptance order, PROTOCOL.md 12.20). During the catch-up the replayed set decides.
-			if !d.catchingUp {
-				if err := d.deps.Policy.ClearReductions(); err != nil {
-					d.deps.Log.Warn("reductions not cleared", "error", err.Error())
-				}
-			}
+			d.clearSupersededReductions(b.Policy.GetFeedSeq())
 			version, _ := d.deps.Policy.Version()
 			d.deps.Log.Info("policy accepted", "version", version)
 			d.recheckStreams() // Hook: open streams are checked against the new policy.
@@ -817,4 +812,14 @@ func metricsMessage(s metrics.Sample) *controlv1.Metrics {
 		msg.Disks = append(msg.Disks, &controlv1.DiskUsage{Mount: d.Mount, UsedBytes: d.UsedBytes})
 	}
 	return msg
+}
+
+// clearSupersededReductions lifts the reductions a policy version accepted at feedSeq supersedes: Connect cleared the
+// ones accepted before it (Policy.feed_seq, PROTOCOL.md 12.20 S1, 12.26). They go from the overlay and, during a Welcome
+// replay, from the reductions still waiting for ReplayComplete. Only the session's read loop calls it.
+func (d *Daemon) clearSupersededReductions(feedSeq uint64) {
+	if err := d.deps.Policy.ClearReductionsBefore(feedSeq); err != nil {
+		d.deps.Log.Warn("reductions not cleared", "error", err.Error())
+	}
+	d.caughtReductions = slices.DeleteFunc(d.caughtReductions, func(r policystore.Reduction) bool { return r.Seq < feedSeq })
 }

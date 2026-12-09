@@ -70,21 +70,41 @@ func TestReductionOverlayFollowsTheRelay(t *testing.T) {
 	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {
 		t.Fatalf("cleared reduction still in force: %s", d.Reason)
 	}
-	// A live version clears everything held.
-	if _, err := reopened.ApplyReductions([]Reduction{{Seq: 2, Kind: "remove_service", Target: "db", ServerTime: now}}); err != nil {
+	// A version accepted at feed seq 4 clears exactly the reductions before it (Policy.feed_seq): seq 2 goes, seq 5
+	// (accepted after the version) stays.
+	disableSSH := Reduction{Seq: 5, Kind: "disable_ssh", ServerTime: now}
+	if _, err := reopened.ApplyReductions([]Reduction{{Seq: 2, Kind: "remove_service", Target: "db", ServerTime: now}, disableSSH}); err != nil {
 		t.Fatal(err)
 	}
-	if err := reopened.ClearReductions(); err != nil {
+	if err := reopened.ClearReductionsBefore(4); err != nil {
 		t.Fatal(err)
 	}
 	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {
-		t.Fatalf("ClearReductions kept a reduction: %s", d.Reason)
+		t.Fatalf("a reduction before the version is still in force: %s", d.Reason)
+	}
+	if d := reopened.Authorize(now, who, KindSSH, Target{GrantID: GrantOwner}); d.Allowed || d.Reason != "reduced:disable_ssh" {
+		t.Fatalf("a reduction after the version was lifted: %+v", d)
+	}
+	// The mark survives a restart, and a replay never brings back a superseded reduction.
+	again := openStore(t, path, nil)
+	if err := again.ReplaceReductions([]Reduction{{Seq: 3, Kind: "remove_service", Target: "db", ServerTime: now}, disableSSH}); err != nil {
+		t.Fatal(err)
+	}
+	if d := again.Authorize(now, who, KindForward, forward); !d.Allowed {
+		t.Fatalf("a replay restored a superseded reduction: %s", d.Reason)
+	}
+	// feed_seq 0 (a version the relay loaded from its snapshot) clears nothing.
+	if err := again.ClearReductionsBefore(0); err != nil {
+		t.Fatal(err)
+	}
+	if d := again.Authorize(now, who, KindSSH, Target{GrantID: GrantOwner}); d.Allowed {
+		t.Fatal("feed_seq 0 cleared a reduction")
 	}
 	// Old sequence numbers stay dead.
-	if _, err := reopened.ApplyReductions([]Reduction{reduction}); err != nil {
+	if _, err := again.ApplyReductions([]Reduction{reduction}); err != nil {
 		t.Fatal(err)
 	}
-	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {
+	if d := again.Authorize(now, who, KindForward, forward); !d.Allowed {
 		t.Fatal("replayed reduction re-applied")
 	}
 }

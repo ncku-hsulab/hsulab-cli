@@ -132,6 +132,8 @@ type persisted struct {
 	RevocationSeq uint64                       `json:"revocationSeq"`
 	Reductions    []Reduction                  `json:"reductions,omitempty"`
 	ReductionSeq  uint64                       `json:"reductionSeq,omitempty"`
+	// ReductionsClearedBelow is the greatest Policy.feed_seq accepted: reductions with a lower seq were cleared.
+	ReductionsClearedBelow uint64 `json:"reductionsClearedBelow,omitempty"`
 }
 
 // Store is safe for concurrent use.
@@ -148,10 +150,12 @@ type Store struct {
 	removed bool
 	revSeq  uint64
 	// reductions is the overlay on top of the signed policy: the reductions the relay holds in force (ReplaceReductions
-	// after each Welcome, ApplyReductions live, ClearReductions when a live version supersedes them).
+	// after each Welcome replay, ApplyReductions live, ClearReductionsBefore when a version supersedes them).
 	reductions []Reduction
 	redSeq     uint64
-	dir        Directory
+	// clearedBelow is the greatest Policy.feed_seq accepted: a reduction with a lower seq was cleared by Connect.
+	clearedBelow uint64
+	dir          Directory
 	// systemAccount refuses system accounts for the same-name SSH default. Nil means sysaccount.IsSystem.
 	systemAccount func(string) bool
 }
@@ -230,6 +234,7 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 	s.revSeq = p.RevocationSeq
 	s.reductions = slices.Clone(p.Reductions)
 	s.redSeq = p.ReductionSeq
+	s.clearedBelow = p.ReductionsClearedBelow
 	if len(p.Envelope) > 0 {
 		// Re-verify the stored document against the signers that were allowed to sign it.
 		// A file edited on disk fails here instead of being trusted.
@@ -460,7 +465,7 @@ func (s *Store) ApplyReductions(items []Reduction) (uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range items {
-		if r.Seq <= s.redSeq {
+		if r.Seq <= s.redSeq || r.Seq < s.clearedBelow {
 			continue
 		}
 		if err := checkReduction(r); err != nil {
@@ -473,7 +478,8 @@ func (s *Store) ApplyReductions(items []Reduction) (uint64, error) {
 }
 
 // ReplaceReductions makes the overlay exactly items: the reductions the relay holds in force, which it replays after
-// every Welcome (PROTOCOL.md 12.20). A reduction Connect cleared is not among them, so it is lifted here too.
+// every Welcome (PROTOCOL.md 12.20). A reduction Connect cleared is not among them, so it is lifted here too, and one
+// a version accepted meanwhile supersedes (a lower seq than its feed_seq) is dropped.
 func (s *Store) ReplaceReductions(items []Reduction) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -481,6 +487,9 @@ func (s *Store) ReplaceReductions(items []Reduction) error {
 	for _, r := range items {
 		if err := checkReduction(r); err != nil {
 			return err
+		}
+		if r.Seq < s.clearedBelow {
+			continue
 		}
 		if !slices.ContainsFunc(next, func(o Reduction) bool { return o.Seq == r.Seq }) {
 			next = append(next, r)
@@ -491,15 +500,16 @@ func (s *Store) ReplaceReductions(items []Reduction) error {
 	return s.saveLocked()
 }
 
-// ClearReductions lifts every reduction held: a policy version the relay delivers live was accepted after all of them,
-// and Connect clears the reductions accepted before a version (PROTOCOL.md 12.20, S1: acceptance order).
-func (s *Store) ClearReductions() error {
+// ClearReductionsBefore lifts the reductions a policy version accepted at feedSeq supersedes: those with a lower seq,
+// which Connect cleared when it accepted the version (Policy.feed_seq, PROTOCOL.md 12.20 S1 and 12.26). 0 clears none.
+func (s *Store) ClearReductionsBefore(feedSeq uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.reductions) == 0 {
+	if feedSeq <= s.clearedBelow {
 		return nil
 	}
-	s.reductions = nil
+	s.clearedBelow = feedSeq
+	s.reductions = slices.DeleteFunc(s.reductions, func(r Reduction) bool { return r.Seq < feedSeq })
 	return s.saveLocked()
 }
 
@@ -509,6 +519,13 @@ func checkReduction(r Reduction) error {
 		return fmt.Errorf("unknown reduction kind %q", r.Kind)
 	}
 	return checkReductionTarget(r)
+}
+
+// Reduced reports whether an active reduction of kind covers target (see reduced).
+func (s *Store) Reduced(kind, target string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reduced(kind, target)
 }
 
 // reduced reports whether an active reduction of kind covers target ("" matches any target of
@@ -1360,22 +1377,23 @@ func findService(services []policy.Service, name string) (policy.Service, bool) 
 
 func (s *Store) saveLocked() error {
 	p := persisted{
-		Version:       1,
-		MachineID:     s.state.MachineID,
-		MachineKeyID:  s.state.MachineKeyID,
-		OwnerUserID:   s.state.OwnerUserID,
-		PolicyVersion: s.state.Version,
-		HeadHash:      s.state.HeadHash,
-		Signers:       slices.Clone(s.state.Signers),
-		PrevSigners:   slices.Clone(s.prev),
-		Envelope:      s.env,
-		Revoked:       sortedKeys(s.state.Revoked),
-		RevokedKeys:   maps.Clone(s.state.RevokedKeys),
-		DisabledUsers: sortedKeys(s.users),
-		Removed:       s.removed,
-		RevocationSeq: s.revSeq,
-		Reductions:    slices.Clone(s.reductions),
-		ReductionSeq:  s.redSeq,
+		Version:                1,
+		MachineID:              s.state.MachineID,
+		MachineKeyID:           s.state.MachineKeyID,
+		OwnerUserID:            s.state.OwnerUserID,
+		PolicyVersion:          s.state.Version,
+		HeadHash:               s.state.HeadHash,
+		Signers:                slices.Clone(s.state.Signers),
+		PrevSigners:            slices.Clone(s.prev),
+		Envelope:               s.env,
+		Revoked:                sortedKeys(s.state.Revoked),
+		RevokedKeys:            maps.Clone(s.state.RevokedKeys),
+		DisabledUsers:          sortedKeys(s.users),
+		Removed:                s.removed,
+		RevocationSeq:          s.revSeq,
+		Reductions:             slices.Clone(s.reductions),
+		ReductionSeq:           s.redSeq,
+		ReductionsClearedBelow: s.clearedBelow,
 	}
 	if s.state.MachineKey.Public != nil {
 		p.MachinePublicKey = policy.EncodeBase64URL(s.state.MachineKey.Public)
