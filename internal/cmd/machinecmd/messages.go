@@ -29,13 +29,9 @@ var msg = i18n.Register("machinecmd", i18n.Catalog{
 	"adm_state_applied":     {En: "applied", Zh: "已生效"},
 	"adm_state_sent":        {En: "sent; the machine has not confirmed it yet", Zh: "已送出，設備尚未確認"},
 	"adm_state_offline":     {En: "sent; applies when the machine is back online", Zh: "已送出，設備上線後生效"},
-	// admins.go
-	"label_admin_ssh":     {En: "Administrators log in as", Zh: "管理員登入帳號"},
-	"label_admin_tunnel":  {En: "Administrators reach services", Zh: "管理員可連服務"},
-	"admins_none":         {En: "none", Zh: "無"},
-	"yes_label":           {En: "yes", Zh: "是"},
-	"no_label":            {En: "no", Zh: "否"},
-	"confirm_admins":      {En: "Every current Portal administrator will be able to reach %s: log in as %s; services: %s. Sign?", Zh: "所有目前的 Portal 管理員都能連到 %s：登入帳號 %s；連服務：%s。要簽署嗎？"},
+	"admins_none":           {En: "none", Zh: "無"},
+	"yes_label":             {En: "yes", Zh: "是"},
+	"no_label":              {En: "no", Zh: "否"},
 	// add.go
 	"lab_signers_missing":      {En: "Connect did not list the administrators for this lab machine; update Connect and try again", Zh: "Connect 沒有提供這台實驗室機器的管理員名單，請更新 Connect 後再試"},
 	"lab_signer_not_self":      {En: "Your device chain is not among the administrators who sign lab machines", Zh: "你的裝置鏈不在簽署實驗室機器的管理員之中"},

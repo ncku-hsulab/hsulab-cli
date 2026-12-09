@@ -98,6 +98,11 @@ func (p Preflight) Run(ctx context.Context, host, login string) (rep MachineRepo
 		add(resolveFailure(name, err))
 		return rep, Machine{}
 	}
+	// Every login names its account (PROTOCOL.md 12.28). Without one from ssh, the person's default login is checked.
+	if accounts := m.LoginAccounts(); login == "" && len(accounts) > 0 {
+		login = accounts[0]
+		rep.Login = login
+	}
 	// A Portal certificate works only through a tunnel of the device it is bound to, and hsulabd's machine key gets
 	// no grants: with a device key this computer opens its own tunnel. hsulabd carries the logins of a computer that
 	// has none (the person's own keys, on machines they own or administer).
@@ -328,6 +333,8 @@ func (p Preflight) certificate(ctx context.Context, host, login string, m Machin
 	var err error
 	stored := p.Keys.StoredCert(host, login, now)
 	switch {
+	case login == "":
+		res = CertResult{Outcome: OutcomeNotOffered, Code: "no_principals"}
 	case p.Fix:
 		res, err = EnsureFor(ctx, p.Remote, p.Keys, m, host, login, now)
 	case stored != nil:

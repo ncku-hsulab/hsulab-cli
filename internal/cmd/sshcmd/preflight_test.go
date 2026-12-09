@@ -184,11 +184,11 @@ func TestPreflightHostKeysFailureWithPinnedKeysIsAWarning(t *testing.T) {
 	m, doc := reachable(t)
 	r := &fakeRemote{machine: m, hostKeys: doc}
 	pf := preflightFor(t, r, Local{}, true)
-	if rep, _ := pf.Run(context.Background(), gpu1, ""); !rep.Ready {
+	if rep, _ := pf.Run(context.Background(), gpu1, "alice"); !rep.Ready {
 		t.Fatalf("first run = %+v", rep)
 	}
 	r.hostKeys = nil
-	rep, _ := pf.Run(context.Background(), gpu1, "")
+	rep, _ := pf.Run(context.Background(), gpu1, "alice")
 	if c := checkNamed(rep, "host_keys"); c.State != StateWarn || !rep.Ready {
 		t.Fatalf("host keys = %+v", c)
 	}
@@ -210,7 +210,7 @@ func TestPreflightRoutes(t *testing.T) {
 	} {
 		pf := preflightFor(t, r, tc.local, false)
 		pf.Keys.Device = tc.device
-		rep, _ := pf.Run(context.Background(), gpu1, "")
+		rep, _ := pf.Run(context.Background(), gpu1, "alice")
 		if rep.Route != tc.want {
 			t.Errorf("local %+v device %q: route %q, want %q", tc.local, tc.device, rep.Route, tc.want)
 		}
@@ -218,7 +218,7 @@ func TestPreflightRoutes(t *testing.T) {
 	// This computer being offline for Connect does not stop a login to itself.
 	m.Online = false
 	r.machine = m
-	rep, _ := preflightFor(t, r, Local{MachineID: machineID, DaemonUp: true, SSHD: sshdUp}, false).Run(context.Background(), gpu1, "")
+	rep, _ := preflightFor(t, r, Local{MachineID: machineID, DaemonUp: true, SSHD: sshdUp}, false).Run(context.Background(), gpu1, "alice")
 	if !rep.Ready {
 		t.Fatalf("self while offline = %+v", rep)
 	}

@@ -301,7 +301,9 @@ func (e Env) snapshot() Report {
 	valid := 0
 	if entries, err := os.ReadDir(e.Keys().CertDir()); err == nil {
 		for _, ent := range entries {
-			if strings.HasSuffix(ent.Name(), "-cert.pub") && e.Keys().storedCertAt(filepath.Join(e.Keys().CertDir(), ent.Name()), "", e.Now()) != nil {
+			// Files are <host>-<login>-cert.pub (CertPathFor); each must carry exactly its login.
+			_, login, ok := strings.Cut(strings.TrimSuffix(ent.Name(), "-cert.pub"), HostSuffix+"-")
+			if ok && strings.HasSuffix(ent.Name(), "-cert.pub") && e.Keys().storedCertAt(filepath.Join(e.Keys().CertDir(), ent.Name()), login, e.Now()) != nil {
 				valid++
 			}
 		}

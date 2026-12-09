@@ -40,12 +40,8 @@ func (k Keys) CertPath() string { return filepath.Join(k.Dir, "id_ed25519-cert.p
 func (k Keys) CertDir() string { return filepath.Join(k.Dir, "certs") }
 
 // CertPathFor is the certificate for one SSH host and login. The managed block names it with ssh's %h and %r
-// tokens, so the file name is the host and login as ssh sees them. An empty account is the one-file-per-host name
-// that blocks written before the login was part of it still read.
+// tokens, so the file name is the host and login as ssh sees them.
 func (k Keys) CertPathFor(host, account string) string {
-	if account == "" {
-		return filepath.Join(k.CertDir(), host+"-cert.pub")
-	}
 	return filepath.Join(k.CertDir(), host+"-"+account+"-cert.pub")
 }
 
@@ -127,7 +123,7 @@ func (k Keys) storedCertAt(path, account string, now time.Time) *ssh.Certificate
 	if !ok || !now.Before(validBefore(cert)) || k.Device == "" || !strings.HasSuffix(cert.KeyId, ":"+k.Device) {
 		return nil
 	}
-	if account != "" && !slices.Equal(cert.ValidPrincipals, []string{account}) {
+	if account == "" || !slices.Equal(cert.ValidPrincipals, []string{account}) {
 		return nil
 	}
 	priv, have, err := k.Load()
@@ -212,7 +208,7 @@ func refusedCert(err error) (CertResult, error) {
 // account is the login ssh asks for (%r). With it, the certificate carries that one login, from the first source that
 // allows it (owner, a share, the administrators), and is stored under host and account (PROTOCOL.md 12.28).
 func EnsureFor(ctx context.Context, r Remote, keys Keys, m Machine, host, account string, now time.Time) (CertResult, error) {
-	if account != "" && !policy.ValidAccount(account) {
+	if !policy.ValidAccount(account) {
 		return CertResult{Outcome: OutcomeNotOffered, Code: "account_invalid"}, nil
 	}
 	if res, ok := keptCert(keys, host, account, now); ok {

@@ -515,12 +515,9 @@ func targetStages(ctx context.Context, e Env, n doctorNet, machine string, dev D
 		}
 	}
 
-	// Every tunnel is bound to the account it logs in as (PROTOCOL.md 12.28): the login ssh would use, else the first
-	// one this person may use here.
-	account := loginName
-	if accounts := m.LoginAccounts(); account == "" && len(accounts) > 0 {
-		account = accounts[0]
-	}
+	// Every tunnel is bound to the account it logs in as (PROTOCOL.md 12.28): the login ssh would use, else the
+	// person's default login (the preflight picked it).
+	account := pfRep.Login
 	var conn io.ReadWriteCloser
 	start := time.Now()
 	switch pfRep.Route {

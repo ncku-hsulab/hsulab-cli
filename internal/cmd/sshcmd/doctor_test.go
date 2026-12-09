@@ -279,6 +279,7 @@ func doctorMachine(t *testing.T, e *Env) *fakeRemote {
 	t.Helper()
 	m, doc := reachable(t)
 	m.NoiseKey = make([]byte, 32)
+	m.Login = &SSHLogin{Accounts: []string{"alice"}}
 	r := &fakeRemote{machine: m, hostKeys: doc, chained: true}
 	e.Remote, e.PortalOrigin = r, portal
 	e.Local = func(context.Context) Local { return Local{} }
