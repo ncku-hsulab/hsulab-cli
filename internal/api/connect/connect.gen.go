@@ -4938,7 +4938,8 @@ type ClientInterface interface {
 	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+	// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4954,7 +4955,8 @@ type ClientInterface interface {
 	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+	// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4968,8 +4970,8 @@ type ClientInterface interface {
 	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-	// user per hour (429 `terminal_key_limit`).
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+	// user per hour (429 `terminal_key_limit`), far above normal use.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4983,8 +4985,8 @@ type ClientInterface interface {
 	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-	// user per hour (429 `terminal_key_limit`).
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+	// user per hour (429 `terminal_key_limit`), far above normal use.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6847,7 +6849,8 @@ func (c *Client) GetSshCaPublicKey(ctx context.Context, reqEditors ...RequestEdi
 // Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 // device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 // certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6873,7 +6876,8 @@ func (c *Client) CreateSshCertificateWithBody(ctx context.Context, contentType s
 // Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 // device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 // certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -6897,8 +6901,8 @@ func (c *Client) CreateSshCertificate(ctx context.Context, body CreateSshCertifi
 // sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 // `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 // with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-// user per hour (429 `terminal_key_limit`).
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+// user per hour (429 `terminal_key_limit`), far above normal use.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6922,8 +6926,8 @@ func (c *Client) RegisterTerminalKeyWithBody(ctx context.Context, contentType st
 // sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 // `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 // with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-// user per hour (429 `terminal_key_limit`).
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+// user per hour (429 `terminal_key_limit`), far above normal use.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10940,7 +10944,8 @@ type ClientWithResponsesInterface interface {
 	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+	// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10956,7 +10961,8 @@ type ClientWithResponsesInterface interface {
 	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+	// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10970,8 +10976,8 @@ type ClientWithResponsesInterface interface {
 	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-	// user per hour (429 `terminal_key_limit`).
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+	// user per hour (429 `terminal_key_limit`), far above normal use.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10985,8 +10991,8 @@ type ClientWithResponsesInterface interface {
 	// sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 	// `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 	// with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-	// user per hour (429 `terminal_key_limit`).
+	// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+	// user per hour (429 `terminal_key_limit`), far above normal use.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -18104,7 +18110,8 @@ func (c *ClientWithResponses) GetSshCaPublicKeyWithResponse(ctx context.Context,
 // Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 // device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 // certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18126,7 +18133,8 @@ func (c *ClientWithResponses) CreateSshCertificateWithBodyWithResponse(ctx conte
 // Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
 // device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
 // certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
-// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`. At most 600
+// signings per user per hour (429 `rate_limited`), far above normal and scripted use.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18146,8 +18154,8 @@ func (c *ClientWithResponses) CreateSshCertificateWithResponse(ctx context.Conte
 // sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 // `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 // with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-// user per hour (429 `terminal_key_limit`).
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+// user per hour (429 `terminal_key_limit`), far above normal use.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18167,8 +18175,8 @@ func (c *ClientWithResponses) RegisterTerminalKeyWithBodyWithResponse(ctx contex
 // sign-in, whose stored delegation must be within 10 minutes (`session_key_stale`). `userId` is the caller,
 // `issuedAt` within 5 minutes of the clock (`issued_at_not_recent`), and the caller may SSH to `machineId`
 // with a Portal certificate (the rule of `POST /ssh/certificates`). The key is bound to the token's `sid`,
-// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 20 per
-// user per hour (429 `terminal_key_limit`).
+// fed to the relay, and opens new streams until `openUntil` (10 minutes after `issuedAt`). At most 600 per
+// user per hour (429 `terminal_key_limit`), far above normal use.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
