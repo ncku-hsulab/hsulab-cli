@@ -9,11 +9,13 @@ import (
 	"testing"
 )
 
-// v0129Block is the managed block exactly as v0.1.29 wrote it (Block with "ssh proxy" and "ssh cert").
+// v0129Block is the managed block exactly as v0.1.29 wrote it (Block with "ssh proxy" and "ssh cert", and one
+// certificate per host).
 func v0129Block(command, keyDir string) string {
 	b := Block(command, keyDir)
 	b = strings.Replace(b, " connect ssh proxy ", " ssh proxy ", 1)
-	return strings.Replace(b, " connect ssh cert ", " ssh cert ", 1)
+	b = strings.Replace(b, " connect ssh cert --ensure %h %r", " ssh cert --ensure %h", 1)
+	return strings.Replace(b, "/%h-%r-cert.pub", "/%h-cert.pub", 1)
 }
 
 func TestMigrateBlockKeepsPathAndRewritesCommands(t *testing.T) {
@@ -39,6 +41,11 @@ func TestMigrateBlockKeepsPathAndRewritesCommands(t *testing.T) {
 	got, _ = MigrateBlock(other)
 	if string(got) != Block("hsulab", keyDir) {
 		t.Fatalf("bare command block:\n%s", got)
+	}
+	// The connect form without the login (before certificates were per login) gains it.
+	unbound := strings.Replace(Block("hsulab", keyDir), "--ensure %h %r", "--ensure %h", 1)
+	if got, _ := MigrateBlock([]byte(unbound)); string(got) != Block("hsulab", keyDir) {
+		t.Fatalf("connect block without the login:\n%s", got)
 	}
 	if none, changed := MigrateBlock([]byte(user)); changed || string(none) != user {
 		t.Fatal("a config without the block was changed")

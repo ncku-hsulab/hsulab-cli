@@ -12,12 +12,15 @@ import (
 )
 
 // Releases up to v0.1.29 wrote the managed block with "hsulab ssh proxy" and "hsulab ssh cert"; those commands are
-// now "hsulab connect ssh …". The old forms end the two lines exactly like this.
+// now "hsulab connect ssh …". The old forms end the lines exactly like this. Certificates are now per host and login
+// (%r), so the cert check names the login and the certificate file carries it.
 const (
-	oldProxyTail = " ssh proxy %h %p %r"
-	newProxyTail = " connect ssh proxy %h %p %r"
-	oldCertTail  = ` ssh cert --ensure %h"`
-	newCertTail  = ` connect ssh cert --ensure %h"`
+	oldProxyTail    = " ssh proxy %h %p %r"
+	newProxyTail    = " connect ssh proxy %h %p %r"
+	oldCertTail     = ` ssh cert --ensure %h"`
+	newCertTail     = ` connect ssh cert --ensure %h %r"`
+	oldCertFileTail = "/%h-cert.pub"
+	newCertFileTail = "/%h-%r-cert.pub"
 )
 
 // MigrateBlock rewrites a managed block written for the old command names to the connect ssh forms. The executable
@@ -37,8 +40,12 @@ func MigrateBlock(config []byte) ([]byte, bool) {
 		case strings.HasPrefix(trimmed, "ProxyCommand ") && strings.HasSuffix(line, oldProxyTail) && !strings.HasSuffix(line, newProxyTail):
 			lines[i] = strings.TrimSuffix(line, oldProxyTail) + newProxyTail
 			changed = true
-		case strings.HasPrefix(trimmed, "Match ") && strings.HasSuffix(line, oldCertTail) && !strings.HasSuffix(line, newCertTail):
-			lines[i] = strings.TrimSuffix(line, oldCertTail) + newCertTail
+		case strings.HasPrefix(trimmed, "Match ") && strings.HasSuffix(line, oldCertTail):
+			// Also the connect form without the login: TrimSuffix keeps " connect" before it.
+			lines[i] = strings.TrimSuffix(strings.TrimSuffix(line, oldCertTail), " connect") + newCertTail
+			changed = true
+		case strings.HasPrefix(trimmed, "CertificateFile ") && strings.HasSuffix(line, oldCertFileTail):
+			lines[i] = strings.TrimSuffix(line, oldCertFileTail) + newCertFileTail
 			changed = true
 		}
 	}
