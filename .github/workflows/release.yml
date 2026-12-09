@@ -11,6 +11,12 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci.yml
+
   # Gate before anything is published: a real sshd login through the tunnel binding (tools/realsshd.sh), and this
   # commit's hsulabd started on the state the previous release's hsulabd wrote after enrolling (tools/daemonsmoke.sh).
   # v0.1.28 did not start on v0.1.27 state and v0.1.29 refused every certificate login; both fail here.
@@ -45,7 +51,7 @@ jobs:
         run: sh tools/daemonsmoke.sh "$PREV"
 
   release:
-    needs: daemon-smoke
+    needs: [daemon-smoke, verify]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -59,7 +65,6 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: go test ./...
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:

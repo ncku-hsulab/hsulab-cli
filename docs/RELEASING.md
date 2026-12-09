@@ -2,12 +2,13 @@
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on pull requests:
+`mise run ci` runs on Linux and Windows for pull requests, with macOS added on `main` and releases.
+It checks formatting, lint, generated contracts and commands, shell syntax, cross-platform builds and
+`go test -race ./...`. The release workflow runs the container smoke tests in its `daemon-smoke` job.
 
-- `lint`: golangci-lint (including gofumpt and goimports formatting), generated API types and the
-  command reference must match the committed contracts, and `shellcheck install.sh`.
-- `test`: `go test -race ./...` on Linux, macOS and Windows.
-- `build`: a GoReleaser snapshot build for every target.
+GitHub Actions saves `GOCACHE` and `GOMODCACHE` by OS, architecture, Go version, `go.sum` and commit.
+It falls back to the latest cache for the same dependencies, then for the same toolchain.
+Go reports reusable race-test results as `(cached)`.
 
 ## API contracts
 

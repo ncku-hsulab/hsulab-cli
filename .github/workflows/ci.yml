@@ -1,44 +1,101 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Every check lives in `mise run ci` (tools/ci.sh); this workflow only runs it on each platform. Run the same
-# command locally before pushing.
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tree: ${{ steps.standard.outputs.tree }}
+      standard: ${{ steps.standard.outputs.mode }}
+      macos: ${{ steps.macos.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: standard
+        uses: ./.github/actions/ci-gate
+        with:
+          not-docs: '^docs/commands/|^skills/|^internal/|^tools/'
+      - id: macos
+        if: github.event_name != 'pull_request'
+        uses: ./.github/actions/ci-gate
+        with:
+          kind: macos
+          not-docs: '^docs/commands/|^skills/|^internal/|^tools/'
+          force: ${{ github.ref_type == 'tag' && 'true' || 'auto' }}
+
   ci:
+    needs: gate
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+    # Keep the original check names while avoiding a macOS or Windows runner for a skip.
+    runs-on: ${{ (matrix.os == 'macos-latest' && needs.gate.outputs.macos || needs.gate.outputs.standard) == 'test' && matrix.os || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    env:
+      CI_MODE: ${{ matrix.os == 'macos-latest' && needs.gate.outputs.macos || needs.gate.outputs.standard }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: env.CI_MODE == 'test'
         with:
           persist-credentials: false
-      # Pinned mise installs Go, golangci-lint and goreleaser from mise.toml.
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # same pin as hsulab-connect
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db
+        if: env.CI_MODE == 'test'
         with:
           version: 2026.8.16
+      - id: go-cache
+        if: env.CI_MODE == 'test'
+        shell: bash
+        run: |
+          printf 'build=%s\nmod=%s\nversion=%s\n' "$(go env GOCACHE)" "$(go env GOMODCACHE)" "$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: env.CI_MODE == 'test'
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.build }}
+            ${{ steps.go-cache.outputs.mod }}
+          key: go-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-cache.outputs.version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-cache.outputs.version }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-cache.outputs.version }}-
       - run: mise run ci
+        if: env.CI_MODE == 'test'
+        shell: bash
+      - if: env.CI_MODE != 'test'
+        run: echo "See the gate job for the previous successful CI run."
 
-  build:
+  record:
+    needs: [gate, ci]
+    if: needs.gate.outputs.standard != 'reuse' || (needs.gate.outputs.macos != '' && needs.gate.outputs.macos != 'reuse')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # same pin as hsulab-connect
+          fetch-depth: 2
+      - uses: ./.github/actions/ci-record
+        if: needs.gate.outputs.standard != 'reuse'
         with:
-          version: 2026.8.16
-      - run: mise run build
+          tree: ${{ needs.gate.outputs.tree }}
+      - uses: ./.github/actions/ci-record
+        if: needs.gate.outputs.macos != '' && needs.gate.outputs.macos != 'reuse'
+        with:
+          tree: ${{ needs.gate.outputs.tree }}
+          kind: macos

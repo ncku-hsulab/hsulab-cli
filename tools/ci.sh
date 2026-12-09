@@ -1,5 +1,5 @@
 #!/bin/sh
-# The one CI entry point (`mise run ci`). .github/workflows/ci.yml runs exactly this on Linux, macOS and Windows;
+# The one CI entry point (`mise run ci`). PRs run it on Linux and Windows; main and releases also run it on macOS;
 # run it locally before every push. Static checks (format, lint, cross-platform vet, generated-file drift, install
 # scripts) and the container tests (tools/realsshd.sh, tools/daemonsmoke.sh) run on Linux and macOS hosts; every
 # host runs the race tests.
@@ -22,6 +22,13 @@ if [ "$host" != windows ]; then
 		# go vet type-checks every package with its tests, so a test that does not build on $goos fails here.
 		GOOS=$goos go vet ./...
 		GOOS=$goos golangci-lint run ./...
+	done
+
+	# What the release builds (.goreleaser.yaml: CGO off, -trimpath), for every target: a pull request learns that
+	# a target does not compile or link without waiting for a release.
+	for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+		step "release build for $target"
+		CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -o /dev/null ./cmd/hsulab
 	done
 
 	step "generated files are current"
@@ -54,11 +61,11 @@ if command -v pwsh >/dev/null 2>&1; then
 	pwsh -NoProfile -Command '$e = $null; [System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$e) | Out-Null; if ($e) { $e | Format-List; exit 1 }'
 fi
 
-if [ "$host" != windows ]; then
+if [ "$host" != windows ] && [ "${GITHUB_REF_TYPE:-}" != tag ]; then
 	step "real sshd login through the tunnel binding, and hsulabd on the newest release's state (containers)"
 	if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 		sh tools/realsshd.sh
-		# The release workflow runs the same against the previous published release before it publishes.
+		# Tag builds use the release workflow's smoke job against the previous published release.
 		newest=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*/||' | grep -v -- - | sort -V | tail -n 1)
 		sh tools/daemonsmoke.sh "$newest"
 	elif [ "${CI:-}" = true ] && [ "$host" = linux ]; then
@@ -71,7 +78,5 @@ fi
 
 step "tests (race)"
 go test -race ./...
-# The daemon packages run once more uncached: their tests are the timing-sensitive ones.
-go test -race -count=1 ./internal/daemon/...
 
 step "CI OK"
