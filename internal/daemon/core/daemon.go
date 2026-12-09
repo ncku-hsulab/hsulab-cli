@@ -500,11 +500,7 @@ func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) 
 	var signed []policy.Envelope
 	devices := 0
 	for _, it := range batch.Items {
-		items = append(items, policystore.Revocation{
-			Seq: it.Seq, Kind: it.Kind, GrantID: it.GrantId, SubjectID: it.SubjectId,
-			RevokedAtChainSeq: it.RevokedAtChainSeq,
-			RevokedAtHeadHash: it.RevokedAtHeadHash,
-		})
+		items = append(items, policystore.Revocation{Seq: it.Seq, Kind: it.Kind, GrantID: it.GrantId, SubjectID: it.SubjectId})
 		if it.Kind != "device_key" {
 			continue
 		}
@@ -535,18 +531,15 @@ func (d *Daemon) noteUnsignedRevocation(it *controlv1.Revocation) {
 	}
 }
 
-// resolveRevocations resolves the device-key revocations from the directory (its held snapshot and persisted positions,
-// with the given relay documents) and applies the result to the policy store. The pinned chains are the policy's current
-// and previous signers.
+// resolveRevocations verifies the device-key revocation documents (the held snapshot's and the given relay documents)
+// with the directory and records those that count in the policy store's revocation table. The pinned chains are the
+// policy's current and previous signers.
 func (d *Daemon) resolveRevocations(signed []policy.Envelope) error {
 	if d.deps.Directory == nil {
 		return errors.New("device-key revocations need the directory")
 	}
-	positions, err := d.deps.Directory.ResolveRevocations(signed, d.deps.Policy.PinnedSigners())
-	if err != nil {
-		return err
-	}
-	return d.deps.Policy.ApplyDeviceKeyRevocations(positions)
+	docs := d.deps.Directory.VerifyRevocations(signed, d.deps.Policy.PinnedSigners(), d.deps.Policy.RevokedKeys())
+	return d.deps.Policy.ApplyDeviceKeyRevocations(docs)
 }
 
 // handle applies one relay message. It returns done when the session must end.

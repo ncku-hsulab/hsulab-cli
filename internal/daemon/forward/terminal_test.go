@@ -303,7 +303,7 @@ func TestTerminalStreamLifetime(t *testing.T) {
 			term := newFxTerminal(t, w.owner, now)
 			conn, m := open(t, w, term, &fakeClock{now: now})
 			id := map[string]string{"terminal": term.keyID, "passkey": term.passkey.ID}[which]
-			if err := w.targetStore.ApplyDeviceKeyRevocations(map[string]policy.RevokedKey{id: {}}); err != nil {
+			if err := w.targetStore.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: id}}); err != nil {
 				t.Fatal(err)
 			}
 			m.Recheck()

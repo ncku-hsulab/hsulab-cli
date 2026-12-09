@@ -87,13 +87,6 @@ type Revocation struct {
 	Kind      string // grant | device_key | user_disabled | machine_removed
 	GrantID   string
 	SubjectID string
-	// RevokedAtChainSeq is the chain length at revocation of a device_key item. ApplyRevocations ignores it: a relay
-	// position is not trusted, so device-key positions are applied only from ApplyDeviceKeyRevocations, after the
-	// directory has verified them.
-	RevokedAtChainSeq uint64
-	// RevokedAtHeadHash is the canonical chain head at that length (control.proto Revocation field 6). A proof
-	// that carries a link signed by the key must replay through this head (protocol v0.2.0).
-	RevokedAtHeadHash string
 }
 
 // Reduction is one unsigned reduction from the owner, admin or signer (PROTOCOL U1-U4). Kind is
@@ -129,15 +122,14 @@ type persisted struct {
 	PrevSigners   []policy.SignerChain `json:"prevSigners"`
 	Envelope      []byte               `json:"envelope,omitempty"`
 	Revoked       []string             `json:"revokedGrants"`
-	RevokedKeys   []string             `json:"revokedDeviceKeys"`
-	// RevokedKeySeq maps each revoked device key to its revocation position (policy.MachineState). Files written
-	// before protocol v0.2.0 hold a bare chain length; loadRevokedKeys reads those with an empty head hash.
-	RevokedKeySeq map[string]json.RawMessage `json:"revokedDeviceKeySeq,omitempty"`
-	DisabledUsers []string                   `json:"disabledUsers"`
-	Removed       bool                       `json:"removed"`
-	RevocationSeq uint64                     `json:"revocationSeq"`
-	Reductions    []Reduction                `json:"reductions,omitempty"`
-	ReductionSeq  uint64                     `json:"reductionSeq,omitempty"`
+	// RevokedKeys is the one revocation table of this daemon: each revoked device key with its position
+	// (policy.MachineState.RevokedKeys). See ApplyDeviceKeyRevocations.
+	RevokedKeys   map[string]policy.RevokedKey `json:"revokedDeviceKeys,omitempty"`
+	DisabledUsers []string                     `json:"disabledUsers"`
+	Removed       bool                         `json:"removed"`
+	RevocationSeq uint64                       `json:"revocationSeq"`
+	Reductions    []Reduction                  `json:"reductions,omitempty"`
+	ReductionSeq  uint64                       `json:"reductionSeq,omitempty"`
 }
 
 // Store is safe for concurrent use.
@@ -150,7 +142,6 @@ type Store struct {
 	prev    []policy.SignerChain
 	doc     *policy.MachinePolicy
 	env     []byte
-	revKeys map[string]struct{}
 	users   map[string]struct{}
 	removed bool
 	revSeq  uint64
@@ -170,7 +161,7 @@ var ErrNoPolicy = errors.New("no machine policy accepted yet")
 // chains when the file does not exist. machineKeyID is this machine's own key ID (genesis
 // machineKeyId). The genesis signers are pinned by enrollment.
 func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v policy.Verifier) (*Store, error) {
-	s := &Store{path: path, verifier: v, revKeys: map[string]struct{}{}, users: map[string]struct{}{}}
+	s := &Store{path: path, verifier: v, users: map[string]struct{}{}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		s.state = policy.NewMachineState(machineID, machineKeyID, genesis)
@@ -227,13 +218,8 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 	for _, id := range p.Revoked {
 		s.state.Revoked[id] = struct{}{}
 	}
-	positions, err := loadRevokedKeys(p.RevokedKeySeq)
-	if err != nil {
-		return nil, fmt.Errorf("decode %s: %w", path, err)
-	}
-	for _, id := range p.RevokedKeys {
-		s.revKeys[id] = struct{}{}
-		s.state.RevokedKeys[id] = positions[id]
+	for id, at := range p.RevokedKeys {
+		s.state.RevokedKeys[id] = at
 	}
 	for _, id := range p.DisabledUsers {
 		s.users[id] = struct{}{}
@@ -518,7 +504,7 @@ func (s *Store) MachineState() policy.MachineState {
 func (s *Store) RevokedDeviceKeys() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return sortedKeys(s.revKeys)
+	return sortedKeys(s.state.RevokedKeys)
 }
 
 // PortalCertDisabled reports whether the overlay turns Portal-certificate logins off (disable_portal_cert).
@@ -601,7 +587,7 @@ func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target
 	if _, ok := s.users[req.UserID]; ok && req.UserID != "" {
 		return deny("user_disabled")
 	}
-	if _, ok := s.revKeys[req.DeviceKeyID]; ok && req.DeviceKeyID != "" {
+	if _, ok := s.state.RevokedKeys[req.DeviceKeyID]; ok && req.DeviceKeyID != "" {
 		return deny("device_key_revoked")
 	}
 	doc := s.doc
@@ -924,13 +910,18 @@ func adminRule(dir Directory, userID, rootKeyID string) bool {
 func (s *Store) Admins() ([]policy.SignerChain, time.Time) {
 	s.mu.Lock()
 	dir := s.dir
+	revoked := maps.Clone(s.state.RevokedKeys)
 	s.mu.Unlock()
 	if ac, ok := dir.(adminChainLister); ok {
 		chains, until, ok := ac.AdminChains()
 		if !ok {
 			return nil, time.Time{}
 		}
-		return chains, until
+		// A revoked chain root loses the administrator rule at once (H-8).
+		return slices.DeleteFunc(chains, func(sc policy.SignerChain) bool {
+			_, bad := revoked[sc.RootKeyID]
+			return bad
+		}), until
 	}
 	al, ok := dir.(adminLister)
 	if !ok {
@@ -947,30 +938,50 @@ func (s *Store) Admins() ([]policy.SignerChain, time.Time) {
 	return chains, until
 }
 
-// IsAdmin reports whether the chain userID / rootKeyID is an administrator now (the rule of adminRule).
+// IsAdmin reports whether the chain userID / rootKeyID is an administrator now (isAdminLocked).
 func (s *Store) IsAdmin(userID, rootKeyID string) bool {
 	s.mu.Lock()
-	dir := s.dir
-	s.mu.Unlock()
-	if dir == nil {
-		return false
-	}
-	return adminRule(dir, userID, rootKeyID)
+	defer s.mu.Unlock()
+	return s.isAdminLocked(userID, rootKeyID)
 }
 
-// ApplyDeviceKeyRevocations records device-key revocation positions the directory has resolved
-// (policy.Verifier.ResolveRevocations: signed documents, or unsigned positions it persisted). A key keeps the lower
-// position: an input can lower a recorded position but never raise it. It saves the state when a position changed.
-func (s *Store) ApplyDeviceKeyRevocations(positions map[string]policy.RevokedKey) error {
+// isAdminLocked is the administrator rule of adminRule for a chain whose root this daemon has not revoked: a revoked
+// chain root loses the administrator rule at once (H-8). The caller holds s.mu.
+func (s *Store) isAdminLocked(userID, rootKeyID string) bool {
+	if s.dir == nil {
+		return false
+	}
+	if _, revoked := s.state.RevokedKeys[rootKeyID]; revoked {
+		return false
+	}
+	return adminRule(s.dir, userID, rootKeyID)
+}
+
+// ConflictHead is the head recorded for a device key that verified revocations name with two different heads at one chain
+// length. An empty head matches no chain, so every link the key signed up to that length is refused, on every fork: the
+// daemon cannot tell which head is canonical, so it trusts neither.
+const ConflictHead = ""
+
+// ApplyDeviceKeyRevocations records verified key revocations (directory.Cache.VerifyRevocations) in the one revocation
+// table of this daemon, which is persisted with the policy state. Each key keeps one position by one rule:
+//   - the first position seen for a key is recorded;
+//   - a position with the same chain length and a different head, or any position of a key already in conflict, means
+//     refuse: the key is recorded at the lower length with ConflictHead;
+//   - otherwise the lower chain length is kept, so an input can lower a position but never raise it.
+//
+// The state is saved when a position changed.
+func (s *Store) ApplyDeviceKeyRevocations(docs []policy.KeyRevocation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	changed := false
-	for id, at := range positions {
-		if cur, ok := s.state.RevokedKeys[id]; ok && !lowerPosition(at, cur) {
+	for _, d := range docs {
+		at := policy.RevokedKey{ChainSeq: d.RevokedAtChainSeq, HeadHash: d.RevokedAtHeadHash}
+		cur, ok := s.state.RevokedKeys[d.KeyID]
+		next := mergeRevocation(cur, ok, at)
+		if ok && next == cur {
 			continue
 		}
-		s.revKeys[id] = struct{}{}
-		s.state = s.state.WithDeviceKeyRevocation(id, at)
+		s.state = s.state.WithDeviceKeyRevocation(d.KeyID, next)
 		changed = true
 	}
 	if !changed {
@@ -979,10 +990,25 @@ func (s *Store) ApplyDeviceKeyRevocations(positions map[string]policy.RevokedKey
 	return s.saveLocked()
 }
 
-// lowerPosition reports whether a is an earlier revocation position than b: the shorter chain, or on a tie the smaller
-// head. It matches the minimum rule of policy.ResolveRevocations.
-func lowerPosition(a, b policy.RevokedKey) bool {
-	return a.ChainSeq < b.ChainSeq || (a.ChainSeq == b.ChainSeq && a.HeadHash < b.HeadHash)
+// mergeRevocation is the rule of ApplyDeviceKeyRevocations for one key: cur is the recorded position (held reports
+// whether there is one) and at the new one.
+func mergeRevocation(cur policy.RevokedKey, held bool, at policy.RevokedKey) policy.RevokedKey {
+	switch {
+	case !held:
+		return at
+	case cur.HeadHash == ConflictHead || (cur.ChainSeq == at.ChainSeq && cur.HeadHash != at.HeadHash):
+		return policy.RevokedKey{ChainSeq: min(cur.ChainSeq, at.ChainSeq), HeadHash: ConflictHead}
+	case at.ChainSeq < cur.ChainSeq:
+		return at
+	}
+	return cur
+}
+
+// RevokedKeys returns a copy of the revocation table: each revoked device key with its position.
+func (s *Store) RevokedKeys() map[string]policy.RevokedKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.state.RevokedKeys)
 }
 
 // PinnedSigners returns the chains pinned by the verified machine policy: the current signers and the previous
@@ -1105,7 +1131,7 @@ func (s *Store) TerminalKeyLive(now time.Time, key policy.TerminalKey) error {
 // key is revoked. The reason is a stable code.
 func (s *Store) terminalRevokedLocked(key policy.TerminalKey) error {
 	for _, id := range []string{key.Key.ID, key.SignerKeyID, key.DelegationKeyID} {
-		if _, bad := s.revKeys[id]; bad && id != "" {
+		if _, bad := s.state.RevokedKeys[id]; bad && id != "" {
 			return errors.New("terminal_key_revoked")
 		}
 	}
@@ -1226,9 +1252,7 @@ func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 		}
 	}
 	// Administrator status is the one rule (adminRule): it binds the chain root.
-	if s.dir != nil {
-		req.Admin = adminRule(s.dir, req.UserID, root)
-	}
+	req.Admin = s.isAdminLocked(req.UserID, root)
 	// A lab machine has no personal owner: a pinned signer keeps owner rights only while Portal's
 	// verified directory still lists them as an administrator (fails closed without a fresh snapshot).
 	if s.doc.Kind == KindLabMachine && !req.Admin {
@@ -1300,7 +1324,7 @@ func (s *Store) anchorTargetLocked(g policy.MachinePolicy) error {
 				return nil
 			}
 		}
-		if lab && adminRule(s.dir, sc.UserID, sc.RootKeyID) {
+		if lab && s.isAdminLocked(sc.UserID, sc.RootKeyID) {
 			return nil
 		}
 	}
@@ -1353,8 +1377,7 @@ func (s *Store) saveLocked() error {
 		PrevSigners:   slices.Clone(s.prev),
 		Envelope:      s.env,
 		Revoked:       sortedKeys(s.state.Revoked),
-		RevokedKeys:   sortedKeys(s.revKeys),
-		RevokedKeySeq: revokedKeysJSON(s.state.RevokedKeys),
+		RevokedKeys:   maps.Clone(s.state.RevokedKeys),
 		DisabledUsers: sortedKeys(s.users),
 		Removed:       s.removed,
 		RevocationSeq: s.revSeq,
@@ -1414,38 +1437,6 @@ func checkReductionTarget(r Reduction) error {
 		}
 	}
 	return nil
-}
-
-// loadRevokedKeys reads the stored revocation positions. A bare number is the pre-v0.2.0 form: the chain length
-// without a head hash, which can never be proven canonical, so a fork signed by that key stays refused.
-func loadRevokedKeys(raw map[string]json.RawMessage) (map[string]policy.RevokedKey, error) {
-	out := make(map[string]policy.RevokedKey, len(raw))
-	for id, msg := range raw {
-		var seq uint64
-		if err := json.Unmarshal(msg, &seq); err == nil {
-			out[id] = policy.RevokedKey{ChainSeq: seq}
-			continue
-		}
-		var at policy.RevokedKey
-		if err := json.Unmarshal(msg, &at); err != nil {
-			return nil, fmt.Errorf("revoked key %s: %w", id, err)
-		}
-		out[id] = at
-	}
-	return out, nil
-}
-
-// revokedKeysJSON encodes the revocation positions for the state file.
-func revokedKeysJSON(keys map[string]policy.RevokedKey) map[string]json.RawMessage {
-	out := make(map[string]json.RawMessage, len(keys))
-	for id, at := range keys {
-		raw, err := json.Marshal(at)
-		if err != nil {
-			continue
-		}
-		out[id] = raw
-	}
-	return out
 }
 
 // storedKind reads the kind of the machine-policy version held in a persisted envelope.

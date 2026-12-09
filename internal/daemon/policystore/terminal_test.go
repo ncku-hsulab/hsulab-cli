@@ -186,7 +186,7 @@ func (f terminalFixture) bySession(t *testing.T, k browserKey, session softSessi
 
 func (f terminalFixture) revoke(t *testing.T, keyID string) {
 	t.Helper()
-	if err := f.st.ApplyDeviceKeyRevocations(map[string]policy.RevokedKey{keyID: {}}); err != nil {
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: keyID}}); err != nil {
 		t.Fatal(err)
 	}
 }

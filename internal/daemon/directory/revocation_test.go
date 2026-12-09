@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,18 +103,25 @@ func putSnapshot(t *testing.T, c *Cache, snap Snapshot) {
 	}
 }
 
-func TestSignedRevocationsLowerWins(t *testing.T) {
+// positions returns the position each document names, keyed by key, as a list per key.
+func positions(docs []policy.KeyRevocation) map[string][]policy.RevokedKey {
+	out := map[string][]policy.RevokedKey{}
+	for _, d := range docs {
+		out[d.KeyID] = append(out[d.KeyID], policy.RevokedKey{ChainSeq: d.RevokedAtChainSeq, HeadHash: d.RevokedAtHeadHash})
+	}
+	return out
+}
+
+// Every verified document is returned, two for one key included; the policy store keeps the lower one.
+func TestVerifiedRevocationsAllReturned(t *testing.T) {
 	v := loadRevocationVectors(t)
 	set := v.set(t, lowerWinsSet)
 	c, _ := revocationCache(t, "")
 	putSnapshot(t, c, adminSnapshot(v, 1))
-	got, err := c.ResolveRevocations(set.Revocations, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := positions(c.VerifyRevocations(set.Revocations, v.UserPins, nil))
 	for id, want := range set.Expect.ChainRevoked {
-		if g := got[id]; g != want {
-			t.Fatalf("position of %s = %+v, want %+v", id, g, want)
+		if len(got[id]) != 2 || !slices.Contains(got[id], want) {
+			t.Fatalf("positions of %s = %+v, want both documents with %+v", id, got[id], want)
 		}
 	}
 }
@@ -128,32 +136,35 @@ func TestAdminRevocationNeedsDirectoryAdministrator(t *testing.T) {
 		snap.Users[i].Admin = false
 	}
 	putSnapshot(t, c, snap)
-	got, err := c.ResolveRevocations(set.Revocations, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
+	if got := c.VerifyRevocations(set.Revocations, v.UserPins, nil); len(got) != 0 {
 		t.Fatalf("administrator revocations counted without a directory administrator: %+v", got)
+	}
+	// Without any snapshot there are no administrators either.
+	empty, _ := revocationCache(t, "")
+	if got := empty.VerifyRevocations(set.Revocations, v.UserPins, nil); len(got) != 0 {
+		t.Fatalf("administrator revocations counted without a snapshot: %+v", got)
 	}
 }
 
-// A self-path revocation by a key that is itself revoked at or before its position does not count.
+// A self-path revocation by a key that is itself revoked at or before its position does not count, whether the
+// signer's revocation comes in the same batch or from the daemon's table.
 func TestRevokedSignerDocumentRefused(t *testing.T) {
 	v := loadRevocationVectors(t)
 	set := v.set(t, signerSet)
 	c, _ := revocationCache(t, "")
 	putSnapshot(t, c, adminSnapshot(v, 1))
-	got, err := c.ResolveRevocations(set.Revocations, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := positions(c.VerifyRevocations(set.Revocations, v.UserPins, nil))
 	if len(got) != len(set.Expect.ChainRevoked) {
 		t.Fatalf("revoked = %+v, want %+v", got, set.Expect.ChainRevoked)
 	}
 	for id, want := range set.Expect.ChainRevoked {
-		if got[id] != want {
+		if len(got[id]) != 1 || got[id][0] != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
 		}
+	}
+	held := set.Expect.ChainRevoked
+	if got := c.VerifyRevocations(set.Revocations[1:], v.UserPins, held); len(got) != 0 {
+		t.Fatalf("a document by a key the table revokes counted: %+v", got)
 	}
 }
 
@@ -163,19 +174,12 @@ func TestForgedSignedRevocationIgnored(t *testing.T) {
 	set := v.set(t, forgedSet)
 	c, _ := revocationCache(t, "")
 	putSnapshot(t, c, adminSnapshot(v, 1))
-	got, err := c.ResolveRevocations(set.Revocations[:1], v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
+	if got := c.VerifyRevocations(set.Revocations[:1], v.UserPins, nil); len(got) != 0 {
 		t.Fatalf("a forged document revoked a key: %+v", got)
 	}
-	got, err = c.ResolveRevocations(set.Revocations, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := positions(c.VerifyRevocations(set.Revocations, v.UserPins, nil))
 	for id, want := range set.Expect.ChainRevoked {
-		if got[id] != want {
+		if len(got[id]) != 1 || got[id][0] != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
 		}
 	}
@@ -195,12 +199,8 @@ func TestUnsignedRevocationsIgnored(t *testing.T) {
 	putSnapshot(t, c, snap)
 	snap.Generation = 2
 	putSnapshot(t, c, snap)
-	got, err := c.ResolveRevocations(nil, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, revoked := got[key]; revoked {
-		t.Fatal("an unsigned snapshot entry revoked the key")
+	if got := c.VerifyRevocations(nil, v.UserPins, nil); len(got) != 0 {
+		t.Fatalf("an unsigned snapshot entry revoked a key: %+v", got)
 	}
 	if n := strings.Count(log.String(), "revocation ignored"); n != 1 {
 		t.Fatalf("unsigned entry logged %d times, want once: %s", n, log.String())
@@ -210,19 +210,14 @@ func TestUnsignedRevocationsIgnored(t *testing.T) {
 // A signed document in Portal's snapshot counts, with no relay batch needed.
 func TestSnapshotSignedRevocationCounts(t *testing.T) {
 	v := loadRevocationVectors(t)
-	set := v.set(t, lowerWinsSet)
+	set := v.set(t, forgedSet)
 	c, _ := revocationCache(t, "")
 	snap := adminSnapshot(v, 1)
-	for i := range set.Revocations {
-		snap.Revocations = append(snap.Revocations, SnapshotRevocation{Envelope: &set.Revocations[i]})
-	}
+	snap.Revocations = []SnapshotRevocation{{Envelope: &set.Revocations[1]}}
 	putSnapshot(t, c, snap)
-	got, err := c.ResolveRevocations(nil, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := positions(c.VerifyRevocations(nil, v.UserPins, nil))
 	for id, want := range set.Expect.ChainRevoked {
-		if got[id] != want {
+		if len(got[id]) != 1 || got[id][0] != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
 		}
 	}

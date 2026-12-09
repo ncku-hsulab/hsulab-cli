@@ -64,7 +64,7 @@ func TestRevokedRootDropsOwnerEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	rootKey := doc.Signers[0].RootKeyID
-	if err := w.store.ApplyDeviceKeyRevocations(map[string]policy.RevokedKey{rootKey: {ChainSeq: 0, HeadHash: ""}}); err != nil {
+	if err := w.store.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: rootKey}}); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := BuildIndex(w.store, now)

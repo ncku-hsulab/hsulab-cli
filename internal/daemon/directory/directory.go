@@ -550,7 +550,7 @@ func (k *KeySet) saveLocked() error {
 
 // Cache keeps the latest verified snapshot for CacheTTL, counted from its issuedAt. It implements
 // policystore.Directory. With a path it also keeps, on disk, the watermark (the highest accepted generation and its
-// issuedAt) and the device-key revocation positions it has resolved.
+// issuedAt).
 type Cache struct {
 	mu   sync.Mutex
 	now  func() time.Time
@@ -567,10 +567,6 @@ type Cache struct {
 	log      *slog.Logger
 	// snapSigned are the verified-candidate documents of the held snapshot (see SnapshotRevocation).
 	snapSigned []policy.Envelope
-	// revs holds, per device key, the lowest position any verified document established. Only lowered.
-	revs map[string]policy.RevokedKey
-	// conflicts maps a device key to the chain length at which its verified documents disagree about the head.
-	conflicts map[string]uint64
 	// warned records the unsigned revocations already logged (see NoteUnsigned).
 	warned map[string]bool
 }
@@ -582,14 +578,10 @@ type watermark struct {
 	set        bool
 }
 
-// watermarkFile is the directory state on disk, kept root-only. Revocations are the lowest positions.
+// watermarkFile is the directory state on disk, kept root-only.
 type watermarkFile struct {
 	Generation uint64 `json:"generation"`
 	IssuedAt   string `json:"issuedAt"`
-	// Revocations maps each revoked device key to its lowest verified position (policy.RevokedKey).
-	Revocations map[string]policy.RevokedKey `json:"revocations,omitempty"`
-	// RevocationConflicts maps a device key to the chain length its verified documents disagree on (see ConflictHead).
-	RevocationConflicts map[string]uint64 `json:"revocationConflicts,omitempty"`
 }
 
 // SetVerifier sets the verifier the key revocation documents are checked with, and the logger. It must be called
@@ -605,7 +597,7 @@ func NewCache(now func() time.Time) *Cache {
 	if now == nil {
 		now = time.Now
 	}
-	return &Cache{now: now, revs: map[string]policy.RevokedKey{}}
+	return &Cache{now: now}
 }
 
 // OpenCache returns a cache whose state is kept at path. A missing file is an empty state; a file that does not decode
@@ -629,18 +621,6 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 		return nil, fmt.Errorf("directory: decode %s: issuedAt: %w", path, err)
 	}
 	c.mark = watermark{generation: f.Generation, issued: issued, set: true}
-	for id, at := range f.Revocations {
-		if at.ChainSeq < 1 || at.HeadHash == "" {
-			return nil, fmt.Errorf("directory: decode %s: revocation of %s has no position", path, id)
-		}
-		c.revs[id] = at
-	}
-	for id, n := range f.RevocationConflicts {
-		if n < 1 {
-			return nil, fmt.Errorf("directory: decode %s: conflict of %s has no chain length", path, id)
-		}
-	}
-	c.conflicts = f.RevocationConflicts
 	return c, nil
 }
 
@@ -676,7 +656,7 @@ func (c *Cache) Put(s Snapshot) error {
 	}
 	next := watermark{generation: s.Generation, issued: issued, set: true}
 	if c.path != "" {
-		if err := c.saveLocked(next, c.revs, c.conflicts); err != nil {
+		if err := c.saveLocked(next); err != nil {
 			return err
 		}
 	}
@@ -709,14 +689,8 @@ func (c *Cache) Fresh() bool {
 }
 
 // saveLocked writes the whole directory state to the watermark file. The caller holds c.mu.
-func (c *Cache) saveLocked(w watermark, revs map[string]policy.RevokedKey, conflicts map[string]uint64) error {
+func (c *Cache) saveLocked(w watermark) error {
 	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}
-	if len(revs) > 0 {
-		f.Revocations = revs
-	}
-	if len(conflicts) > 0 {
-		f.RevocationConflicts = conflicts
-	}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
@@ -899,7 +873,8 @@ func (c *Cache) freshLocked() bool {
 
 // adminChainsLocked lists the administrators of the held snapshot, fresh or not, each with the chain root they must
 // sign and log in through: an ACTIVE account that Portal flags as administrator, is not automation, and whose current
-// chain root (chainRoots) is one of its signing Passkeys and is not revoked. The caller holds c.mu.
+// chain root (chainRoots) is one of its signing Passkeys. The policy store drops a root it has revoked. The caller
+// holds c.mu.
 func (c *Cache) adminChainsLocked() []policy.SignerChain {
 	if !c.have {
 		return nil
@@ -910,7 +885,7 @@ func (c *Cache) adminChainsLocked() []policy.SignerChain {
 			continue
 		}
 		root, ok := c.chainRootLocked(u.ID)
-		if !ok || !slices.Contains(u.PasskeyKeyIDs, root) || c.revokedLocked(root) {
+		if !ok || !slices.Contains(u.PasskeyKeyIDs, root) {
 			continue
 		}
 		out = append(out, policy.SignerChain{UserID: u.ID, RootKeyID: root})
@@ -938,14 +913,4 @@ func (c *Cache) AdminChains() ([]policy.SignerChain, time.Time, bool) {
 		return nil, time.Time{}, false
 	}
 	return c.adminChainsLocked(), c.at.Add(CacheTTL), true
-}
-
-// revokedLocked reports whether a verified revocation (or a conflict) covers the device key keyID at any chain length. A
-// revoked administrator root loses the administrator rule at once (H-8). The caller holds c.mu.
-func (c *Cache) revokedLocked(keyID string) bool {
-	if _, ok := c.revs[keyID]; ok {
-		return true
-	}
-	_, ok := c.conflicts[keyID]
-	return ok
 }
