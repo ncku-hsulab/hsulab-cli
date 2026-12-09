@@ -164,6 +164,30 @@ func (e AccountRemovalStatusStatus) Valid() bool {
 	}
 }
 
+// Defines values for AdminRosterListUnsignedRevocationsReason.
+const (
+	Carried   AdminRosterListUnsignedRevocationsReason = "carried"
+	Directory AdminRosterListUnsignedRevocationsReason = "directory"
+	Legacy    AdminRosterListUnsignedRevocationsReason = "legacy"
+	Reset     AdminRosterListUnsignedRevocationsReason = "reset"
+)
+
+// Valid indicates whether the value is a known member of the AdminRosterListUnsignedRevocationsReason enum.
+func (e AdminRosterListUnsignedRevocationsReason) Valid() bool {
+	switch e {
+	case Carried:
+		return true
+	case Directory:
+		return true
+	case Legacy:
+		return true
+	case Reset:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApproveEnrollmentRequestKind.
 const (
 	ApproveEnrollmentRequestKindLAB      ApproveEnrollmentRequestKind = "LAB"
@@ -1193,6 +1217,21 @@ func (e SigningRequestDecisionStatus) Valid() bool {
 	}
 }
 
+// Defines values for SubmitUnsignedRevocation201JSONResponseBodySigned.
+const (
+	SubmitUnsignedRevocation201JSONResponseBodySignedTrue SubmitUnsignedRevocation201JSONResponseBodySigned = true
+)
+
+// Valid indicates whether the value is a known member of the SubmitUnsignedRevocation201JSONResponseBodySigned enum.
+func (e SubmitUnsignedRevocation201JSONResponseBodySigned) Valid() bool {
+	switch e {
+	case SubmitUnsignedRevocation201JSONResponseBodySignedTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreatePendingDeviceLinkJSONBodyKind.
 const (
 	CreatePendingDeviceLinkJSONBodyKindCLI     CreatePendingDeviceLinkJSONBodyKind = "CLI"
@@ -1694,8 +1733,52 @@ type AdminRosterList struct {
 	// Current Null when no roster has been stored yet.
 	Current *AdminRosterCurrent `json:"current"`
 
+	// Pending The version waiting for co-signatures, or null. For a roster administrator it carries their own chain proof (chains) to co-sign with.
+	Pending *AdminRosterPending `json:"pending"`
+
+	// PendingRevokedSigners Revoked keys of a current or past administrator that the current version does not list yet.
+	PendingRevokedSigners []map[string]any `json:"pendingRevokedSigners"`
+
+	// RevokedSigners The current version's revokedSigners (cumulative, sorted by keyId).
+	RevokedSigners []map[string]any `json:"revokedSigners"`
+
+	// UnsignedRevocations Revocations with no signed document (legacy rows, and system paths before C-2). They are not delivered to daemons or Portal until a signed document exists. Each lists the position and head to sign for.
+	UnsignedRevocations []struct {
+		// Chains Chain proofs for the envelope: the revoked key's generation, and the caller's own chain when the caller is a roster administrator.
+		Chains *[]ChainProof `json:"chains,omitempty"`
+
+		// Document Document template at this row's position (hsulab.key-revocation/1 payload fields, IssuedAt set to now). Sign it, then submit the envelope.
+		Document          *map[string]any                          `json:"document,omitempty"`
+		KeyId             string                                   `json:"keyId"`
+		Reason            AdminRosterListUnsignedRevocationsReason `json:"reason"`
+		RevokedAtChainSeq int                                      `json:"revokedAtChainSeq"`
+		RevokedAtHeadHash string                                   `json:"revokedAtHeadHash"`
+		UserId            openapi_types.UUID                       `json:"userId"`
+	} `json:"unsignedRevocations"`
+
 	// Versions Every accepted version, ascending. The first is the genesis.
 	Versions []Envelope `json:"versions"`
+}
+
+// AdminRosterListUnsignedRevocationsReason defines model for AdminRosterList.UnsignedRevocations.Reason.
+type AdminRosterListUnsignedRevocationsReason string
+
+// AdminRosterPending A roster version waiting for its threshold. Co-sign by signing payload (the identical bytes) with your own Passkey and the chains of this view, then submit the envelope to POST /admin-roster.
+type AdminRosterPending struct {
+	// Chains Present for a roster administrator viewing the pending version: their own chain proof.
+	Chains *[]map[string]any `json:"chains,omitempty"`
+
+	// Document The decoded payload (hsulab.admin-roster/1), for review.
+	Document  map[string]any `json:"document"`
+	ExpiresAt time.Time      `json:"expiresAt"`
+
+	// Payload base64url of the canonical JCS payload every signature covers.
+	Payload  string `json:"payload"`
+	Required int    `json:"required"`
+
+	// Signers The administrators whose signatures are in the pending version.
+	Signers []openapi_types.UUID `json:"signers"`
+	Version int                  `json:"version"`
 }
 
 // AdminRosterSubmit defines model for AdminRosterSubmit.
@@ -3196,6 +3279,15 @@ type Unauthorized = Problem
 // Unprocessable RFC 9457 problem details with a stable `code`.
 type Unprocessable = Problem
 
+// SubmitUnsignedRevocationJSONBody defines body for SubmitUnsignedRevocation for application/json ContentType.
+type SubmitUnsignedRevocationJSONBody struct {
+	// Document Signed envelope (PROTOCOL.md section 3). The payload is the signed document; `chains` prove signing keys belong to pinned chains (section 3.1).
+	Document Envelope `json:"document"`
+}
+
+// SubmitUnsignedRevocation201JSONResponseBodySigned defines model for SubmitUnsignedRevocation201JSONResponseBody.Signed.
+type SubmitUnsignedRevocation201JSONResponseBodySigned bool
+
 // CreateDeviceKeyJSONBody defines body for CreateDeviceKey for application/json ContentType.
 type CreateDeviceKeyJSONBody struct {
 	union json.RawMessage
@@ -3356,6 +3448,9 @@ type SubmitAdminRosterJSONRequestBody = AdminRosterSubmit
 
 // DraftAdminRosterJSONRequestBody defines body for DraftAdminRoster for application/json ContentType.
 type DraftAdminRosterJSONRequestBody = AdminRosterDraftRequest
+
+// SubmitUnsignedRevocationJSONRequestBody defines body for SubmitUnsignedRevocation for application/json ContentType.
+type SubmitUnsignedRevocationJSONRequestBody SubmitUnsignedRevocationJSONBody
 
 // CreateDeviceKeyJSONRequestBody defines body for CreateDeviceKey for application/json ContentType.
 type CreateDeviceKeyJSONRequestBody CreateDeviceKeyJSONBody
@@ -3886,8 +3981,10 @@ type ClientInterface interface {
 
 	// ListAdminRoster Every accepted roster version (ascending) and the current administrators.
 	//
-	// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
-	// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+	// Any signed-in user may read the roster's version number, hash and administrator user IDs (`current`). The whole chain
+	// (`versions`, from the genesis, version 1), the administrators' key IDs, the revoked signers, the pending version and
+	// the unsigned revocations are returned to verified roster administrators only (before the genesis: active directory
+	// administrators); other callers get them empty. `current` is null before the genesis is stored.
 	//
 	// Corresponds with GET /admin-roster (the `ListAdminRoster` operationId).
 	ListAdminRoster(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3899,6 +3996,14 @@ type ClientInterface interface {
 	// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
 	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 	// audited.
+	//
+	// When the previous version has more than two administrators, a version needs two distinct administrators
+	// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+	// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+	// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+	// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+	// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+	// days after it was created.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3912,6 +4017,14 @@ type ClientInterface interface {
 	// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
 	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 	// audited.
+	//
+	// When the previous version has more than two administrators, a version needs two distinct administrators
+	// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+	// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+	// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+	// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+	// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+	// days after it was created.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3937,6 +4050,32 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
 	DraftAdminRoster(ctx context.Context, body DraftAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitUnsignedRevocationWithBody Attach a signed key-revocation document to a revocation that has none (administrators only).
+	//
+	// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+	// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+	// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+	// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+	// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+	SubmitUnsignedRevocationWithBody(ctx context.Context, keyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitUnsignedRevocation Attach a signed key-revocation document to a revocation that has none (administrators only).
+	//
+	// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+	// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+	// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+	// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+	// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+	SubmitUnsignedRevocation(ctx context.Context, keyId string, body SubmitUnsignedRevocationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDeviceKeys The caller's device and passkey chain.
 	//
@@ -4910,8 +5049,10 @@ type ClientInterface interface {
 
 // ListAdminRoster Every accepted roster version (ascending) and the current administrators.
 //
-// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
-// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+// Any signed-in user may read the roster's version number, hash and administrator user IDs (`current`). The whole chain
+// (`versions`, from the genesis, version 1), the administrators' key IDs, the revoked signers, the pending version and
+// the unsigned revocations are returned to verified roster administrators only (before the genesis: active directory
+// administrators); other callers get them empty. `current` is null before the genesis is stored.
 //
 // Corresponds with GET /admin-roster (the `ListAdminRoster` operationId).
 func (c *Client) ListAdminRoster(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4933,6 +5074,14 @@ func (c *Client) ListAdminRoster(ctx context.Context, reqEditors ...RequestEdito
 // the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
 // The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 // audited.
+//
+// When the previous version has more than two administrators, a version needs two distinct administrators
+// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+// days after it was created.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4956,6 +5105,14 @@ func (c *Client) SubmitAdminRosterWithBody(ctx context.Context, contentType stri
 // the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
 // The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 // audited.
+//
+// When the previous version has more than two administrators, a version needs two distinct administrators
+// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+// days after it was created.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5002,6 +5159,52 @@ func (c *Client) DraftAdminRosterWithBody(ctx context.Context, contentType strin
 // Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
 func (c *Client) DraftAdminRoster(ctx context.Context, body DraftAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDraftAdminRosterRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitUnsignedRevocationWithBody Attach a signed key-revocation document to a revocation that has none (administrators only).
+//
+// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+func (c *Client) SubmitUnsignedRevocationWithBody(ctx context.Context, keyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitUnsignedRevocationRequestWithBody(c.Server, keyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitUnsignedRevocation Attach a signed key-revocation document to a revocation that has none (administrators only).
+//
+// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+func (c *Client) SubmitUnsignedRevocation(ctx context.Context, keyId string, body SubmitUnsignedRevocationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitUnsignedRevocationRequest(c.Server, keyId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7089,6 +7292,53 @@ func NewDraftAdminRosterRequestWithBody(server string, contentType string, body 
 	}
 
 	operationPath := "/admin-roster/drafts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSubmitUnsignedRevocationRequest calls the generic SubmitUnsignedRevocation builder with application/json body
+func NewSubmitUnsignedRevocationRequest(server string, keyId string, body SubmitUnsignedRevocationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSubmitUnsignedRevocationRequestWithBody(server, keyId, "application/json", bodyReader)
+}
+
+// NewSubmitUnsignedRevocationRequestWithBody constructs an http.Request for the SubmitUnsignedRevocation method, with any body, and a specified content type
+func NewSubmitUnsignedRevocationRequestWithBody(server string, keyId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "keyId", keyId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin-roster/unsigned-revocations/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -10164,8 +10414,10 @@ type ClientWithResponsesInterface interface {
 
 	// ListAdminRosterWithResponse Every accepted roster version (ascending) and the current administrators.
 	//
-	// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
-	// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+	// Any signed-in user may read the roster's version number, hash and administrator user IDs (`current`). The whole chain
+	// (`versions`, from the genesis, version 1), the administrators' key IDs, the revoked signers, the pending version and
+	// the unsigned revocations are returned to verified roster administrators only (before the genesis: active directory
+	// administrators); other callers get them empty. `current` is null before the genesis is stored.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10180,6 +10432,14 @@ type ClientWithResponsesInterface interface {
 	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 	// audited.
 	//
+	// When the previous version has more than two administrators, a version needs two distinct administrators
+	// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+	// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+	// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+	// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+	// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+	// days after it was created.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
@@ -10192,6 +10452,14 @@ type ClientWithResponsesInterface interface {
 	// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
 	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 	// audited.
+	//
+	// When the previous version has more than two administrators, a version needs two distinct administrators
+	// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+	// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+	// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+	// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+	// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+	// days after it was created.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10217,6 +10485,32 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
 	DraftAdminRosterWithResponse(ctx context.Context, body DraftAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*DraftAdminRosterResponse, error)
+
+	// SubmitUnsignedRevocationWithBodyWithResponse Attach a signed key-revocation document to a revocation that has none (administrators only).
+	//
+	// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+	// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+	// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+	// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+	// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+	SubmitUnsignedRevocationWithBodyWithResponse(ctx context.Context, keyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitUnsignedRevocationResponse, error)
+
+	// SubmitUnsignedRevocationWithResponse Attach a signed key-revocation document to a revocation that has none (administrators only).
+	//
+	// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+	// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+	// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+	// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+	// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+	SubmitUnsignedRevocationWithResponse(ctx context.Context, keyId string, body SubmitUnsignedRevocationJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitUnsignedRevocationResponse, error)
 
 	// ListDeviceKeysWithResponse The caller's device and passkey chain.
 	//
@@ -11335,6 +11629,11 @@ type SubmitAdminRosterResponse struct {
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *AdminRosterAccepted
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *struct {
+		// Pending A roster version waiting for its threshold. Co-sign by signing payload (the identical bytes) with your own Passkey and the chains of this view, then submit the envelope to POST /admin-roster.
+		Pending AdminRosterPending `json:"pending"`
+	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
@@ -11352,6 +11651,14 @@ type SubmitAdminRosterResponse struct {
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
 func (r SubmitAdminRosterResponse) GetJSON201() *AdminRosterAccepted {
 	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r SubmitAdminRosterResponse) GetJSON202() *struct {
+	// Pending A roster version waiting for its threshold. Co-sign by signing payload (the identical bytes) with your own Passkey and the chains of this view, then submit the envelope to POST /admin-roster.
+	Pending AdminRosterPending `json:"pending"`
+} {
+	return r.JSON202
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
@@ -11483,6 +11790,109 @@ func (r DraftAdminRosterResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DraftAdminRosterResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SubmitUnsignedRevocationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *struct {
+		KeyId  string                                            `json:"keyId"`
+		Signed SubmitUnsignedRevocation201JSONResponseBodySigned `json:"signed"`
+	}
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SubmitUnsignedRevocationResponse) GetJSON201() *struct {
+	KeyId  string                                            `json:"keyId"`
+	Signed SubmitUnsignedRevocation201JSONResponseBodySigned `json:"signed"`
+} {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SubmitUnsignedRevocationResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SubmitUnsignedRevocationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SubmitUnsignedRevocationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SubmitUnsignedRevocationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SubmitUnsignedRevocationResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -17075,8 +17485,10 @@ func (r RevokeTerminalKeyResponse) ContentType() string {
 
 // ListAdminRosterWithResponse Every accepted roster version (ascending) and the current administrators.
 //
-// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
-// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+// Any signed-in user may read the roster's version number, hash and administrator user IDs (`current`). The whole chain
+// (`versions`, from the genesis, version 1), the administrators' key IDs, the revoked signers, the pending version and
+// the unsigned revocations are returned to verified roster administrators only (before the genesis: active directory
+// administrators); other callers get them empty. `current` is null before the genesis is stored.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -17097,6 +17509,14 @@ func (c *ClientWithResponses) ListAdminRosterWithResponse(ctx context.Context, r
 // The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 // audited.
 //
+// When the previous version has more than two administrators, a version needs two distinct administrators
+// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+// days after it was created.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
@@ -17115,6 +17535,14 @@ func (c *ClientWithResponses) SubmitAdminRosterWithBodyWithResponse(ctx context.
 // the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
 // The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
 // audited.
+//
+// When the previous version has more than two administrators, a version needs two distinct administrators
+// (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+// 202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+// signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+// is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+// the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+// days after it was created.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17157,6 +17585,44 @@ func (c *ClientWithResponses) DraftAdminRosterWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseDraftAdminRosterResponse(rsp)
+}
+
+// SubmitUnsignedRevocationWithBodyWithResponse Attach a signed key-revocation document to a revocation that has none (administrators only).
+//
+// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+func (c *ClientWithResponses) SubmitUnsignedRevocationWithBodyWithResponse(ctx context.Context, keyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitUnsignedRevocationResponse, error) {
+	rsp, err := c.SubmitUnsignedRevocationWithBody(ctx, keyId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitUnsignedRevocationResponse(rsp)
+}
+
+// SubmitUnsignedRevocationWithResponse Attach a signed key-revocation document to a revocation that has none (administrators only).
+//
+// Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+// revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+// (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+// revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+// document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin-roster/unsigned-revocations/{keyId} (the `SubmitUnsignedRevocation` operationId).
+func (c *ClientWithResponses) SubmitUnsignedRevocationWithResponse(ctx context.Context, keyId string, body SubmitUnsignedRevocationJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitUnsignedRevocationResponse, error) {
+	rsp, err := c.SubmitUnsignedRevocation(ctx, keyId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitUnsignedRevocationResponse(rsp)
 }
 
 // ListDeviceKeysWithResponse The caller's device and passkey chain.
@@ -18888,6 +19354,16 @@ func ParseSubmitAdminRosterResponse(rsp *http.Response) (*SubmitAdminRosterRespo
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest struct {
+			// Pending A roster version waiting for its threshold. Co-sign by signing payload (the identical bytes) with your own Passkey and the chains of this view, then submit the envelope to POST /admin-roster.
+			Pending AdminRosterPending `json:"pending"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest BadRequest
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -18983,6 +19459,91 @@ func ParseDraftAdminRosterResponse(rsp *http.Response) (*DraftAdminRosterRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSubmitUnsignedRevocationResponse parses an HTTP response from a SubmitUnsignedRevocationWithResponse call
+func ParseSubmitUnsignedRevocationResponse(rsp *http.Response) (*SubmitUnsignedRevocationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SubmitUnsignedRevocationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest struct {
+			KeyId  string                                            `json:"keyId"`
+			Signed SubmitUnsignedRevocation201JSONResponseBodySigned `json:"signed"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

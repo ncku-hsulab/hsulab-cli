@@ -1,6 +1,6 @@
 openapi: 3.1.0
 x-connect-bridge-outbound:
-  description: "Requests Connect sends to Portal's bridge (not served by this API). Authorization is the bridge credential. Both are full sets, sent at each change (the 00032 wake) and on every 10-minute resync; Portal treats each item idempotently."
+  description: "Requests Connect sends to Portal's bridge (not served by this API). Authorization is the bridge credential. The three requests are full sets, sent at each change (the 00032 wake) and on every 10-minute resync; Portal treats each item idempotently."
   adminRoster:
     method: POST
     path: /api/v1/connect-bridge/admin-roster
@@ -16,6 +16,16 @@ x-connect-bridge-outbound:
           headHash: "string (chain head at chainSeq)"
           envelope: "optional, canonical hsulab.key-revocation/1 envelope (present when signed)"
           reason: "optional, unsigned reason: legacy | directory | reset | carried (present when unsigned)"
+    answer: "2xx {stored, refused: [{userId?, keyId?, rootKeyId?, code}]}: refused entries are logged and counted; the batch is delivered"
+  chainRoots:
+    method: POST
+    path: /api/v1/connect-bridge/chain-roots
+    body:
+      chainRoots:
+        - userId: "uuid"
+          rootKeyId: "string (key ID of the user's current chain root)"
+          generation: "integer (chain generation)"
+    answer: "2xx {stored, refused: [{userId?, rootKeyId?, code}]}: as revocations"
 info:
   title: HsuLab Connect API
   version: 1.0.0
@@ -2157,8 +2167,10 @@ paths:
       operationId: listAdminRoster
       summary: "Every accepted roster version (ascending) and the current administrators."
       description: |
-        Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
-        verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+        Any signed-in user may read the roster's version number, hash and administrator user IDs (`current`). The whole chain
+        (`versions`, from the genesis, version 1), the administrators' key IDs, the revoked signers, the pending version and
+        the unsigned revocations are returned to verified roster administrators only (before the genesis: active directory
+        administrators); other callers get them empty. `current` is null before the genesis is stored.
       security:
         - bearerAuth: []
       responses:
@@ -2180,6 +2192,14 @@ paths:
         the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
         The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
         audited.
+
+        When the previous version has more than two administrators, a version needs two distinct administrators
+        (RequiredRosterSigners). A first submission that does not meet the threshold is kept as the pending version and answers
+        202 with `pending` (other administrators are notified, topic connect.admin_roster_cosign). A second administrator who
+        signs the identical payload (taken from GET `pending`, with their own chain proof) is merged into it; when the threshold
+        is met the version is accepted (201) and the pending version is cleared. A submission with a different payload replaces
+        the pending version. The 2-minute issuedAt rule applies to the first signature only. A pending version expires seven
+        days after it was created.
       security:
         - bearerAuth: []
       requestBody:
@@ -2188,6 +2208,15 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/AdminRosterSubmit"}
       responses:
+        "202":
+          description: "The version waits for more signatures (the threshold is not met yet). `pending.signers` lists who has signed; `pending.required` is the threshold."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending]
+                properties:
+                  pending: {$ref: "#/components/schemas/AdminRosterPending"}
         "201":
           description: Version stored.
           content:
@@ -2233,6 +2262,58 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: "#/components/schemas/Problem"}
+        default: {$ref: "#/components/responses/Error"}
+
+  /admin-roster/unsigned-revocations/{keyId}:
+    post:
+      tags: [admin-roster]
+      operationId: submitUnsignedRevocation
+      summary: "Attach a signed key-revocation document to a revocation that has none (administrators only)."
+      description: |
+        Body is `{"document": Envelope}`: a hsulab.key-revocation/1 document for the key `keyId`, signed as an administrator
+        revocation (a current administrator's Passkey) with the chain proofs listed by GET /admin-roster
+        (`unsignedRevocations[].chains`). Connect verifies it with VerifyKeyRevocation against the current roster and the
+        revoked user's generation pin, and checks the user, key and chain position against the stored row. The signed
+        document then replaces the unsigned reason, so the revocation is delivered to daemons and Portal.
+      parameters:
+        - {name: keyId, in: path, required: true, schema: {type: string}}
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document]
+              properties:
+                document: {$ref: "#/components/schemas/Envelope"}
+      responses:
+        "201":
+          description: The document is attached.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keyId, signed]
+                properties:
+                  keyId: {type: string}
+                  signed: {type: boolean, enum: [true]}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: "`revocation_already_signed`, or a roster trust state that cannot be used now."
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "422":
+          description: "`revocation_document_invalid` or `revocation_position_mismatch`."
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
         default: {$ref: "#/components/responses/Error"}
 
   /join-tokens:
@@ -3034,7 +3115,7 @@ components:
 
     AdminRosterList:
       type: object
-      required: [versions, current]
+      required: [versions, current, revokedSigners, pendingRevokedSigners, unsignedRevocations]
       properties:
         versions:
           type: array
@@ -3045,6 +3126,52 @@ components:
           oneOf:
             - {$ref: "#/components/schemas/AdminRosterCurrent"}
             - {type: "null"}
+        revokedSigners:
+          type: array
+          description: The current version's revokedSigners (cumulative, sorted by keyId).
+          items: {type: object}
+        pendingRevokedSigners:
+          type: array
+          description: Revoked keys of a current or past administrator that the current version does not list yet.
+          items: {type: object}
+        pending:
+          description: "The version waiting for co-signatures, or null. For a roster administrator it carries their own chain proof (chains) to co-sign with."
+          oneOf:
+            - {$ref: "#/components/schemas/AdminRosterPending"}
+            - {type: "null"}
+        unsignedRevocations:
+          type: array
+          description: "Revocations with no signed document (legacy rows, and system paths before C-2). They are not delivered to daemons or Portal until a signed document exists. Each lists the position and head to sign for."
+          items:
+            type: object
+            required: [userId, keyId, revokedAtChainSeq, revokedAtHeadHash, reason]
+            properties:
+              userId: {type: string, format: uuid}
+              keyId: {type: string}
+              revokedAtChainSeq: {type: integer, minimum: 0}
+              revokedAtHeadHash: {type: string}
+              reason: {type: string, enum: [legacy, directory, reset, carried]}
+              document: {type: object, description: "Document template at this row's position (hsulab.key-revocation/1 payload fields, IssuedAt set to now). Sign it, then submit the envelope."}
+              chains: {type: array, description: "Chain proofs for the envelope: the revoked key's generation, and the caller's own chain when the caller is a roster administrator.", items: {$ref: "#/components/schemas/ChainProof"}}
+
+    AdminRosterPending:
+      type: object
+      description: "A roster version waiting for its threshold. Co-sign by signing payload (the identical bytes) with your own Passkey and the chains of this view, then submit the envelope to POST /admin-roster."
+      required: [version, payload, document, signers, required, expiresAt]
+      properties:
+        version: {type: integer, minimum: 1}
+        payload: {type: string, description: "base64url of the canonical JCS payload every signature covers."}
+        document: {type: object, description: "The decoded payload (hsulab.admin-roster/1), for review."}
+        signers:
+          type: array
+          items: {type: string, format: uuid}
+          description: "The administrators whose signatures are in the pending version."
+        required: {type: integer, minimum: 1}
+        expiresAt: {type: string, format: date-time}
+        chains:
+          type: array
+          description: "Present for a roster administrator viewing the pending version: their own chain proof."
+          items: {type: object}
 
     AdminRosterDraftRequest:
       type: object

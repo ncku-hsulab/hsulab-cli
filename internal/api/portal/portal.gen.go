@@ -3599,6 +3599,21 @@ func (e PostApiV1MeIdentitiesProviderUnlinkParamsProvider) Valid() bool {
 	}
 }
 
+// Defines values for PostApiV1MeKeyRevocations200JSONResponseBodyRefusedError.
+const (
+	RevocationUserConflict PostApiV1MeKeyRevocations200JSONResponseBodyRefusedError = "revocation_user_conflict"
+)
+
+// Valid indicates whether the value is a known member of the PostApiV1MeKeyRevocations200JSONResponseBodyRefusedError enum.
+func (e PostApiV1MeKeyRevocations200JSONResponseBodyRefusedError) Valid() bool {
+	switch e {
+	case RevocationUserConflict:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostApiV1MeNasPasswordRevealJSONBodyCredentialType.
 const (
 	PostApiV1MeNasPasswordRevealJSONBodyCredentialTypePublicKey PostApiV1MeNasPasswordRevealJSONBodyCredentialType = "public-key"
@@ -6216,6 +6231,18 @@ type PostApiV1MeEmailVerifyJSONBody struct {
 // PostApiV1MeIdentitiesProviderUnlinkParamsProvider defines parameters for PostApiV1MeIdentitiesProviderUnlink.
 type PostApiV1MeIdentitiesProviderUnlinkParamsProvider string
 
+// PostApiV1MeKeyRevocationsJSONBody defines body for PostApiV1MeKeyRevocations for application/json ContentType.
+type PostApiV1MeKeyRevocationsJSONBody struct {
+	Documents []struct {
+		Chains     *[]any           `json:"chains,omitempty"`
+		Payload    string           `json:"payload"`
+		Signatures []map[string]any `json:"signatures"`
+	} `json:"documents"`
+}
+
+// PostApiV1MeKeyRevocations200JSONResponseBodyRefusedError defines model for PostApiV1MeKeyRevocations200JSONResponseBody.Refused.Error.
+type PostApiV1MeKeyRevocations200JSONResponseBodyRefusedError string
+
 // PostApiV1MeNasPasswordStrengthJSONBody defines body for PostApiV1MeNasPasswordStrength for application/json ContentType.
 type PostApiV1MeNasPasswordStrengthJSONBody struct {
 	Password string `json:"password"`
@@ -6466,6 +6493,9 @@ type PostApiV1MeEmailJSONRequestBody = EmailChangeRequest
 
 // PostApiV1MeEmailVerifyJSONRequestBody defines body for PostApiV1MeEmailVerify for application/json ContentType.
 type PostApiV1MeEmailVerifyJSONRequestBody PostApiV1MeEmailVerifyJSONBody
+
+// PostApiV1MeKeyRevocationsJSONRequestBody defines body for PostApiV1MeKeyRevocations for application/json ContentType.
+type PostApiV1MeKeyRevocationsJSONRequestBody PostApiV1MeKeyRevocationsJSONBody
 
 // PutApiV1MeNasPasswordJSONRequestBody defines body for PutApiV1MeNasPassword for application/json ContentType.
 type PutApiV1MeNasPasswordJSONRequestBody = NasPasswordChange

@@ -20493,6 +20493,162 @@
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
+    "/api/v1/me/key-revocations": {
+      "post": {
+        "description": "The signed device-key revocations (hsulab.key-revocation/1, protocol v0.9.1) that Connect has accepted, the same documents, as the second delivery path (the browser mirrors them after Connect accepts). Body `{documents: [{payload, signatures, chains?}]}`, up to 32. Each payload must be the canonical signed document and its `userId` must be the caller, or the caller must be an administrator of the verified roster (a catch-up of an administrator's key). Portal stores them in the same store as Connect's push, keeping the lowest position per key and never raising one; signatures are not verified here (hsulabd verifies them). Answers `{stored, refused}`; an entry whose key names another user than before is refused by itself (`revocation_user_conflict`).\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "payload": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 16384
+                        },
+                        "signatures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "minItems": 1,
+                          "maxItems": 16
+                        },
+                        "chains": {
+                          "type": "array",
+                          "items": {},
+                          "maxItems": 16
+                        }
+                      },
+                      "required": [
+                        "payload",
+                        "signatures"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 32
+                  }
+                },
+                "required": [
+                  "documents"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stored": {
+                      "type": "integer"
+                    },
+                    "refused": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "keyId": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "error": {
+                            "type": "string",
+                            "enum": [
+                              "revocation_user_conflict"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "keyId",
+                          "userId",
+                          "error"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "stored",
+                    "refused"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
     "/api/v1/me/mfa": {
       "get": {
         "responses": {
