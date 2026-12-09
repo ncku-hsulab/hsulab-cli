@@ -700,22 +700,27 @@ func TestUnknownTargetKeyReported(t *testing.T) {
 	}
 }
 
-// A daemon forwards with its machine key: the MACHINE link under the owner's root names the machine
-// key and its Noise key, and the target treats the machine as the owner's device.
-func TestMachineOriginatedForward(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	w := newFxWorld(t, ownerGrant)
+// machineSelf is a daemon identity: a MACHINE link under the owner's root.
+func machineSelf(t *testing.T, w fxWorld) Self {
+	t.Helper()
 	machinePub, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	machineNoise := newKeypair(t)
+	n := newKeypair(t)
+	return Self{UserID: w.owner.userID, DeviceKeyID: policy.KeyIDFor(machinePub), Noise: n, Proof: w.owner.machineProofFor(t, machinePub, n)}
+}
+
+// A daemon mounts a service shared with its owner: the target matches the machine key's user grant for a forward.
+func TestMachineKeyMountsSharedService(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, ownerGrant)
 	var dialed []string
 	clientMgr, _, nw := forwardWorld(t, ctx, w, &dialed)
-	clientMgr.cfg.Self = Self{
-		UserID: w.owner.userID, DeviceKeyID: policy.KeyIDFor(machinePub), Noise: machineNoise,
-		Proof: w.owner.proofFor(t, machinePub, machineNoise),
+	clientMgr.cfg.Self = machineSelf(t, w)
+	if !clientMgr.cfg.Self.IsMachine() {
+		t.Fatal("fixture is not a machine key")
 	}
 	if err := clientMgr.SetAccess(ctx, []Machine{{
 		ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public,
@@ -723,13 +728,60 @@ func TestMachineOriginatedForward(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
+	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Problem != "" {
+		t.Fatalf("mounts = %+v", st.Mounts)
+	}
 	conn := nw.dial(t, "127.77.0.2:8888")
 	defer func() { _ = conn.Close() }()
 	_, _ = conn.Write([]byte("mach"))
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	got := make([]byte, 4)
 	if _, err := io.ReadFull(conn, got); err != nil || string(got) != "mach" {
-		t.Fatalf("machine-originated forward failed: %q %v", got, err)
+		t.Fatalf("machine-key forward over a grant failed: %q %v", got, err)
+	}
+}
+
+// A machine key never acts as its owner on the owner's other machines: the daemon does not mount the owner's
+// pseudo-grant or open an any-port forward, and the target refuses an owner stream from it.
+func TestMachineKeyRefusedOwnerOnSibling(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, ownerGrant)
+	var dialed []string
+	clientMgr, _, _ := forwardWorld(t, ctx, w, &dialed)
+	self := machineSelf(t, w)
+	clientMgr.cfg.Self = self
+	if err := clientMgr.SetAccess(ctx, []Machine{{
+		ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, Owner: true, GrantID: policystore.GrantOwner,
+		Services: []Service{{Name: "jupyter", Port: 8888, GrantID: policystore.GrantOwner}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Problem != "machine_key_not_owner" {
+		t.Fatalf("mounts = %+v", st.Mounts)
+	}
+	if err := clientMgr.OpenPort(ctx, fxMachineID, "gpu1", 9000, 10); !errors.Is(err, ErrMachineKeyNotOwner) {
+		t.Fatalf("any-port with a machine key: %v", err)
+	}
+	// The target's own check, for a daemon that tries anyway.
+	req, err := w.targetStore.VerifyRequester(self.Proof, self.Noise.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Owner || req.Admin || !req.Machine {
+		t.Fatalf("machine requester = %+v", req)
+	}
+	for _, grant := range []string{policystore.GrantOwner, ""} {
+		d := w.targetStore.Authorize(time.Now(), req, policystore.KindForward, policystore.Target{Service: "jupyter", Port: 8888, GrantID: grant})
+		if d.Allowed || d.Reason != "machine_key_not_owner" {
+			t.Fatalf("owner stream %q from a machine key: %+v", grant, d)
+		}
+	}
+	if d := w.targetStore.Authorize(time.Now(), req, policystore.KindForward, policystore.Target{Service: "jupyter", Port: 8888, GrantID: fxGrantID}); !d.Allowed {
+		t.Fatalf("grant stream from a machine key: %+v", d)
+	}
+	if len(dialed) != 0 {
+		t.Fatalf("target dialed %v", dialed)
 	}
 }
 

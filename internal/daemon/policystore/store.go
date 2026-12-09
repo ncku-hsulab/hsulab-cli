@@ -45,12 +45,11 @@ type Requester struct {
 	RootKeyID string
 	Roles     []string
 	Admin     bool
-	// Owner is true when the requester's chain is one of the signers pinned in the policy.
-	// Root on any enrolled machine can reach the same owner's other machines (MACHINE link = owner-level).
-	// Accepted by the user on 2026-12-02.
+	// Owner is true when the requester's chain is one of the signers pinned in the policy. Never for a MACHINE key.
 	Owner bool
 	// Machine is true when the requester's key is a MACHINE link (a daemon originating the stream). A machine key
-	// acts for its owner on the owner's machines only: it gets no grant (user or role) on any other machine.
+	// matches its owner's user and role grants for service access only: never the owner's or administrators'
+	// pseudo-grants and never SSH, so a compromised machine cannot act with its owner's powers on other machines.
 	Machine bool
 }
 
@@ -585,6 +584,16 @@ func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target
 	}
 	doc := s.doc
 	svc, hasSvc := findService(doc.Services, target.Service)
+	if req.Machine {
+		switch {
+		case kind == KindSSH:
+			return deny("machine_key_no_ssh")
+		case target.GrantID == GrantOwner || target.GrantID == "":
+			return deny("machine_key_not_owner")
+		case target.GrantID == GrantAdmin:
+			return deny("machine_key_not_admin")
+		}
+	}
 	ownerRequest := target.GrantID == GrantOwner || (target.GrantID == "" && req.Owner)
 	// The overlay applies on top of the signed policy (PROTOCOL U1-U4).
 	if kind == KindSSH && s.reduced("disable_ssh", "") {
@@ -741,11 +750,6 @@ func (s *Store) SetSystemAccountCheck(f func(string) bool) {
 // matchGrant returns the grant with exactly this ID when it is live for req: not revoked, active
 // at now, carrying perm, bound to req's device key if it has one, and granted to req.
 func (s *Store) matchGrant(now time.Time, req Requester, perm, id string) (policy.Grant, bool) {
-	// A machine key never uses its owner's grants: a compromised machine must not reach what was shared with the
-	// person (the owner's pseudo-grant on the owner's own machines is separate).
-	if req.Machine {
-		return policy.Grant{}, false
-	}
 	for _, g := range s.doc.Grants {
 		if g.ID != id {
 			continue
@@ -1005,8 +1009,7 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 		return Requester{}, errors.New("device noise key does not match the handshake")
 	}
 	req := s.requesterLocked(chain.UserID, last.NewKey.KeyID, chain.Keys[0].ID)
-	req.Machine = last.Kind == policy.KindMachine
-	return req, nil
+	return machineRights(req, last.Kind == policy.KindMachine), nil
 }
 
 // VerifyTerminalRequester proves a browser terminal from a v2 requester proof (PROTOCOL.md 12.8, "Requester
@@ -1166,9 +1169,16 @@ func (s *Store) Refresh(req Requester) Requester {
 	if s.doc == nil {
 		return Requester{UserID: req.UserID, DeviceKeyID: req.DeviceKeyID, RootKeyID: req.RootKeyID, Machine: req.Machine}
 	}
-	out := s.requesterLocked(req.UserID, req.DeviceKeyID, req.RootKeyID)
-	out.Machine = req.Machine
-	return out
+	return machineRights(s.requesterLocked(req.UserID, req.DeviceKeyID, req.RootKeyID), req.Machine)
+}
+
+// machineRights marks a MACHINE-key requester: it keeps its owner's user ID and roles (grants), never Owner or Admin.
+func machineRights(req Requester, machine bool) Requester {
+	req.Machine = machine
+	if machine {
+		req.Owner, req.Admin = false, false
+	}
+	return req
 }
 
 // requesterLocked is the requester for a device (or terminal key) of the chain that userID's root pins: Owner

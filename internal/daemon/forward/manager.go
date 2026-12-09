@@ -364,6 +364,9 @@ func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, p
 	if minutes > MaxPortMinutes {
 		return fmt.Errorf("duration above %d minutes", MaxPortMinutes)
 	}
+	if m.self().IsMachine() {
+		return ErrMachineKeyNotOwner
+	}
 	m.mu.Lock()
 	m.ports = append(m.ports, mount{
 		key: machineID + "/" + AnyPortService, machineID: machineID, machine: machineName,
@@ -372,6 +375,9 @@ func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, p
 	m.mu.Unlock()
 	return m.Reconcile(ctx)
 }
+
+// ErrMachineKeyNotOwner: any-port access is the owner's pseudo-grant, which targets refuse a machine key.
+var ErrMachineKeyNotOwner = errors.New("any-port access is the owner's own access, which targets refuse this daemon's machine key")
 
 // ClosePort ends a temporary any-port mount.
 func (m *Manager) ClosePort(ctx context.Context, machineID string, port int) error {
@@ -497,10 +503,10 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		if disabled[d.key] {
 			continue
 		}
-		// This daemon opens streams with its machine key, which targets refuse for grants: only the owner's and the
-		// administrators' pseudo-grants mount here. A grant is reached from a person's device (hsulab ssh, direct).
-		if machineKey && d.grantID != "" && d.grantID != policystore.GrantOwner && d.grantID != policystore.GrantAdmin {
-			problems[d.key] = "grant_needs_device_key"
+		// This daemon opens streams with its machine key. Targets refuse it the owner's and administrators'
+		// pseudo-grants (a compromised machine must not act with its owner's powers elsewhere), so only grants mount.
+		if machineKey && (d.grantID == "" || d.grantID == policystore.GrantOwner || d.grantID == policystore.GrantAdmin) {
+			problems[d.key] = "machine_key_not_owner"
 			continue
 		}
 		addr, err := m.state.Address(d.key)

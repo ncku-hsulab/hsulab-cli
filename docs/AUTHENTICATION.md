@@ -111,13 +111,13 @@ hsulab machine add --no-service --name ci1 --yes
 
 ## Accepted risks
 
-- **MACHINE links are owner-level.** Every enrolled machine is linked into its owner's chain as a MACHINE
-  key, and a MACHINE key has owner-level reach to the same owner's other machines. Root on any enrolled
-  machine can therefore reach the owner's other machines. There is no machine kind and no opt-in, so all
-  machines are managed the same way. Accepted by the user on 2026-12-02.
-  A MACHINE key gets nothing beyond that: no grant (user or role) on any machine, so a machine
-  cannot use what was shared with its owner. Grants are reached from a person's device key
-  (`hsulab ssh`, which then opens its own tunnel); hsulabd does not mount grant entries.
+- **A MACHINE key never acts as its owner.** Every enrolled machine is linked into its owner's chain
+  as a MACHINE key. Targets refuse that key the owner's and administrators' pseudo-grants and every SSH
+  stream, so root on one machine cannot use its owner's powers on the owner's other machines. A MACHINE
+  key does match its owner's user and role grants for service forwards, so hsulabd mounts the services
+  shared with the owner. The owner's own machines are reached from a person's device key (`hsulab ssh`
+  opens its own tunnel); hsulabd reports `machine_key_not_owner` for owner mounts and refuses
+  `hsulab connect port`. This replaces the owner-level MACHINE link accepted on 2026-12-02.
 - **Mounts on macOS and Windows are open to every local account.** On Linux hsulabd serves a mount's
   local connection only from the owner's account or root (it reads the socket's uid from
   `/proc/net/tcp`). macOS and Windows offer no such lookup without privileged APIs, so there any

@@ -562,8 +562,10 @@ with the binary's full path.
 
 ## Local forwards (`hsulab connect`)
 
-`hsulabd` mounts the services you can reach on this computer, for example
-`jupyter.gpu1.hsulab.internal`. It needs the daemon running and a signed-in CLI.
+`hsulabd` mounts the services shared with you on this computer, for example
+`jupyter.gpu1.hsulab.internal`. It needs the daemon running and a signed-in CLI. hsulabd uses the
+machine's own key, which never acts as its owner: your own machines' services are not mounted
+(`connect status` shows `machine_key_not_owner`); reach them with `hsulab ssh` from this device.
 
 - `hsulab connect list` shows the machines and services you can reach.
 - `hsulab connect status` shows what is mounted, whether it listens, and any problem.
@@ -573,9 +575,9 @@ with the binary's full path.
   person's mount preference in HsuLab Connect, on every device, and also apply it on this computer.
   If Connect has no preference setting yet, only this computer changes and the command says so. Ask
   the person before you change a mount.
-- `hsulab connect port <machine> <port> [--for 1h]` opens any port of a machine the person owns,
-  for a while. It is owner-only and temporary. Ask the person first, and close it with
-  `--close` when they are done.
+- `hsulab connect port <machine> <port> [--for 1h]` asks hsulabd to open any port of a machine the
+  person owns. It is owner access, which targets refuse hsulabd's machine key, so the daemon answers
+  `machine_key_not_owner`.
 - `hsulab connect trust <machine>` confirms a machine's changed encryption key. hsulabd stops
   connecting to a machine whose key changed (`connect status` shows the alert) until the person
   confirms it. Run it only when the person says they reinstalled or reset that machine. Ask first.

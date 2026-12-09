@@ -64,6 +64,17 @@ func newFxOwner(t *testing.T) fxOwner {
 // the root to the device and is what the device sends as its proof.
 func (o fxOwner) proofFor(t *testing.T, devicePub ed25519.PublicKey, n noise.Keypair) []policy.Envelope {
 	t.Helper()
+	return o.proofOfKind(t, devicePub, n, "")
+}
+
+// machineProofFor is proofFor for a MACHINE link: the key a daemon opens streams with.
+func (o fxOwner) machineProofFor(t *testing.T, machinePub ed25519.PublicKey, n noise.Keypair) []policy.Envelope {
+	t.Helper()
+	return o.proofOfKind(t, machinePub, n, policy.KindMachine)
+}
+
+func (o fxOwner) proofOfKind(t *testing.T, devicePub ed25519.PublicKey, n noise.Keypair, kind string) []policy.Envelope {
+	t.Helper()
 	dev, err := policy.NewEd25519Key(devicePub)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +85,7 @@ func (o fxOwner) proofFor(t *testing.T, devicePub ed25519.PublicKey, n noise.Key
 	}
 	link := policy.DeviceLink{
 		Type: policy.TypeDeviceLink, UserID: o.userID, ChainSeq: 1, PrevHash: policy.HashBase64URL(raw),
-		NewKey: dev.Ref("cli"), NoiseKey: policy.EncodeBase64URL(n.Public), Label: "cli",
+		NewKey: dev.Ref("cli"), NoiseKey: policy.EncodeBase64URL(n.Public), Label: "cli", Kind: kind,
 	}
 	payload, err := jcs.Marshal(link)
 	if err != nil {

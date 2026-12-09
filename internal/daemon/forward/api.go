@@ -70,6 +70,9 @@ func (m *Manager) ConnectOpenPort(ctx context.Context, req localapi.ConnectPort)
 		return &localapi.Problem{Code: "bad_request", Message: errBadName("machine", req.Machine).Error()}
 	}
 	if err := m.OpenPort(ctx, req.MachineID, req.Machine, req.Port, req.Minutes); err != nil {
+		if errors.Is(err, ErrMachineKeyNotOwner) {
+			return &localapi.Problem{Code: "machine_key_not_owner", Message: err.Error()}
+		}
 		return &localapi.Problem{Code: "bad_request", Message: err.Error()}
 	}
 	return nil
