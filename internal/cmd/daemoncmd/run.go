@@ -190,6 +190,12 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 
 	// Portal-certificate SSH (design 4.6): reconciled at start and after every policy change.
 	sshMode := sshModeFor(h, store, ledger, log, tunnels)
+	// Synchronously, before the daemon serves anything: an earlier release's helper may call a removed command.
+	if changed, err := sshMode.RefreshHelper(); err != nil {
+		log.Warn("ssh principals helper", "error", err)
+	} else if changed {
+		log.Info("ssh principals helper rewritten for this version")
+	}
 	sshReconcile := func() {
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()

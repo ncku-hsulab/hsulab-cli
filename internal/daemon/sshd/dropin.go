@@ -91,6 +91,20 @@ exec ` + binary + ` connect ssh principals "$@"
 `)
 }
 
+// RefreshHelper rewrites an existing principals helper for this binary. hsulabd calls it at start, before anything
+// else: a helper written by an earlier release names a command this binary may no longer have, and sshd would refuse
+// every certificate login until the first reconcile. A missing helper is left missing (the mode is off).
+func (m *Mode) RefreshHelper() (bool, error) {
+	path := m.o.Paths.Helper()
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return writeIfChanged(path, HelperScript(m.o.Binary), 0o755)
+}
+
 // Reconcile applies the signed policy: it turns Portal-certificate login on (or refreshes it) when
 // the policy enables it and the overlay does not reduce it, and turns it off otherwise. It is
 // idempotent and safe to call after every policy, revocation or reduction change.

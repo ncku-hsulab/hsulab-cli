@@ -34,6 +34,10 @@ if [ "$host" != windows ]; then
 		exit 1
 	fi
 
+	step "shell scripts parse"
+	# sh stops a script at a syntax error with exit status 0, so a broken container test would pass silently.
+	for f in install.sh tools/*.sh; do sh -n "$f"; done
+
 	step "install.sh"
 	if command -v shellcheck >/dev/null 2>&1; then
 		shellcheck install.sh

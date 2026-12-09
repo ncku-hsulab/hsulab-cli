@@ -20,6 +20,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/root"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
@@ -32,6 +33,12 @@ import (
 func Run(ctx context.Context, args []string) int {
 	defer i18n.PrepareConsole()()
 	f := NewFactory()
+	// An ssh config written by an earlier release names commands that are gone; bring it up to date on every run.
+	home, _ := os.UserHomeDir()
+	_, _ = sshcmd.MigrateConfig(home)
+	if sshcmd.OldCommand(args, home, f.IOStreams.ErrOut) {
+		return int(clierr.ExitError)
+	}
 	cmd := root.New(f)
 	cmd.SetArgs(args)
 	cmd.SetIn(f.IOStreams.In)

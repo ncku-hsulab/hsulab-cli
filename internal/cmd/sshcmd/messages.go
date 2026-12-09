@@ -35,6 +35,8 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"f_key":                  {En: "Key", Zh: "金鑰"},
 	"block_present":          {En: "set up", Zh: "已設定"},
 	"block_outdated":         {En: "out of date; run hsulab connect ssh setup", Zh: "已過期，請執行 hsulab connect ssh setup"},
+	"old_command_migrated":   {En: "hsulab: SSH config updated to the new hsulab connect commands; connect again", Zh: "hsulab：SSH 設定已改用新版 hsulab connect 指令，請再連一次"},
+	"old_command_setup":      {En: "hsulab: run hsulab connect ssh setup", Zh: "hsulab：請執行 hsulab connect ssh setup"},
 	"block_absent":           {En: "not set up; run hsulab connect ssh setup", Zh: "尚未設定，請執行 hsulab connect ssh setup"},
 	"key_present":            {En: "present", Zh: "已建立"},
 	"key_absent":             {En: "not created yet", Zh: "尚未建立"},

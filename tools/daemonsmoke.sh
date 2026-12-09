@@ -8,7 +8,8 @@
 # The previous daemon is installed with install.sh (checksums checked) and enrolled offline with a throwaway signer
 # (tools/smokegenesis). It never reaches production: the relay points at a closed loopback port and automatic updates
 # are off. Checks on the new daemon: it keeps running, answers `daemon status` with the enrolled machine and policy
-# version 1, logs no ERROR, and rewrites the principals index in the current layout with the owner's entry.
+# version 1, logs no ERROR, rewrites the principals index in the current layout with the owner's entry, and rewrites
+# the principals helper for its own command line.
 set -eu
 
 prev=${1:?usage: daemonsmoke.sh <previous release tag>}
@@ -71,6 +72,9 @@ JSON
 	if grep "level=ERROR" /tmp/new.log; then echo "the new daemon logged errors"; cat /tmp/new.log; exit 1; fi
 	jq -e --arg acc hsulab-test ".enabled == true and ([.entries[] | select(.grantId == \"owner\") | .accounts[]] | index(\$acc) != null)" /etc/hsulab/ssh_principals.json >/dev/null ||
 		{ echo "the new daemon did not keep the owner in the principals index:"; cat /etc/hsulab/ssh_principals.json; cat /tmp/new.log; exit 1; }
+	# The principals helper names this version of the command, rewritten at start (tools/realsshd.sh logs in through one).
+	grep -q " connect ssh principals " /usr/local/libexec/hsulabd-principals ||
+		{ echo "the new daemon kept the previous principals helper:"; cat /usr/local/libexec/hsulabd-principals; cat /tmp/new.log; exit 1; }
 	kill -TERM "$pid"; wait "$pid" || true
 	echo "daemon update smoke test OK"
 '

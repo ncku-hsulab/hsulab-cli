@@ -61,7 +61,8 @@ func TestRealSSHDTunnelBinding(t *testing.T) {
 	}
 	sshCA, _ := ssh.NewPublicKey(caPub)
 	mustWrite(t, CAFile, ssh.MarshalAuthorizedKey(sshCA), 0o644)
-	mustWrite(t, HelperFile, HelperScript(bin), 0o755)
+	// The helper as v0.1.29 wrote it: it calls "hsulab ssh principals", which this binary no longer has.
+	mustWrite(t, HelperFile, []byte("#!/bin/sh\n# Managed by hsulabd. sshd runs this as nobody with the login name, the certificate key ID and the connection endpoint.\nexec "+bin+" ssh principals \"$@\"\n"), 0o755)
 	until := time.Now().Add(IndexOwnerTTL).UTC().Format(time.RFC3339)
 	if _, err := WriteIndex(IndexFile, Index{Version: IndexVersion, Enabled: true, Entries: []IndexEntry{
 		{GrantID: policystore.GrantOwner, UserID: userID, RootKeyID: root, Accounts: []string{realSSHDAccount}, ValidBefore: until},
@@ -128,6 +129,14 @@ func TestRealSSHDTunnelBinding(t *testing.T) {
 	}
 
 	owner := policystore.Requester{UserID: userID, RootKeyID: root, DeviceKeyID: device, Owner: true}
+	// Updated in place, the old helper refuses every login: the failure mode this step exists for.
+	if _, err := login(realSSHDAccount, policystore.GrantOwner, &owner); err == nil {
+		t.Fatal("the v0.1.29 helper allowed a login with this binary; the update test proves nothing")
+	}
+	// What hsulabd does first at start (daemoncmd run): rewrite the helper for this binary.
+	if changed, err := NewMode(Options{Binary: bin}).RefreshHelper(); err != nil || !changed {
+		t.Fatalf("RefreshHelper: %v %v", changed, err)
+	}
 	if who, err := login(realSSHDAccount, policystore.GrantOwner, &owner); err != nil || who != realSSHDAccount {
 		t.Fatalf("owner login through its tunnel: %q, %v\nsshd log:\n%s", who, err, logs.text())
 	}
