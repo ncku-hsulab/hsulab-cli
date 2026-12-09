@@ -423,3 +423,40 @@ func TestRosterAdministratorRootMustStillBePasskey(t *testing.T) {
 		}
 	}
 }
+
+// fakeRelay is a RelayRoster holding one fixed copy of the roster.
+type fakeRelay struct {
+	envs    []policy.Envelope
+	revoked map[string]uint64
+}
+
+func (f fakeRelay) Roster() ([]policy.Envelope, map[string]uint64) { return f.envs, f.revoked }
+
+// A snapshot without a roster still gets the administrators from the relay's copy, which verifies from the genesis.
+func TestRosterRelayCopyUsedWhenSnapshotHasNone(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	c, _ := rosterCache(t, g.GenesisHash, "")
+	c.SetRosterRelay(fakeRelay{envs: next.Envelopes})
+	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
+	if err := c.Put(rosterSnapshot(1, nil, users)); err != nil {
+		t.Fatal(err)
+	}
+	added := next.Expect.Admins[1]
+	if !c.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatal("relay copy of the roster was not used")
+	}
+}
+
+// An invalid relay copy does not replace the snapshot's valid roster: the longest chain that verifies is taken.
+func TestRosterInvalidRelayCopyIgnored(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	c, buf := rosterCache(t, g.GenesisHash, "")
+	c.SetRosterRelay(fakeRelay{envs: []policy.Envelope{{}}})
+	if err := c.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	added := next.Expect.Admins[1]
+	if !c.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatalf("valid snapshot roster lost to an invalid relay copy; log: %s", buf.String())
+	}
+}

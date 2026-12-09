@@ -265,6 +265,8 @@ github.com/ncku-hsulab/hsulab-connect-protocol v0.6.0 h1:hEUcGbT2FfHLW76ERH2Dtyd
 github.com/ncku-hsulab/hsulab-connect-protocol v0.6.0/go.mod h1:Hfovc770pnyrKZf6WRrdqMSGyQxjIz/53k70ltZcBFc=
 github.com/ncku-hsulab/hsulab-connect-protocol v0.7.0 h1:S6sTg8x5agcyKguaMCKEAJ91BIPXhnZ5VDUwzlkq6vs=
 github.com/ncku-hsulab/hsulab-connect-protocol v0.7.0/go.mod h1:Hfovc770pnyrKZf6WRrdqMSGyQxjIz/53k70ltZcBFc=
+github.com/ncku-hsulab/hsulab-connect-protocol v0.8.0 h1:KsRlkoIXG8HfrU6pKn6AefglAI8vFiHyrUX1AyLkItw=
+github.com/ncku-hsulab/hsulab-connect-protocol v0.8.0/go.mod h1:Hfovc770pnyrKZf6WRrdqMSGyQxjIz/53k70ltZcBFc=
 github.com/oapi-codegen/nullable v1.2.0 h1:VflFkDW980KhBPiFF7nWSyjg+r4Obqj8lXipV0UkP5w=
 github.com/oapi-codegen/nullable v1.2.0/go.mod h1:KUZ3vUzkmEKY90ksAmit2+5juDIhIZhfDl+0PwOQlFY=
 github.com/oapi-codegen/oapi-codegen/v2 v2.9.0 h1:9cXf1Fk7fm2YkAiRIO+bZKPElKqC7SmvjGWnUU1PmME=

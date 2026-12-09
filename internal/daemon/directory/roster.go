@@ -28,7 +28,23 @@ type rosterConfig struct {
 	genesis  string
 	verifier policy.Verifier
 	revoked  func() map[string]policy.RevokedKey
+	relay    RelayRoster
 	log      *slog.Logger
+}
+
+// RelayRoster is the administrator roster copy delivered over the relay (Connect), used alongside the one in each
+// snapshot. Roster returns the envelopes it holds (possibly none) and the roster-version revocation of each signing
+// key (rosterRevokedAt: key ID to the version it was revoked at). Both are inputs to verification, never trusted
+// on their own: the longest chain that verifies from the pinned genesis wins.
+type RelayRoster interface {
+	Roster() (envs []policy.Envelope, rosterRevokedAt map[string]uint64)
+}
+
+// SetRosterRelay adds the relay's roster copy as a second source. Without it only the snapshot's roster is used.
+func (c *Cache) SetRosterRelay(r RelayRoster) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.roster.relay = r
 }
 
 // SetAdminRoster turns on the signed administrator roster for genesis (a hash, usually AdminRosterGenesis). It must be
@@ -46,23 +62,48 @@ func (c *Cache) SetAdminRoster(genesis string, v policy.Verifier, revoked func()
 // rosterOn reports whether administrators come from the signed roster.
 func (c *Cache) rosterOn() bool { return c.roster.genesis != "" }
 
-// evaluateRosterLocked returns the roster state that the snapshot's envelopes establish, or nil when they are refused
-// (the reason is logged and the held state stays in force). With no state held, the chain is replayed from the pinned
-// genesis. With a state held, only the versions after it are checked: the envelope at its version must still hash to
-// the held hash, so a shorter or forked roster is refused. The caller holds c.mu.
-func (c *Cache) evaluateRosterLocked(envs []policy.Envelope, now time.Time) *policy.RosterState {
+// evaluateRosterLocked returns the roster state the available copies establish, or nil when none of them is accepted
+// (the reason is logged and the held state stays in force). The copies are the snapshot's and the relay's; each is
+// verified on its own and the one reaching the highest version wins.
+func (c *Cache) evaluateRosterLocked(snap []policy.Envelope, now time.Time) *policy.RosterState {
 	log := c.roster.log
+	var relay []policy.Envelope
+	var revokedAt map[string]uint64
+	if c.roster.relay != nil {
+		relay, revokedAt = c.roster.relay.Roster()
+	}
 	var revoked map[string]policy.RevokedKey
 	if c.roster.revoked != nil {
 		revoked = c.roster.revoked()
 	}
+	if len(snap) == 0 && len(relay) == 0 {
+		if c.good == nil {
+			log.Warn("admin roster refused", "reason", ReasonRosterMissing)
+		} else {
+			log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster removed from every copy")
+		}
+		return nil
+	}
+	var best *policy.RosterState
+	for _, envs := range [][]policy.Envelope{snap, relay} {
+		if len(envs) == 0 {
+			continue
+		}
+		if state := c.checkChainLocked(envs, revoked, revokedAt, now); state != nil && (best == nil || state.Version > best.Version) {
+			best = state
+		}
+	}
+	return best
+}
+
+// checkChainLocked verifies one copy of the roster. With no state held it replays from the pinned genesis. With a state
+// held it checks only the versions after it: the envelope at the held version must still hash to the held hash, so a
+// shorter or forked copy is refused. It logs the refusal and returns nil.
+func (c *Cache) checkChainLocked(envs []policy.Envelope, revoked map[string]policy.RevokedKey, revokedAt map[string]uint64, now time.Time) *policy.RosterState {
+	log := c.roster.log
 	v := c.roster.verifier
 	if c.good == nil {
-		if len(envs) == 0 {
-			log.Warn("admin roster refused", "reason", ReasonRosterMissing)
-			return nil
-		}
-		state, err := v.VerifyRosterChain(c.roster.genesis, envs, revoked, now)
+		state, err := v.VerifyRosterChain(c.roster.genesis, envs, revoked, revokedAt, now)
 		if err != nil {
 			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
 			return nil
@@ -81,7 +122,7 @@ func (c *Cache) evaluateRosterLocked(envs []policy.Envelope, now time.Time) *pol
 	}
 	state := *held
 	for _, env := range envs[held.Version:] {
-		if state, err = v.AcceptRoster(state, env, revoked, now); err != nil {
+		if state, err = v.AcceptRoster(state, env, revoked, revokedAt, now); err != nil {
 			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
 			return nil
 		}
