@@ -81,6 +81,9 @@ type Snapshot struct {
 	// AdminRoster is Portal's signed administrator roster, every version ascending (hsulab.admin-roster/1). It is
 	// empty before the genesis exists. It is used only when AdminRosterGenesis is pinned (roster.go).
 	AdminRoster []policy.Envelope `json:"adminRoster"`
+	// Revocations are Portal's device-key revocations (see SnapshotRevocation). The body is signed, so a relay cannot
+	// drop them.
+	Revocations []SnapshotRevocation `json:"revocations,omitempty"`
 }
 
 // Issued returns the snapshot's issuedAt. A snapshot without one is refused.
@@ -556,6 +559,12 @@ type Cache struct {
 	chain  []policy.Envelope
 	// relayEnvs is the roster chain the relay sent. It is verified with the snapshot's copy, never trusted alone.
 	relayEnvs []policy.Envelope
+	// floor is the highest accepted roster version and its hash. With no good state (a persisted chain that no longer
+	// verifies), a source must supply a chain that reaches it before any roster is accepted again (roster.go).
+	floor *rosterFloor
+	// snapSigned and snapUnsigned are the revocations of the held snapshot (see SnapshotRevocation).
+	snapSigned   []SignedRevocation
+	snapUnsigned []policy.UnsignedRevocation
 	// revs holds, per device key, the lowest revocation position any verified input has established. Only lowered.
 	revs map[string]policy.RevokedKey
 }
@@ -576,8 +585,17 @@ type watermarkFile struct {
 	// RosterChain is the accepted roster chain, version 1 first. A file written before it existed has only Roster,
 	// which is then the base the chain is extended from.
 	RosterChain []policy.Envelope `json:"rosterChain,omitempty"`
+	// RosterFloor is the highest accepted roster version and hash. It is kept apart from the chain, so a chain that no
+	// longer verifies still leaves the floor in force.
+	RosterFloor *rosterFloor `json:"rosterFloor,omitempty"`
 	// Revocations maps each revoked device key to its lowest verified position (policy.RevokedKey).
 	Revocations map[string]policy.RevokedKey `json:"revocations,omitempty"`
+}
+
+// rosterFloor is a roster version and the hash of its envelope: a source's chain must reach it with the same hash.
+type rosterFloor struct {
+	Version uint64 `json:"version"`
+	Hash    string `json:"hash"`
 }
 
 // rosterFile is the persisted policy.RosterState: the accepted version, its envelope hash (policy.RosterHash), the
@@ -618,6 +636,12 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 		return nil, fmt.Errorf("directory: decode %s: issuedAt: %w", path, err)
 	}
 	c.mark = watermark{generation: f.Generation, issued: issued, set: true}
+	if f.RosterFloor != nil {
+		if f.RosterFloor.Version == 0 || f.RosterFloor.Hash == "" {
+			return nil, fmt.Errorf("directory: decode %s: roster floor is incomplete", path)
+		}
+		c.floor = f.RosterFloor
+	}
 	switch {
 	case len(f.RosterChain) > 0:
 		// The chain is the authority; SetAdminRoster replays it from the pinned genesis.
@@ -628,6 +652,7 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 			return nil, fmt.Errorf("directory: decode %s: roster state is incomplete", path)
 		}
 		c.good = &policy.RosterState{Version: r.Version, Hash: r.Hash, Admins: r.Admins, IssuedAt: r.IssuedAt}
+		c.floor = &rosterFloor{Version: r.Version, Hash: r.Hash}
 	}
 	for id, at := range f.Revocations {
 		if at.ChainSeq < 1 || at.HeadHash == "" {
@@ -670,14 +695,16 @@ func (c *Cache) Put(s Snapshot) error {
 		}
 	}
 	next := watermark{generation: s.Generation, issued: issued, set: true}
+	floor := c.floorFor(held)
 	if c.path != "" {
-		if err := c.saveLocked(next, held, chain, c.revs); err != nil {
+		if err := c.saveLocked(next, held, chain, floor, c.revs); err != nil {
 			return err
 		}
 	}
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
-	c.good, c.chain = held, chain
+	c.good, c.chain, c.floor = held, chain, floor
+	c.snapSigned, c.snapUnsigned = snapshotRevocations(s.Revocations)
 	return nil
 }
 
@@ -698,52 +725,17 @@ func (c *Cache) Fresh() bool {
 	return c.have && c.now().Sub(c.at) <= CacheTTL
 }
 
-// ResolveRevocations resolves the device-access revocations of one relay batch. signed are the batch's
-// hsulab.key-revocation/1 envelopes and unsigned its positions without a document. userPins are the chains the
-// machine policy pins, for the self path. The current roster and every position persisted earlier are fed back as
-// inputs, so a position can only be lowered: a later batch cannot raise one, and a restarted daemon keeps them. The
-// returned set is the result; callers apply its ChainRevoked positions to the policy store. A persistence failure is
-// returned, and the positions stay as they were.
-func (c *Cache) ResolveRevocations(signed []policy.Envelope, unsigned []policy.UnsignedRevocation, userPins []policy.SignerChain) (policy.RevocationSet, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var roster policy.RosterState
-	if c.good != nil {
-		roster = *c.good
+// floorFor returns the roster floor after good is accepted: good itself, or the floor already held when none is.
+func (c *Cache) floorFor(good *policy.RosterState) *rosterFloor {
+	if good != nil {
+		return &rosterFloor{Version: good.Version, Hash: good.Hash}
 	}
-	fed := make([]policy.UnsignedRevocation, 0, len(c.revs)+len(unsigned))
-	for id, at := range c.revs {
-		fed = append(fed, policy.UnsignedRevocation{KeyID: id, ChainSeq: at.ChainSeq, HeadHash: at.HeadHash})
-	}
-	fed = append(fed, unsigned...)
-	set := c.roster.verifier.ResolveRevocations(roster, userPins, signed, fed)
-	revs := make(map[string]policy.RevokedKey, len(c.revs))
-	for id, at := range c.revs {
-		revs[id] = at
-	}
-	for id, at := range set.ChainRevoked() {
-		if cur, ok := revs[id]; !ok || lowerPosition(at, cur) {
-			revs[id] = at
-		}
-	}
-	if c.path != "" {
-		if err := c.saveLocked(c.mark, c.good, c.chain, revs); err != nil {
-			return set, err
-		}
-	}
-	c.revs = revs
-	return set, nil
-}
-
-// lowerPosition reports whether a is an earlier revocation position than b (the shorter chain, then the smaller head,
-// as policystore applies them).
-func lowerPosition(a, b policy.RevokedKey) bool {
-	return a.ChainSeq < b.ChainSeq || (a.ChainSeq == b.ChainSeq && a.HeadHash < b.HeadHash)
+	return c.floor
 }
 
 // saveLocked writes the whole directory state to the watermark file. The caller holds c.mu.
-func (c *Cache) saveLocked(w watermark, roster *policy.RosterState, chain []policy.Envelope, revs map[string]policy.RevokedKey) error {
-	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}
+func (c *Cache) saveLocked(w watermark, roster *policy.RosterState, chain []policy.Envelope, floor *rosterFloor, revs map[string]policy.RevokedKey) error {
+	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano), RosterFloor: floor}
 	if roster != nil {
 		f.Roster = &rosterFile{Version: roster.Version, Hash: roster.Hash, IssuedAt: roster.IssuedAt, Admins: roster.Admins}
 		f.RosterChain = chain

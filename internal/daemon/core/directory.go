@@ -148,6 +148,10 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 		d.deps.Log.Warn("directory snapshot refused", "error", err.Error())
 		return
 	}
+	// The snapshot's revocations are an input of their own: they take effect now, not at the next relay batch.
+	if err := d.resolveRevocations(nil, nil); err != nil {
+		d.deps.Log.Warn("snapshot revocations not applied", "error", err.Error())
+	}
 	// Usernames feed the same-name SSH default, so the principals index is rebuilt (PROTOCOL.md 12.5).
 	d.recheckStreams()
 }

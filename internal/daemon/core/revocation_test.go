@@ -64,14 +64,15 @@ func TestRelayUnsignedDeviceKeyPositionOnlyLowers(t *testing.T) {
 	}
 }
 
-// A signed document that does not verify is not counted, and its sequence still advances, so the relay does not resend
-// it forever. The relay's own position fields are never used for a device key.
-func TestRelayForgedSignedRevocationIgnored(t *testing.T) {
+// A signed document that does not verify is not counted as a signed revocation, but the item's position still counts as
+// an unsigned one (a revocation only removes trust), and the sequence advances.
+func TestRelayForgedSignedRevocationCountsAsUnsigned(t *testing.T) {
 	d, store := revocationDaemon(t, true)
 	key := policy.KeyIDFor([]byte("victim"))
+	head := policy.HashBase64URL([]byte{1})
 	doc, err := json.Marshal(policy.KeyRevocation{
 		Type: policy.TypeKeyRevocation, UserID: "7f000000-0000-4000-8000-000000000001", KeyID: key,
-		RevokedAtChainSeq: 1, RevokedAtHeadHash: policy.HashBase64URL([]byte{1}),
+		RevokedAtChainSeq: 1, RevokedAtHeadHash: head,
 		IssuedAt: policy.NewTimestamp(time.Now()),
 	})
 	if err != nil {
@@ -85,13 +86,27 @@ func TestRelayForgedSignedRevocationIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item := &controlv1.Revocation{Seq: 1, Kind: "device_key", SubjectId: key, RevokedAtChainSeq: 1, KeyRevocation: raw}
+	item := &controlv1.Revocation{Seq: 1, Kind: "device_key", SubjectId: key, RevokedAtChainSeq: 1, RevokedAtHeadHash: head, KeyRevocation: raw}
 	seq, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{item}})
 	if err != nil || seq != 1 {
 		t.Fatalf("seq %d err %v, want seq 1 without error", seq, err)
 	}
-	if _, revoked := store.MachineState().RevokedKeys[key]; revoked {
-		t.Fatal("a forged signed revocation revoked the device key")
+	if got := store.MachineState().RevokedKeys[key]; got.ChainSeq != 1 || got.HeadHash != head {
+		t.Fatalf("position = %+v, want the fallback at chain 1", got)
+	}
+}
+
+// A malformed document falls back to the item's position the same way.
+func TestRelayMalformedDocumentCountsAsUnsigned(t *testing.T) {
+	d, store := revocationDaemon(t, true)
+	key := policy.KeyIDFor([]byte("laptop"))
+	item := unsignedKeyItem(1, key, 3)
+	item.KeyRevocation = []byte("not json")
+	if _, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{item}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.MachineState().RevokedKeys[key]; got.ChainSeq != 3 {
+		t.Fatalf("position = %+v, want the fallback at chain 3", got)
 	}
 }
 

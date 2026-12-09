@@ -1825,7 +1825,11 @@
           "default": "false"
         }
       ],
-      "operations": []
+      "operations": [
+        "GET /api/v1/me/cli-sessions",
+        "POST /api/v1/me/cli-sessions/{id}/revoke",
+        "PUT /api/v1/me/cli-sessions/{id}/scope"
+      ]
     },
     {
       "path": "hsulab machine handover accept",

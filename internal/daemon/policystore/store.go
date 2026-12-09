@@ -968,12 +968,21 @@ func lowerPosition(a, b policy.RevokedKey) bool {
 	return a.ChainSeq < b.ChainSeq || (a.ChainSeq == b.ChainSeq && a.HeadHash < b.HeadHash)
 }
 
-// PinnedSigners returns the chains pinned by the verified machine policy. They are the user chains the device-access
-// self path of a key revocation is checked against (policy.Verifier.VerifyKeyRevocation).
+// PinnedSigners returns the chains pinned by the verified machine policy: the current signers and the previous
+// version's, deduplicated. They are the user chains the device-access self path of a key revocation is checked against
+// (policy.Verifier.VerifyKeyRevocation), so a signer that a policy change has just dropped still counts.
 func (s *Store) PinnedSigners() []policy.SignerChain {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.state.Signers)
+	var out []policy.SignerChain
+	seen := map[policy.SignerChain]bool{}
+	for _, sc := range append(slices.Clone(s.state.Signers), s.prev...) {
+		if !seen[sc] {
+			seen[sc] = true
+			out = append(out, sc)
+		}
+	}
+	return out
 }
 
 // IsLab reports whether the verified policy is a lab machine's. A lab machine belongs to the lab: its

@@ -491,14 +491,16 @@ func (d *Daemon) pings(ctx context.Context, send func(*controlv1.Envelope), pong
 }
 
 // applyRevocations applies one relay revocation batch and returns the sequence the policy store reached. Device-key
-// positions are never taken from the relay's position fields. A key revocation document is verified by the directory
-// (against the current roster and the user's pinned chains) and a position with no document is taken as served; both
-// are persisted and can only lower a position. The directory resolves them first, so a failure leaves the sequence
-// unacknowledged and the relay resends the batch. The other kinds go to the policy store by sequence.
+// positions are never taken from the relay's position fields as they stand. A key revocation document counts once the
+// directory verifies it. A document that does not verify, for any reason, counts as an unsigned position instead, taken
+// as served: a revocation only removes trust. A device-key item with no document is an unsigned position too. The other
+// kinds go to the policy store by sequence. The directory resolves the positions before the sequence advances, so a
+// failure leaves the sequence unacknowledged and the relay resends the batch.
 func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) {
 	items := make([]policystore.Revocation, 0, len(batch.Items))
-	var signed []policy.Envelope
+	var signed []directory.SignedRevocation
 	var unsigned []policy.UnsignedRevocation
+	devices := 0
 	for _, it := range batch.Items {
 		items = append(items, policystore.Revocation{
 			Seq: it.Seq, Kind: it.Kind, GrantID: it.GrantId, SubjectID: it.SubjectId,
@@ -508,35 +510,40 @@ func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) 
 		if it.Kind != "device_key" {
 			continue
 		}
+		devices++
+		pos := policy.UnsignedRevocation{KeyID: it.SubjectId, ChainSeq: it.RevokedAtChainSeq, HeadHash: it.RevokedAtHeadHash}
 		if len(it.KeyRevocation) == 0 {
-			unsigned = append(unsigned, policy.UnsignedRevocation{
-				KeyID: it.SubjectId, ChainSeq: it.RevokedAtChainSeq, HeadHash: it.RevokedAtHeadHash,
-			})
+			unsigned = append(unsigned, pos)
 			continue
 		}
 		var env policy.Envelope
 		if err := json.Unmarshal(it.KeyRevocation, &env); err != nil {
-			d.deps.Log.Warn("key revocation not counted", "source", policy.SourceSigned, "code", policy.CodeRevocationInvalid)
+			d.deps.Log.Warn("key revocation not counted", "code", policy.CodeRevocationInvalid, "fallback", "unsigned position")
+			unsigned = append(unsigned, pos)
 			continue
 		}
-		signed = append(signed, env)
+		signed = append(signed, directory.SignedRevocation{Envelope: env, Fallback: pos})
 	}
-	if len(signed) > 0 || len(unsigned) > 0 {
-		if d.deps.Directory == nil {
-			return 0, errors.New("device-key revocations need the directory")
-		}
-		set, err := d.deps.Directory.ResolveRevocations(signed, unsigned, d.deps.Policy.PinnedSigners())
-		if err != nil {
-			return 0, err
-		}
-		for _, r := range set.Rejected() {
-			d.deps.Log.Warn("key revocation not counted", "source", r.Source, "code", r.Code)
-		}
-		if err := d.deps.Policy.ApplyDeviceKeyRevocations(set.ChainRevoked()); err != nil {
+	if devices > 0 {
+		if err := d.resolveRevocations(signed, unsigned); err != nil {
 			return 0, err
 		}
 	}
 	return d.deps.Policy.ApplyRevocations(items)
+}
+
+// resolveRevocations resolves the device-key revocations from the directory (its held snapshot and persisted positions,
+// with the given relay inputs) and applies the result to the policy store. The pinned chains are the policy's current
+// and previous signers.
+func (d *Daemon) resolveRevocations(signed []directory.SignedRevocation, unsigned []policy.UnsignedRevocation) error {
+	if d.deps.Directory == nil {
+		return errors.New("device-key revocations need the directory")
+	}
+	set, err := d.deps.Directory.ResolveRevocations(signed, unsigned, d.deps.Policy.PinnedSigners())
+	if err != nil {
+		return err
+	}
+	return d.deps.Policy.ApplyDeviceKeyRevocations(set.ChainRevoked())
 }
 
 // handle applies one relay message. It returns done when the session must end.

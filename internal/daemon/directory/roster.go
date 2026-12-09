@@ -50,11 +50,12 @@ func (c *Cache) SetAdminRoster(genesis string, v policy.Verifier, log *slog.Logg
 	}
 	state, err := v.ResolveRoster(genesis, c.chain)
 	if err != nil {
-		log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err), "source", "persisted")
+		// Fail closed: no administrators until a source supplies a chain that reaches the floor (checkChainLocked).
+		log.Error("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err), "source", "persisted")
 		c.good, c.chain = nil, nil
 		return
 	}
-	c.good = &state
+	c.good, c.floor = &state, &rosterFloor{Version: state.Version, Hash: state.Hash}
 }
 
 // rosterOn reports whether administrators come from the signed roster.
@@ -93,13 +94,14 @@ func (c *Cache) reevaluateRosterLocked() {
 	if good == nil || (c.good != nil && good.Version == c.good.Version && good.Hash == c.good.Hash) {
 		return
 	}
+	floor := c.floorFor(good)
 	if c.path != "" {
-		if err := c.saveLocked(c.mark, good, chain, c.revs); err != nil {
+		if err := c.saveLocked(c.mark, good, chain, floor, c.revs); err != nil {
 			c.roster.log.Warn("admin roster not persisted", "error", err.Error())
 			return
 		}
 	}
-	c.good, c.chain = good, chain
+	c.good, c.chain, c.floor = good, chain, floor
 }
 
 // evaluateRosterLocked returns the roster state the available copies establish and the chain that proves it, or nil
@@ -128,13 +130,24 @@ func (c *Cache) evaluateRosterLocked(snap []policy.Envelope) (*policy.RosterStat
 	return best, chain
 }
 
-// checkChainLocked verifies one copy of the roster. With no state held it replays from the pinned genesis. With a state
-// held it checks only the versions after it: the envelope at the held version must still hash to the held hash, so a
-// shorter or forked copy is refused. It logs the refusal and returns nil.
+// checkChainLocked verifies one copy of the roster. With no state held it replays from the pinned genesis, and when a
+// floor is held (a roster was accepted before, but its persisted chain no longer verifies) the copy must reach the floor
+// with the same hash first. With a state held it checks only the versions after it: the envelope at the held version must
+// still hash to the held hash, so a shorter or forked copy is refused. It logs the refusal and returns nil.
 func (c *Cache) checkChainLocked(envs []policy.Envelope) *policy.RosterState {
 	log := c.roster.log
 	v := c.roster.verifier
 	if c.good == nil {
+		if f := c.floor; f != nil {
+			if uint64(len(envs)) < f.Version {
+				log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster shorter than the highest accepted")
+				return nil
+			}
+			if at, err := policy.RosterHash(envs[f.Version-1]); err != nil || at != f.Hash {
+				log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster differs at the highest accepted version")
+				return nil
+			}
+		}
 		state, err := v.ResolveRoster(c.roster.genesis, envs)
 		if err != nil {
 			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))

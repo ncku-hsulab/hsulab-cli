@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
@@ -57,7 +58,9 @@ func TestRevocationPositionNeverRaised(t *testing.T) {
 	}
 }
 
-func TestForgedSignedRevocationIgnored(t *testing.T) {
+// A document that does not verify is not counted as a signed revocation, but its fallback position still counts as an
+// unsigned one: a revocation only removes trust.
+func TestForgedSignedRevocationCountsAsUnsigned(t *testing.T) {
 	c := revocationCache(t, "")
 	doc := policy.KeyRevocation{
 		Type: policy.TypeKeyRevocation, UserID: vectorUser, KeyID: revokedKey,
@@ -73,18 +76,49 @@ func TestForgedSignedRevocationIgnored(t *testing.T) {
 		Payload:    policy.EncodeBase64URL(payload),
 		Signatures: []policy.Signature{{Type: policy.KeyTypeEd25519, KeyID: otherKey, Signature: policy.EncodeBase64URL(make([]byte, 64))}},
 	}
-	set, err := c.ResolveRevocations([]policy.Envelope{forged}, nil, nil)
+	fallback := policy.UnsignedRevocation{KeyID: revokedKey, ChainSeq: 2, HeadHash: headAt(2)}
+	set, err := c.ResolveRevocations([]SignedRevocation{{Envelope: forged, Fallback: fallback}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, revoked := set.ChainRevoked()[revokedKey]; revoked {
-		t.Fatal("a forged signed revocation revoked the key")
+	if got := set.ChainRevoked()[revokedKey]; got.ChainSeq != 2 {
+		t.Fatalf("position = %+v, want the fallback at chain 2", got)
 	}
-	if rej := set.Rejected(); len(rej) != 1 || rej[0].Source != policy.SourceSigned {
-		t.Fatalf("rejected = %+v, want one signed document refused", rej)
+	if c.revs[revokedKey].ChainSeq != 2 {
+		t.Fatalf("persisted position = %+v, want chain 2", c.revs[revokedKey])
 	}
-	if _, persisted := c.revs[revokedKey]; persisted {
-		t.Fatal("a forged revocation was persisted")
+}
+
+// Portal's snapshot revocations are an input of their own, merged under the same minimum rule. A document in the
+// snapshot that does not verify falls back to its position.
+func TestSnapshotRevocationsUnionWithRelay(t *testing.T) {
+	c := revocationCache(t, "")
+	snap := Snapshot{Format: 1, Generation: 1, IssuedAt: vectorNow.Format(time.RFC3339Nano), Revocations: []SnapshotRevocation{
+		{KeyID: revokedKey, ChainSeq: 7, HeadHash: headAt(7)},
+		{KeyID: otherKey, ChainSeq: 3, HeadHash: headAt(3), Envelope: &policy.Envelope{Payload: "bogus"}},
+	}}
+	if err := c.Put(snap); err != nil {
+		t.Fatal(err)
+	}
+	// A relay batch lowers one position and cannot drop the snapshot's entries.
+	set, err := c.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 5, HeadHash: headAt(5)}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoked := set.ChainRevoked()
+	if revoked[revokedKey].ChainSeq != 5 || revoked[otherKey].ChainSeq != 3 {
+		t.Fatalf("positions = %+v, want %s at 5 and %s at 3", revoked, revokedKey, otherKey)
+	}
+	// Without the relay, the snapshot alone still establishes its positions.
+	if err := c.Put(Snapshot{Format: 1, Generation: 2, IssuedAt: vectorNow.Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	set, err = c.ResolveRevocations(nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := set.ChainRevoked()[revokedKey]; got.ChainSeq != 5 {
+		t.Fatalf("position after a snapshot without revocations = %+v, want the persisted chain 5", got)
 	}
 }
 
@@ -193,3 +227,38 @@ func TestRosterColdStartDropsUnverifiableChain(t *testing.T) {
 }
 
 func containsReason(log, reason string) bool { return strings.Contains(log, reason) }
+
+// When the persisted chain no longer verifies, no administrators are held (fail closed, logged as an error). A source
+// then restores them only with a chain that reaches the persisted floor, with the same hash at that version.
+func TestRosterFloorFailsClosedUntilSourceReachesIt(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	first, _ := rosterCache(t, g.GenesisHash, path)
+	if err := first.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	f := readWatermark(t, path)
+	f.RosterChain[1] = policy.Envelope{}
+	writeWatermark(t, path, f)
+
+	restarted, buf := rosterCache(t, g.GenesisHash, path)
+	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), ReasonRosterInvalid) {
+		t.Fatalf("persisted chain refusal not logged as an error: %s", buf.String())
+	}
+	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
+	// The genesis alone is shorter than the floor (version 3): refused, and no administrator is held.
+	if err := restarted.Put(rosterSnapshot(2, g.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if chains, _, ok := restarted.AdminChains(); !ok || len(chains) != 0 {
+		t.Fatalf("administrators held below the floor: %+v", chains)
+	}
+	// A chain that reaches the floor with the same hash restores the roster.
+	if err := restarted.Put(rosterSnapshot(3, next.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	added := next.Expect.Admins[1]
+	if !restarted.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatalf("a chain reaching the floor was not accepted; log: %s", buf.String())
+	}
+}
