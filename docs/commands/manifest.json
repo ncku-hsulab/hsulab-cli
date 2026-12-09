@@ -225,7 +225,7 @@
         },
         {
           "name": "machine",
-          "usage": "hosted --via connect: machine name or ID (see `hsulab machine list`)",
+          "usage": "hosted --via connect: machine name or ID (see `hsulab connect machine list`)",
           "default": ""
         },
         {
@@ -1327,19 +1327,47 @@
       "operations": []
     },
     {
-      "path": "hsulab connect list",
-      "use": "list",
-      "short": "List machines and services you can reach",
+      "path": "hsulab connect machine",
+      "use": "machine",
+      "short": "Enroll and manage machines running hsulabd",
       "aliases": [],
       "flags": [],
       "operations": []
     },
     {
-      "path": "hsulab connect machine",
-      "use": "machine",
-      "short": "Machines: list, show, add, access requests and the services they publish",
+      "path": "hsulab connect machine accounts",
+      "use": "accounts",
+      "short": "Local accounts hsulabd created on a shared machine",
       "aliases": [],
       "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine accounts list",
+      "use": "list \u003cmachine\u003e",
+      "short": "List the local accounts hsulabd created on a machine",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine accounts remove",
+      "use": "remove \u003cmachine\u003e \u003caccount\u003e",
+      "short": "Remove a local account with a signed removal",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "keep-home",
+          "usage": "delete the account but keep its home directory",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "confirm without asking",
+          "default": "false"
+        }
+      ],
       "operations": []
     },
     {
@@ -1383,6 +1411,138 @@
       "operations": []
     },
     {
+      "path": "hsulab connect machine admins",
+      "use": "admins \u003cmachine\u003e [--ssh root] [--tunnel] | --off",
+      "short": "Let Portal administrators log in to a lab machine",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "off",
+          "usage": "take administrator access away",
+          "default": "false"
+        },
+        {
+          "name": "ssh",
+          "usage": "local accounts administrators may log in as (comma-separated), e.g. root",
+          "default": "[]"
+        },
+        {
+          "name": "tunnel",
+          "usage": "also let administrators reach the machine's published services",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before widening access",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine handover",
+      "use": "handover [\u003cmachine\u003e] [--to \u003cusername\u003e|lab] [--previous-owner keep|remove]",
+      "short": "Hand a machine to another person or to the lab",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "previous-owner",
+          "usage": "the previous owner: keep (stays a member) or remove (loses access)",
+          "default": ""
+        },
+        {
+          "name": "to",
+          "usage": "the new owner: a Portal username, or lab",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before proposing or signing",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/me/cli-sessions",
+        "POST /api/v1/me/cli-sessions/{id}/revoke",
+        "PUT /api/v1/me/cli-sessions/{id}/scope"
+      ]
+    },
+    {
+      "path": "hsulab connect machine handover accept",
+      "use": "accept \u003cid\u003e",
+      "short": "Accept a machine offered to you",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "accept without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine handover cancel",
+      "use": "cancel \u003cid\u003e",
+      "short": "Cancel an open handover",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine handover complete",
+      "use": "complete \u003cid\u003e",
+      "short": "Sign and apply a handover the new owner has accepted",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "sign without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine handover decline",
+      "use": "decline \u003cid\u003e",
+      "short": "Decline a machine offered to you",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine handover list",
+      "use": "list",
+      "short": "List handovers waiting for you and open ones on your machines",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine join-token",
+      "use": "join-token",
+      "short": "Create a join token for bulk lab enrollment (signed by your device key)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "count",
+          "usage": "how many machines may join with this token (1-1000)",
+          "default": "1"
+        },
+        {
+          "name": "expires",
+          "usage": "how long the token is valid (at most 168h)",
+          "default": "1h0m0s"
+        }
+      ],
+      "operations": []
+    },
+    {
       "path": "hsulab connect machine list",
       "use": "list",
       "short": "List machines you own or that are shared with you",
@@ -1394,6 +1554,31 @@
           "default": "false"
         }
       ],
+      "operations": [
+        "POST /api/v1/me/connect-token"
+      ]
+    },
+    {
+      "path": "hsulab connect machine remove",
+      "use": "remove \u003cmachine\u003e",
+      "short": "Remove a machine and revoke everything it granted",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine rename",
+      "use": "rename \u003cmachine\u003e \u003cnew-name\u003e",
+      "short": "Rename a machine (not available yet)",
+      "aliases": [],
+      "flags": [],
       "operations": []
     },
     {
@@ -1443,6 +1628,21 @@
         {
           "name": "outgoing",
           "usage": "list the requests you made instead",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine reset-lock",
+      "use": "reset-lock",
+      "short": "Re-pin this machine after you reset signing",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "confirm without asking",
           "default": "false"
         }
       ],
@@ -1559,28 +1759,6 @@
       "operations": []
     },
     {
-      "path": "hsulab connect off",
-      "use": "off \u003cservice\u003e.\u003cmachine\u003e",
-      "short": "Stop mounting one service on this computer",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab connect on",
-      "use": "on \u003cservice\u003e.\u003cmachine\u003e",
-      "short": "Mount a service on this computer again",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "port",
-          "usage": "listen on this local port instead of the service's port (for example when a local program already uses it)",
-          "default": "0"
-        }
-      ],
-      "operations": []
-    },
-    {
       "path": "hsulab connect port",
       "use": "port \u003cmachine\u003e \u003cport\u003e",
       "short": "Owner: open any port of a machine for a while",
@@ -1623,7 +1801,7 @@
     {
       "path": "hsulab connect service mount",
       "use": "mount \u003cservice\u003e.\u003cmachine\u003e",
-      "short": "Mount a published service on this computer (the same as connect on)",
+      "short": "Mount a published service on this computer",
       "aliases": [],
       "flags": [
         {
@@ -1637,7 +1815,7 @@
     {
       "path": "hsulab connect service unmount",
       "use": "unmount \u003cservice\u003e.\u003cmachine\u003e",
-      "short": "Stop mounting a service on this computer (the same as connect off)",
+      "short": "Stop mounting a service on this computer",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -1645,10 +1823,20 @@
     {
       "path": "hsulab connect ssh",
       "use": "ssh",
-      "short": "SSH setup and checks, as hsulab ssh",
+      "short": "SSH to HsuLab machines through HsuLab Connect",
       "aliases": [],
       "flags": [],
       "operations": []
+    },
+    {
+      "path": "hsulab connect ssh proxy",
+      "use": "proxy \u003chost\u003e \u003cport\u003e [account]",
+      "short": "Connect stdin and stdout to a machine's sshd (ProxyCommand)",
+      "aliases": [],
+      "flags": [],
+      "operations": [
+        "POST /api/v1/me/connect-token"
+      ]
     },
     {
       "path": "hsulab connect ssh setup",
@@ -1662,6 +1850,14 @@
       "path": "hsulab connect ssh status",
       "use": "status [machine]",
       "short": "Show the SSH setup on this computer and what each machine still needs",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect ssh uninstall",
+      "use": "uninstall",
+      "short": "Remove the managed block and the files it uses",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -1833,438 +2029,6 @@
           "default": "false"
         }
       ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine",
-      "use": "machine",
-      "short": "Enroll and manage machines running hsulabd (HsuLab Connect)",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine accounts",
-      "use": "accounts",
-      "short": "Local accounts hsulabd created on a shared machine",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine accounts list",
-      "use": "list \u003cmachine\u003e",
-      "short": "List the local accounts hsulabd created on a machine",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine accounts remove",
-      "use": "remove \u003cmachine\u003e \u003caccount\u003e",
-      "short": "Remove a local account with a signed removal",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "keep-home",
-          "usage": "delete the account but keep its home directory",
-          "default": "false"
-        },
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "confirm without asking",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine add",
-      "use": "add",
-      "short": "Enroll this computer or a remote machine with HsuLab Connect",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "code",
-          "usage": "enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)",
-          "default": "false"
-        },
-        {
-          "name": "join-secret",
-          "usage": "LAB only: the secret of a signed join token (its administrator signers approve the machine)",
-          "default": ""
-        },
-        {
-          "name": "kind",
-          "usage": "PERSONAL or LAB",
-          "default": "PERSONAL"
-        },
-        {
-          "name": "name",
-          "usage": "machine name, a DNS label such as gpu1; derived when omitted",
-          "default": ""
-        },
-        {
-          "name": "ssh",
-          "usage": "enroll over SSH: user@host (run from your computer)",
-          "default": ""
-        },
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask for confirmation",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine admins",
-      "use": "admins \u003cmachine\u003e [--ssh root] [--tunnel] | --off",
-      "short": "Let Portal administrators log in to a lab machine",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "off",
-          "usage": "take administrator access away",
-          "default": "false"
-        },
-        {
-          "name": "ssh",
-          "usage": "local accounts administrators may log in as (comma-separated), e.g. root",
-          "default": "[]"
-        },
-        {
-          "name": "tunnel",
-          "usage": "also let administrators reach the machine's published services",
-          "default": "false"
-        },
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask before widening access",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine handover",
-      "use": "handover [\u003cmachine\u003e] [--to \u003cusername\u003e|lab] [--previous-owner keep|remove]",
-      "short": "Hand a machine to another person or to the lab",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "previous-owner",
-          "usage": "the previous owner: keep (stays a member) or remove (loses access)",
-          "default": ""
-        },
-        {
-          "name": "to",
-          "usage": "the new owner: a Portal username, or lab",
-          "default": ""
-        },
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask before proposing or signing",
-          "default": "false"
-        }
-      ],
-      "operations": [
-        "GET /api/v1/me/cli-sessions",
-        "POST /api/v1/me/cli-sessions/{id}/revoke",
-        "PUT /api/v1/me/cli-sessions/{id}/scope"
-      ]
-    },
-    {
-      "path": "hsulab machine handover accept",
-      "use": "accept \u003cid\u003e",
-      "short": "Accept a machine offered to you",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "accept without asking",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine handover cancel",
-      "use": "cancel \u003cid\u003e",
-      "short": "Cancel an open handover",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine handover complete",
-      "use": "complete \u003cid\u003e",
-      "short": "Sign and apply a handover the new owner has accepted",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "sign without asking",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine handover decline",
-      "use": "decline \u003cid\u003e",
-      "short": "Decline a machine offered to you",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine handover list",
-      "use": "list",
-      "short": "List handovers waiting for you and open ones on your machines",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine join-token",
-      "use": "join-token",
-      "short": "Create a join token for bulk lab enrollment (signed by your device key)",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "count",
-          "usage": "how many machines may join with this token (1-1000)",
-          "default": "1"
-        },
-        {
-          "name": "expires",
-          "usage": "how long the token is valid (at most 168h)",
-          "default": "1h0m0s"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine list",
-      "use": "list",
-      "short": "List machines you own or that are shared with you",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "all",
-          "usage": "administrators: every machine, read-only",
-          "default": "false"
-        }
-      ],
-      "operations": [
-        "POST /api/v1/me/connect-token"
-      ]
-    },
-    {
-      "path": "hsulab machine remove",
-      "use": "remove \u003cmachine\u003e",
-      "short": "Remove a machine and revoke everything it granted",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask for confirmation",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine rename",
-      "use": "rename \u003cmachine\u003e \u003cnew-name\u003e",
-      "short": "Rename a machine (not available yet)",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine requests",
-      "use": "requests",
-      "short": "Review, approve or deny access requests to your machines",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine requests approve",
-      "use": "approve \u003crequest-id\u003e",
-      "short": "Approve an access request: review the grant, then sign and upload the policy",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "approve without asking",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine requests deny",
-      "use": "deny \u003crequest-id\u003e",
-      "short": "Deny an access request",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "deny without asking",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine requests list",
-      "use": "list",
-      "short": "List access requests you can decide (or, with --outgoing, the ones you made)",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "outgoing",
-          "usage": "list the requests you made instead",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine reset-lock",
-      "use": "reset-lock",
-      "short": "Re-pin this machine after you reset signing",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "confirm without asking",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine service",
-      "use": "service",
-      "short": "List and change the services a machine publishes",
-      "aliases": [
-        "services"
-      ],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine service add",
-      "use": "add [machine] --name \u003cname\u003e --port \u003cport\u003e",
-      "short": "Publish a service on a machine",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "name",
-          "usage": "service name: lowercase letters, digits and hyphens, at most 40 characters",
-          "default": ""
-        },
-        {
-          "name": "port",
-          "usage": "port on the machine",
-          "default": "0"
-        },
-        {
-          "name": "protocol",
-          "usage": "http, tcp or udp",
-          "default": "http"
-        },
-        {
-          "name": "public-route",
-          "usage": "let a public app route send web traffic to it (hsulab service, app create --via connect)",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine service list",
-      "use": "list [machine]",
-      "short": "List a machine's services",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine service remove",
-      "use": "remove [machine] --name \u003cname\u003e",
-      "short": "Stop publishing a service",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "name",
-          "usage": "service name",
-          "default": ""
-        },
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask for confirmation",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine service update",
-      "use": "update [machine] --name \u003cname\u003e [--port] [--protocol] [--public-route]",
-      "short": "Change a service's port, protocol or public-route setting",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "name",
-          "usage": "service name: lowercase letters, digits and hyphens, at most 40 characters",
-          "default": ""
-        },
-        {
-          "name": "port",
-          "usage": "port on the machine",
-          "default": "0"
-        },
-        {
-          "name": "protocol",
-          "usage": "http, tcp or udp",
-          "default": "http"
-        },
-        {
-          "name": "public-route",
-          "usage": "let a public app route send web traffic to it (hsulab service, app create --via connect)",
-          "default": "false"
-        },
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask before stopping app routes that use the service",
-          "default": "false"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab machine show",
-      "use": "show \u003cmachine\u003e",
-      "short": "Show a machine's hardware, services and grants",
-      "aliases": [],
-      "flags": [],
       "operations": []
     },
     {
@@ -3929,48 +3693,6 @@
       "operations": [
         "POST /api/v1/rich-text/validate"
       ]
-    },
-    {
-      "path": "hsulab ssh",
-      "use": "ssh",
-      "short": "SSH to HsuLab machines through HsuLab Connect",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab ssh proxy",
-      "use": "proxy \u003chost\u003e \u003cport\u003e [account]",
-      "short": "Connect stdin and stdout to a machine's sshd (ProxyCommand)",
-      "aliases": [],
-      "flags": [],
-      "operations": [
-        "POST /api/v1/me/connect-token"
-      ]
-    },
-    {
-      "path": "hsulab ssh setup",
-      "use": "setup [machine]",
-      "short": "Set up SSH on this computer and check every machine you can reach",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab ssh status",
-      "use": "status [machine]",
-      "short": "Show the SSH setup on this computer and what each machine still needs",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab ssh uninstall",
-      "use": "uninstall",
-      "short": "Remove the managed block and the files it uses",
-      "aliases": [],
-      "flags": [],
-      "operations": []
     },
     {
       "path": "hsulab token",

@@ -1,9 +1,9 @@
-## hsulab machine accounts list
+## hsulab connect machine accounts list
 
 List the local accounts hsulabd created on a machine
 
 ```
-hsulab machine accounts list <machine> [flags]
+hsulab connect machine accounts list <machine> [flags]
 ```
 
 ### Options
@@ -21,5 +21,5 @@ hsulab machine accounts list <machine> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine accounts](hsulab_machine_accounts.md)	 - Local accounts hsulabd created on a shared machine
+* [hsulab connect machine accounts](hsulab_connect_machine_accounts.md)	 - Local accounts hsulabd created on a shared machine
 

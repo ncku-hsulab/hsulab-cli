@@ -15,8 +15,8 @@ hsulab connect ssh status [machine] [flags]
 ### Examples
 
 ```
-  hsulab ssh status
-  hsulab ssh status gpu1
+  hsulab connect ssh status
+  hsulab connect ssh status gpu1
 ```
 
 ### Options
@@ -34,5 +34,5 @@ hsulab connect ssh status [machine] [flags]
 
 ### SEE ALSO
 
-* [hsulab connect ssh](hsulab_connect_ssh.md)	 - SSH setup and checks, as hsulab ssh
+* [hsulab connect ssh](hsulab_connect_ssh.md)	 - SSH to HsuLab machines through HsuLab Connect
 

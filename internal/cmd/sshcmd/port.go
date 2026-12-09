@@ -10,7 +10,7 @@ import (
 )
 
 // PortTunnel opens `hsulab connect port` forwards with this computer's device key, through its own relay session,
-// as `hsulab ssh` does. hsulabd's machine key reaches declared services only, so any port needs this path.
+// as `hsulab connect ssh` does. hsulabd's machine key reaches declared services only, so any port needs this path.
 type PortTunnel struct {
 	deps ProxyDeps
 }

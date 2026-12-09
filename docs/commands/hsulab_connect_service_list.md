@@ -4,9 +4,8 @@ List the published services you can use
 
 ### Synopsis
 
-Lists the services you can mount, from every machine or from one. The JSON is the same as
-hsulab connect list. Machines you reach only with SSH publish nothing here; see hsulab connect machine
-list and hsulab connect ssh status.
+Lists the services you can mount, from every machine or from one. Machines you reach only with SSH
+publish nothing here; see hsulab connect machine list and hsulab connect ssh status.
 
 ```
 hsulab connect service list [machine] [flags]

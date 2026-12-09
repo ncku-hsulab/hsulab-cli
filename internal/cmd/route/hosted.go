@@ -89,7 +89,7 @@ func RegisterHosted(cmd *cobra.Command) *Hosted {
 	flags := cmd.Flags()
 	flags.StringVar(&h.via, "via", "", "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)")
 	flags.StringVar(&h.upstream, "upstream", "", "hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc")
-	flags.StringVar(&h.machine, "machine", "", "hosted --via connect: machine name or ID (see `hsulab machine list`)")
+	flags.StringVar(&h.machine, "machine", "", "hosted --via connect: machine name or ID (see `hsulab connect machine list`)")
 	flags.StringVar(&h.service, "service", "", "hosted --via connect: the service name the machine declares")
 	flags.StringVar(&h.connectMode, "connect-mode", "auto", "hosted --via connect: auto (自動), direct (直連) or relay (經中繼)")
 	flags.StringVar(&h.subdomain, "subdomain", "", "hosted: hostname label (default: --slug)")

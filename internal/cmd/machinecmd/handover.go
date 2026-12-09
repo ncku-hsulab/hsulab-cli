@@ -19,7 +19,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
-// newHandoverCmd is `hsulab machine handover`: changing who controls a machine (PROTOCOL.md 12.1b). One flow serves
+// newHandoverCmd is `hsulab connect machine handover`: changing who controls a machine (PROTOCOL.md 12.1b). One flow serves
 // every direction. The change's status decides the next step, never the kind of target: a lab target is ready to
 // sign at once, a user target waits for that user's acceptance and then for a current signer to complete it.
 func newHandoverCmd(f *cmdutil.Factory) *cobra.Command {
@@ -36,14 +36,14 @@ administrators then sign it). The previous owner stays as a member (keep, the de
 every access (remove).
 
 A lab target is signed and applied at once with this computer's device key. A person must accept first:
-they run hsulab machine handover accept <id> on their own computer, and then a current signer runs
-hsulab machine handover complete <id>. Anyone who proposed or signs can cancel an open change.
+they run hsulab connect machine handover accept <id> on their own computer, and then a current signer runs
+hsulab connect machine handover complete <id>. Anyone who proposed or signs can cancel an open change.
 
 Without a machine, the command lists the changes waiting for you and the open changes on your machines.`,
-		Example: `  hsulab machine handover pve --to lab
-  hsulab machine handover gpu-01 --to ada --previous-owner keep
-  hsulab machine handover list
-  hsulab machine handover accept 7d1f4c52`,
+		Example: `  hsulab connect machine handover pve --to lab
+  hsulab connect machine handover gpu-01 --to ada --previous-owner keep
+  hsulab connect machine handover list
+  hsulab connect machine handover accept 7d1f4c52`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()

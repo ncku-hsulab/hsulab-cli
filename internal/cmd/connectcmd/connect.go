@@ -40,15 +40,14 @@ const (
 	maxPortMinutes     = 24 * 60
 )
 
-// NewCmd returns `hsulab connect`, the one entry for HsuLab Connect. The older forms (`connect list|on|off`,
-// `hsulab machine ...`, `hsulab ssh status|setup`) stay and share the implementation with the grouped ones.
+// NewCmd returns `hsulab connect`, the one entry for HsuLab Connect: machines, services, SSH and the doctor.
 func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "connect",
 		Short: "Reach HsuLab machines through local forwards (HsuLab Connect)",
 		Long: `HsuLab Connect in one place: machines, the services they publish, SSH, and a read-only doctor.
 
-Machines (the same as hsulab machine ...):
+Machines:
   hsulab connect machine list                     machines you own or that are shared with you, SSH-only ones too
   hsulab connect machine show gpu1
   hsulab connect machine add                      enroll this computer (PERSONAL by default)
@@ -57,25 +56,21 @@ Machines (the same as hsulab machine ...):
 
 Services you can use, mounted on this computer as <service>.<machine>.hsulab.internal (hsulabd must run):
   hsulab connect service list [gpu1]              published services you can use
-  hsulab connect service mount jupyter.gpu1       mount one here (the same as connect on)
-  hsulab connect service unmount jupyter.gpu1     stop mounting it here (the same as connect off)
+  hsulab connect service mount jupyter.gpu1       mount one here
+  hsulab connect service unmount jupyter.gpu1     stop mounting it here
   hsulab connect status                           what is mounted here and whether it listens
 
 SSH and diagnosis:
-  hsulab connect ssh status [gpu1]                what still stops an SSH login (the same as hsulab ssh status)
-  hsulab connect ssh setup [gpu1]                 set up SSH on this computer (the same as hsulab ssh setup)
+  hsulab connect ssh status [gpu1]                what still stops an SSH login
+  hsulab connect ssh setup [gpu1]                 set up SSH on this computer
   hsulab connect doctor [gpu1]                    read-only: where the relay, the tunnel or sshd stops
 
 More:
   hsulab connect port gpu1 5432                   owner: open any port of gpu1 here for a while
   hsulab connect sync                             manual refresh: ask hsulabd to re-read HsuLab Connect
-  hsulab connect trust gpu1                       after you reinstalled gpu1: trust its new encryption key
-
-The older forms keep working with the same flags, JSON and exit codes: connect list, connect on,
-connect off, hsulab machine ... and hsulab ssh ....`,
+  hsulab connect trust gpu1                       after you reinstalled gpu1: trust its new encryption key`,
 	}
-	cmd.AddCommand(newListCmd(f), newStatusCmd(f), newToggleCmd(f, true, ""), newToggleCmd(f, false, ""),
-		newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f),
+	cmd.AddCommand(newStatusCmd(f), newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f),
 		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f))
 	return cmd
 }
@@ -94,7 +89,7 @@ publishes; that is hsulab connect machine service.`,
   hsulab connect service mount jupyter.gpu1 --port 18888
   hsulab connect service unmount jupyter.gpu1`,
 	}
-	cmd.AddCommand(newServiceListCmd(f), newToggleCmd(f, true, "mount"), newToggleCmd(f, false, "unmount"))
+	cmd.AddCommand(newServiceListCmd(f), newToggleCmd(f, true), newToggleCmd(f, false))
 	return cmd
 }
 
@@ -232,24 +227,12 @@ func newSyncCmd(f *cmdutil.Factory) *cobra.Command {
 	}
 }
 
-func newListCmd(f *cmdutil.Factory) *cobra.Command {
-	return &cobra.Command{
-		Use:   "list",
-		Short: "List machines and services you can reach",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return listServices(cmd, f, "")
-		},
-	}
-}
-
 func newServiceListCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list [machine]",
 		Short: "List the published services you can use",
-		Long: `Lists the services you can mount, from every machine or from one. The JSON is the same as
-hsulab connect list. Machines you reach only with SSH publish nothing here; see hsulab connect machine
-list and hsulab connect ssh status.`,
+		Long: `Lists the services you can mount, from every machine or from one. Machines you reach only with SSH
+publish nothing here; see hsulab connect machine list and hsulab connect ssh status.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			machine := ""
@@ -381,18 +364,11 @@ someone is impersonating it. Run this only when you reinstalled or reset that ma
 	return cmd
 }
 
-// newToggleCmd builds `connect on|off <service>.<machine>`, or with verb `connect service mount|unmount`: the
-// same command under another name.
-func newToggleCmd(f *cmdutil.Factory, enable bool, verb string) *cobra.Command {
-	use, short := "off <service>.<machine>", "Stop mounting one service on this computer"
+// newToggleCmd builds `connect service mount|unmount <service>.<machine>`.
+func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
+	use, short := "unmount <service>.<machine>", "Stop mounting a service on this computer"
 	if enable {
-		use, short = "on <service>.<machine>", "Mount a service on this computer again"
-	}
-	switch verb {
-	case "mount":
-		use, short = "mount <service>.<machine>", "Mount a published service on this computer (the same as connect on)"
-	case "unmount":
-		use, short = "unmount <service>.<machine>", "Stop mounting a service on this computer (the same as connect off)"
+		use, short = "mount <service>.<machine>", "Mount a published service on this computer"
 	}
 	var localPort int
 	cmd := &cobra.Command{
@@ -437,9 +413,9 @@ func newToggleCmd(f *cmdutil.Factory, enable bool, verb string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			state := "off"
+			state := "unmounted"
 			if enable {
-				state = "on"
+				state = "mounted"
 			}
 			return printer.Print(map[string]string{"name": args[0], "state": state}, func(t *output.Table) {
 				t.Field("name", args[0])

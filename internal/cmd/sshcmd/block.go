@@ -36,10 +36,10 @@ func Block(command, keyDir string) string {
 	return strings.Join([]string{
 		beginMarker,
 		"Host *.ssh.hsulab.internal",
-		"  ProxyCommand " + command + " ssh proxy %h %p %r",
+		"  ProxyCommand " + command + " connect ssh proxy %h %p %r",
 		"  UserKnownHostsFile " + configPath(filepath.Join(keyDir, "known_hosts"), ""),
 		"  StrictHostKeyChecking yes",
-		`Match host *.ssh.hsulab.internal exec "` + command + ` ssh cert --ensure %h"`,
+		`Match host *.ssh.hsulab.internal exec "` + command + ` connect ssh cert --ensure %h"`,
 		"  CertificateFile " + configPath(filepath.Join(keyDir, "certs"), "/%h-cert.pub"),
 		"  IdentityFile " + configPath(filepath.Join(keyDir, "id_ed25519"), ""),
 		"  IdentitiesOnly yes",

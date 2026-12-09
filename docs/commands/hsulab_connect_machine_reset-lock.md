@@ -1,4 +1,4 @@
-## hsulab machine reset-lock
+## hsulab connect machine reset-lock
 
 Re-pin this machine after you reset signing
 
@@ -14,7 +14,7 @@ login). Only the machine-key signature runs as root; the command asks sudo for i
 Started with sudo anyway, it runs as the person who ran sudo and keeps only that step as root.
 
 ```
-hsulab machine reset-lock [flags]
+hsulab connect machine reset-lock [flags]
 ```
 
 ### Options
@@ -33,5 +33,5 @@ hsulab machine reset-lock [flags]
 
 ### SEE ALSO
 
-* [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 

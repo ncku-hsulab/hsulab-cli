@@ -47,8 +47,8 @@ func TestE2ESSHFirstRun(t *testing.T) {
 		err := cmd.Run()
 		return out.String(), err
 	}
-	out, err := run(bin, "ssh", "setup")
-	t.Logf("hsulab ssh setup:\n%s", out)
+	out, err := run(bin, "connect", "ssh", "setup")
+	t.Logf("hsulab connect ssh setup:\n%s", out)
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}

@@ -34,6 +34,6 @@ publishes; that is hsulab connect machine service.
 
 * [hsulab connect](hsulab_connect.md)	 - Reach HsuLab machines through local forwards (HsuLab Connect)
 * [hsulab connect service list](hsulab_connect_service_list.md)	 - List the published services you can use
-* [hsulab connect service mount](hsulab_connect_service_mount.md)	 - Mount a published service on this computer (the same as connect on)
-* [hsulab connect service unmount](hsulab_connect_service_unmount.md)	 - Stop mounting a service on this computer (the same as connect off)
+* [hsulab connect service mount](hsulab_connect_service_mount.md)	 - Mount a published service on this computer
+* [hsulab connect service unmount](hsulab_connect_service_unmount.md)	 - Stop mounting a service on this computer
 

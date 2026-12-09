@@ -1,12 +1,12 @@
 # Commands Portal shows people to copy, word for word (Portal: apps/dashboard/test/fixtures/cli-commands.txt,
 # kept identical). Placeholders in angle brackets stand for one argument. Each line must parse with the
 # real command tree: an unknown command or flag fails TestPortalCommandsParse.
-hsulab machine add
-hsulab machine add --ssh user@host --name gpu1
-hsulab machine join-token --count 10 --expires 1h
-hsulab machine add --kind LAB --join-secret <token>
-hsulab machine reset-lock
-hsulab ssh setup
+hsulab connect machine add
+hsulab connect machine add --ssh user@host --name gpu1
+hsulab connect machine join-token --count 10 --expires 1h
+hsulab connect machine add --kind LAB --join-secret <token>
+hsulab connect machine reset-lock
+hsulab connect ssh setup
 hsulab connect port <machine> 5432
 hsulab device link
 hsulab device reset

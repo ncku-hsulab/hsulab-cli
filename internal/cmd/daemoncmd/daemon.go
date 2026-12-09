@@ -46,7 +46,7 @@ func newInstallCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Install hsulabd as a system service and start it",
 		Long: `Copies this hsulab binary to the system location, creates the daemon's state directory,
 records you as the owner, and registers the service so it starts at boot. Nothing is enrolled
-until you run ` + "`hsulab machine add`" + `.`,
+until you run ` + "`hsulab connect machine add`" + `.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			h, err := hostFor()
@@ -225,7 +225,7 @@ func newGenesisCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "genesis",
 		Short: "Pin the enrolling signers and accept the first machine policy",
 		Long: `Reads {"signers": [...], "envelope": {...}} from --file or stdin and gives it to hsulabd.
-It works once per machine. ` + "`hsulab machine add --ssh`" + ` calls it over SSH.`,
+It works once per machine. ` + "`hsulab connect machine add --ssh`" + ` calls it over SSH.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			h, err := hostFor()

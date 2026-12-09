@@ -578,7 +578,7 @@ func targetStages(ctx context.Context, e Env, n doctorNet, machine string, dev D
 	return []DoctorStage{tunnel, login}
 }
 
-// directTunnel opens the tunnel the way `hsulab ssh proxy` does without hsulabd: the transport race, the relay's
+// directTunnel opens the tunnel the way `hsulab connect ssh proxy` does without hsulabd: the transport race, the relay's
 // Hello, then the SSH stream to the machine.
 func directTunnel(ctx context.Context, e Env, n doctorNet, m Machine, dev Device, tlsConf *tls.Config, s *DoctorStage) (string, string, string, io.ReadWriteCloser) {
 	if tlsConf == nil || dev == nil {

@@ -1,4 +1,4 @@
-## hsulab machine accounts
+## hsulab connect machine accounts
 
 Local accounts hsulabd created on a shared machine
 
@@ -24,7 +24,7 @@ ledger records.
 
 ### SEE ALSO
 
-* [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
-* [hsulab machine accounts list](hsulab_machine_accounts_list.md)	 - List the local accounts hsulabd created on a machine
-* [hsulab machine accounts remove](hsulab_machine_accounts_remove.md)	 - Remove a local account with a signed removal
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
+* [hsulab connect machine accounts list](hsulab_connect_machine_accounts_list.md)	 - List the local accounts hsulabd created on a machine
+* [hsulab connect machine accounts remove](hsulab_connect_machine_accounts_remove.md)	 - Remove a local account with a signed removal
 

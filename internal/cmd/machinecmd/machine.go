@@ -20,41 +20,26 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
-// NewCmd returns `hsulab machine`.
-func NewCmd(f *cmdutil.Factory) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "machine",
-		Short: "Enroll and manage machines running hsulabd (HsuLab Connect)",
-		Long: `A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon
-holds the machine key; Connect stores only the public key and the signed policy.
-
-Add this computer with ` + "`hsulab machine add`" + ` (it asks for sudo when needed), or enroll a remote
-machine over SSH with ` + "`hsulab machine add --ssh user@host`" + `. The name is derived when --name is omitted.`,
-	}
-	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newAdminsCmd(f), newHandoverCmd(f))
-	return cmd
-}
-
-// NewConnectCmd returns `hsulab connect machine`: the machine commands under the unified `hsulab connect`
-// entry. Each subcommand is built by the same constructor as under `hsulab machine`, so flags, JSON and exit
-// codes are the same; `hsulab machine` stays as it is. Commands that change what a remote machine publishes
-// (`service add|update|remove`) sign its policy exactly as `hsulab machine service` does.
+// NewConnectCmd returns `hsulab connect machine`. A machine is a computer or server enrolled with HsuLab Connect;
+// its hsulabd holds the machine key, and Connect stores only the public key and the signed policy.
 func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "machine",
-		Short: "Machines: list, show, add, access requests and the services they publish",
-		Long: `The machine commands of HsuLab Connect, the same as ` + "`hsulab machine`" + `:
+		Short: "Enroll and manage machines running hsulabd",
+		Long: `A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon holds the machine
+key; Connect stores only the public key and the signed policy.
 
   hsulab connect machine list                    machines you own or that are shared with you, SSH-only ones too
   hsulab connect machine show gpu1
-  hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB)
+  hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB; asks for sudo)
+  hsulab connect machine add --ssh user@host     enroll a remote machine over SSH
   hsulab connect machine requests                review access requests
   hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
 
-` + "`connect machine service`" + ` changes what the remote machine publishes and signs its policy. Mounting a published
+` + "`connect machine service`" + ` changes what the machine publishes and signs its policy. Mounting a published
 service on this computer is ` + "`hsulab connect service mount`" + `.`,
 	}
-	cmd.AddCommand(newListCmd(f), newShowCmd(f), newAddCmd(f), newRequestsCmd(f), newServiceCmd(f))
+	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newAdminsCmd(f), newHandoverCmd(f))
 	return cmd
 }
 

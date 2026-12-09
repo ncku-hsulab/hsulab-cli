@@ -24,7 +24,7 @@ would add, asks to confirm, then signs the next policy version with this compute
 
 ### SEE ALSO
 
-* [hsulab connect machine](hsulab_connect_machine.md)	 - Machines: list, show, add, access requests and the services they publish
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 * [hsulab connect machine requests approve](hsulab_connect_machine_requests_approve.md)	 - Approve an access request: review the grant, then sign and upload the policy
 * [hsulab connect machine requests deny](hsulab_connect_machine_requests_deny.md)	 - Deny an access request
 * [hsulab connect machine requests list](hsulab_connect_machine_requests_list.md)	 - List access requests you can decide (or, with --outgoing, the ones you made)

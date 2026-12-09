@@ -24,7 +24,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
-// `hsulab machine requests`: list access requests, approve one with this computer's device key, or deny it.
+// `hsulab connect machine requests`: list access requests, approve one with this computer's device key, or deny it.
 // Approval adds exactly the grant the request describes to the machine's signed policy (PROTOCOL.md 12.1,
 // S6): the grantee is the requester's user with the chain root they pinned, the grant is bound to the device
 // key the request names, and the expiry is the requested duration from now (or none when permanent). The

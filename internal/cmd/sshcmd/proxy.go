@@ -16,7 +16,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 )
 
-// ProxyDeps are what `hsulab ssh proxy` needs. The daemon path needs only Endpoint; the direct
+// ProxyDeps are what `hsulab connect ssh proxy` needs. The daemon path needs only Endpoint; the direct
 // path also needs the Remote, the device identity and the relay.
 type ProxyDeps struct {
 	Endpoint string
@@ -202,7 +202,7 @@ func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
 	defer func() { _ = sess.Close() }()
 	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, m.NoiseKey)
 	if err != nil {
-		debugf("hsulab ssh proxy: direct tunnel: %v", err)
+		debugf("hsulab connect ssh proxy: direct tunnel: %v", err)
 		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "tunnel_refused", Message: msg.T("tunnel_refused", m.Name), Err: err}
 	}
 	defer func() { _ = conn.Close() }()
@@ -236,7 +236,7 @@ func (d ProxyDeps) dialDirect(ctx context.Context) (transport.Session, forward.S
 	}
 	if err := relayHello(ctx, sess); err != nil {
 		_ = sess.Close()
-		debugf("hsulab ssh proxy: relay hello: %v", err)
+		debugf("hsulab connect ssh proxy: relay hello: %v", err)
 		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_refused"), Err: err}
 	}
 	return sess, forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}, nil

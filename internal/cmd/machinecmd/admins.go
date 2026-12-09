@@ -14,7 +14,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
-// newAdminsCmd is `hsulab machine admins`: what current Portal administrators may do on a lab machine
+// newAdminsCmd is `hsulab connect machine admins`: what current Portal administrators may do on a lab machine
 // (the signed policy's adminsAllowed). The list of administrators itself is Portal's and follows it live.
 func newAdminsCmd(f *cmdutil.Factory) *cobra.Command {
 	var (
@@ -32,8 +32,8 @@ Portal certificate), and with --tunnel reach its published services. People who 
 administrators lose it at once. It signs a new policy version with this computer's device key.
 
 Without flags it shows the current setting.`,
-		Example: `  hsulab machine admins pve --ssh root
-  hsulab machine admins pve --off`,
+		Example: `  hsulab connect machine admins pve --ssh root
+  hsulab connect machine admins pve --off`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			changed := cmd.Flags().Changed

@@ -1,7 +1,7 @@
 package machinecmd
 
 // DEV ONLY. The local e2e harness (hsulab-connect deploy/local) reads the requester's device key ID, to check
-// that the request names the device the harness signed in on. Approval itself is `hsulab machine requests approve`
+// that the request names the device the harness signed in on. Approval itself is `hsulab connect machine requests approve`
 // (requests.go), which the harness runs as the owner. Production approval goes through the dashboard.
 
 import (

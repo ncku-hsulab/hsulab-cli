@@ -162,7 +162,7 @@ func resolveFailure(name string, err error) Check {
 	case isRateLimited(err):
 		c.State, c.Code, c.Message = StateWarn, "rate_limited", msg.T("pf_rate_limited")
 	default:
-		debugf("hsulab ssh: machine %s: %v", name, err)
+		debugf("hsulab connect ssh: machine %s: %v", name, err)
 		c.State, c.Code, c.Message = StateWarn, "connect_unreachable", msg.T("pf_connect_unreachable")
 	}
 	return c
@@ -244,7 +244,7 @@ func (p Preflight) hostKeys(ctx context.Context, host string, m Machine, self bo
 	case isRateLimited(err):
 		c.Code, c.Message = "rate_limited", msg.T("pf_rate_limited")
 	default:
-		debugf("hsulab ssh: host keys of %s: %v", m.Name, err)
+		debugf("hsulab connect ssh: host keys of %s: %v", m.Name, err)
 		c.Code, c.Message = "connect_unreachable", msg.T("pf_connect_unreachable")
 		if code != "" {
 			c.Code = code
@@ -342,7 +342,7 @@ func (p Preflight) certificate(ctx context.Context, host string, m Machine) cert
 	c := Check{Name: "certificate"}
 	switch {
 	case err != nil:
-		debugf("hsulab ssh: certificate for %s: %v", host, err)
+		debugf("hsulab connect ssh: certificate for %s: %v", host, err)
 		c.State, c.Code, c.Message = StateWarn, "connect_unreachable", msg.T("pf_connect_unreachable")
 	case res.Usable():
 		c.State = StateOK

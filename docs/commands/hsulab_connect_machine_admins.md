@@ -1,4 +1,4 @@
-## hsulab machine admins
+## hsulab connect machine admins
 
 Let Portal administrators log in to a lab machine
 
@@ -12,14 +12,14 @@ administrators lose it at once. It signs a new policy version with this computer
 Without flags it shows the current setting.
 
 ```
-hsulab machine admins <machine> [--ssh root] [--tunnel] | --off [flags]
+hsulab connect machine admins <machine> [--ssh root] [--tunnel] | --off [flags]
 ```
 
 ### Examples
 
 ```
-  hsulab machine admins pve --ssh root
-  hsulab machine admins pve --off
+  hsulab connect machine admins pve --ssh root
+  hsulab connect machine admins pve --off
 ```
 
 ### Options
@@ -41,5 +41,5 @@ hsulab machine admins <machine> [--ssh root] [--tunnel] | --off [flags]
 
 ### SEE ALSO
 
-* [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 

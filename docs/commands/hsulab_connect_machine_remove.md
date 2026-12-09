@@ -1,4 +1,4 @@
-## hsulab machine remove
+## hsulab connect machine remove
 
 Remove a machine and revoke everything it granted
 
@@ -9,7 +9,7 @@ you to type the machine name. Local accounts and home directories are listed but
 by this command; hsulabd removes them only through a signed instruction.
 
 ```
-hsulab machine remove <machine> [flags]
+hsulab connect machine remove <machine> [flags]
 ```
 
 ### Options
@@ -28,5 +28,5 @@ hsulab machine remove <machine> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 

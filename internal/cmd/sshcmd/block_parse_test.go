@@ -14,10 +14,10 @@ import (
 // it became conditional on *.ssh.hsulab.internal.
 const blockV0119 = "# BEGIN hsulab (managed)\n" +
 	"Host *.ssh.hsulab.internal\n" +
-	"  ProxyCommand hsulab ssh proxy %h %p %r\n" +
+	"  ProxyCommand hsulab connect ssh proxy %h %p %r\n" +
 	"  UserKnownHostsFile ~/.config/hsulab/ssh/known_hosts\n" +
 	"  StrictHostKeyChecking yes\n" +
-	`Match host *.ssh.hsulab.internal exec "hsulab ssh cert --ensure %h"` + "\n" +
+	`Match host *.ssh.hsulab.internal exec "hsulab connect ssh cert --ensure %h"` + "\n" +
 	"  CertificateFile ~/.config/hsulab/ssh/id_ed25519-cert.pub\n" +
 	"  IdentityFile ~/.config/hsulab/ssh/id_ed25519\n" +
 	"# END hsulab\n\n"
@@ -130,7 +130,7 @@ func TestSetupLeavesOtherHostsUnchanged(t *testing.T) {
 	// The block applies to HsuLab hosts, ahead of the user's Host * (ssh keeps the first value).
 	own := resolve(installed, "gpu-lab.ssh.hsulab.internal")
 	wants := []string{
-		"proxycommand /usr/bin/true ssh proxy %h %p %r",
+		"proxycommand /usr/bin/true connect ssh proxy %h %p %r",
 		"stricthostkeychecking true",
 		"userknownhostsfile " + testKeyDir + "/known_hosts",
 	}

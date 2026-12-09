@@ -1,9 +1,9 @@
-## hsulab machine handover list
+## hsulab connect machine handover list
 
 List handovers waiting for you and open ones on your machines
 
 ```
-hsulab machine handover list [flags]
+hsulab connect machine handover list [flags]
 ```
 
 ### Options
@@ -21,5 +21,5 @@ hsulab machine handover list [flags]
 
 ### SEE ALSO
 
-* [hsulab machine handover](hsulab_machine_handover.md)	 - Hand a machine to another person or to the lab
+* [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
 

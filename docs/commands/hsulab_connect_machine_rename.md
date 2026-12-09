@@ -1,9 +1,9 @@
-## hsulab machine rename
+## hsulab connect machine rename
 
 Rename a machine (not available yet)
 
 ```
-hsulab machine rename <machine> <new-name> [flags]
+hsulab connect machine rename <machine> <new-name> [flags]
 ```
 
 ### Options
@@ -21,5 +21,5 @@ hsulab machine rename <machine> <new-name> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 

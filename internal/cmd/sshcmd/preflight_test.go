@@ -84,7 +84,7 @@ func TestPreflightExplainsWhatToDo(t *testing.T) {
 		phrase string
 	}{
 		{"not signed in", func(_ *Machine, r *fakeRemote) { r.resolveErr = clierr.ErrNotLoggedIn }, Local{}, "machine", "not_logged_in", "hsulab auth login"},
-		{"unknown machine", func(_ *Machine, r *fakeRemote) { r.resolveErr = &Refusal{Status: 404, Code: "not_found"} }, Local{}, "machine", "not_found", "hsulab machine list"},
+		{"unknown machine", func(_ *Machine, r *fakeRemote) { r.resolveErr = &Refusal{Status: 404, Code: "not_found"} }, Local{}, "machine", "not_found", "hsulab connect machine list"},
 		{"no ssh access", func(m *Machine, _ *fakeRemote) { m.CanSSH, m.Mine = false, false }, Local{}, "access", "ssh_not_granted", portal + "/connect/m/gpu1"},
 		{"ssh off, owner", func(m *Machine, _ *fakeRemote) { m.SSHEnabled = false }, Local{}, "access", "ssh_disabled", portal + "/connect/m/gpu1/ssh"},
 		{"ssh reduced", func(m *Machine, _ *fakeRemote) { m.Reductions = []string{"disable_ssh"} }, Local{}, "access", "ssh_disabled", "透過 Connect 使用 SSH"},

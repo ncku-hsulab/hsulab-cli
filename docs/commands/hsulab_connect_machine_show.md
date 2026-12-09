@@ -21,5 +21,5 @@ hsulab connect machine show <machine> [flags]
 
 ### SEE ALSO
 
-* [hsulab connect machine](hsulab_connect_machine.md)	 - Machines: list, show, add, access requests and the services they publish
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 

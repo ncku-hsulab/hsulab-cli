@@ -1,4 +1,4 @@
-## hsulab machine handover complete
+## hsulab connect machine handover complete
 
 Sign and apply a handover the new owner has accepted
 
@@ -7,7 +7,7 @@ Sign and apply a handover the new owner has accepted
 Sign the final version of a handover that its new owner has accepted, with this computer's device key, and apply it.
 
 ```
-hsulab machine handover complete <id> [flags]
+hsulab connect machine handover complete <id> [flags]
 ```
 
 ### Options
@@ -26,5 +26,5 @@ hsulab machine handover complete <id> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine handover](hsulab_machine_handover.md)	 - Hand a machine to another person or to the lab
+* [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
 

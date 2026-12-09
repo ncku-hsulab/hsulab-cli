@@ -1,9 +1,9 @@
-## hsulab machine handover decline
+## hsulab connect machine handover decline
 
 Decline a machine offered to you
 
 ```
-hsulab machine handover decline <id> [flags]
+hsulab connect machine handover decline <id> [flags]
 ```
 
 ### Options
@@ -21,5 +21,5 @@ hsulab machine handover decline <id> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine handover](hsulab_machine_handover.md)	 - Hand a machine to another person or to the lab
+* [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
 

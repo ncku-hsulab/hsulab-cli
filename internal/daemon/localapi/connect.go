@@ -49,7 +49,7 @@ type ConnectMount struct {
 	Port      int    `json:"port"`
 	Name      string `json:"name"`
 	Address   string `json:"address,omitempty"`
-	// LocalPort is the port the mount listens on here when it differs from Port (`connect on --port`).
+	// LocalPort is the port the mount listens on here when it differs from Port (`connect service mount --port`).
 	LocalPort int    `json:"localPort,omitempty"`
 	Enabled   bool   `json:"enabled"`
 	Listening bool   `json:"listening"`

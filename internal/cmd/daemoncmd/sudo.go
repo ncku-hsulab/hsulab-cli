@@ -33,7 +33,7 @@ var sudoReexec = func(out io.Writer, args []string) error {
 }
 
 // Elevated reports whether this process has administrator rights (root on Unix, an elevated token on
-// Windows). `hsulab machine add` checks it up front on Windows, where it cannot re-run itself elevated.
+// Windows). `hsulab connect machine add` checks it up front on Windows, where it cannot re-run itself elevated.
 func Elevated() bool { return isElevated() }
 
 // elevationError says that command needs administrator rights and how to run it with them. Windows

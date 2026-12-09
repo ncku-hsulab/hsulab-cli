@@ -30,7 +30,7 @@ func (s socketSigner) ResetLock(ctx context.Context, req localapi.ResetLockReque
 	return out, err
 }
 
-// newResetLockSignCmd is the root step of `hsulab machine reset-lock`. It is hidden: the CLI runs it as
+// newResetLockSignCmd is the root step of `hsulab connect machine reset-lock`. It is hidden: the CLI runs it as
 // `hsulab daemon reset-lock-sign` as root (through sudo, with its absolute path), feeds {"signers": [...]} on stdin and reads the signed envelope from
 // stdout. It touches nothing else; the user's keyring and token stay with the normal user.
 func newResetLockSignCmd(f *cmdutil.Factory) *cobra.Command {

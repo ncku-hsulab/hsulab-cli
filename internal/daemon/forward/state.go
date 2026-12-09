@@ -49,9 +49,9 @@ type State struct {
 	// Entries are the stable address allocations. They are never reused for another key while the
 	// file exists, so a service keeps its address across reboots and renames.
 	Entries []Entry `json:"entries"`
-	// Disabled lists the keys the person switched off (`hsulab connect off`).
+	// Disabled lists the keys the person switched off (`hsulab connect service unmount`).
 	Disabled []string `json:"disabled,omitempty"`
-	// LocalPorts overrides the local listening port of a mount (`hsulab connect on <svc> --port <p>`).
+	// LocalPorts overrides the local listening port of a mount (`hsulab connect service mount <svc> --port <p>`).
 	// The service's own port stays the target; only the port on 127.77.x.y changes. Used when a local
 	// wildcard listener already holds the service port (PROTOCOL.md 12.1a, known limitation).
 	LocalPorts map[string]int `json:"localPorts,omitempty"`

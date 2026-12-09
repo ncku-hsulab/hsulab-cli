@@ -352,7 +352,7 @@ func checkLocalPrivileges(streams *iostreams.IOStreams) error {
 		if daemoncmd.Elevated() {
 			return nil
 		}
-		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("windows_needs_admin"), Hint: msg.T("windows_admin_or_ssh", "hsulab machine add")}
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("windows_needs_admin"), Hint: msg.T("windows_admin_or_ssh", "hsulab connect machine add")}
 	}
 	if os.Geteuid() == 0 || streams.CanPrompt() {
 		return nil

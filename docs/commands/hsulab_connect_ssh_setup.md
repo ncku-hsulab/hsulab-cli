@@ -19,8 +19,8 @@ hsulab connect ssh setup [machine] [flags]
 ### Examples
 
 ```
-  hsulab ssh setup
-  hsulab ssh setup gpu1
+  hsulab connect ssh setup
+  hsulab connect ssh setup gpu1
 ```
 
 ### Options
@@ -38,5 +38,5 @@ hsulab connect ssh setup [machine] [flags]
 
 ### SEE ALSO
 
-* [hsulab connect ssh](hsulab_connect_ssh.md)	 - SSH setup and checks, as hsulab ssh
+* [hsulab connect ssh](hsulab_connect_ssh.md)	 - SSH to HsuLab machines through HsuLab Connect
 

@@ -1,4 +1,4 @@
-## hsulab machine join-token
+## hsulab connect machine join-token
 
 Create a join token for bulk lab enrollment (signed by your device key)
 
@@ -9,7 +9,7 @@ inside a document signed by your CLI device key. Portal cannot create join token
 that join with a token start with no grants.
 
 ```
-hsulab machine join-token [flags]
+hsulab connect machine join-token [flags]
 ```
 
 ### Options
@@ -29,5 +29,5 @@ hsulab machine join-token [flags]
 
 ### SEE ALSO
 
-* [hsulab machine](hsulab_machine.md)	 - Enroll and manage machines running hsulabd (HsuLab Connect)
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 

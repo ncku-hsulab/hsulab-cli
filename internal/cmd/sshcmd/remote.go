@@ -140,7 +140,7 @@ func refusalCode(err error) string {
 	return ""
 }
 
-// RateLimited is a Connect 429. ssh runs `hsulab ssh cert --ensure` on every connection, so a rate limit is
+// RateLimited is a Connect 429. ssh runs `hsulab connect ssh cert --ensure` on every connection, so a rate limit is
 // a silent fallback to the normal keys: it is logged in debug mode only and never reaches the terminal.
 type RateLimited struct {
 	Status int

@@ -59,7 +59,7 @@ func InvalidError(code, message string, details any) error {
 // ErrCanceled is returned when the user declines a confirmation.
 var ErrCanceled = &Error{Exit: ExitCanceled, Code: "canceled", Message: "canceled"}
 
-// ErrSilent ends a command with a non-zero exit code and prints nothing. `hsulab ssh proxy` returns it when its
+// ErrSilent ends a command with a non-zero exit code and prints nothing. `hsulab connect ssh proxy` returns it when its
 // tunnel ends: ssh has already reported the session, and the proxy only has to end at once.
 var ErrSilent = &Error{Exit: ExitError, Code: "silent", Message: "tunnel ended"}
 

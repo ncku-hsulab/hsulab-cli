@@ -1,4 +1,4 @@
-// Package sshcmd implements `hsulab ssh`: the ProxyCommand that carries SSH through HsuLab Connect,
+// Package sshcmd implements `hsulab connect ssh`: the ProxyCommand that carries SSH through HsuLab Connect,
 // the managed block in ~/.ssh/config, known_hosts from machine-key-signed host keys, and the
 // short-lived Portal certificates (design section 4.6).
 package sshcmd
@@ -100,8 +100,8 @@ func (e Env) preflight(ctx context.Context, fix bool) Preflight {
 	}
 }
 
-// NewCmd returns `hsulab ssh`.
-func NewCmd(f *cmdutil.Factory) *cobra.Command {
+// NewConnectCmd returns `hsulab connect ssh`.
+func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ssh",
 		Short: "SSH to HsuLab machines through HsuLab Connect",
@@ -112,30 +112,13 @@ you are on goes to its own sshd. Host keys come from the machine's signed host-k
 there is no trust-on-first-use prompt. Logins use a 1-hour HsuLab certificate that ssh gets and
 renews by itself.
 
-  hsulab ssh setup [machine]    set up this computer and check every machine you can reach (or only one)
-  hsulab ssh status [machine]   show what is set up here and what each machine (or one) still needs
-  hsulab ssh uninstall   remove the managed block and the files it uses
+  hsulab connect ssh setup [machine]    set up this computer and check every machine you can reach (or only one)
+  hsulab connect ssh status [machine]   what is set up here and what each machine (or one) still needs
+  hsulab connect ssh uninstall          remove the managed block and the files it uses
 
 On Windows, set remote.SSH.useLocalServer to false in VS Code for HsuLab hosts.`,
 	}
 	cmd.AddCommand(newProxyCmd(f), newSetupCmd(f), newStatusCmd(f), newUninstallCmd(f), newCertCmd(f), newPrincipalsCmd())
-	return cmd
-}
-
-// NewConnectCmd returns `hsulab connect ssh`: `hsulab ssh status` and `hsulab ssh setup` under the unified
-// `hsulab connect` entry, built by the same constructors. The managed SSH config keeps naming `hsulab ssh proxy`.
-func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "ssh",
-		Short: "SSH setup and checks, as hsulab ssh",
-		Long: `The same as ` + "`hsulab ssh status`" + ` and ` + "`hsulab ssh setup`" + `. With a machine, only that machine is checked:
-
-  hsulab connect ssh status [machine]   what still stops a login (changes nothing)
-  hsulab connect ssh setup [machine]    set up this computer and fix what it can
-
-The rest of the SSH commands (uninstall, and the proxy ssh runs) stay under ` + "`hsulab ssh`" + `.`,
-	}
-	cmd.AddCommand(newStatusCmd(f), newSetupCmd(f))
 	return cmd
 }
 
@@ -169,8 +152,8 @@ in as. It fixes what it can and says what to do for the rest.
 
 With a machine, only that machine is checked and fixed: no other machine is listed, asked for a
 certificate or contacted.`,
-		Example: `  hsulab ssh setup
-  hsulab ssh setup gpu1`,
+		Example: `  hsulab connect ssh setup
+  hsulab connect ssh setup gpu1`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			machine, err := machineArg(args)
@@ -197,8 +180,8 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `Reports the managed block, the key and certificates on this computer and, for every machine you can
 reach with SSH, what still stops a login. It changes nothing. With a machine, only that machine is
 checked.`,
-		Example: `  hsulab ssh status
-  hsulab ssh status gpu1`,
+		Example: `  hsulab connect ssh status
+  hsulab connect ssh status gpu1`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			machine, err := machineArg(args)
@@ -275,14 +258,14 @@ person's own keys. It prints nothing: the proxy explains a missing certificate.`
 			}
 			env, err := productionEnv(f)
 			if err != nil {
-				debugf("hsulab ssh cert: %v", err)
+				debugf("hsulab connect ssh cert: %v", err)
 				return clierr.Silent(clierr.ExitError)
 			}
 			res, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], env.Now())
 			if err != nil {
-				debugf("hsulab ssh cert: %v", err)
+				debugf("hsulab connect ssh cert: %v", err)
 			} else if !res.Usable() {
-				debugf("hsulab ssh cert: no certificate (%s %s)", res.Outcome, res.Code)
+				debugf("hsulab connect ssh cert: no certificate (%s %s)", res.Outcome, res.Code)
 			}
 			if err != nil || !res.Usable() {
 				return clierr.Silent(clierr.ExitError)

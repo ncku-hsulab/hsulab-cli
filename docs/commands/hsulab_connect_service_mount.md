@@ -1,6 +1,6 @@
 ## hsulab connect service mount
 
-Mount a published service on this computer (the same as connect on)
+Mount a published service on this computer
 
 ```
 hsulab connect service mount <service>.<machine> [flags]

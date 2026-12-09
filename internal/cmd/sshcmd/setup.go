@@ -288,7 +288,11 @@ func Uninstall(e Env) (Report, error) {
 func (e Env) snapshot() Report {
 	rep := Report{Config: e.ConfigPath(), ConfigBlock: "absent", Certificate: "none", Key: "absent"}
 	if data, _, err := readConfig(e.ConfigPath()); err == nil && HasBlock(data) {
-		rep.ConfigBlock = "present"
+		// A block that setup would rewrite (an older command line or key path) does not work as it is.
+		rep.ConfigBlock = "outdated"
+		if bytes.Equal(InstallBlock(data, e.blockCommand(), e.Keys().Dir), data) {
+			rep.ConfigBlock = "present"
+		}
 	}
 	if data, err := os.ReadFile(e.KnownHosts()); err == nil && strings.TrimSpace(string(data)) != "" {
 		rep.KnownHosts = len(strings.Split(strings.TrimSpace(string(data)), "\n"))

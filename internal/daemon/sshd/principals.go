@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// RunPrincipals is the body of `hsulab ssh principals <user> <keyID> [%C]`, the AuthorizedPrincipalsCommand
+// RunPrincipals is the body of `hsulab connect ssh principals <user> <keyID> [%C]`, the AuthorizedPrincipalsCommand
 // that sshd runs as nobody. endpoint holds sshd's %C words (the two endpoints of the connection): the tunnel that
 // carried the login is found by them. It writes the allowed principals to out, one per line, and the reason code to
 // errOut. sshd discards errOut, so every answer is also sent to the system log (principalsLog). It never returns an

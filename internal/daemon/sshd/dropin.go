@@ -82,12 +82,12 @@ AuthorizedPrincipalsCommandUser nobody
 }
 
 // HelperScript is the root-owned principals command. It runs the hsulab binary's hidden
-// `ssh principals` subcommand with the login name, the certificate key ID and sshd's %C words.
+// `connect ssh principals` subcommand with the login name, the certificate key ID and sshd's %C words.
 // Every argument is passed on unchanged, so the subcommand sees a missing %C as a refusal.
 func HelperScript(binary string) []byte {
 	return []byte(`#!/bin/sh
 # Managed by hsulabd. sshd runs this as nobody with the login name, the certificate key ID and the connection endpoint.
-exec ` + binary + ` ssh principals "$@"
+exec ` + binary + ` connect ssh principals "$@"
 `)
 }
 

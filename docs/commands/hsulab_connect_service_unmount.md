@@ -1,6 +1,6 @@
 ## hsulab connect service unmount
 
-Stop mounting a service on this computer (the same as connect off)
+Stop mounting a service on this computer
 
 ```
 hsulab connect service unmount <service>.<machine> [flags]

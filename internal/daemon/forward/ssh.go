@@ -48,7 +48,7 @@ var errSSHDisabled = errors.New("ssh_disabled")
 
 // OpenSSHStream opens a KIND_SSH stream on sess toward machineID, proves the requester with self
 // (chain proof and Noise key) and returns the Noise connection to the machine's sshd. It is the
-// client half of the SSH path: the daemon uses it through ConnectSSH, and `hsulab ssh proxy` uses
+// client half of the SSH path: the daemon uses it through ConnectSSH, and `hsulab connect ssh proxy` uses
 // it directly when no daemon runs. grantID is "owner" for the owner's own machines, or the grant
 // ID named in the access view. targetNoise is the machine's pinned X25519 key.
 func OpenSSHStream(ctx context.Context, sess transport.Session, self Self, machineID, grantID string, targetNoise []byte) (*noise.Conn, error) {
@@ -134,7 +134,7 @@ func ServePort(ctx context.Context, sess transport.Session, self Self, machineID
 }
 
 // ConnectSSH implements localapi.ConnectBackend: it opens an SSH tunnel to the named machine from
-// the access view and returns the connection for the local `hsulab ssh proxy` to splice. The
+// the access view and returns the connection for the local `hsulab connect ssh proxy` to splice. The
 // daemon's own identity (owner and machine link) is the requester.
 func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteCloser, error) {
 	mc, ok := m.machineByName(machine)
@@ -157,7 +157,7 @@ func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteC
 	return &trackedSSH{ReadWriteCloser: conn, m: m, cs: cs}, nil
 }
 
-// clientSSH is an SSH tunnel this daemon opened for `hsulab ssh proxy`. When the access view stops granting
+// clientSSH is an SSH tunnel this daemon opened for `hsulab connect ssh proxy`. When the access view stops granting
 // that machine under the same grant and key, the tunnel is closed at once, so the proxy ends with it.
 type clientSSH struct {
 	machineID string
@@ -202,7 +202,7 @@ func (m *Manager) untrackClientSSH(cs *clientSSH) {
 }
 
 // dropStaleClientSSH closes the client tunnels the new access view no longer grants: the machine is gone, or
-// its grant or pinned Noise key changed. This is the pushed reduction the `hsulab ssh proxy` waits for.
+// its grant or pinned Noise key changed. This is the pushed reduction the `hsulab connect ssh proxy` waits for.
 func (m *Manager) dropStaleClientSSH(machines []Machine) {
 	keep := make(map[string]Machine, len(machines))
 	for _, mc := range machines {

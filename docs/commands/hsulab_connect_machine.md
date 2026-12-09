@@ -1,18 +1,20 @@
 ## hsulab connect machine
 
-Machines: list, show, add, access requests and the services they publish
+Enroll and manage machines running hsulabd
 
 ### Synopsis
 
-The machine commands of HsuLab Connect, the same as `hsulab machine`:
+A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon holds the machine
+key; Connect stores only the public key and the signed policy.
 
   hsulab connect machine list                    machines you own or that are shared with you, SSH-only ones too
   hsulab connect machine show gpu1
-  hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB)
+  hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB; asks for sudo)
+  hsulab connect machine add --ssh user@host     enroll a remote machine over SSH
   hsulab connect machine requests                review access requests
   hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
 
-`connect machine service` changes what the remote machine publishes and signs its policy. Mounting a published
+`connect machine service` changes what the machine publishes and signs its policy. Mounting a published
 service on this computer is `hsulab connect service mount`.
 
 ### Options
@@ -31,9 +33,16 @@ service on this computer is `hsulab connect service mount`.
 ### SEE ALSO
 
 * [hsulab connect](hsulab_connect.md)	 - Reach HsuLab machines through local forwards (HsuLab Connect)
+* [hsulab connect machine accounts](hsulab_connect_machine_accounts.md)	 - Local accounts hsulabd created on a shared machine
 * [hsulab connect machine add](hsulab_connect_machine_add.md)	 - Enroll this computer or a remote machine with HsuLab Connect
+* [hsulab connect machine admins](hsulab_connect_machine_admins.md)	 - Let Portal administrators log in to a lab machine
+* [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
+* [hsulab connect machine join-token](hsulab_connect_machine_join-token.md)	 - Create a join token for bulk lab enrollment (signed by your device key)
 * [hsulab connect machine list](hsulab_connect_machine_list.md)	 - List machines you own or that are shared with you
+* [hsulab connect machine remove](hsulab_connect_machine_remove.md)	 - Remove a machine and revoke everything it granted
+* [hsulab connect machine rename](hsulab_connect_machine_rename.md)	 - Rename a machine (not available yet)
 * [hsulab connect machine requests](hsulab_connect_machine_requests.md)	 - Review, approve or deny access requests to your machines
+* [hsulab connect machine reset-lock](hsulab_connect_machine_reset-lock.md)	 - Re-pin this machine after you reset signing
 * [hsulab connect machine service](hsulab_connect_machine_service.md)	 - List and change the services a machine publishes
 * [hsulab connect machine show](hsulab_connect_machine_show.md)	 - Show a machine's hardware, services and grants
 

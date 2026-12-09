@@ -115,7 +115,7 @@ func TestLocalInstallFailureShowsWhatTheStepSaid(t *testing.T) {
 	}
 }
 
-// Under `sudo hsulab machine add` the steps go to the root helper: no second sudo, no "sudo will ask" line.
+// Under `sudo hsulab connect machine add` the steps go to the root helper: no second sudo, no "sudo will ask" line.
 func TestLocalRunnerUsesTheRootHelperUnderSudo(t *testing.T) {
 	stubStatus(t, localapi.Status{}, false)
 	calls := stubSudo(t, trueCmd)

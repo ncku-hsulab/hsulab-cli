@@ -1,4 +1,4 @@
-## hsulab machine handover accept
+## hsulab connect machine handover accept
 
 Accept a machine offered to you
 
@@ -7,7 +7,7 @@ Accept a machine offered to you
 Accept a handover offered to you, with this computer's device key. Compare the six words with the offer first.
 
 ```
-hsulab machine handover accept <id> [flags]
+hsulab connect machine handover accept <id> [flags]
 ```
 
 ### Options
@@ -26,5 +26,5 @@ hsulab machine handover accept <id> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine handover](hsulab_machine_handover.md)	 - Hand a machine to another person or to the lab
+* [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
 

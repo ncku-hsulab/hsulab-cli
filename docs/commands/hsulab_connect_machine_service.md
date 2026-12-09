@@ -16,10 +16,10 @@ machine to mean this one.
 ### Examples
 
 ```
-  hsulab machine service list gpu1
-  hsulab machine service add gpu1 --name web --port 8000 --public-route
-  hsulab machine service update gpu1 --name web --public-route=false
-  hsulab machine service remove gpu1 --name web
+  hsulab connect machine service list gpu1
+  hsulab connect machine service add gpu1 --name web --port 8000 --public-route
+  hsulab connect machine service update gpu1 --name web --public-route=false
+  hsulab connect machine service remove gpu1 --name web
 ```
 
 ### Options
@@ -37,7 +37,7 @@ machine to mean this one.
 
 ### SEE ALSO
 
-* [hsulab connect machine](hsulab_connect_machine.md)	 - Machines: list, show, add, access requests and the services they publish
+* [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
 * [hsulab connect machine service add](hsulab_connect_machine_service_add.md)	 - Publish a service on a machine
 * [hsulab connect machine service list](hsulab_connect_machine_service_list.md)	 - List a machine's services
 * [hsulab connect machine service remove](hsulab_connect_machine_service_remove.md)	 - Stop publishing a service

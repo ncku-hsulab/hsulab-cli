@@ -31,7 +31,7 @@ works as well.
 
 Run `hsulab` as yourself, never as `sudo hsulab`: sudo searches only its own `secure_path`, which does
 not include `~/.local/bin`, so it answers "command not found". Commands that need root, such as
-`hsulab machine add` and `hsulab machine reset-lock`, ask sudo themselves for that one step.
+`hsulab connect machine add` and `hsulab connect machine reset-lock`, ask sudo themselves for that one step.
 
 Update in place with `hsulab update`. Updates are verified (see [Releases](docs/RELEASING.md)).
 The CLI never updates itself; interactive terminals show a notice at most once a day. The machine
@@ -134,19 +134,17 @@ Connect reaches machines that have no public address. `hsulabd` runs on each mac
 systemd or a Windows service), keeps one connection to the relay and makes the final access decision: it applies
 only policies signed by the owner's device chain, which is rooted in the owner's Passkeys.
 
-`hsulab connect` is the one entry: `connect machine …` (the same as `hsulab machine …`), `connect service
-list|mount|unmount` (services published to you, mounted here; the same as `connect list|on|off`), `connect ssh
-status|setup [machine]` (the same as `hsulab ssh …`) and `connect doctor`. The older commands keep their flags, JSON
-and exit codes.
+Everything goes through `hsulab connect`: `connect machine …` (your machines and what they publish), `connect service
+list|mount|unmount` (services published to you, mounted here), `connect ssh …` and `connect doctor`.
 
 ```sh
-hsulab machine add                          # guided: this computer, another over SSH, or by code
-hsulab machine add --ssh user@host --name gpu1
-hsulab machine add --code                   # on the machine: a code and six words to approve elsewhere
-hsulab machine list
-hsulab machine show gpu1
-hsulab machine requests                     # review, approve or deny access requests
-hsulab machine handover gpu1 --to lab       # hand a machine to the lab (or --to <username>)
+hsulab connect machine add                          # guided: this computer, another over SSH, or by code
+hsulab connect machine add --ssh user@host --name gpu1
+hsulab connect machine add --code                   # on the machine: a code and six words to approve elsewhere
+hsulab connect machine list
+hsulab connect machine show gpu1
+hsulab connect machine requests                     # review, approve or deny access requests
+hsulab connect machine handover gpu1 --to lab       # hand a machine to the lab (or --to <username>)
 ```
 
 The first time a computer manages machines it is **authorized** once (`hsulab device link`): you approve its device
@@ -157,11 +155,11 @@ Reach machines and services:
 
 ```sh
 hsulab connect machine list                 # machines you can reach, SSH-only ones too
-hsulab connect service list                 # published services you can mount (= connect list)
-hsulab connect service mount jupyter.gpu1   # mount one on this computer (= connect on)
+hsulab connect service list                 # published services you can mount
+hsulab connect service mount jupyter.gpu1   # mount one on this computer
 hsulab connect status                       # what is mounted here (e.g. jupyter.gpu1.hsulab.internal)
 hsulab connect port gpu1 5432 --for 2h      # owner: one port of your machine, through your own tunnel
-hsulab ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
+hsulab connect ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
 hsulab connect ssh status gpu1              # what still stops a login to gpu1 (only gpu1 is checked)
 hsulab connect doctor gpu1                  # read-only: where the relay, tunnel or sshd path stops
 ```

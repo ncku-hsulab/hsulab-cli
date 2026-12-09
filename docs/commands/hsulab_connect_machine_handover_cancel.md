@@ -1,4 +1,4 @@
-## hsulab machine handover cancel
+## hsulab connect machine handover cancel
 
 Cancel an open handover
 
@@ -7,7 +7,7 @@ Cancel an open handover
 Cancel an open handover. Its proposer and the machine's current signers may cancel it; nothing changes on the machine.
 
 ```
-hsulab machine handover cancel <id> [flags]
+hsulab connect machine handover cancel <id> [flags]
 ```
 
 ### Options
@@ -25,5 +25,5 @@ hsulab machine handover cancel <id> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine handover](hsulab_machine_handover.md)	 - Hand a machine to another person or to the lab
+* [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
 

@@ -1,4 +1,4 @@
-## hsulab machine accounts remove
+## hsulab connect machine accounts remove
 
 Remove a local account with a signed removal
 
@@ -8,7 +8,7 @@ Removes a local account that hsulabd created, and its home directory unless --ke
 given. Undo is not possible: the account and its files are deleted on the machine.
 
 ```
-hsulab machine accounts remove <machine> <account> [flags]
+hsulab connect machine accounts remove <machine> <account> [flags]
 ```
 
 ### Options
@@ -28,5 +28,5 @@ hsulab machine accounts remove <machine> <account> [flags]
 
 ### SEE ALSO
 
-* [hsulab machine accounts](hsulab_machine_accounts.md)	 - Local accounts hsulabd created on a shared machine
+* [hsulab connect machine accounts](hsulab_connect_machine_accounts.md)	 - Local accounts hsulabd created on a shared machine
 

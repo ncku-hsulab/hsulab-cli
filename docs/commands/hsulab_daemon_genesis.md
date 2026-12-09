@@ -5,7 +5,7 @@ Pin the enrolling signers and accept the first machine policy
 ### Synopsis
 
 Reads {"signers": [...], "envelope": {...}} from --file or stdin and gives it to hsulabd.
-It works once per machine. `hsulab machine add --ssh` calls it over SSH.
+It works once per machine. `hsulab connect machine add --ssh` calls it over SSH.
 
 ```
 hsulab daemon genesis [flags]

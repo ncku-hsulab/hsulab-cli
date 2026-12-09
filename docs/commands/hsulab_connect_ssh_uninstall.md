@@ -1,9 +1,9 @@
-## hsulab ssh uninstall
+## hsulab connect ssh uninstall
 
 Remove the managed block and the files it uses
 
 ```
-hsulab ssh uninstall [flags]
+hsulab connect ssh uninstall [flags]
 ```
 
 ### Options
@@ -21,5 +21,5 @@ hsulab ssh uninstall [flags]
 
 ### SEE ALSO
 
-* [hsulab ssh](hsulab_ssh.md)	 - SSH to HsuLab machines through HsuLab Connect
+* [hsulab connect ssh](hsulab_connect_ssh.md)	 - SSH to HsuLab machines through HsuLab Connect
 
