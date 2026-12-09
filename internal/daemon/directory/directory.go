@@ -552,6 +552,10 @@ type Cache struct {
 	// roster is the pinned genesis (empty: legacy administrators); good is the last roster state accepted.
 	roster rosterConfig
 	good   *policy.RosterState
+	// relayEnvs is the roster chain the relay sent; revokedAt is the roster-version revocation of signing keys it
+	// reported (rosterRevokedAt). Both are verified with the snapshot's copy, never trusted alone.
+	relayEnvs []policy.Envelope
+	revokedAt map[string]uint64
 }
 
 // watermark is the highest snapshot accepted. The accepted administrator roster is kept beside it (Cache.good).

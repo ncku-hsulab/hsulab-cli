@@ -1,6 +1,8 @@
 package directory
 
 import (
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -28,23 +30,7 @@ type rosterConfig struct {
 	genesis  string
 	verifier policy.Verifier
 	revoked  func() map[string]policy.RevokedKey
-	relay    RelayRoster
 	log      *slog.Logger
-}
-
-// RelayRoster is the administrator roster copy delivered over the relay (Connect), used alongside the one in each
-// snapshot. Roster returns the envelopes it holds (possibly none) and the roster-version revocation of each signing
-// key (rosterRevokedAt: key ID to the version it was revoked at). Both are inputs to verification, never trusted
-// on their own: the longest chain that verifies from the pinned genesis wins.
-type RelayRoster interface {
-	Roster() (envs []policy.Envelope, rosterRevokedAt map[string]uint64)
-}
-
-// SetRosterRelay adds the relay's roster copy as a second source. Without it only the snapshot's roster is used.
-func (c *Cache) SetRosterRelay(r RelayRoster) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.roster.relay = r
 }
 
 // SetAdminRoster turns on the signed administrator roster for genesis (a hash, usually AdminRosterGenesis). It must be
@@ -62,16 +48,68 @@ func (c *Cache) SetAdminRoster(genesis string, v policy.Verifier, revoked func()
 // rosterOn reports whether administrators come from the signed roster.
 func (c *Cache) rosterOn() bool { return c.roster.genesis != "" }
 
+// SetRelayRoster records the administrator roster chain the relay sent (AdminRoster on each Welcome and each new
+// version): every version's envelope JSON, ascending from the genesis. The chain is not trusted as sent: it is verified
+// like the snapshot's copy, and the longest chain that verifies wins.
+func (c *Cache) SetRelayRoster(versions [][]byte) error {
+	envs := make([]policy.Envelope, 0, len(versions))
+	for i, raw := range versions {
+		var e policy.Envelope
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return fmt.Errorf("directory: relay roster version %d: %w", i+1, err)
+		}
+		envs = append(envs, e)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.relayEnvs = envs
+	c.reevaluateRosterLocked()
+	return nil
+}
+
+// SetRosterRevokedAt records that signing key keyID was revoked at roster version version (a device_key revocation
+// from the relay, rosterRevokedAt). A key keeps the earliest version it was reported revoked at.
+func (c *Cache) SetRosterRevokedAt(keyID string, version uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.revokedAt == nil {
+		c.revokedAt = map[string]uint64{}
+	}
+	if at, ok := c.revokedAt[keyID]; !ok || version < at {
+		c.revokedAt[keyID] = version
+	}
+	c.reevaluateRosterLocked()
+}
+
+// reevaluateRosterLocked checks the held roster again after the relay's copy or a revocation changed. When the result
+// advances, it is held and persisted. The caller holds c.mu.
+func (c *Cache) reevaluateRosterLocked() {
+	if !c.rosterOn() {
+		return
+	}
+	var snap []policy.Envelope
+	if c.have {
+		snap = c.snap.AdminRoster
+	}
+	good := c.evaluateRosterLocked(snap, c.now())
+	if good == nil || (c.good != nil && good.Version == c.good.Version && good.Hash == c.good.Hash) {
+		return
+	}
+	if c.path != "" && c.mark.set {
+		if err := saveWatermark(c.path, c.mark, good); err != nil {
+			c.roster.log.Warn("admin roster not persisted", "error", err.Error())
+			return
+		}
+	}
+	c.good = good
+}
+
 // evaluateRosterLocked returns the roster state the available copies establish, or nil when none of them is accepted
 // (the reason is logged and the held state stays in force). The copies are the snapshot's and the relay's; each is
 // verified on its own and the one reaching the highest version wins.
 func (c *Cache) evaluateRosterLocked(snap []policy.Envelope, now time.Time) *policy.RosterState {
 	log := c.roster.log
-	var relay []policy.Envelope
-	var revokedAt map[string]uint64
-	if c.roster.relay != nil {
-		relay, revokedAt = c.roster.relay.Roster()
-	}
+	relay, revokedAt := c.relayEnvs, c.revokedAt
 	var revoked map[string]policy.RevokedKey
 	if c.roster.revoked != nil {
 		revoked = c.roster.revoked()

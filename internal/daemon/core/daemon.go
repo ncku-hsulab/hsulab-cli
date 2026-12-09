@@ -494,6 +494,15 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 	switch b := env.Body.(type) {
 	case *controlv1.Envelope_Welcome:
 		// Welcome is only valid once per session; ignore repeats.
+	case *controlv1.Envelope_AdminRoster:
+		// The relay's copy of the administrator roster chain (on Welcome and each new version). It is verified with
+		// the directory's copy; a copy that does not verify is refused and the last good roster stays in force.
+		if d.deps.Directory != nil {
+			if err := d.deps.Directory.SetRelayRoster(b.AdminRoster.GetVersions()); err != nil {
+				d.deps.Log.Warn("relay admin roster refused", "error", err.Error())
+			}
+			d.recheckStreams() // Hook: administrator rights may have changed.
+		}
 	case *controlv1.Envelope_Policy:
 		// PolicyResult tells Connect where the policy stands (PROTOCOL.md 6): the dashboard's 已生效
 		// waits for it. Without it appliedPolicyVersion stayed empty and every change read 「等待確認」.
@@ -525,6 +534,14 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 		seq, err := d.deps.Policy.ApplyRevocations(items)
 		if err != nil {
 			return false, err
+		}
+		// A revoked signing key stops signing administrator roster versions from its roster_version on (rosterRevokedAt).
+		if d.deps.Directory != nil {
+			for _, it := range b.Revocations.Items {
+				if it.Kind == "device_key" {
+					d.deps.Directory.SetRosterRevokedAt(it.SubjectId, it.RosterVersion)
+				}
+			}
 		}
 		d.recheckStreams() // Hook: a revoked grant closes its open splices at once.
 		send(&controlv1.Envelope{Body: &controlv1.Envelope_Ack{Ack: &controlv1.Ack{Seq: seq}}})

@@ -424,19 +424,27 @@ func TestRosterAdministratorRootMustStillBePasskey(t *testing.T) {
 	}
 }
 
-// fakeRelay is a RelayRoster holding one fixed copy of the roster.
-type fakeRelay struct {
-	envs    []policy.Envelope
-	revoked map[string]uint64
+// relayVersions encodes roster envelopes the way the relay sends them: each version's envelope JSON.
+func relayVersions(t *testing.T, envs []policy.Envelope) [][]byte {
+	t.Helper()
+	var out [][]byte
+	for _, e := range envs {
+		raw, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, raw)
+	}
+	return out
 }
-
-func (f fakeRelay) Roster() ([]policy.Envelope, map[string]uint64) { return f.envs, f.revoked }
 
 // A snapshot without a roster still gets the administrators from the relay's copy, which verifies from the genesis.
 func TestRosterRelayCopyUsedWhenSnapshotHasNone(t *testing.T) {
 	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
 	c, _ := rosterCache(t, g.GenesisHash, "")
-	c.SetRosterRelay(fakeRelay{envs: next.Envelopes})
+	if err := c.SetRelayRoster(relayVersions(t, next.Envelopes)); err != nil {
+		t.Fatal(err)
+	}
 	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
 	if err := c.Put(rosterSnapshot(1, nil, users)); err != nil {
 		t.Fatal(err)
@@ -447,16 +455,46 @@ func TestRosterRelayCopyUsedWhenSnapshotHasNone(t *testing.T) {
 	}
 }
 
+// A relay copy that arrives after the snapshot is verified and held at once, without waiting for the next snapshot.
+func TestRosterRelayCopyAppliedWhenItArrives(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	c, _ := rosterCache(t, g.GenesisHash, "")
+	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
+	if err := c.Put(rosterSnapshot(1, g.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetRelayRoster(relayVersions(t, next.Envelopes)); err != nil {
+		t.Fatal(err)
+	}
+	added := next.Expect.Admins[1]
+	if !c.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatal("a relay version that arrived later was not applied")
+	}
+}
+
 // An invalid relay copy does not replace the snapshot's valid roster: the longest chain that verifies is taken.
 func TestRosterInvalidRelayCopyIgnored(t *testing.T) {
 	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
 	c, buf := rosterCache(t, g.GenesisHash, "")
-	c.SetRosterRelay(fakeRelay{envs: []policy.Envelope{{}}})
+	if err := c.SetRelayRoster([][]byte{[]byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
 		t.Fatal(err)
 	}
 	added := next.Expect.Admins[1]
 	if !c.IsAdmin(added.UserID, added.RootKeyID) {
 		t.Fatalf("valid snapshot roster lost to an invalid relay copy; log: %s", buf.String())
+	}
+}
+
+// A signing key keeps the earliest roster version it was reported revoked at.
+func TestRosterRevokedAtKeepsEarliest(t *testing.T) {
+	c, _ := rosterCache(t, "", "")
+	c.SetRosterRevokedAt("sha256:key", 5)
+	c.SetRosterRevokedAt("sha256:key", 3)
+	c.SetRosterRevokedAt("sha256:key", 7)
+	if got := c.revokedAt["sha256:key"]; got != 3 {
+		t.Fatalf("revokedAt = %d, want 3", got)
 	}
 }
