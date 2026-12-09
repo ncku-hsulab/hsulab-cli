@@ -201,7 +201,7 @@ func TestTerminalSSHAccepted(t *testing.T) {
 	cs, _ := terminalTarget(t, ctx, w, gate, clock, &dialed)
 	term := newFxTerminal(t, w.owner, now)
 
-	hdr := clientstream.NewSSHHeader(w.owner.userID, term.keyID, fxMachineID, fxGrantID)
+	hdr := clientstream.NewSSHHeader(w.owner.userID, term.keyID, fxMachineID, fxGrantID, "")
 	conn, err := openTerminal(ctx, cs, hdr, term.proof, term.noise, w.target.Public)
 	if err != nil {
 		t.Fatalf("terminal stream refused: %v", err)
@@ -227,15 +227,15 @@ func TestTerminalStreamRefusals(t *testing.T) {
 	term := newFxTerminal(t, w.owner, now)
 	other := newKeypair(t)
 	sshHdr := func() *controlv1.StreamHeader {
-		return clientstream.NewSSHHeader(w.owner.userID, term.keyID, fxMachineID, fxGrantID)
+		return clientstream.NewSSHHeader(w.owner.userID, term.keyID, fxMachineID, fxGrantID, "")
 	}
 	cases := map[string]struct {
 		hdr    *controlv1.StreamHeader
 		static noise.Keypair
 		at     time.Time
 	}{
-		"relay requester is another device": {clientstream.NewSSHHeader(w.owner.userID, w.deviceKeyID, fxMachineID, fxGrantID), term.noise, now},
-		"relay requester is another user":   {clientstream.NewSSHHeader("99999999-2222-4333-8444-555555555555", term.keyID, fxMachineID, fxGrantID), term.noise, now},
+		"relay requester is another device": {clientstream.NewSSHHeader(w.owner.userID, w.deviceKeyID, fxMachineID, fxGrantID, ""), term.noise, now},
+		"relay requester is another user":   {clientstream.NewSSHHeader("99999999-2222-4333-8444-555555555555", term.keyID, fxMachineID, fxGrantID, ""), term.noise, now},
 		"noise key of another browser":      {sshHdr(), other, now},
 		"open window closed":                {sshHdr(), term.noise, now.Add(11 * time.Minute)},
 		"forward with a terminal key": {&controlv1.StreamHeader{
@@ -269,7 +269,7 @@ func TestTerminalStreamLifetime(t *testing.T) {
 		t.Cleanup(cancel)
 		var dialed []string
 		cs, m := terminalTarget(t, ctx, w, &fakeGate{allow: true}, clock, &dialed)
-		conn, err := openTerminal(ctx, cs, clientstream.NewSSHHeader(w.owner.userID, term.keyID, fxMachineID, fxGrantID), term.proof, term.noise, w.target.Public)
+		conn, err := openTerminal(ctx, cs, clientstream.NewSSHHeader(w.owner.userID, term.keyID, fxMachineID, fxGrantID, ""), term.proof, term.noise, w.target.Public)
 		if err != nil {
 			t.Fatal(err)
 		}

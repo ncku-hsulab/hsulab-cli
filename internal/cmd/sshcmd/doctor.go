@@ -120,7 +120,7 @@ func (n doctorNet) withDefaults() doctorNet {
 	}
 	if n.openSSH == nil {
 		n.openSSH = func(ctx context.Context, sess transport.Session, self forward.Self, m Machine) (io.ReadWriteCloser, error) {
-			return forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, m.NoiseKey)
+			return forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, "", m.NoiseKey)
 		}
 	}
 	if n.banner <= 0 {

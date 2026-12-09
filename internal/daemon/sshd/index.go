@@ -231,7 +231,7 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 			}
 		}
 		if slices.Contains(e.Accounts, user) {
-			if refusal := tunnelRefusal(e, deviceKeyID, carrier); refusal != "" {
+			if refusal := tunnelRefusal(e, deviceKeyID, user, carrier); refusal != "" {
 				code = refusal
 				continue
 			}
@@ -245,7 +245,7 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 // tunnelRefusal checks the tunnel that carried the login against the index entry it would use and the certificate's
 // device key. It returns "" when the tunnel was opened by that entry's requester, from the device the certificate
 // names: a certificate works only through its own device's tunnel.
-func tunnelRefusal(e IndexEntry, deviceKeyID string, c Carrier) string {
+func tunnelRefusal(e IndexEntry, deviceKeyID, user string, c Carrier) string {
 	if c.Reason != "" {
 		return c.Reason
 	}
@@ -263,6 +263,11 @@ func tunnelRefusal(e IndexEntry, deviceKeyID string, c Carrier) string {
 	// one device key (a device grant) is checked against the same key by Decide.
 	if c.Entry.DeviceKeyID != deviceKeyID {
 		return ReasonTunnelDeviceMismatch
+	}
+	// A tunnel bound to an account carries logins as that account only, so a recheck that keeps it open for that
+	// account never keeps another login alive.
+	if c.Entry.Account != "" && c.Entry.Account != user {
+		return ReasonTunnelAccountMismatch
 	}
 	return ""
 }

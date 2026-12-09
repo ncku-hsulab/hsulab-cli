@@ -64,7 +64,7 @@ func TestPreflightReadyMachineGetsKeysAndCertificate(t *testing.T) {
 	if c := checkNamed(rep, "host_keys"); c.State != StateFixed || !pinned(pf.KnownHosts, gpu1) {
 		t.Fatalf("host keys = %+v", c)
 	}
-	if c := checkNamed(rep, "certificate"); c.State != StateFixed || pf.Keys.StoredCert(gpu1, time.Now()) == nil {
+	if c := checkNamed(rep, "certificate"); c.State != StateFixed || pf.Keys.StoredCert(gpu1, "alice", time.Now()) == nil {
 		t.Fatalf("certificate = %+v", c)
 	}
 	// The second run changes nothing.
@@ -170,7 +170,8 @@ func TestPreflightPortalCertOffIsAWarning(t *testing.T) {
 func TestPreflightWrongAccount(t *testing.T) {
 	m, doc := reachable(t)
 	m.PortalCert = true
-	r := &fakeRemote{machine: m, hostKeys: doc}
+	m.Login = &SSHLogin{Accounts: []string{"alice"}}
+	r := &fakeRemote{machine: m, hostKeys: doc, allowed: []string{"alice"}}
 	rep, _ := preflightFor(t, r, Local{}, true).Run(context.Background(), gpu1, "bob")
 	c := checkNamed(rep, "account")
 	if c.State != StateFail || !strings.Contains(c.Message, "ssh alice@"+gpu1) {

@@ -35,11 +35,12 @@ key; Connect stores only the public key and the signed policy.
   hsulab connect machine add --ssh user@host     enroll a remote machine over SSH
   hsulab connect machine requests                review access requests
   hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
+  hsulab connect machine admins gpu1             what Portal administrators may do on gpu1 (SSH, root, services)
 
 ` + "`connect machine service`" + ` changes what the machine publishes and signs its policy. Mounting a published
 service on this computer is ` + "`hsulab connect service mount`" + `.`,
 	}
-	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newAdminsCmd(f), newHandoverCmd(f))
+	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newConnectAdminsCmd(f), newHandoverCmd(f))
 	return cmd
 }
 

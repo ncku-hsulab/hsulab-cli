@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
@@ -48,8 +49,45 @@ type Machine struct {
 	NoPrincipals bool
 	// Login is MachineDetail.sshLogin (nil from a Connect without it, or without SSH access).
 	Login *SSHLogin
+	// Services are the services the machine publishes (MachineDetail.services; empty in a limited view), and
+	// AdminForward is adminAccess.forward: whether the owner lets administrators reach them (PROTOCOL.md 12.28).
+	Services     []PublishedService
+	AdminForward bool
+	// Logins is MachineDetail.sshLogins: every source the person logs in through (owner, a share, the
+	// administrators) with its accounts (PROTOCOL.md 12.28). Empty from a Connect before it.
+	Logins []LoginSource
 	// Sshd is MachineDetail.sshd, the daemon's latest sshd report (nil before the first one).
 	Sshd *SshdStatus
+}
+
+// PublishedService is one entry of MachineDetail.services.
+type PublishedService struct {
+	Name     string `json:"name"`
+	Port     int    `json:"port"`
+	Protocol string `json:"protocol"`
+}
+
+// LoginSource is one entry of MachineDetail.sshLogins.
+type LoginSource struct {
+	Source   string   `json:"source"`
+	GrantID  string   `json:"grantId"`
+	Accounts []string `json:"accounts"`
+}
+
+// LoginAccounts lists every account the person may log in as on m: all sources when Connect lists them, else sshLogin.
+func (m Machine) LoginAccounts() []string {
+	var out []string
+	for _, s := range m.Logins {
+		for _, a := range s.Accounts {
+			if !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+	}
+	if len(out) == 0 && m.Login != nil {
+		out = append(out, m.Login.Accounts...)
+	}
+	return out
 }
 
 // SSHLogin is the accounts the person's certificate would carry, and whether they are the same-name default.
@@ -159,7 +197,8 @@ type Remote interface {
 	HostKeys(ctx context.Context, machineID string) ([]byte, error)
 	// SignCert asks for a certificate for publicKey (an OpenSSH line) on machineID, bound to the device key
 	// deviceKeyID (its sha256 key ID).
-	SignCert(ctx context.Context, machineID, publicKey, deviceKeyID string) (Certificate, error)
+	// account, when set, asks for that one login (PROTOCOL.md 12.28); empty gets Connect's default answer.
+	SignCert(ctx context.Context, machineID, publicKey, deviceKeyID, account string) (Certificate, error)
 	// Chain returns the signed-in person's device-link proof for the CLI device key keyID, and the
 	// user ID it belongs to (PROTOCOL section 12.1, S6 requester proof).
 	Chain(ctx context.Context, keyID string) (userID string, links []policy.Envelope, err error)

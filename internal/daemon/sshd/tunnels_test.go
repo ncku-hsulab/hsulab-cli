@@ -62,7 +62,7 @@ func aliceRequester() policystore.Requester {
 // disabled mode leaves no file behind. Close removes the entry from the file.
 func TestTunnelTablePublishesOnlyWhileActive(t *testing.T) {
 	tt, path := newTestTable(t)
-	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active"); err != nil {
+	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active", ""); err != nil {
 		t.Fatal(err)
 	}
 	if fileExists(path) {
@@ -88,7 +88,7 @@ func TestTunnelTablePublishesOnlyWhileActive(t *testing.T) {
 // A tunnel opened before the mode is turned on is published by the activation itself.
 func TestTunnelTablePublishesOpenTunnelsOnActivation(t *testing.T) {
 	tt, path := newTestTable(t)
-	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active"); err != nil {
+	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.SetActive(true); err != nil {
@@ -381,7 +381,7 @@ func TestTunnelCloseRetriesOnce(t *testing.T) {
 	if err := tab.SetActive(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active"); err != nil {
+	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active", ""); err != nil {
 		t.Fatal(err)
 	}
 	real := tab.publish
@@ -416,7 +416,7 @@ func TestTunnelCloseRemovesTableWhenWritesKeepFailing(t *testing.T) {
 	if err := tab.SetActive(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active"); err != nil {
+	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active", ""); err != nil {
 		t.Fatal(err)
 	}
 	tab.publish = func(string, []byte) (bool, error) { return false, errors.New("injected write failure") }

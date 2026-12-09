@@ -1412,23 +1412,56 @@
     },
     {
       "path": "hsulab connect machine admins",
-      "use": "admins \u003cmachine\u003e [--ssh root] [--tunnel] | --off",
-      "short": "Let Portal administrators log in to a lab machine",
+      "use": "admins \u003cmachine\u003e",
+      "short": "Show or change what Portal administrators may do on a machine",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine admins forward",
+      "use": "forward \u003cmachine\u003e on|off",
+      "short": "Let Portal administrators reach the machine's published services",
       "aliases": [],
       "flags": [
         {
-          "name": "off",
-          "usage": "take administrator access away",
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before widening access",
           "default": "false"
-        },
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine admins root",
+      "use": "root \u003cmachine\u003e on|off",
+      "short": "Let Portal administrators log in as root",
+      "aliases": [],
+      "flags": [
         {
-          "name": "ssh",
-          "usage": "local accounts administrators may log in as (comma-separated), e.g. root",
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before widening access",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine admins ssh",
+      "use": "ssh \u003cmachine\u003e --accounts \u003ca,b\u003e | --off",
+      "short": "Let Portal administrators log in over Connect SSH as the given accounts",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "accounts",
+          "usage": "local accounts administrators may log in as (comma-separated; not root)",
           "default": "[]"
         },
         {
-          "name": "tunnel",
-          "usage": "also let administrators reach the machine's published services",
+          "name": "off",
+          "usage": "take every administrator login away, root included",
           "default": "false"
         },
         {
@@ -1788,6 +1821,25 @@
       "short": "Published services you can use, and their mounts on this computer",
       "aliases": [],
       "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect service forward",
+      "use": "forward \u003cservice\u003e.\u003cmachine\u003e --as-admin [--port N]",
+      "short": "Reach a published service as a Portal administrator, until Ctrl-C",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "as-admin",
+          "usage": "reach the service as a Portal administrator",
+          "default": "false"
+        },
+        {
+          "name": "port",
+          "usage": "listen on this local port (default: the service's port, else any free port)",
+          "default": "0"
+        }
+      ],
       "operations": []
     },
     {

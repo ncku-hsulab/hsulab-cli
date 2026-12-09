@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -300,7 +301,7 @@ func (e Env) snapshot() Report {
 	valid := 0
 	if entries, err := os.ReadDir(e.Keys().CertDir()); err == nil {
 		for _, ent := range entries {
-			if host, ok := strings.CutSuffix(ent.Name(), "-cert.pub"); ok && e.Keys().StoredCert(host, e.Now()) != nil {
+			if strings.HasSuffix(ent.Name(), "-cert.pub") && e.Keys().storedCertAt(filepath.Join(e.Keys().CertDir(), ent.Name()), "", e.Now()) != nil {
 				valid++
 			}
 		}

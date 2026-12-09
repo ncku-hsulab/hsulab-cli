@@ -164,6 +164,19 @@ hsulab connect ssh status gpu1              # what still stops a login to gpu1 (
 hsulab connect doctor gpu1                  # read-only: where the relay, tunnel or sshd path stops
 ```
 
+Let Portal administrators in (owner; each is a signed version, off until turned on, no expiry):
+
+```sh
+hsulab connect machine admins gpu1                       # SSH, accounts, root and services for administrators
+hsulab connect machine admins ssh gpu1 --accounts alice  # administrators may log in as alice (--off: none)
+hsulab connect machine admins root gpu1 on               # also as root, when gpu1's sshd allows root
+hsulab connect machine admins forward gpu1 on            # and reach its published services
+hsulab connect service forward jupyter.gpu1 --as-admin   # administrator: reach one, until Ctrl-C
+```
+
+Administrators log in with a fresh Passkey, and every login is in the machine's activity log with its account.
+Turning a control off ends exactly the sessions it allowed.
+
 - Forwards and SSH are end to end (Noise) between this computer and the machine; the relay carries ciphertext.
 - SSH uses the machine's own sshd with a one-hour certificate bound to this computer's device key. sshd accepts it
   only through a tunnel that this device opened. Host keys come from the machine's signed document, so there is no

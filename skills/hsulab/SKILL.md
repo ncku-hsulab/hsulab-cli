@@ -469,8 +469,10 @@ the web Portal (成員 → 總覽 → 刪除成員).
 |---|---|
 | `hsulab connect machine list\|show\|add\|requests\|…` | Machines you own or that are shared with you |
 | `hsulab connect machine service list\|add\|update\|remove` | What a machine publishes (signs its policy) |
+| `hsulab connect machine admins <machine> [ssh\|root\|forward]` | What Portal administrators may do; each change is one owner-signed version |
 | `hsulab connect service list [machine]` | Published services you can use |
 | `hsulab connect service mount\|unmount <service>.<machine>` | Your mounts on this computer only |
+| `hsulab connect service forward <service>.<machine> --as-admin` | An administrator reaches a published service, foreground |
 | `hsulab connect ssh status\|setup [machine]` | SSH on this computer |
 | `hsulab connect doctor [machine]` | Where a connection stops (read-only) |
 

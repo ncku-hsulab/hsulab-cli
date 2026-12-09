@@ -1,35 +1,29 @@
 ## hsulab connect machine admins
 
-Let Portal administrators log in to a lab machine
+Show or change what Portal administrators may do on a machine
 
 ### Synopsis
 
-A lab machine belongs to the lab, not to the person who added it. This sets what every current
-Portal administrator may do on it: log in over Connect SSH as the given local accounts (with an 1-hour
-Portal certificate), and with --tunnel reach its published services. People who stop being
-administrators lose it at once. It signs a new policy version with this computer's device key.
+What every current Portal administrator may do on a machine: log in over Connect SSH as the
+accounts you allow, log in as root, and reach its published services. Each is off until you turn it
+on, and each change signs a new policy version with this computer's device key. It has no expiry: it
+lasts until you turn it off. Administrators log in with a fresh Passkey, and every login is in the
+machine's activity log. The machine stays yours.
 
-Without flags it shows the current setting.
+  hsulab connect machine admins gpu1                          show the four controls
+  hsulab connect machine admins ssh gpu1 --accounts alice     administrators may log in as alice
+  hsulab connect machine admins root gpu1 on                  also as root
+  hsulab connect machine admins forward gpu1 on               and reach the published services
+  hsulab connect machine admins ssh gpu1 --off                no administrator logins (root included)
 
 ```
-hsulab connect machine admins <machine> [--ssh root] [--tunnel] | --off [flags]
-```
-
-### Examples
-
-```
-  hsulab connect machine admins pve --ssh root
-  hsulab connect machine admins pve --off
+hsulab connect machine admins <machine> [flags]
 ```
 
 ### Options
 
 ```
-  -h, --help[=true|false]     help for admins
-      --off[=true|false]      take administrator access away
-      --ssh strings           local accounts administrators may log in as (comma-separated), e.g. root
-      --tunnel[=true|false]   also let administrators reach the machine's published services
-  -y, --yes[=true|false]      do not ask before widening access
+  -h, --help[=true|false]   help for admins
 ```
 
 ### Options inherited from parent commands
@@ -42,4 +36,7 @@ hsulab connect machine admins <machine> [--ssh root] [--tunnel] | --off [flags]
 ### SEE ALSO
 
 * [hsulab connect machine](hsulab_connect_machine.md)	 - Enroll and manage machines running hsulabd
+* [hsulab connect machine admins forward](hsulab_connect_machine_admins_forward.md)	 - Let Portal administrators reach the machine's published services
+* [hsulab connect machine admins root](hsulab_connect_machine_admins_root.md)	 - Let Portal administrators log in as root
+* [hsulab connect machine admins ssh](hsulab_connect_machine_admins_ssh.md)	 - Let Portal administrators log in over Connect SSH as the given accounts
 

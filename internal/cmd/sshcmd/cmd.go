@@ -242,13 +242,13 @@ const probeEnv = "HSULAB_SSH_PROBE"
 func newCertCmd(f *cmdutil.Factory) *cobra.Command {
 	var ensure bool
 	cmd := &cobra.Command{
-		Use:   "cert <host>",
+		Use:   "cert <host> [login]",
 		Short: "Get or renew the SSH certificate for a machine (run by ssh)",
 		Long: `ssh runs this from the managed block's Match exec line on every connection. It exits 0 when a
-valid certificate for the host is on disk, so ssh uses it, and 1 otherwise, so ssh uses the
-person's own keys. It prints nothing: the proxy explains a missing certificate.`,
+valid certificate for the host (and login, ssh's %r) is on disk, so ssh uses it, and 1 otherwise, so
+ssh uses the person's own keys. It prints nothing: the proxy explains a missing certificate.`,
 		Hidden: true,
-		Args:   cobra.ExactArgs(1),
+		Args:   cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !ensure {
 				return &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: msg.T("use_ensure")}
@@ -261,7 +261,11 @@ person's own keys. It prints nothing: the proxy explains a missing certificate.`
 				debugf("hsulab connect ssh cert: %v", err)
 				return clierr.Silent(clierr.ExitError)
 			}
-			res, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], env.Now())
+			login := ""
+			if len(args) == 2 {
+				login = args[1]
+			}
+			res, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], login, env.Now())
 			if err != nil {
 				debugf("hsulab connect ssh cert: %v", err)
 			} else if !res.Usable() {

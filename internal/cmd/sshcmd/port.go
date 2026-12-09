@@ -33,6 +33,48 @@ func (p PortTunnel) HasDevice() bool {
 	return err == nil
 }
 
+// ServeAdminService carries every connection accepted on ln to a service machine publishes, as a Portal
+// administrator (grant "admin", PROTOCOL.md 12.28), until ctx ends. listen opens the local listener once the
+// service's port is known. The owner must let administrators reach the machine's services; the machine checks it
+// again, and checks that the caller is a current administrator.
+func (p PortTunnel) ServeAdminService(ctx context.Context, machine, service string, listen func(port int) (net.Listener, error), refused func(error)) error {
+	if p.deps.Remote == nil {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready")}
+	}
+	m, err := p.deps.Remote.Resolve(ctx, machine)
+	if err != nil {
+		return err
+	}
+	if !m.AdminForward {
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "admin_forward_off", Message: msg.T("admin_forward_off", m.Name)}
+	}
+	svc, ok := PublishedService{}, false
+	for _, s := range m.Services {
+		if s.Name == service {
+			svc, ok = s, true
+		}
+	}
+	if !ok {
+		return &clierr.Error{Exit: clierr.ExitNotFound, Code: "service_not_published", Message: msg.T("service_not_published", service, m.Name)}
+	}
+	if svc.Protocol != "" && svc.Protocol != "tcp" {
+		return &clierr.Error{Exit: clierr.ExitInvalid, Code: "service_not_tcp", Message: msg.T("service_not_tcp", service)}
+	}
+	if len(m.NoiseKey) == 0 {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "machine_key_unknown", Message: msg.T("tunnel_refused", m.Name)}
+	}
+	sess, self, _, err := p.deps.dialDirect(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sess.Close() }()
+	ln, err := listen(svc.Port)
+	if err != nil {
+		return err
+	}
+	return forward.ServeService(ctx, sess, self, m.ID, "admin", svc.Name, svc.Port, m.NoiseKey, ln, refused)
+}
+
 // Serve carries every connection accepted on ln to port on the named machine, which must be the person's own,
 // until ctx ends. A connection the machine refuses is reported to refused and closed.
 func (p PortTunnel) Serve(ctx context.Context, machine string, port int, ln net.Listener, refused func(error)) error {
@@ -49,7 +91,7 @@ func (p PortTunnel) Serve(ctx context.Context, machine string, port int, ln net.
 	if len(m.NoiseKey) == 0 {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "machine_key_unknown", Message: msg.T("tunnel_refused", m.Name)}
 	}
-	sess, self, err := p.deps.dialDirect(ctx)
+	sess, self, _, err := p.deps.dialDirect(ctx)
 	if err != nil {
 		return err
 	}

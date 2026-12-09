@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/forward"
@@ -68,7 +69,7 @@ func Proxy(ctx context.Context, d ProxyDeps, host, port, account string) error {
 	case RouteLocal:
 		return d.toLocalSSHD(ctx)
 	case RouteDirect:
-		return d.direct(ctx, m)
+		return d.direct(ctx, m, host, account)
 	}
 	conn, br, err := localapi.DialSSHProxy(ctx, d.Endpoint, name)
 	if err == nil {
@@ -83,7 +84,7 @@ func Proxy(ctx context.Context, d ProxyDeps, host, port, account string) error {
 	if m.ID == "" {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
 	}
-	return d.direct(ctx, m)
+	return d.direct(ctx, m, host, account)
 }
 
 // prepare runs the preflight: it pins the verified host keys, gets or renews the certificate, and
@@ -187,20 +188,37 @@ func (d ProxyDeps) ensureAccount(ctx context.Context, m Machine, account string)
 	return requestAccountCreation(ctx, d.Stderr, remote, d.PortalOrigin, m, account)
 }
 
-// direct opens the tunnel without the daemon.
-func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
+// direct opens the tunnel without the daemon. With a certificate for host and account on disk, the tunnel names
+// the source the certificate was issued from and, when the relay carries it, is bound to that account
+// (PROTOCOL.md 12.28): an administrator's root login then ends exactly when root is closed.
+func (d ProxyDeps) direct(ctx context.Context, m Machine, host, account string) error {
 	if d.Remote == nil || d.Device == nil || d.Dialer == nil {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
 	}
-	if m.GrantID == "" {
+	grantID, bound := m.GrantID, ""
+	if account != "" {
+		now := d.Now
+		if now == nil {
+			now = time.Now
+		}
+		if c := d.Keys.StoredCert(host, account, now()); c != nil {
+			if g := CertSource(c.KeyId); g != "" {
+				grantID, bound = g, account
+			}
+		}
+	}
+	if grantID == "" {
 		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "grant_unknown", Message: msg.T("no_access", m.Name)}
 	}
-	sess, self, err := d.dialDirect(ctx)
+	sess, self, welcome, err := d.dialDirect(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = sess.Close() }()
-	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, m.NoiseKey)
+	if !welcome.GetSshAccount() {
+		bound = ""
+	}
+	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, grantID, bound, m.NoiseKey)
 	if err != nil {
 		debugf("hsulab connect ssh proxy: direct tunnel: %v", err)
 		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "tunnel_refused", Message: msg.T("tunnel_refused", m.Name), Err: err}
@@ -210,17 +228,17 @@ func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
 }
 
 // dialDirect opens a relay session with this computer's device key and returns it with the device's identity.
-func (d ProxyDeps) dialDirect(ctx context.Context) (transport.Session, forward.Self, error) {
+func (d ProxyDeps) dialDirect(ctx context.Context) (transport.Session, forward.Self, *controlv1.Welcome, error) {
 	if d.Remote == nil || d.Device == nil || d.Dialer == nil {
-		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
+		return nil, forward.Self{}, nil, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
 	}
 	dev, err := d.Device()
 	if err != nil {
-		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
+		return nil, forward.Self{}, nil, &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
 	}
 	userID, links, err := d.Remote.Chain(ctx, dev.KeyID())
 	if err != nil {
-		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
+		return nil, forward.Self{}, nil, &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
 	}
 	now := d.Now
 	if now == nil {
@@ -228,18 +246,19 @@ func (d ProxyDeps) dialDirect(ctx context.Context) (transport.Session, forward.S
 	}
 	tlsConf, err := dev.TLSConfig(now())
 	if err != nil {
-		return nil, forward.Self{}, err
+		return nil, forward.Self{}, nil, err
 	}
 	sess, err := d.Dialer.Dial(ctx, d.Relay, transport.DialOptions{TLSConfig: tlsConf})
 	if err != nil {
-		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_unreachable"), Err: err}
+		return nil, forward.Self{}, nil, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_unreachable"), Err: err}
 	}
-	if err := relayHello(ctx, sess); err != nil {
+	welcome, err := relayWelcome(ctx, sess)
+	if err != nil {
 		_ = sess.Close()
 		debugf("hsulab connect ssh proxy: relay hello: %v", err)
-		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_refused"), Err: err}
+		return nil, forward.Self{}, nil, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_refused"), Err: err}
 	}
-	return sess, forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}, nil
+	return sess, forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}, welcome, nil
 }
 
 // spliceTunnel carries the session. When the tunnel ends before sshd sent a single byte, the machine

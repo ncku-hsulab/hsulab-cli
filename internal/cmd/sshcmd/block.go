@@ -28,9 +28,9 @@ const DefaultCommand = "hsulab"
 // were before setup. Version 0.1.19 ended the block inside its Match section; setup replaces such a
 // block in place.
 //
-// The Match exec line gets or renews the machine's certificate and succeeds only when a valid one is
-// on disk. Each machine has its own certificate (%h), because each carries that machine's grant and
-// accounts. Without one, ssh skips the section and uses the person's own keys, with no warning about a
+// The Match exec line gets or renews the certificate for the machine and login and succeeds only when a
+// valid one is on disk. Each machine and login has its own certificate (%h, %r): it carries that one login
+// and the source (owner, share or administrators) that allows it (PROTOCOL.md 12.28). Without one, ssh skips the section and uses the person's own keys, with no warning about a
 // missing identity. With one, IdentitiesOnly keeps agent keys from using up sshd's MaxAuthTries first.
 func Block(command, keyDir string) string {
 	return strings.Join([]string{
@@ -39,8 +39,8 @@ func Block(command, keyDir string) string {
 		"  ProxyCommand " + command + " connect ssh proxy %h %p %r",
 		"  UserKnownHostsFile " + configPath(filepath.Join(keyDir, "known_hosts"), ""),
 		"  StrictHostKeyChecking yes",
-		`Match host *.ssh.hsulab.internal exec "` + command + ` connect ssh cert --ensure %h"`,
-		"  CertificateFile " + configPath(filepath.Join(keyDir, "certs"), "/%h-cert.pub"),
+		`Match host *.ssh.hsulab.internal exec "` + command + ` connect ssh cert --ensure %h %r"`,
+		"  CertificateFile " + configPath(filepath.Join(keyDir, "certs"), "/%h-%r-cert.pub"),
 		"  IdentityFile " + configPath(filepath.Join(keyDir, "id_ed25519"), ""),
 		"  IdentitiesOnly yes",
 		"Match all",

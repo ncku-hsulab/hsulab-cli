@@ -22,13 +22,17 @@ type fakeGate struct {
 	allow bool
 	asked []policystore.Requester
 	grant []string
+	// account records the bound account of each request; accounts is what Accounts answers.
+	account  []string
+	accounts []string
 }
 
-func (g *fakeGate) Allow(_ time.Time, req policystore.Requester, grantID string) error {
+func (g *fakeGate) Allow(_ time.Time, req policystore.Requester, grantID, account string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.asked = append(g.asked, req)
 	g.grant = append(g.grant, grantID)
+	g.account = append(g.account, account)
 	if !g.allow {
 		return errors.New("no_grant")
 	}
@@ -36,6 +40,18 @@ func (g *fakeGate) Allow(_ time.Time, req policystore.Requester, grantID string)
 }
 
 func (g *fakeGate) Port() int { return SSHPort }
+
+func (g *fakeGate) Accounts(time.Time, policystore.Requester, string) []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]string(nil), g.accounts...)
+}
+
+func (g *fakeGate) setAccounts(accounts ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.accounts = accounts
+}
 
 func (g *fakeGate) set(allow bool) {
 	g.mu.Lock()
@@ -197,7 +213,7 @@ func TestOpenSSHStreamDirect(t *testing.T) {
 	_ = targetMgr
 	cs, ts := sessionPair()
 	go targetMgr.Serve(ctx, ts)
-	conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, w.target.Public)
+	conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, "", w.target.Public)
 	if err != nil {
 		t.Fatalf("OpenSSHStream: %v", err)
 	}
@@ -214,11 +230,11 @@ func TestOpenSSHStreamDirect(t *testing.T) {
 	// A requester with no chain proof is refused before any stream opens.
 	bare := w.deviceSelf()
 	bare.Proof = nil
-	if _, err := OpenSSHStream(ctx, cs, bare, fxMachineID, fxGrantID, w.target.Public); err == nil {
+	if _, err := OpenSSHStream(ctx, cs, bare, fxMachineID, fxGrantID, "", w.target.Public); err == nil {
 		t.Fatal("OpenSSHStream sent a requester without a proof")
 	}
 	// And a machine key the caller does not pin is refused by the handshake.
-	if _, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, nil); err == nil {
+	if _, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, "", nil); err == nil {
 		t.Fatal("OpenSSHStream without the machine's Noise key")
 	}
 }
@@ -248,4 +264,76 @@ func setDeadline(c io.ReadWriteCloser, t time.Time) error {
 		return d.SetDeadline(t)
 	}
 	return nil
+}
+
+// echoText writes b and reads it back, so the tunnel is known to be open.
+func echoText(t *testing.T, conn io.ReadWriteCloser, b string) {
+	t.Helper()
+	if _, err := conn.Write([]byte(b)); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(b))
+	_ = setDeadline(conn, time.Now().Add(5*time.Second))
+	if _, err := io.ReadFull(conn, got); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSSHTunnelCarriesItsAccount (PROTOCOL.md 12.28): the account a client binds reaches the target's gate, and a
+// recheck asks about that account only, so taking another account away leaves the tunnel open.
+func TestSSHTunnelCarriesItsAccount(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, sshGrant)
+	gate := &fakeGate{allow: true, accounts: []string{"alice", "root"}}
+	targetMgr := mustSSHTarget(t, ctx, w, gate)
+	cs, ts := sessionPair()
+	go targetMgr.Serve(ctx, ts)
+	conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, "admin", "alice", w.target.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	echoText(t, conn, "bound")
+	gate.mu.Lock()
+	seen := append([]string(nil), gate.account...)
+	gate.mu.Unlock()
+	if len(seen) != 1 || seen[0] != "alice" {
+		t.Fatalf("gate saw accounts %v", seen)
+	}
+	gate.setAccounts("alice")
+	targetMgr.Recheck()
+	echoText(t, conn, "still")
+	gate.mu.Lock()
+	seen = append([]string(nil), gate.account...)
+	gate.mu.Unlock()
+	if seen[len(seen)-1] != "alice" {
+		t.Fatalf("recheck asked about %q", seen[len(seen)-1])
+	}
+}
+
+// TestUnboundSSHTunnelClosesWhenAnyAccountGoes: a tunnel from an older client names no account, so it could be any
+// login its grant allowed at open. Taking away one of them (root) closes it (conservative, PROTOCOL.md 12.28).
+func TestUnboundSSHTunnelClosesWhenAnyAccountGoes(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, sshGrant)
+	gate := &fakeGate{allow: true, accounts: []string{"alice", "root"}}
+	targetMgr := mustSSHTarget(t, ctx, w, gate)
+	cs, ts := sessionPair()
+	go targetMgr.Serve(ctx, ts)
+	conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, "admin", "", w.target.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	echoText(t, conn, "legacy")
+	targetMgr.Recheck()
+	echoText(t, conn, "same")
+	gate.setAccounts("alice")
+	targetMgr.Recheck()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Fatal("unbound tunnel still open after root was taken away")
+	}
 }

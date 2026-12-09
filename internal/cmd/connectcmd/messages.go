@@ -3,6 +3,11 @@ package connectcmd
 import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("connectcmd", i18n.Catalog{
+	// adminforward.go (PROTOCOL.md 12.28)
+	"forward_as_admin_only":   {En: "Only --as-admin is supported; mount services shared with you with hsulab connect service mount", Zh: "目前只支援 --as-admin；分享給你的服務請用 hsulab connect service mount"},
+	"forward_needs_device":    {En: "This computer has no device key, which an administrator's connection is bound to", Zh: "這台電腦沒有裝置金鑰，管理員連線需要它"},
+	"as_admin":                {En: "Portal administrator", Zh: "Portal 管理員"},
+	"admin_forward_refused":   {En: "%s.%s refused the connection: check that you are still an administrator and that the owner still allows it", Zh: "%s.%s 拒絕了連線：請確認你仍是管理員，且擁有者仍允許"},
 	"daemon_not_running":      {En: "hsulabd isn't running", Zh: "hsulabd 沒有在執行"},
 	"daemon_install_unix":     {En: "Start it with `hsulab daemon install`", Zh: "執行 `hsulab daemon install` 啟動"},
 	"daemon_install_win":      {En: "Open PowerShell with “Run as administrator” and run `hsulab daemon install`", Zh: "用「以系統管理員身分執行」開啟 PowerShell，再執行 `hsulab daemon install`"},

@@ -31,7 +31,7 @@ func newRecordingTunnels() *recordingTunnels {
 	return &recordingTunnels{live: map[netip.AddrPort]recordedTunnel{}}
 }
 
-func (r *recordingTunnels) Open(client, server netip.AddrPort, req policystore.Requester, grantID string) error {
+func (r *recordingTunnels) Open(client, server netip.AddrPort, req policystore.Requester, grantID, _ string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.failOpen {

@@ -15,7 +15,7 @@ import (
 // adminOnlyGate allows an SSH tunnel only to an administrator, as the admin pseudo-grant does.
 type adminOnlyGate struct{}
 
-func (adminOnlyGate) Allow(_ time.Time, req policystore.Requester, _ string) error {
+func (adminOnlyGate) Allow(_ time.Time, req policystore.Requester, _, _ string) error {
 	if req.Admin {
 		return nil
 	}
@@ -89,3 +89,5 @@ func TestSSHTunnelCutWhenAdminDemoted(t *testing.T) {
 		t.Fatal("tunnel of a demoted administrator is still open")
 	}
 }
+
+func (adminOnlyGate) Accounts(time.Time, policystore.Requester, string) []string { return nil }

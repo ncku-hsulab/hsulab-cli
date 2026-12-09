@@ -17,7 +17,7 @@ const blockV0119 = "# BEGIN hsulab (managed)\n" +
 	"  ProxyCommand hsulab connect ssh proxy %h %p %r\n" +
 	"  UserKnownHostsFile ~/.config/hsulab/ssh/known_hosts\n" +
 	"  StrictHostKeyChecking yes\n" +
-	`Match host *.ssh.hsulab.internal exec "hsulab connect ssh cert --ensure %h"` + "\n" +
+	`Match host *.ssh.hsulab.internal exec "hsulab connect ssh cert --ensure %h %r"` + "\n" +
 	"  CertificateFile ~/.config/hsulab/ssh/id_ed25519-cert.pub\n" +
 	"  IdentityFile ~/.config/hsulab/ssh/id_ed25519\n" +
 	"# END hsulab\n\n"
@@ -44,7 +44,7 @@ func TestBlockQuotesPathsWithSpaces(t *testing.T) {
 	b := Block(DefaultCommand, "/Users/Alice Smith/.config/hsulab/ssh")
 	for _, want := range []string{
 		`  IdentityFile "/Users/Alice Smith/.config/hsulab/ssh/id_ed25519"`,
-		`  CertificateFile "/Users/Alice Smith/.config/hsulab/ssh/certs/%h-cert.pub"`,
+		`  CertificateFile "/Users/Alice Smith/.config/hsulab/ssh/certs/%h-%r-cert.pub"`,
 	} {
 		if !strings.Contains(b, want+"\n") {
 			t.Errorf("block lacks %q:\n%s", want, b)

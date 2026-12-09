@@ -448,12 +448,12 @@ func (r *multiRemote) HostKeys(_ context.Context, id string) ([]byte, error) {
 	return r.docs[id], nil
 }
 
-func (r *multiRemote) SignCert(ctx context.Context, id, publicKey, device string) (Certificate, error) {
+func (r *multiRemote) SignCert(ctx context.Context, id, publicKey, device, account string) (Certificate, error) {
 	r.touch("sign " + id)
 	r.mu.Lock()
 	r.signed = append(r.signed, id)
 	r.mu.Unlock()
-	return (&fakeRemote{}).SignCert(ctx, id, publicKey, device)
+	return (&fakeRemote{}).SignCert(ctx, id, publicKey, device, account)
 }
 
 func (r *multiRemote) Chain(context.Context, string) (string, []policy.Envelope, error) {

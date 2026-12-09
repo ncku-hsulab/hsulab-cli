@@ -109,7 +109,7 @@ func TestSameNameDefaultIndex(t *testing.T) {
 		if got := entryAccounts(idx, fxGrantID2); got != nil {
 			t.Fatalf("narrowed grant accounts %v, want none", got)
 		}
-		if err := (Gate{Policy: w.store}).Allow(time.Now(), w.requester(t), fxGrantID); err != nil {
+		if err := (Gate{Policy: w.store}).Allow(time.Now(), w.requester(t), fxGrantID, ""); err != nil {
 			t.Fatalf("gate refused the default: %v", err)
 		}
 		if mapped, _ := BuildMappedIndex(w.store, time.Now()); len(mapped.Entries) != 0 {

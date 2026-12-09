@@ -13,6 +13,7 @@ key; Connect stores only the public key and the signed policy.
   hsulab connect machine add --ssh user@host     enroll a remote machine over SSH
   hsulab connect machine requests                review access requests
   hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
+  hsulab connect machine admins gpu1             what Portal administrators may do on gpu1 (SSH, root, services)
 
 `connect machine service` changes what the machine publishes and signs its policy. Mounting a published
 service on this computer is `hsulab connect service mount`.
@@ -35,7 +36,7 @@ service on this computer is `hsulab connect service mount`.
 * [hsulab connect](hsulab_connect.md)	 - Reach HsuLab machines through local forwards (HsuLab Connect)
 * [hsulab connect machine accounts](hsulab_connect_machine_accounts.md)	 - Local accounts hsulabd created on a shared machine
 * [hsulab connect machine add](hsulab_connect_machine_add.md)	 - Enroll this computer or a remote machine with HsuLab Connect
-* [hsulab connect machine admins](hsulab_connect_machine_admins.md)	 - Let Portal administrators log in to a lab machine
+* [hsulab connect machine admins](hsulab_connect_machine_admins.md)	 - Show or change what Portal administrators may do on a machine
 * [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
 * [hsulab connect machine join-token](hsulab_connect_machine_join-token.md)	 - Create a join token for bulk lab enrollment (signed by your device key)
 * [hsulab connect machine list](hsulab_connect_machine_list.md)	 - List machines you own or that are shared with you

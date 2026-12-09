@@ -87,9 +87,10 @@ publishes; that is hsulab connect machine service.`,
 		Example: `  hsulab connect service list
   hsulab connect service list gpu1
   hsulab connect service mount jupyter.gpu1 --port 18888
-  hsulab connect service unmount jupyter.gpu1`,
+  hsulab connect service unmount jupyter.gpu1
+  hsulab connect service forward jupyter.gpu1 --as-admin`,
 	}
-	cmd.AddCommand(newServiceListCmd(f), newToggleCmd(f, true), newToggleCmd(f, false))
+	cmd.AddCommand(newServiceListCmd(f), newToggleCmd(f, true), newToggleCmd(f, false), newServiceForwardCmd(f))
 	return cmd
 }
 

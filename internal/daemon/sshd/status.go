@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -29,6 +30,42 @@ type StatusSource struct {
 	Dial func() bool
 	// LoginAccounts lists the machine's ordinary login accounts. Nil reads Paths.Root with sysaccount.LoginAccounts.
 	LoginAccounts func() ([]string, error)
+	// RootLogin reads whether sshd lets root log in. Nil runs sshd -T with ExecRunner (ReadRootLogin).
+	RootLogin func() controlv1.SshdStatus_RootLogin
+}
+
+// rootLoginTimeout bounds the sshd -T run of one status report.
+const rootLoginTimeout = 5 * time.Second
+
+// ReadRootLogin asks sshd for its effective permitrootlogin for a root login from this machine (PROTOCOL.md 12.28):
+// yes, prohibit-password and without-password let a certificate log in as root; no and forced-commands-only do
+// not. A failed run or a missing line is UNSPECIFIED, so Portal does not offer root. hsulabd never changes it.
+func ReadRootLogin(ctx context.Context, r Runner) controlv1.SshdStatus_RootLogin {
+	ctx, cancel := context.WithTimeout(ctx, rootLoginTimeout)
+	defer cancel()
+	out, err := r.Output(ctx, sshdBinary, "-T", "-C", "user=root,host=localhost,addr=127.0.0.1")
+	if err != nil {
+		return controlv1.SshdStatus_ROOT_LOGIN_UNSPECIFIED
+	}
+	return parseRootLogin(string(out))
+}
+
+// parseRootLogin reads the permitrootlogin line of sshd -T output.
+func parseRootLogin(out string) controlv1.SshdStatus_RootLogin {
+	for _, line := range strings.Split(out, "\n") {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok || !strings.EqualFold(key, "permitrootlogin") {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "yes", "prohibit-password", "without-password":
+			return controlv1.SshdStatus_ROOT_LOGIN_ALLOWED
+		case "no", "forced-commands-only":
+			return controlv1.SshdStatus_ROOT_LOGIN_REFUSED
+		}
+		return controlv1.SshdStatus_ROOT_LOGIN_UNSPECIFIED
+	}
+	return controlv1.SshdStatus_ROOT_LOGIN_UNSPECIFIED
 }
 
 // Status reports whether sshd listens, whether host keys exist, and the presence of every account name the
@@ -70,6 +107,13 @@ func (s StatusSource) Status() *controlv1.SshdStatus {
 	if names, err := logins(); err == nil {
 		st.LoginAccounts = names
 		st.LoginAccountsReported = true
+	}
+	rootLogin := s.RootLogin
+	if rootLogin == nil {
+		rootLogin = func() controlv1.SshdStatus_RootLogin { return ReadRootLogin(context.Background(), ExecRunner{}) }
+	}
+	if st.Listening {
+		st.RootLogin = rootLogin()
 	}
 	return st
 }
