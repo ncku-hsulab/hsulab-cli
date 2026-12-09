@@ -35,7 +35,7 @@ var (
 // writeTestTunnels publishes one tunnel table from a process that is alive (this test).
 func writeTestTunnels(t *testing.T, path string, entries ...TunnelEntry) {
 	t.Helper()
-	data, err := json.Marshal(TunnelFile{Version: TunnelsVersion, PID: os.Getpid(), Instance: "test", Tunnels: entries})
+	data, err := json.Marshal(TunnelFile{Version: TunnelsVersion, PID: os.Getpid(), PIDStart: selfStart(t), Instance: "test", Tunnels: entries})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestFindTunnelRefusesStaleTable(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the principals helper does not run on Windows")
 	}
-	f := TunnelFile{Version: TunnelsVersion, PID: os.Getpid(), Tunnels: []TunnelEntry{{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active"}}}
+	f := TunnelFile{Version: TunnelsVersion, PID: os.Getpid(), PIDStart: selfStart(t), Tunnels: []TunnelEntry{{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active"}}}
 	if _, reason := FindTunnel(f, clientEP, serverEP); reason != "" {
 		t.Fatalf("live table refused: %s", reason)
 	}
@@ -159,7 +159,7 @@ func TestFindTunnelMatchesBothEndpoints(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the principals helper does not run on Windows")
 	}
-	f := TunnelFile{Version: TunnelsVersion, PID: os.Getpid(), Tunnels: []TunnelEntry{{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active"}}}
+	f := TunnelFile{Version: TunnelsVersion, PID: os.Getpid(), PIDStart: selfStart(t), Tunnels: []TunnelEntry{{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active"}}}
 	if _, reason := FindTunnel(f, netip.MustParseAddrPort("127.0.0.1:50999"), serverEP); reason != ReasonNoTunnel {
 		t.Fatalf("other client port: %s", reason)
 	}
@@ -444,4 +444,37 @@ func readTunnelsFile(t *testing.T, path string) TunnelFile {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// selfStart is this test process's start time, the value a table written by it records.
+func selfStart(t *testing.T) int64 {
+	t.Helper()
+	start, err := procStart(os.Getpid())
+	if err != nil {
+		t.Skipf("process start time unavailable: %v", err)
+	}
+	return start
+}
+
+// A pid that is alive but whose start time differs (the pid was reused) is refused as a stale table.
+func TestFindTunnelRefusesReusedPID(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the principals helper does not run on Windows")
+	}
+	f := TunnelFile{Version: TunnelsVersion, PID: os.Getpid(), PIDStart: selfStart(t) + 1, Tunnels: []TunnelEntry{{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active"}}}
+	path := filepath.Join(t.TempDir(), "ssh_tunnels.json")
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read, err := ReadTunnels(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, reason := FindTunnel(read, clientEP, serverEP); reason != ReasonTunnelStale {
+		t.Fatalf("reused pid: reason = %q, want %q", reason, ReasonTunnelStale)
+	}
 }

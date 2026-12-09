@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
@@ -46,7 +45,9 @@ type TunnelFile struct {
 	Version int `json:"version"`
 	// PID is the hsulabd process that wrote the table. The helper refuses a table whose process has
 	// exited, so a crash never leaves usable entries behind.
-	PID      int           `json:"pid"`
+	PID int `json:"pid"`
+	// PIDStart is the hsulabd process start time (procStart). A pid that was reused by another process differs.
+	PIDStart int64         `json:"pidStart"`
 	Instance string        `json:"instance"`
 	Tunnels  []TunnelEntry `json:"tunnels"`
 }
@@ -71,6 +72,7 @@ type TunnelEntry struct {
 type TunnelTable struct {
 	path     string
 	pid      int
+	pidStart int64
 	instance string
 	log      *slog.Logger
 	now      func() time.Time
@@ -92,8 +94,10 @@ func NewTunnelTable(path string, log *slog.Logger) (*TunnelTable, error) {
 	if log == nil {
 		log = slog.Default()
 	}
+	// A start time that cannot be read is recorded as 0, which no table matches (fail closed).
+	start, _ := procStart(os.Getpid())
 	return &TunnelTable{
-		path: path, pid: os.Getpid(), instance: hex.EncodeToString(b[:]), log: log,
+		path: path, pid: os.Getpid(), pidStart: start, instance: hex.EncodeToString(b[:]), log: log,
 		now: time.Now, publish: writeIfChanged, open: map[netip.AddrPort]TunnelEntry{},
 	}, nil
 }
@@ -177,7 +181,7 @@ func (t *TunnelTable) writeLocked() error {
 		entries = append(entries, e)
 	}
 	slices.SortFunc(entries, func(a, b TunnelEntry) int { return strings.Compare(a.Client.String(), b.Client.String()) })
-	data, err := json.MarshalIndent(TunnelFile{Version: TunnelsVersion, PID: t.pid, Instance: t.instance, Tunnels: entries}, "", "  ")
+	data, err := json.MarshalIndent(TunnelFile{Version: TunnelsVersion, PID: t.pid, PIDStart: t.pidStart, Instance: t.instance, Tunnels: entries}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -211,7 +215,7 @@ func ReadTunnels(path string) (TunnelFile, error) {
 // FindTunnel returns the live tunnel whose sshd endpoints are client and server, or the reason it
 // has none. The table must belong to a running hsulabd process.
 func FindTunnel(f TunnelFile, client, server netip.AddrPort) (TunnelEntry, string) {
-	if !processAlive(f.PID) {
+	if !processAlive(f.PID, f.PIDStart) {
 		return TunnelEntry{}, ReasonTunnelStale
 	}
 	client, server = normalize(client), normalize(server)
@@ -223,19 +227,14 @@ func FindTunnel(f TunnelFile, client, server netip.AddrPort) (TunnelEntry, strin
 	return TunnelEntry{}, ReasonNoTunnel
 }
 
-// processAlive reports whether pid runs. A process owned by another user (hsulabd runs as root, the
-// helper as nobody) answers EPERM, which still means it runs.
-func processAlive(pid int) bool {
-	if pid <= 0 {
+// processAlive reports whether the table's hsulabd process still runs: the pid exists and its start time is the one the
+// table recorded. A reused pid starts later, so it does not match. A missing start time matches nothing.
+func processAlive(pid int, start int64) bool {
+	if pid <= 0 || start == 0 {
 		return false
 	}
-	p, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = p.Release() }()
-	err = p.Signal(syscall.Signal(0))
-	return err == nil || errors.Is(err, syscall.EPERM)
+	cur, err := procStart(pid)
+	return err == nil && cur == start
 }
 
 // ParseEndpoint reads sshd's %C value: client address, client port, server address, server port.
