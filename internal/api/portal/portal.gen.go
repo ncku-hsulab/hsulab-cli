@@ -3925,6 +3925,15 @@ type ApiTokenList struct {
 	Scopes      []ApiScopeInfo `json:"scopes"`
 }
 
+// AppConsent defines model for AppConsent.
+type AppConsent struct {
+	ApplicationId openapi_types.UUID `json:"applicationId"`
+	GrantedAt     string             `json:"grantedAt"`
+	Name          string             `json:"name"`
+	Owner         string             `json:"owner"`
+	Url           string             `json:"url"`
+}
+
 // AppDeleted defines model for AppDeleted.
 type AppDeleted struct {
 	GatewayVersion *int         `json:"gatewayVersion"`
@@ -5040,6 +5049,7 @@ type LinkedIdentityProvider string
 
 // Me defines model for Me.
 type Me struct {
+	AdminStepUp      bool                `json:"adminStepUp"`
 	DisplayName      string              `json:"displayName"`
 	Email            openapi_types.Email `json:"email"`
 	Id               openapi_types.UUID  `json:"id"`

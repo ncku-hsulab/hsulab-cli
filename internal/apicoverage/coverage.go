@@ -188,6 +188,7 @@ var PortalExceptions = []Exception{
 	{"* /api/v1/me/notification-preferences", "web-only: Portal notification preferences"},
 	{"GET /api/v1/me/notification-log", "web-only: 通知紀錄 (what was sent and how each channel ended) sits beside notification preferences; the CLI has no notification commands"},
 	{"* /api/v1/me/tab-bar", "web-only: phone tab bar preference"},
+	{"* /api/v1/me/app-consents*", "web-only: 已授權的應用 (OIDC sign-in consents a member gave) live in account settings beside sessions"},
 	{"PUT /api/v1/me/sessions/{id}/sign-in-requests", "web-only: 接收登入請求 per device, set in 裝置與工作階段"},
 	// Portal signin-ux (2026-12-06), not yet in a command: ending the old secret of other rotated tokens.
 	{"POST /api/v1/me/access-tokens/{id}/rotate", "not yet in CLI: rotating an app access token as its member owner (pending, Portal signin-ux)"},
