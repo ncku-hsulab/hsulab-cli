@@ -388,7 +388,9 @@ func TestTunnelCloseRetriesOnce(t *testing.T) {
 	if err := tab.SetActive(true); err != nil {
 		t.Fatal(err)
 	}
-	tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active")
+	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active"); err != nil {
+		t.Fatal(err)
+	}
 	real := tab.publish
 	fails := 1
 	tab.publish = func(p string, data []byte, mode os.FileMode) (bool, error) {
@@ -421,7 +423,9 @@ func TestTunnelCloseRemovesTableWhenWritesKeepFailing(t *testing.T) {
 	if err := tab.SetActive(true); err != nil {
 		t.Fatal(err)
 	}
-	tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active")
+	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active"); err != nil {
+		t.Fatal(err)
+	}
 	tab.publish = func(string, []byte, os.FileMode) (bool, error) { return false, errors.New("injected write failure") }
 	tab.Close(clientEP)
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
