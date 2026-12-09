@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -73,6 +74,8 @@ type TunnelTable struct {
 	instance string
 	log      *slog.Logger
 	now      func() time.Time
+	// publish writes the table file (writeIfChanged). A test replaces it to make writes fail.
+	publish func(path string, data []byte, mode os.FileMode) (bool, error)
 
 	mu     sync.Mutex
 	active bool
@@ -91,7 +94,7 @@ func NewTunnelTable(path string, log *slog.Logger) (*TunnelTable, error) {
 	}
 	return &TunnelTable{
 		path: path, pid: os.Getpid(), instance: hex.EncodeToString(b[:]), log: log,
-		now: time.Now, open: map[netip.AddrPort]TunnelEntry{},
+		now: time.Now, publish: writeIfChanged, open: map[netip.AddrPort]TunnelEntry{},
 	}, nil
 }
 
@@ -149,10 +152,21 @@ func (t *TunnelTable) Close(client netip.AddrPort) {
 	if !t.active {
 		return
 	}
-	if err := t.writeLocked(); err != nil {
-		// The next write, or the next start, rewrites the whole table; the helper also refuses the
-		// entry once hsulabd exits. Logged so a persistent failure is visible.
-		t.log.Warn("ssh tunnel table write failed", "error", err.Error())
+	// The entry must not outlive its connection. A failed write is retried once. If it fails again the table file
+	// is removed: the helper then refuses every certificate login (tunnels_unavailable) instead of trusting an entry
+	// whose connection is about to close. Close returns before the caller closes the socket.
+	first := t.writeLocked()
+	if first == nil {
+		return
+	}
+	err := t.writeLocked()
+	if err == nil {
+		t.log.Warn("ssh tunnel table write failed; the retry succeeded", "error", first.Error())
+		return
+	}
+	t.log.Error("ssh tunnel table write failed twice; removing the table", "error", err.Error())
+	if rmErr := os.Remove(t.path); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		t.log.Error("ssh tunnel table could not be removed", "error", rmErr.Error())
 	}
 }
 
@@ -168,7 +182,7 @@ func (t *TunnelTable) writeLocked() error {
 		return err
 	}
 	data = append(data, '\n')
-	_, err = writeIfChanged(t.path, data, 0o644)
+	_, err = t.publish(t.path, data, 0o644)
 	return err
 }
 

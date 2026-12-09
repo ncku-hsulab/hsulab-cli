@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -373,4 +375,69 @@ func TestDecideAdminTunnelRootFromRoster(t *testing.T) {
 	if got, code := Decide(legacy, key, "root", now, admin("sha256:any")); code != ReasonActive || len(got) != 1 {
 		t.Fatalf("legacy administrator entry refused: %v %s", got, code)
 	}
+}
+
+// A write that fails once is retried, and the table keeps publishing: the closed entry is gone.
+func TestTunnelCloseRetriesOnce(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ssh_tunnels.json")
+	tab, err := NewTunnelTable(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tab.SetActive(true); err != nil {
+		t.Fatal(err)
+	}
+	tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active")
+	real := tab.publish
+	fails := 1
+	tab.publish = func(p string, data []byte, mode os.FileMode) (bool, error) {
+		if fails > 0 {
+			fails--
+			return false, errors.New("injected write failure")
+		}
+		return real(p, data, mode)
+	}
+	tab.Close(clientEP)
+	if fails != 0 {
+		t.Fatal("the failed write was not retried")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("table removed after a successful retry: %v", err)
+	}
+	if f := readTunnelsFile(t, path); len(f.Tunnels) != 0 {
+		t.Fatalf("closed tunnel still listed: %+v", f.Tunnels)
+	}
+}
+
+// When the retry fails too, the table file is removed before Close returns, so the helper refuses logins.
+func TestTunnelCloseRemovesTableWhenWritesKeepFailing(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ssh_tunnels.json")
+	tab, err := NewTunnelTable(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tab.SetActive(true); err != nil {
+		t.Fatal(err)
+	}
+	tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active")
+	tab.publish = func(string, []byte, os.FileMode) (bool, error) { return false, errors.New("injected write failure") }
+	tab.Close(clientEP)
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("table file survived two failed writes: %v", err)
+	}
+}
+
+func readTunnelsFile(t *testing.T, path string) TunnelFile {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f TunnelFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
 }
