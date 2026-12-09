@@ -110,7 +110,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	}
 	// Key revocations are checked with the verifier the policy store uses.
 	dirCache.SetVerifier(verifier, log)
-	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath(), time.Now)
+	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath())
 	if err != nil {
 		return err
 	}

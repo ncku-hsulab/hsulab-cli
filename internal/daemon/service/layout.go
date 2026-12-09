@@ -110,7 +110,7 @@ func (l Layout) SettingsPath() string { return filepath.Join(l.StateDir, "settin
 // LedgerPath lists everything the daemon created outside its state directory.
 func (l Layout) LedgerPath() string { return filepath.Join(l.StateDir, "ledger.json") }
 
-// PortalKeysPath is the persisted trusted Portal stream-key set (PROTOCOL 12.1, key rotation).
+// PortalKeysPath is the Portal stream-key set last fetched from the Portal origin (directory.KeySet).
 func (l Layout) PortalKeysPath() string { return filepath.Join(l.StateDir, "portal-keys.json") }
 
 // DirectoryStatePath is the persisted directory watermark: the highest snapshot generation accepted and its

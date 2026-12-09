@@ -155,7 +155,7 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 	snap, err := d.deps.PortalKeys.Verify(p)
 	if errors.Is(err, directory.ErrUntrustedKey) {
 		// Until the Portal keys have been fetched, a proof simply waits for them: that is not an untrusted key, so
-		// nothing is reported (the relay would log a re-pin warning about a new machine's first proof). Once keys are
+		// nothing is reported (the relay would log an untrusted-key warning about a new machine's first proof). Once keys are
 		// present and the proof still fails, the kid is reported as untrusted.
 		if len(d.deps.PortalKeys.Trusted()) > 0 {
 			d.reportDirectoryStatus(false, p.KID)
@@ -189,7 +189,8 @@ type directoryStatus struct {
 }
 
 // reportDirectoryStatus sends DirectoryStatus{trusted, kid} to the relay when the state changes. An untrusted kid
-// makes the relay and Connect report that the machine needs a Portal key re-pin (portal_key_untrusted).
+// makes the relay and Connect report that the machine does not trust the key (portal_key_untrusted): the key is not in
+// the set the Portal origin served last.
 func (d *Daemon) reportDirectoryStatus(trusted bool, kid string) {
 	d.mu.Lock()
 	changed := !d.dirStatus.known || d.dirStatus.trusted != trusted || d.dirStatus.kid != kid
@@ -202,18 +203,4 @@ func (d *Daemon) reportDirectoryStatus(trusted bool, kid string) {
 		return
 	}
 	d.sendReport(send, &controlv1.DirectoryStatus{Trusted: trusted, Kid: kid})
-}
-
-// acceptPortalPin applies a PortalKeyPin (an emergency re-pin signed by a machine signer). The
-// caller has verified the document; the directory checks that it is newer than the last pin.
-func (d *Daemon) acceptPortalPin(kids []string, issuedAt time.Time) error {
-	if d.deps.PortalKeys == nil {
-		return errors.New("portal keys not configured")
-	}
-	if err := d.deps.PortalKeys.Pin(kids, issuedAt); err != nil {
-		return err
-	}
-	// Snapshots verified under the old keys are no longer evidence; the next proof is fetched fresh.
-	d.takePendingProof()
-	return nil
 }

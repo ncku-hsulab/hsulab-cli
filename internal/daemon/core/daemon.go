@@ -615,7 +615,8 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 		}
 		go d.confirmAccount(ctx, send, req)
 	case *controlv1.Envelope_PortalKeyPin:
-		d.applyPortalKeyPin(b.PortalKeyPin.GetDocument())
+		// The Portal keys are the set the Portal origin serves now (refreshPortalKeys); a pin has nothing to add, so
+		// the message is ignored.
 	case *controlv1.Envelope_MachineSettings:
 		// The owner's autoUpdate choice from Connect (PATCH /machines/{id}/settings). The updater reads
 		// the same store on every check, so the change applies at the next check and persists.

@@ -7,10 +7,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
@@ -99,79 +99,51 @@ func TestTamperedOrUntrustedSnapshotRefused(t *testing.T) {
 	}
 }
 
-// endorse returns a streamKeys entry for next, endorsed by prev over JCS({kid, notBefore, prevKid, x}).
-func endorse(t *testing.T, prev, next portalKey, notBefore string) StreamKey {
-	t.Helper()
-	msg, err := jcs.Marshal(map[string]string{"kid": next.jwk.KID, "notBefore": notBefore, "prevKid": prev.jwk.KID, "x": next.jwk.X})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sig := policy.EncodeBase64URL(ed25519.Sign(prev.priv, msg))
-	return StreamKey{KID: next.jwk.KID, X: next.jwk.X, NotBefore: notBefore, PrevKID: prev.jwk.KID, Endorsement: &sig}
-}
-
-// bodyWithKeys is a snapshot body carrying streamKeys.
-func bodyWithKeys(t *testing.T, kid string, gen uint64, keys []StreamKey) string {
-	t.Helper()
-	data, err := json.Marshal(map[string]any{
-		"format": 1, "generation": gen, "keyId": kid, "issuedAt": issuedNow(), "users": []User{}, "roles": []Role{}, "streamKeys": keys,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
-// A new key is trusted only through an endorsement chain from a trusted key, carried in a snapshot
-// signed by a trusted key. A key with no endorsement is refused.
-func TestKeyRotationNeedsEndorsementChain(t *testing.T) {
-	first, second, rogue := newPortalKey(t), newPortalKey(t), newPortalKey(t)
-	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{first.jwk}); err != nil {
-		t.Fatal(err)
-	}
-	// The rogue key has no endorsement from a trusted key.
-	if _, err := ks.Verify(rogue.sign(t, bodyWithKeys(t, rogue.jwk.KID, 1, nil))); !errors.Is(err, ErrUntrustedKey) {
-		t.Fatalf("unendorsed key trusted: %v", err)
-	}
-	// A snapshot from the first key announces the second.
-	e := endorse(t, first, second, "2020-01-01T00:00:00.000Z")
-	if _, err := ks.Verify(first.sign(t, bodyWithKeys(t, first.jwk.KID, 2, []StreamKey{e}))); err != nil {
-		t.Fatalf("first key snapshot: %v", err)
-	}
-	if _, err := ks.Verify(second.sign(t, bodyWithKeys(t, second.jwk.KID, 3, []StreamKey{e}))); err != nil {
-		t.Fatalf("endorsed key does not verify: %v", err)
-	}
-	// An endorsement made by the rogue key does not chain from the trusted set.
-	bad := endorse(t, rogue, rogue, "2020-01-01T00:00:00.000Z")
-	bad.KID = second.jwk.KID
-	if _, err := ks.Verify(rogue.sign(t, bodyWithKeys(t, rogue.jwk.KID, 4, []StreamKey{bad}))); !errors.Is(err, ErrUntrustedKey) {
-		t.Fatalf("forged chain accepted: %v", err)
-	}
-}
-
-// A pin replaces the trusted set with the named keys, and an older pin cannot roll it back.
-func TestPortalKeyPinReplacesTrustedSet(t *testing.T) {
+// The trusted set is exactly the set last fetched from the Portal origin: a key that leaves it stops verifying, a new
+// key verifies at once, and the set survives a restart.
+func TestKeySetIsTheCurrentOriginSet(t *testing.T) {
 	first, second := newPortalKey(t), newPortalKey(t)
-	var ks KeySet
+	path := filepath.Join(t.TempDir(), "portal-keys.json")
+	ks, err := OpenKeySet(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ks.Verify(first.sign(t, snapshotBody(t, first.jwk.KID, 1, "ACTIVE"))); !errors.Is(err, ErrUntrustedKey) {
+		t.Fatalf("empty set trusted a key: %v", err)
+	}
 	if err := ks.AcceptOrigin([]JWK{first.jwk}); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := ks.Verify(first.sign(t, snapshotBody(t, first.jwk.KID, 1, "ACTIVE"))); err != nil {
+		t.Fatalf("origin key refused: %v", err)
 	}
 	if err := ks.AcceptOrigin([]JWK{second.jwk}); err != nil {
 		t.Fatal(err)
 	}
-	t1 := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
-	if err := ks.Pin([]string{second.jwk.KID}, t1); err != nil {
-		t.Fatalf("pin: %v", err)
+	if _, err := ks.Verify(first.sign(t, snapshotBody(t, first.jwk.KID, 2, "ACTIVE"))); !errors.Is(err, ErrUntrustedKey) {
+		t.Fatalf("a key that left the origin set still verifies: %v", err)
 	}
-	if _, err := ks.Verify(first.sign(t, snapshotBody(t, first.jwk.KID, 1, "ACTIVE"))); !errors.Is(err, ErrUntrustedKey) {
-		t.Fatalf("pinned-out key still trusted: %v", err)
+	reopened, err := OpenKeySet(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := ks.Verify(second.sign(t, snapshotBody(t, second.jwk.KID, 2, "ACTIVE"))); err != nil {
-		t.Fatalf("pinned key refused: %v", err)
+	if got := reopened.Trusted(); len(got) != 1 || got[0] != second.jwk.KID {
+		t.Fatalf("after restart trusted %v, want only %s", got, second.jwk.KID)
 	}
-	if err := ks.Pin([]string{first.jwk.KID}, t1.Add(-time.Hour)); !errors.Is(err, ErrPinStale) {
-		t.Fatalf("stale pin: %v", err)
+	if _, err := reopened.Verify(second.sign(t, snapshotBody(t, second.jwk.KID, 3, "ACTIVE"))); err != nil {
+		t.Fatalf("persisted key refused: %v", err)
+	}
+	// An empty or malformed set changes nothing.
+	if err := reopened.AcceptOrigin(nil); err == nil {
+		t.Fatal("empty set accepted")
+	}
+	bad := first.jwk
+	bad.KID = second.jwk.KID
+	if err := reopened.AcceptOrigin([]JWK{bad}); err == nil {
+		t.Fatal("a key whose ID does not match accepted")
+	}
+	if got := reopened.Trusted(); len(got) != 1 || got[0] != second.jwk.KID {
+		t.Fatalf("a refused set changed the trusted keys: %v", got)
 	}
 }
 

@@ -515,16 +515,6 @@ func (s *Store) PortalCertDisabled() bool {
 	return s.reduced("disable_portal_cert", "")
 }
 
-// VerifyPortalKeyPin checks a hsulab.portal-key-pin/1 envelope against the machine's pinned signers
-// (PROTOCOL 12.1a, emergency re-pin). The caller applies the pin to its Portal key set.
-func (s *Store) VerifyPortalKeyPin(document []byte, now time.Time) (policy.PortalKeyPin, error) {
-	env, err := policy.DecodeEnvelope(document)
-	if err != nil {
-		return policy.PortalKeyPin{}, err
-	}
-	return policy.AcceptPortalKeyPin(env, s.MachineState(), s.verifier, now)
-}
-
 // SharedServerReduced reports whether the overlay turns shared-server mode off (disable_shared_server).
 // The signed policy may still say enabled; the overlay wins until a newer signed version is accepted.
 func (s *Store) SharedServerReduced() bool {

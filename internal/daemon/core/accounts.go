@@ -139,20 +139,3 @@ func (d *Daemon) reportLocalAccounts(ctx context.Context, send func(*controlv1.E
 	}
 	d.sendReport(send, msg)
 }
-
-// applyPortalKeyPin verifies a PortalKeyPin against the pinned signers and re-pins the Portal keys.
-func (d *Daemon) applyPortalKeyPin(document []byte) {
-	if d.deps.Policy == nil {
-		return
-	}
-	pin, err := d.deps.Policy.VerifyPortalKeyPin(document, d.deps.Now())
-	if err != nil {
-		d.deps.Log.Warn("portal key pin refused", "code", errorCode(err))
-		return
-	}
-	if err := d.acceptPortalPin(pin.Kids, pin.IssuedAt.Time); err != nil {
-		d.deps.Log.Warn("portal key pin not applied", "code", errorCode(err))
-		return
-	}
-	d.deps.Log.Info("portal keys re-pinned", "count", len(pin.Kids))
-}
