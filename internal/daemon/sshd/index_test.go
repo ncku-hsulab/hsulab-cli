@@ -3,6 +3,7 @@ package sshd
 import (
 	"bytes"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,15 +68,28 @@ func TestBuildIndexDropsRevokedGrant(t *testing.T) {
 }
 
 // synthetic index for the helper's decision table.
+// testRoot is the chain root of the test index entries and of the tunnels that carry their logins.
+const testRoot = "sha256:root-alice"
+
 func testIndex(enabled bool) Index {
 	user := "11111111-1111-4111-8111-111111111111"
 	device := "sha256:" + "aa"
 	return Index{Version: IndexVersion, Enabled: enabled, Entries: []IndexEntry{
-		{GrantID: "g-active", UserID: user, Accounts: []string{"alice"}},
-		{GrantID: "g-device", UserID: user, DeviceKeyID: device, Accounts: []string{"alice"}},
-		{GrantID: "g-expired", UserID: user, Accounts: []string{"alice"}, ValidBefore: "2020-01-01T00:00:00Z"},
-		{GrantID: "g-owner", UserID: user, Accounts: []string{"bob"}},
+		{GrantID: "g-active", UserID: user, RootKeyID: testRoot, Accounts: []string{"alice"}},
+		{GrantID: "g-device", UserID: user, RootKeyID: testRoot, DeviceKeyID: device, Accounts: []string{"alice"}},
+		{GrantID: "g-expired", UserID: user, RootKeyID: testRoot, Accounts: []string{"alice"}, ValidBefore: "2020-01-01T00:00:00Z"},
+		{GrantID: "g-owner", UserID: user, RootKeyID: testRoot, Accounts: []string{"bob"}},
 	}}
+}
+
+// carrierFor is the tunnel a certificate login names: hsulabd verified the requester of that key, in
+// that chain root, through the grant the key names. The tests use it when the tunnel is not the subject.
+func carrierFor(keyID, root string) Carrier {
+	parts := strings.SplitN(keyID, ":", 3)
+	if len(parts) < 2 {
+		return Carrier{Reason: ReasonNoTunnel}
+	}
+	return Carrier{Entry: TunnelEntry{UserID: parts[0], GrantID: parts[1], RootKeyID: root}}
 }
 
 func TestDecideIsDeterministic(t *testing.T) {
@@ -100,7 +114,7 @@ func TestDecideIsDeterministic(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			accounts, code := Decide(c.idx, c.key, c.login, now)
+			accounts, code := Decide(c.idx, c.key, c.login, now, carrierFor(c.key, testRoot))
 			if code != c.code {
 				t.Fatalf("code = %q, want %q", code, c.code)
 			}
@@ -118,7 +132,9 @@ func TestRunPrincipalsPrintsOnlyAllowedAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer
-	RunPrincipals(path, "alice", "11111111-1111-4111-8111-111111111111:g-active:sha256:aa", time.Now(), &out, &errOut)
+	tunnels := filepath.Join(dir, "ssh_tunnels.json")
+	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: "11111111-1111-4111-8111-111111111111", GrantID: "g-active", RootKeyID: testRoot})
+	RunPrincipals(path, tunnels, "alice", "11111111-1111-4111-8111-111111111111:g-active:sha256:aa", clientWords, time.Now(), &out, &errOut)
 	if out.String() != "alice\n" {
 		t.Fatalf("stdout = %q", out.String())
 	}
@@ -127,7 +143,7 @@ func TestRunPrincipalsPrintsOnlyAllowedAccounts(t *testing.T) {
 	}
 	out.Reset()
 	errOut.Reset()
-	RunPrincipals(filepath.Join(dir, "missing.json"), "alice", "x:y:z", time.Now(), &out, &errOut)
+	RunPrincipals(filepath.Join(dir, "missing.json"), tunnels, "alice", "x:y:z", clientWords, time.Now(), &out, &errOut)
 	if out.Len() != 0 || errOut.String() != "hsulabd-principals: index_unavailable\n" {
 		t.Fatalf("missing index: out=%q err=%q", out.String(), errOut.String())
 	}
@@ -143,11 +159,11 @@ func TestDecideRefusesRevokedDeviceKey(t *testing.T) {
 		RevokedDeviceKeys: []string{dev},
 	}
 	keyID := user + ":" + policystore.GrantOwner + ":" + dev
-	if accounts, code := Decide(idx, keyID, "alice", time.Now()); accounts != nil || code != ReasonDeviceRevoked {
+	if accounts, code := Decide(idx, keyID, "alice", time.Now(), carrierFor(keyID, "")); accounts != nil || code != ReasonDeviceRevoked {
 		t.Fatalf("revoked device: accounts=%v code=%s", accounts, code)
 	}
 	idx.RevokedDeviceKeys = nil
-	if accounts, code := Decide(idx, keyID, "alice", time.Now()); len(accounts) != 1 || code != ReasonActive {
+	if accounts, code := Decide(idx, keyID, "alice", time.Now(), carrierFor(keyID, "")); len(accounts) != 1 || code != ReasonActive {
 		t.Fatalf("live device refused: accounts=%v code=%s", accounts, code)
 	}
 }
@@ -160,14 +176,14 @@ func TestDecideTerminalKeyID(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	user := "11111111-1111-4111-8111-111111111111"
 	idx := testIndex(true)
-	if accounts, code := Decide(idx, user+":g-active:"+terminal, "alice", now); code != ReasonActive || len(accounts) != 1 {
+	if accounts, code := Decide(idx, user+":g-active:"+terminal, "alice", now, carrierFor(user+":g-active:"+terminal, testRoot)); code != ReasonActive || len(accounts) != 1 {
 		t.Fatalf("terminal key under a grant: %v %s", accounts, code)
 	}
-	if _, code := Decide(idx, user+":g-device:"+terminal, "alice", now); code != ReasonDeviceMismatch {
+	if _, code := Decide(idx, user+":g-device:"+terminal, "alice", now, carrierFor(user+":g-device:"+terminal, testRoot)); code != ReasonDeviceMismatch {
 		t.Fatalf("terminal key under a device-bound grant: %s", code)
 	}
 	idx.RevokedDeviceKeys = []string{terminal}
-	if _, code := Decide(idx, user+":g-active:"+terminal, "alice", now); code != ReasonDeviceRevoked {
+	if _, code := Decide(idx, user+":g-active:"+terminal, "alice", now, carrierFor(user+":g-active:"+terminal, testRoot)); code != ReasonDeviceRevoked {
 		t.Fatalf("revoked terminal key: %s", code)
 	}
 }

@@ -123,6 +123,10 @@ type Config struct {
 	Dial func(ctx context.Context, addr string) (net.Conn, error)
 	// SSH decides SSH tunnels toward this machine's sshd. Nil refuses SSH streams.
 	SSH SSHGate
+	// SSHTunnels records each open SSH tunnel under its sshd endpoint, so the principals check can tie a
+	// certificate login to the tunnel that carried it (H3). Nil records nothing, which leaves the
+	// principals check without tunnels.
+	SSHTunnels SSHTunnelTable
 }
 
 // mount is one listener and hosts entry that should exist.
@@ -687,28 +691,32 @@ func (m *Manager) Recheck() {
 	now := m.nowFunc()
 	m.spMu.Lock()
 	var stale []*splice
+	reasons := map[*splice]string{}
 	for sp := range m.splices {
 		req := m.cfg.Policy.Refresh(sp.req)
 		if sp.kind == policystore.KindSSH {
-			if !m.recheckSSH(now, sp, req) {
+			if err := m.recheckSSH(now, sp, req); err != nil {
 				stale = append(stale, sp)
+				reasons[sp] = err.Error()
 			}
 			continue
 		}
 		if sp.kind == policystore.KindHTTPRoute {
 			if d := m.cfg.Policy.Authorize(now, req, policystore.KindHTTPRoute, sp.target); !d.Allowed {
 				stale = append(stale, sp)
+				reasons[sp] = d.Reason
 			}
 			continue
 		}
 		d := m.cfg.Policy.Authorize(now, req, policystore.KindForward, sp.target)
 		if !d.Allowed {
 			stale = append(stale, sp)
+			reasons[sp] = d.Reason
 		}
 	}
 	m.spMu.Unlock()
 	for _, sp := range stale {
-		m.cfg.Log.Info("closing stream: no longer authorized", "kind", sp.kind, "service", sp.target.Service)
+		m.cfg.Log.Info("closing stream: no longer authorized", "kind", sp.kind, "service", sp.target.Service, "reason", reasons[sp])
 		sp.kill()
 	}
 }

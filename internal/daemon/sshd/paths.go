@@ -8,6 +8,7 @@ const (
 	DropInFile  = "/etc/ssh/sshd_config.d/50-hsulab.conf"
 	CAFile      = "/etc/hsulab/ssh_ca.pub"
 	IndexFile   = "/etc/hsulab/ssh_principals.json"
+	TunnelsFile = "/etc/hsulab/ssh_tunnels.json"
 	HelperFile  = "/usr/local/libexec/hsulabd-principals"
 	BinaryFile  = "/usr/local/libexec/hsulabd/hsulab"
 	sshdConfig  = "/etc/ssh/sshd_config"
@@ -30,6 +31,9 @@ func (p Paths) CA() string { return p.at(CAFile) }
 
 // Index is the principals index the helper reads.
 func (p Paths) Index() string { return p.at(IndexFile) }
+
+// Tunnels is the table of open SSH tunnels the principals helper matches each login against.
+func (p Paths) Tunnels() string { return p.at(TunnelsFile) }
 
 // Helper is the root-owned AuthorizedPrincipalsCommand script.
 func (p Paths) Helper() string { return p.at(HelperFile) }

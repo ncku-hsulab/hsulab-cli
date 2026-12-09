@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -31,6 +32,14 @@ type SSHGate interface {
 	Allow(now time.Time, req policystore.Requester, grantID string) error
 	// Port is the local sshd port the tunnel is spliced to.
 	Port() int
+}
+
+// SSHTunnelTable records the SSH tunnels open toward sshd (H3). The sshd package implements it. Open
+// receives hsulabd's local endpoint toward sshd (client), the endpoint dialed (server) and the requester
+// the tunnel was verified for; Close forgets that client endpoint.
+type SSHTunnelTable interface {
+	Open(client, server netip.AddrPort, req policystore.Requester, grantID string) error
+	Close(client netip.AddrPort)
 }
 
 // errSSHDisabled refuses SSH streams when no gate is configured on this machine.
@@ -246,14 +255,22 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 		return
 	}
 	_ = conn.SetDeadline(time.Time{})
-	local, err := m.dialFn(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(m.cfg.SSH.Port())))
+	sshAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(m.cfg.SSH.Port()))
+	local, err := m.dialFn(ctx, sshAddr)
 	if err != nil {
 		m.cfg.Log.Info("sshd not listening")
 		_ = conn.Close()
 		return
 	}
+	release, err := m.openTunnel(local, sshAddr, requester, grantID)
+	if err != nil {
+		m.cfg.Log.Info("ssh refused", "reason", "tunnel_not_recorded")
+		_ = local.Close()
+		_ = conn.Close()
+		return
+	}
 	target := policystore.Target{GrantID: grantID}
-	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH, terminal: terminal}
+	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH, terminal: terminal, release: release}
 	m.spMu.Lock()
 	m.splices[sp] = struct{}{}
 	m.spMu.Unlock()
@@ -276,14 +293,44 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 	sp.kill()
 }
 
-// recheckSSH reports whether an SSH splice may stay open: the gate still allows it and, for a browser
-// terminal, its key has not expired or been revoked. req is the splice's requester recomputed as of now.
-func (m *Manager) recheckSSH(now time.Time, sp *splice, req policystore.Requester) bool {
+// openTunnel records an SSH tunnel in the tunnel table and returns the release that forgets it. The
+// sshd connection must be TCP: its local endpoint is what sshd reports as the client. Without a table
+// (none configured) there is nothing to record and nothing to release.
+func (m *Manager) openTunnel(local net.Conn, sshAddr string, req policystore.Requester, grantID string) (func(), error) {
+	if m.cfg.SSHTunnels == nil {
+		return nil, nil
+	}
+	tcp, ok := local.LocalAddr().(*net.TCPAddr)
+	if !ok {
+		return nil, errors.New("forward: sshd connection is not TCP")
+	}
+	client, okC := netip.AddrFromSlice(tcp.IP)
+	server, errS := netip.ParseAddrPort(sshAddr)
+	if !okC || errS != nil {
+		return nil, errors.New("forward: sshd endpoint unknown")
+	}
+	if tcp.Port <= 0 || tcp.Port > 65535 {
+		return nil, errors.New("forward: sshd connection has no port")
+	}
+	clientEP := netip.AddrPortFrom(client.Unmap(), uint16(tcp.Port))
+	if err := m.cfg.SSHTunnels.Open(clientEP, server, req, grantID); err != nil {
+		m.cfg.SSHTunnels.Close(clientEP)
+		return nil, err
+	}
+	return func() { m.cfg.SSHTunnels.Close(clientEP) }, nil
+}
+
+// recheckSSH returns nil when an SSH splice may stay open: the gate still allows it and, for a browser
+// terminal, its key has not expired or been revoked. Otherwise it returns the stable reason. req is the
+// splice's requester recomputed as of now.
+func (m *Manager) recheckSSH(now time.Time, sp *splice, req policystore.Requester) error {
 	if m.cfg.SSH == nil {
-		return false
+		return errSSHDisabled
 	}
-	if sp.terminal != nil && m.cfg.Policy.TerminalKeyLive(now, *sp.terminal) != nil {
-		return false
+	if sp.terminal != nil {
+		if err := m.cfg.Policy.TerminalKeyLive(now, *sp.terminal); err != nil {
+			return errors.New(policy.CodeOf(err))
+		}
 	}
-	return m.cfg.SSH.Allow(now, req, sp.target.GrantID) == nil
+	return m.cfg.SSH.Allow(now, req, sp.target.GrantID)
 }

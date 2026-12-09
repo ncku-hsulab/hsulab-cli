@@ -14,8 +14,9 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
-// IndexVersion is the layout of the principals index.
-const IndexVersion = 1
+// IndexVersion is the layout of the principals index. Version 2 adds the chain root of each entry,
+// which the tunnel check compares; an older file is refused until the daemon rewrites it.
+const IndexVersion = 2
 
 // Reason codes printed by the principals helper. They reach the sshd log, never the peer.
 const (
@@ -52,8 +53,11 @@ type IndexEntry struct {
 	UserID  string `json:"userId"`
 	// DeviceKeyID binds the entry to one device key ("sha256:..."). Empty means any device of the
 	// grantee's chain, as permanent shares allow.
-	DeviceKeyID string   `json:"deviceKeyId,omitempty"`
-	Accounts    []string `json:"accounts"`
+	DeviceKeyID string `json:"deviceKeyId,omitempty"`
+	// RootKeyID is the chain root the entry's login must come through: the grantee's chain root for a
+	// user grant, the signer's root for the owner. Empty for administrators, whose chains are not pinned.
+	RootKeyID string   `json:"rootKeyId,omitempty"`
+	Accounts  []string `json:"accounts"`
 	// ValidBefore is the grant's expiry (RFC 3339, UTC). Empty means no expiry.
 	ValidBefore string `json:"validBefore,omitempty"`
 }
@@ -96,7 +100,7 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		req := policystore.Requester{UserID: s.UserID, RootKeyID: s.RootKeyID, Owner: true}
 		allowed := allowedAccounts(p, now, req, policystore.GrantOwner, accounts)
 		if len(allowed) > 0 {
-			idx.Entries = append(idx.Entries, IndexEntry{GrantID: policystore.GrantOwner, UserID: s.UserID, Accounts: allowed})
+			idx.Entries = append(idx.Entries, IndexEntry{GrantID: policystore.GrantOwner, UserID: s.UserID, RootKeyID: s.RootKeyID, Accounts: allowed})
 		}
 	}
 	// Administrators: the "admin" pseudo-grant for adminsAllowed.sshAccounts, any device of their chain. The
@@ -131,7 +135,7 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		if len(allowed) == 0 {
 			continue
 		}
-		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, Accounts: allowed}
+		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID, Accounts: allowed}
 		if g.Grantee.Type == "user" {
 			if !dirFresh {
 				continue
@@ -170,10 +174,20 @@ func intersect(a, b []string) []string {
 	return out
 }
 
+// Carrier is the hsulabd tunnel that carried a login, as sshd reported its endpoint. Entry is the
+// live tunnel; when hsulabd has none, Reason says why (no_tunnel, tunnel_stale, ...).
+type Carrier struct {
+	Entry  TunnelEntry
+	Reason string
+}
+
 // Decide answers one principals query: keyID is the certificate key ID "userId:grantId:deviceKeyId"
-// and user is the login name. It returns the accounts the certificate may use (the login name when
-// allowed, nothing otherwise) and a stable reason code.
-func Decide(idx Index, keyID, user string, now time.Time) ([]string, string) {
+// and user is the login name. A login is allowed only when the index allows the certificate AND the
+// tunnel that carried it was opened by the same verified requester: the same user, the same grant
+// and, for an entry that pins a chain, the same chain root. It returns the accounts the certificate
+// may use (the login name when allowed, nothing otherwise) and a stable reason code. Fail closed:
+// without a tunnel the answer is a refusal.
+func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]string, string) {
 	if !idx.Enabled {
 		return nil, ReasonDisabled
 	}
@@ -203,11 +217,33 @@ func Decide(idx Index, keyID, user string, now time.Time) ([]string, string) {
 			}
 		}
 		if slices.Contains(e.Accounts, user) {
+			if refusal := tunnelRefusal(e, carrier); refusal != "" {
+				code = refusal
+				continue
+			}
 			return []string{user}, ReasonActive
 		}
 		code = ReasonWrongAccount
 	}
 	return nil, code
+}
+
+// tunnelRefusal checks the tunnel that carried the login against the index entry it would use. It
+// returns "" when the tunnel was opened by that entry's requester.
+func tunnelRefusal(e IndexEntry, c Carrier) string {
+	if c.Reason != "" {
+		return c.Reason
+	}
+	if c.Entry.UserID != e.UserID {
+		return ReasonTunnelUserMismatch
+	}
+	if c.Entry.GrantID != e.GrantID {
+		return ReasonTunnelGrantMismatch
+	}
+	if e.GrantID != policystore.GrantAdmin && c.Entry.RootKeyID != e.RootKeyID {
+		return ReasonTunnelRootMismatch
+	}
+	return ""
 }
 
 // WriteIndex stores the index atomically with mode 0644 (readable by the helper's user).

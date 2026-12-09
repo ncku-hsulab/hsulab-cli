@@ -1,0 +1,249 @@
+package sshd
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
+)
+
+// TunnelsVersion is the layout of the tunnel table file.
+const TunnelsVersion = 1
+
+// Reason codes of the tunnel check (H3). A Portal-certificate login is allowed only through the
+// hsulabd tunnel that carried it, so each refusal below names what was missing.
+const (
+	// ReasonMissingEndpoint means sshd did not pass its %C endpoint: the drop-in predates it.
+	ReasonMissingEndpoint    = "missing_client_endpoint"
+	ReasonTunnelsUnavailable = "tunnels_unavailable"
+	// ReasonTunnelStale means the table belongs to an hsulabd process that is no longer running.
+	ReasonTunnelStale = "tunnel_stale"
+	// ReasonNoTunnel means the login did not come through a hsulabd tunnel (direct or LAN connection).
+	ReasonNoTunnel            = "no_tunnel"
+	ReasonTunnelUserMismatch  = "tunnel_user_mismatch"
+	ReasonTunnelGrantMismatch = "tunnel_grant_mismatch"
+	ReasonTunnelRootMismatch  = "tunnel_root_mismatch"
+)
+
+// TunnelFile is the table hsulabd publishes for the principals helper. It is a snapshot of the tunnels
+// open in the running hsulabd process: every open, close and startup rewrites it atomically. It is
+// world-readable (sshd runs the helper as nobody) and holds only the identities of the verified
+// requesters, the same kind of facts the policy index holds.
+type TunnelFile struct {
+	Version int `json:"version"`
+	// PID is the hsulabd process that wrote the table. The helper refuses a table whose process has
+	// exited, so a crash never leaves usable entries behind.
+	PID      int           `json:"pid"`
+	Instance string        `json:"instance"`
+	Tunnels  []TunnelEntry `json:"tunnels"`
+}
+
+// TunnelEntry is one SSH tunnel hsulabd holds open to sshd. Client is the local endpoint of
+// hsulabd's connection to sshd: it is the client endpoint sshd reports in %C. Server is the sshd
+// endpoint hsulabd dialed. The requester fields are the identity hsulabd verified for the tunnel.
+type TunnelEntry struct {
+	Client      netip.AddrPort `json:"client"`
+	Server      netip.AddrPort `json:"server"`
+	UserID      string         `json:"userId"`
+	GrantID     string         `json:"grantId"`
+	RootKeyID   string         `json:"rootKeyId,omitempty"`
+	DeviceKeyID string         `json:"deviceKeyId,omitempty"`
+	Opened      time.Time      `json:"opened"`
+}
+
+// TunnelTable records the SSH tunnels that forward opens toward sshd and closes when they end. It
+// writes the TunnelFile only while Portal-certificate login is active, so a disabled mode leaves no
+// file behind. The in-memory table is always kept, so enabling the mode publishes the tunnels already
+// open.
+type TunnelTable struct {
+	path     string
+	pid      int
+	instance string
+	log      *slog.Logger
+	now      func() time.Time
+
+	mu     sync.Mutex
+	active bool
+	open   map[netip.AddrPort]TunnelEntry
+}
+
+// NewTunnelTable returns an empty table that publishes to path. Nothing is written until Reset or
+// SetActive(true).
+func NewTunnelTable(path string, log *slog.Logger) (*TunnelTable, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return nil, err
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	return &TunnelTable{
+		path: path, pid: os.Getpid(), instance: hex.EncodeToString(b[:]), log: log,
+		now: time.Now, open: map[netip.AddrPort]TunnelEntry{},
+	}, nil
+}
+
+// Reset is called at daemon start. A file left by an earlier hsulabd process is rewritten empty, so its
+// entries vanish even before the mode is reconciled. A missing file stays missing.
+func (t *TunnelTable) Reset() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, err := os.Stat(t.path); err != nil {
+		return nil // no file: nothing to clear
+	}
+	return t.writeLocked()
+}
+
+// SetActive turns publishing on or off. Turning it on writes the current snapshot, so a file from
+// before (or a missing one) matches the tunnels open now. Turning it off stops further writes; the
+// caller removes the file.
+func (t *TunnelTable) SetActive(on bool) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.active = on
+	if !on {
+		return nil
+	}
+	return t.writeLocked()
+}
+
+// Open records a tunnel. client is hsulabd's local endpoint toward sshd and server the endpoint it
+// dialed. A failed write refuses the tunnel: the caller must not splice it. The entry is kept in
+// memory either way, so Close always removes it.
+func (t *TunnelTable) Open(client, server netip.AddrPort, req policystore.Requester, grantID string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	client = normalize(client)
+	t.open[client] = TunnelEntry{
+		Client: client, Server: normalize(server), UserID: req.UserID, GrantID: grantID,
+		RootKeyID: req.RootKeyID, DeviceKeyID: req.DeviceKeyID, Opened: t.now().UTC(),
+	}
+	if !t.active {
+		return nil
+	}
+	return t.writeLocked()
+}
+
+// Close forgets the tunnel at client. The caller runs it before the sshd connection closes, so a
+// port sshd sees is never free while its entry still exists.
+func (t *TunnelTable) Close(client netip.AddrPort) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	client = normalize(client)
+	if _, ok := t.open[client]; !ok {
+		return
+	}
+	delete(t.open, client)
+	if !t.active {
+		return
+	}
+	if err := t.writeLocked(); err != nil {
+		// The next write, or the next start, rewrites the whole table; the helper also refuses the
+		// entry once hsulabd exits. Logged so a persistent failure is visible.
+		t.log.Warn("ssh tunnel table write failed", "error", err.Error())
+	}
+}
+
+// writeLocked publishes the snapshot. Entries are sorted so the file is stable.
+func (t *TunnelTable) writeLocked() error {
+	entries := make([]TunnelEntry, 0, len(t.open))
+	for _, e := range t.open {
+		entries = append(entries, e)
+	}
+	slices.SortFunc(entries, func(a, b TunnelEntry) int { return strings.Compare(a.Client.String(), b.Client.String()) })
+	data, err := json.MarshalIndent(TunnelFile{Version: TunnelsVersion, PID: t.pid, Instance: t.instance, Tunnels: entries}, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	_, err = writeIfChanged(t.path, data, 0o644)
+	return err
+}
+
+// normalize turns an IPv4-mapped IPv6 address into its IPv4 form, the form sshd reports for a
+// loopback connection on either socket family.
+func normalize(a netip.AddrPort) netip.AddrPort {
+	return netip.AddrPortFrom(a.Addr().Unmap(), a.Port())
+}
+
+// ReadTunnels loads the table file.
+func ReadTunnels(path string) (TunnelFile, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return TunnelFile{}, err
+	}
+	var f TunnelFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		return TunnelFile{}, fmt.Errorf("ssh tunnels: %w", err)
+	}
+	if f.Version != TunnelsVersion {
+		return TunnelFile{}, errors.New("ssh tunnels: unsupported version")
+	}
+	return f, nil
+}
+
+// FindTunnel returns the live tunnel whose sshd endpoints are client and server, or the reason it
+// has none. The table must belong to a running hsulabd process.
+func FindTunnel(f TunnelFile, client, server netip.AddrPort) (TunnelEntry, string) {
+	if !processAlive(f.PID) {
+		return TunnelEntry{}, ReasonTunnelStale
+	}
+	client, server = normalize(client), normalize(server)
+	for _, e := range f.Tunnels {
+		if e.Client == client && e.Server == server {
+			return e, ""
+		}
+	}
+	return TunnelEntry{}, ReasonNoTunnel
+}
+
+// processAlive reports whether pid runs. A process owned by another user (hsulabd runs as root, the
+// helper as nobody) answers EPERM, which still means it runs.
+func processAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = p.Release() }()
+	err = p.Signal(syscall.Signal(0))
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// ParseEndpoint reads sshd's %C value: client address, client port, server address, server port.
+// sshd may pass the four words as one argument or as several, so they are joined and split again.
+func ParseEndpoint(words []string) (client, server netip.AddrPort, ok bool) {
+	f := strings.Fields(strings.Join(words, " "))
+	if len(f) != 4 {
+		return netip.AddrPort{}, netip.AddrPort{}, false
+	}
+	c, okC := parseAddrPort(f[0], f[1])
+	s, okS := parseAddrPort(f[2], f[3])
+	return c, s, okC && okS
+}
+
+func parseAddrPort(addr, port string) (netip.AddrPort, bool) {
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return netip.AddrPort{}, false
+	}
+	p, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || p == 0 {
+		return netip.AddrPort{}, false
+	}
+	return netip.AddrPortFrom(a.Unmap(), uint16(p)), true
+}

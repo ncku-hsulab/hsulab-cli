@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,6 +41,9 @@ type Options struct {
 	// FetchCA downloads the Portal-certificate CA public key (GET /ssh/ca.pub). It is called only
 	// when the CA file is missing.
 	FetchCA func(ctx context.Context) ([]byte, error)
+	// Tunnels publishes the open SSH tunnels the principals helper matches logins against. Nil
+	// publishes nothing (Windows, where the principals mode is not used).
+	Tunnels *TunnelTable
 	Now     func() time.Time
 	Log     *slog.Logger
 }
@@ -66,21 +70,24 @@ func NewMode(o Options) *Mode {
 }
 
 // DropIn is the sshd drop-in. The paths are the production locations sshd reads, whatever the
-// test root is.
+// test root is. %C is sshd's connection endpoint (client address and port, server address and port):
+// the principals helper uses it to find the hsulabd tunnel that carried the login (H3). An sshd that
+// ignores %C leaves the helper without an endpoint, so it refuses every certificate login.
 func DropIn() []byte {
 	return []byte(fmt.Sprintf(`# Managed by hsulabd (HsuLab Connect). Removed when Portal-certificate login is turned off.
 TrustedUserCAKeys %s
-AuthorizedPrincipalsCommand %s %%u %%i
+AuthorizedPrincipalsCommand %s %%u %%i %%C
 AuthorizedPrincipalsCommandUser nobody
 `, CAFile, HelperFile))
 }
 
 // HelperScript is the root-owned principals command. It runs the hsulab binary's hidden
-// `ssh principals` subcommand with the login name and the certificate key ID.
+// `ssh principals` subcommand with the login name, the certificate key ID and sshd's %C words.
+// Every argument is passed on unchanged, so the subcommand sees a missing %C as a refusal.
 func HelperScript(binary string) []byte {
 	return []byte(`#!/bin/sh
-# Managed by hsulabd. sshd runs this as nobody with the login name and the certificate key ID.
-exec ` + binary + ` ssh principals "$1" "$2"
+# Managed by hsulabd. sshd runs this as nobody with the login name, the certificate key ID and the connection endpoint.
+exec ` + binary + ` ssh principals "$@"
 `)
 }
 
@@ -105,6 +112,9 @@ func (m *Mode) Reconcile(ctx context.Context) error {
 	// attempt leaves no trace. Files that already existed are never removed here.
 	var created []string
 	aux := []string{m.o.Paths.CA(), m.o.Paths.Helper(), m.o.Paths.Index()}
+	if m.o.Tunnels != nil {
+		aux = append(aux, m.o.Paths.Tunnels())
+	}
 	for _, p := range aux {
 		if _, err := os.Stat(p); errors.Is(err, fs.ErrNotExist) {
 			created = append(created, p)
@@ -113,6 +123,10 @@ func (m *Mode) Reconcile(ctx context.Context) error {
 	undo := func(cause error) error {
 		for _, p := range created {
 			_ = os.Remove(p)
+		}
+		// Publishing stops with the file it created, so no tunnel writes a file the mode no longer owns.
+		if m.o.Tunnels != nil && slices.Contains(created, m.o.Paths.Tunnels()) {
+			_ = m.o.Tunnels.SetActive(false)
 		}
 		return cause
 	}
@@ -124,6 +138,13 @@ func (m *Mode) Reconcile(ctx context.Context) error {
 	}
 	if _, err := WriteIndex(m.o.Paths.Index(), idx); err != nil {
 		return undo(err)
+	}
+	// The tunnel table is published before the drop-in that checks it, so a login through a live tunnel
+	// never meets a drop-in that finds no table.
+	if m.o.Tunnels != nil {
+		if err := m.o.Tunnels.SetActive(true); err != nil {
+			return undo(err)
+		}
 	}
 	if err := m.installDropIn(ctx); err != nil {
 		return undo(err)
@@ -228,7 +249,10 @@ func (m *Mode) Disable(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	order := []string{m.o.Paths.Index(), m.o.Paths.Helper(), m.o.Paths.CA(), m.o.Paths.DropIn()}
+	order := []string{m.o.Paths.Index(), m.o.Paths.Tunnels(), m.o.Paths.Helper(), m.o.Paths.CA(), m.o.Paths.DropIn()}
+	if m.o.Tunnels != nil {
+		_ = m.o.Tunnels.SetActive(false)
+	}
 	var mine []service.LedgerEntry
 	for _, p := range order {
 		for _, e := range entries {

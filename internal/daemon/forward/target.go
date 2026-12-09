@@ -34,12 +34,18 @@ type splice struct {
 	peer io.Closer
 	// terminal is the browser terminal key of an SSH stream opened with a v2 proof, nil otherwise.
 	terminal *policy.TerminalKey
-	once     sync.Once
+	// release forgets the SSH tunnel in the tunnel table. It runs before the sshd connection closes.
+	release func()
+	once    sync.Once
 }
 
-// kill closes both ends; the copy loops end and the splice goes away.
+// kill closes both ends; the copy loops end and the splice goes away. The tunnel is forgotten first, so
+// the sshd port it used is never free while the table still lists it.
 func (s *splice) kill() {
 	s.once.Do(func() {
+		if s.release != nil {
+			s.release()
+		}
 		_ = s.local.Close()
 		_ = s.peer.Close()
 	})

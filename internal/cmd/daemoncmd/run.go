@@ -142,10 +142,21 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if err != nil {
 		return err
 	}
+	// The SSH tunnel table is shared by the forward manager (which records each tunnel) and the
+	// Portal-certificate mode (which publishes it for the principals helper). A file from an earlier
+	// hsulabd process is emptied first.
+	tunnels, err := sshd.NewTunnelTable(sshd.Paths{Root: h.Root}.Tunnels(), log)
+	if err != nil {
+		return err
+	}
+	if err := tunnels.Reset(); err != nil {
+		log.Warn("ssh tunnel table reset", "error", err)
+	}
 	fwd, err := forward.NewManager(forward.Config{
 		GOOS: h.GOOS, Root: h.Root, StateDir: layout.StateDir, Policy: store, Log: log,
-		SSH:       sshd.Gate{Policy: store},
-		MachineID: func() string { return settings.Get().MachineID },
+		SSH:        sshd.Gate{Policy: store},
+		SSHTunnels: tunnels,
+		MachineID:  func() string { return settings.Get().MachineID },
 		// A daemon-originated forward presents the machine's MACHINE link (genesis MachineProof):
 		// the device is the machine key, and the requester is the owner.
 		SelfFunc: func() forward.Self {
@@ -162,7 +173,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	go fwd.Run(ctx)
 
 	// Portal-certificate SSH (design 4.6): reconciled at start and after every policy change.
-	sshMode := sshModeFor(h, store, ledger, log)
+	sshMode := sshModeFor(h, store, ledger, log, tunnels)
 	sshReconcile := func() {
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()

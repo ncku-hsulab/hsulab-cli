@@ -49,7 +49,7 @@ func (s sshStreams) Recheck() {
 var _ core.Streams = sshStreams{}
 
 // sshModeFor builds the Portal-certificate mode with the production CA source and ledger.
-func sshModeFor(h Host, store sshd.Policy, layoutLedger *service.Ledger, log *slog.Logger) *sshd.Mode {
+func sshModeFor(h Host, store sshd.Policy, layoutLedger *service.Ledger, log *slog.Logger, tunnels *sshd.TunnelTable) *sshd.Mode {
 	return sshd.NewMode(sshd.Options{
 		Paths:   sshd.Paths{Root: h.Root},
 		GOOS:    h.GOOS,
@@ -57,6 +57,7 @@ func sshModeFor(h Host, store sshd.Policy, layoutLedger *service.Ledger, log *sl
 		Ledger:  layoutLedger,
 		Runner:  sshd.ExecRunner{},
 		FetchCA: fetchCA,
+		Tunnels: tunnels,
 		Log:     log,
 	})
 }
