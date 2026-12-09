@@ -562,11 +562,14 @@ type Cache struct {
 	// floor is the highest accepted roster version and its hash. With no good state (a persisted chain that no longer
 	// verifies), a source must supply a chain that reaches it before any roster is accepted again (roster.go).
 	floor *rosterFloor
-	// snapSigned and snapUnsigned are the revocations of the held snapshot (see SnapshotRevocation).
-	snapSigned   []SignedRevocation
-	snapUnsigned []policy.UnsignedRevocation
-	// revs holds, per device key, the lowest revocation position any verified input has established. Only lowered.
+	// snapSigned are the verified-candidate documents of the held snapshot (see SnapshotRevocation).
+	snapSigned []policy.Envelope
+	// revs holds, per device key, the lowest position any verified document established. Only lowered.
 	revs map[string]policy.RevokedKey
+	// conflicts maps a device key to the chain length at which its verified documents disagree about the head.
+	conflicts map[string]uint64
+	// warned records the unsigned revocations already logged (see NoteUnsigned).
+	warned map[string]bool
 }
 
 // watermark is the highest snapshot accepted. The accepted administrator roster is kept beside it (Cache.good).
@@ -590,6 +593,8 @@ type watermarkFile struct {
 	RosterFloor *rosterFloor `json:"rosterFloor,omitempty"`
 	// Revocations maps each revoked device key to its lowest verified position (policy.RevokedKey).
 	Revocations map[string]policy.RevokedKey `json:"revocations,omitempty"`
+	// RevocationConflicts maps a device key to the chain length its verified documents disagree on (see ConflictHead).
+	RevocationConflicts map[string]uint64 `json:"revocationConflicts,omitempty"`
 }
 
 // rosterFloor is a roster version and the hash of its envelope: a source's chain must reach it with the same hash.
@@ -660,6 +665,12 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 		}
 		c.revs[id] = at
 	}
+	for id, n := range f.RevocationConflicts {
+		if n < 1 {
+			return nil, fmt.Errorf("directory: decode %s: conflict of %s has no chain length", path, id)
+		}
+	}
+	c.conflicts = f.RevocationConflicts
 	return c, nil
 }
 
@@ -697,14 +708,18 @@ func (c *Cache) Put(s Snapshot) error {
 	next := watermark{generation: s.Generation, issued: issued, set: true}
 	floor := c.floorFor(held)
 	if c.path != "" {
-		if err := c.saveLocked(next, held, chain, floor, c.revs); err != nil {
+		if err := c.saveLocked(next, held, chain, floor, c.revs, c.conflicts); err != nil {
 			return err
 		}
 	}
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
 	c.good, c.chain, c.floor = held, chain, floor
-	c.snapSigned, c.snapUnsigned = snapshotRevocations(s.Revocations)
+	var unsigned []SnapshotRevocation
+	c.snapSigned, unsigned = snapshotRevocations(s.Revocations)
+	for _, u := range unsigned {
+		c.noteUnsignedLocked("snapshot", u.KeyID, u.ChainSeq, u.HeadHash)
+	}
 	return nil
 }
 
@@ -734,7 +749,7 @@ func (c *Cache) floorFor(good *policy.RosterState) *rosterFloor {
 }
 
 // saveLocked writes the whole directory state to the watermark file. The caller holds c.mu.
-func (c *Cache) saveLocked(w watermark, roster *policy.RosterState, chain []policy.Envelope, floor *rosterFloor, revs map[string]policy.RevokedKey) error {
+func (c *Cache) saveLocked(w watermark, roster *policy.RosterState, chain []policy.Envelope, floor *rosterFloor, revs map[string]policy.RevokedKey, conflicts map[string]uint64) error {
 	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano), RosterFloor: floor}
 	if roster != nil {
 		f.Roster = &rosterFile{Version: roster.Version, Hash: roster.Hash, IssuedAt: roster.IssuedAt, Admins: roster.Admins}
@@ -742,6 +757,9 @@ func (c *Cache) saveLocked(w watermark, roster *policy.RosterState, chain []poli
 	}
 	if len(revs) > 0 {
 		f.Revocations = revs
+	}
+	if len(conflicts) > 0 {
+		f.RevocationConflicts = conflicts
 	}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {

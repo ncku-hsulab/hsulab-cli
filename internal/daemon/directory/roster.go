@@ -96,7 +96,7 @@ func (c *Cache) reevaluateRosterLocked() {
 	}
 	floor := c.floorFor(good)
 	if c.path != "" {
-		if err := c.saveLocked(c.mark, good, chain, floor, c.revs); err != nil {
+		if err := c.saveLocked(c.mark, good, chain, floor, c.revs, c.conflicts); err != nil {
 			c.roster.log.Warn("admin roster not persisted", "error", err.Error())
 			return
 		}
@@ -175,6 +175,16 @@ func (c *Cache) checkChainLocked(envs []policy.Envelope) *policy.RosterState {
 	return &state
 }
 
+// revokedLocked reports whether a verified revocation (or a conflict) covers the device key keyID at any chain length. A
+// revoked administrator root loses the administrator rule at once (H-8). The caller holds c.mu.
+func (c *Cache) revokedLocked(keyID string) bool {
+	if _, ok := c.revs[keyID]; ok {
+		return true
+	}
+	_, ok := c.conflicts[keyID]
+	return ok
+}
+
 // userLocked returns the snapshot's account with that ID, or nil. The caller holds c.mu.
 func (c *Cache) userLocked(userID string) *User {
 	for i := range c.snap.Users {
@@ -207,7 +217,7 @@ func (c *Cache) IsAdmin(userID, rootKeyID string) bool {
 	}
 	if c.rosterOn() {
 		return c.good != nil && rootKeyID != "" && c.good.IsAdmin(userID, rootKeyID) && !u.Automation &&
-			containsString(u.PasskeyKeyIDs, rootKeyID)
+			containsString(u.PasskeyKeyIDs, rootKeyID) && !c.revokedLocked(rootKeyID)
 	}
 	return u.Admin && rootKeyID != "" && containsString(u.PasskeyKeyIDs, rootKeyID)
 }
@@ -227,7 +237,7 @@ func (c *Cache) AdminChains() ([]policy.SignerChain, time.Time, bool) {
 		if c.good != nil {
 			for _, sc := range c.good.Admins {
 				u := c.userLocked(sc.UserID)
-				if u != nil && u.Status == "ACTIVE" && !u.Automation && containsString(u.PasskeyKeyIDs, sc.RootKeyID) {
+				if u != nil && u.Status == "ACTIVE" && !u.Automation && containsString(u.PasskeyKeyIDs, sc.RootKeyID) && !c.revokedLocked(sc.RootKeyID) {
 					out = append(out, sc)
 				}
 			}

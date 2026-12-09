@@ -34,6 +34,8 @@ func (routeAuth) VerifyTerminalRequester(policy.RequesterProof, []byte, time.Tim
 
 func (routeAuth) TerminalKeyLive(time.Time, policy.TerminalKey) error { return nil }
 
+func (routeAuth) ReplayChain([]policy.Envelope) error { return nil }
+
 func (routeAuth) VerifyTarget(string, []byte, []byte) error { return nil }
 
 func (routeAuth) Refresh(req policystore.Requester) policystore.Requester { return req }

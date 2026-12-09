@@ -57,7 +57,7 @@ func vectorCase(t *testing.T, name string) rosterVector {
 
 const (
 	genesisCase = "accepted: the genesis alone"
-	changedCase = "accepted: an administrator added, then another removed"
+	changedCase = "accepted: three administrators, two distinct users sign version 3"
 	invalidCase = "rejected: version 3 directly after the genesis"
 )
 

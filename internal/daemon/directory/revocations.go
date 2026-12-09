@@ -1,14 +1,21 @@
 package directory
 
 import (
+	"fmt"
+	"log/slog"
 	"maps"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
-// SnapshotRevocation is one device-key revocation in Portal's signed snapshot (revocations). Envelope, when present, is
-// the hsulab.key-revocation/1 document; without it, or when it does not verify, the position is taken as served. Portal
-// signs the whole body, so a relay cannot drop these entries: it can only add to them.
+// ConflictHead is the head recorded for a device key whose verified revocations disagree about the head at one chain
+// length. An empty head matches no canonical chain, so every link the key signed up to that length is refused, on every
+// fork. That is the restrictive reading: the daemon cannot tell which head is canonical, so it trusts neither.
+const ConflictHead = ""
+
+// SnapshotRevocation is one device-key revocation in Portal's signed snapshot (revocations). Only an entry with an
+// envelope that verifies counts. An entry without one is ignored and logged once (H-3): a plain position is not a
+// revocation, whichever source it came from.
 type SnapshotRevocation struct {
 	KeyID    string           `json:"keyId"`
 	ChainSeq uint64           `json:"chainSeq"`
@@ -16,95 +23,159 @@ type SnapshotRevocation struct {
 	Envelope *policy.Envelope `json:"envelope,omitempty"`
 }
 
-// SignedRevocation is a device-key revocation document with the position it falls back to. The document counts when it
-// verifies. When it does not, for any reason, Fallback is counted as an unsigned position instead: a revocation only
-// removes trust, so a refused document still stops the key at the position it names, as served.
-type SignedRevocation struct {
-	Envelope policy.Envelope
-	Fallback policy.UnsignedRevocation
-}
-
-// snapshotRevocations splits Portal's snapshot revocations into documents and plain positions.
-func snapshotRevocations(revs []SnapshotRevocation) ([]SignedRevocation, []policy.UnsignedRevocation) {
-	var signed []SignedRevocation
-	var unsigned []policy.UnsignedRevocation
+// snapshotRevocations returns the signed documents of Portal's snapshot revocations and the entries without one, which
+// the caller reports through noteUnsignedLocked.
+func snapshotRevocations(revs []SnapshotRevocation) ([]policy.Envelope, []SnapshotRevocation) {
+	var signed []policy.Envelope
+	var unsigned []SnapshotRevocation
 	for _, r := range revs {
-		pos := policy.UnsignedRevocation{KeyID: r.KeyID, ChainSeq: r.ChainSeq, HeadHash: r.HeadHash}
 		if r.Envelope == nil {
-			unsigned = append(unsigned, pos)
+			unsigned = append(unsigned, r)
 			continue
 		}
-		signed = append(signed, SignedRevocation{Envelope: *r.Envelope, Fallback: pos})
+		signed = append(signed, *r.Envelope)
 	}
 	return signed, unsigned
 }
 
-// ResolveRevocations resolves the device-key revocations for device access. Its inputs are the relay's batch (signed
-// documents with their fallback positions, and plain positions), the held snapshot's revocations, and every position
-// persisted earlier. userPins are the chains the machine policy pins, for the self path. Each key keeps the lowest
-// position any input establishes, so an input can lower a position and never raise one, and a restarted daemon keeps
-// them.
+// NoteUnsigned logs, once per distinct position, a revocation that arrived without a verifying document from source
+// ("relay"). Such an entry is ignored: it is not a revocation.
+func (c *Cache) NoteUnsigned(source, keyID string, seq uint64, head string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.noteUnsignedLocked(source, keyID, seq, head)
+}
+
+// noteUnsignedLocked is NoteUnsigned for a caller that holds c.mu.
+func (c *Cache) noteUnsignedLocked(source, keyID string, seq uint64, head string) {
+	key := fmt.Sprintf("%s|%s|%d|%s", source, keyID, seq, head)
+	if c.warned == nil {
+		c.warned = map[string]bool{}
+	}
+	if c.warned[key] {
+		return
+	}
+	c.warned[key] = true
+	c.logger().Warn("revocation ignored: no signed document", "source", source, "keyId", keyID, "chainSeq", seq)
+}
+
+func (c *Cache) logger() *slog.Logger {
+	if c.roster.log != nil {
+		return c.roster.log
+	}
+	return slog.Default()
+}
+
+// ResolveRevocations resolves the device-key revocations for device access. Its inputs are the signed documents of the
+// relay batch and the held snapshot, and the positions this daemon persisted from documents it verified before. Nothing
+// else counts: an unsigned position from any source is ignored (see NoteUnsigned). A document that does not verify is
+// not counted, for any reason. userPins are the chains the machine policy pins, for the self path.
 //
-// A document that does not verify is retried as its fallback position: the loop drops it from the signed inputs and
-// re-resolves, until no document is refused. The returned set is the result; callers apply its ChainRevoked positions
-// to the policy store. A persistence failure is returned, and the positions stay as they were.
-func (c *Cache) ResolveRevocations(signed []SignedRevocation, unsigned []policy.UnsignedRevocation, userPins []policy.SignerChain) (policy.RevocationSet, error) {
+// Positions are merged by the minimum rule, so an input can lower a position and never raise one. Two verified documents
+// for one key at one chain length with different heads are a conflict: the key is then revoked at that length with
+// ConflictHead, which refuses every link it signed up to that length. The returned map is what policystore applies.
+func (c *Cache) ResolveRevocations(signed []policy.Envelope, userPins []policy.SignerChain) (map[string]policy.RevokedKey, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var roster policy.RosterState
 	if c.good != nil {
 		roster = *c.good
 	}
-	active := append(append([]SignedRevocation{}, c.snapSigned...), signed...)
-	fed := make([]policy.UnsignedRevocation, 0, len(c.revs)+len(c.snapUnsigned)+len(unsigned))
+	active := append(append([]policy.Envelope{}, c.snapSigned...), signed...)
+	fed := make([]policy.UnsignedRevocation, 0, len(c.revs))
 	for id, at := range c.revs {
 		fed = append(fed, policy.UnsignedRevocation{KeyID: id, ChainSeq: at.ChainSeq, HeadHash: at.HeadHash})
 	}
-	fed = append(fed, c.snapUnsigned...)
-	fed = append(fed, unsigned...)
-	var set policy.RevocationSet
-	for {
-		envs := make([]policy.Envelope, len(active))
-		for i, s := range active {
-			envs[i] = s.Envelope
+	v := c.roster.verifier
+	set := v.ResolveRevocations(roster, userPins, active, fed)
+	for _, r := range set.Rejected() {
+		if r.Source == policy.SourceSigned {
+			c.logger().Warn("key revocation not counted", "code", r.Code)
 		}
-		set = c.roster.verifier.ResolveRevocations(roster, userPins, envs, fed)
-		refused := map[int]bool{}
-		for _, r := range set.Rejected() {
-			if r.Source != policy.SourceSigned {
-				continue
-			}
-			refused[r.Index] = true
-			c.roster.log.Warn("key revocation not counted", "code", r.Code, "fallback", "unsigned position")
-			fed = append(fed, active[r.Index].Fallback)
-		}
-		if len(refused) == 0 {
-			break
-		}
-		var kept []SignedRevocation
-		for i, s := range active {
-			if !refused[i] {
-				kept = append(kept, s)
-			}
-		}
-		active = kept
 	}
+	base := set.ChainRevoked()
+
+	// Conflicts: the verified documents, and the persisted positions, grouped by key and chain length.
+	cands := map[string]map[uint64]map[string]bool{}
+	note := func(id string, at policy.RevokedKey) {
+		if cands[id] == nil {
+			cands[id] = map[uint64]map[string]bool{}
+		}
+		if cands[id][at.ChainSeq] == nil {
+			cands[id][at.ChainSeq] = map[string]bool{}
+		}
+		cands[id][at.ChainSeq][at.HeadHash] = true
+	}
+	for id, at := range c.revs {
+		note(id, at)
+	}
+	for _, env := range active {
+		doc, err := v.VerifyKeyRevocation(env, roster, userPins)
+		if err != nil {
+			continue
+		}
+		note(doc.KeyID, policy.RevokedKey{ChainSeq: doc.RevokedAtChainSeq, HeadHash: doc.RevokedAtHeadHash})
+	}
+	conflicts := maps.Clone(c.conflicts)
+	if conflicts == nil {
+		conflicts = map[string]uint64{}
+	}
+	for id, n := range conflictsIn(cands) {
+		if cur, ok := conflicts[id]; !ok || n < cur {
+			conflicts[id] = n
+			c.logger().Warn("key revocations conflict; the key is refused from that chain length", "keyId", id, "chainSeq", n)
+		}
+	}
+	final := applyConflicts(base, conflicts)
+
 	revs := maps.Clone(c.revs)
 	if revs == nil {
 		revs = map[string]policy.RevokedKey{}
 	}
-	for id, at := range set.ChainRevoked() {
+	for id, at := range base {
 		if cur, ok := revs[id]; !ok || lowerPosition(at, cur) {
 			revs[id] = at
 		}
 	}
 	if c.path != "" {
-		if err := c.saveLocked(c.mark, c.good, c.chain, c.floor, revs); err != nil {
-			return set, err
+		if err := c.saveLocked(c.mark, c.good, c.chain, c.floor, revs, conflicts); err != nil {
+			return final, err
 		}
 	}
-	c.revs = revs
-	return set, nil
+	c.revs, c.conflicts = revs, conflicts
+	return final, nil
+}
+
+// conflictsIn returns, per device key, the lowest chain length at which its candidate positions name more than one head.
+// cands maps key, then chain length, then head.
+func conflictsIn(cands map[string]map[uint64]map[string]bool) map[string]uint64 {
+	out := map[string]uint64{}
+	for id, byLen := range cands {
+		for n, heads := range byLen {
+			if len(heads) < 2 {
+				continue
+			}
+			if cur, ok := out[id]; !ok || n < cur {
+				out[id] = n
+			}
+		}
+	}
+	return out
+}
+
+// applyConflicts returns the positions policystore applies: base, with each conflicted key revoked at its conflict
+// length and ConflictHead wherever the conflict is not later than the base position.
+func applyConflicts(base map[string]policy.RevokedKey, conflicts map[string]uint64) map[string]policy.RevokedKey {
+	final := maps.Clone(base)
+	if final == nil {
+		final = map[string]policy.RevokedKey{}
+	}
+	for id, n := range conflicts {
+		if at, ok := final[id]; !ok || at.ChainSeq >= n {
+			final[id] = policy.RevokedKey{ChainSeq: n, HeadHash: ConflictHead}
+		}
+	}
+	return final
 }
 
 // lowerPosition reports whether a is an earlier revocation position than b (the shorter chain, then the smaller head,

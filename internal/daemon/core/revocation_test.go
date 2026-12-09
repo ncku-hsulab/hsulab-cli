@@ -37,6 +37,7 @@ func revocationDaemon(t *testing.T, withDirectory bool) (*Daemon, *policystore.S
 	return New(deps), store
 }
 
+// unsignedKeyItem is a relay device-key item with a position and no document. Under H-3 it must not revoke anything.
 func unsignedKeyItem(seq uint64, keyID string, chainSeq uint64) *controlv1.Revocation {
 	return &controlv1.Revocation{
 		Seq: seq, Kind: "device_key", SubjectId: keyID, RevokedAtChainSeq: chainSeq,
@@ -44,29 +45,21 @@ func unsignedKeyItem(seq uint64, keyID string, chainSeq uint64) *controlv1.Revoc
 	}
 }
 
-// A device key position with no signed document is taken as served, but only lowers a recorded position.
-func TestRelayUnsignedDeviceKeyPositionOnlyLowers(t *testing.T) {
+// A device key with no signed document is not revoked by its position, and the sequence still advances.
+func TestRelayUnsignedDeviceKeyIgnored(t *testing.T) {
 	d, store := revocationDaemon(t, true)
 	key := policy.KeyIDFor([]byte("laptop"))
-
 	seq, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{unsignedKeyItem(1, key, 5)}})
 	if err != nil || seq != 1 {
-		t.Fatalf("seq %d err %v, want seq 1", seq, err)
+		t.Fatalf("seq %d err %v, want seq 1 without error", seq, err)
 	}
-	if got := store.MachineState().RevokedKeys[key]; got.ChainSeq != 5 {
-		t.Fatalf("position = %+v, want chain 5", got)
-	}
-	if _, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{unsignedKeyItem(2, key, 9)}}); err != nil {
-		t.Fatal(err)
-	}
-	if got := store.MachineState().RevokedKeys[key]; got.ChainSeq != 5 {
-		t.Fatalf("a later higher position raised the revocation to %+v", got)
+	if _, revoked := store.MachineState().RevokedKeys[key]; revoked {
+		t.Fatal("an unsigned relay position revoked the device key")
 	}
 }
 
-// A signed document that does not verify is not counted as a signed revocation, but the item's position still counts as
-// an unsigned one (a revocation only removes trust), and the sequence advances.
-func TestRelayForgedSignedRevocationCountsAsUnsigned(t *testing.T) {
+// A signed document that does not verify is not counted, and its item's position is not used either.
+func TestRelayForgedSignedRevocationIgnored(t *testing.T) {
 	d, store := revocationDaemon(t, true)
 	key := policy.KeyIDFor([]byte("victim"))
 	head := policy.HashBase64URL([]byte{1})
@@ -91,13 +84,13 @@ func TestRelayForgedSignedRevocationCountsAsUnsigned(t *testing.T) {
 	if err != nil || seq != 1 {
 		t.Fatalf("seq %d err %v, want seq 1 without error", seq, err)
 	}
-	if got := store.MachineState().RevokedKeys[key]; got.ChainSeq != 1 || got.HeadHash != head {
-		t.Fatalf("position = %+v, want the fallback at chain 1", got)
+	if _, revoked := store.MachineState().RevokedKeys[key]; revoked {
+		t.Fatal("a forged signed revocation revoked the device key")
 	}
 }
 
-// A malformed document falls back to the item's position the same way.
-func TestRelayMalformedDocumentCountsAsUnsigned(t *testing.T) {
+// A malformed document is ignored the same way.
+func TestRelayMalformedDocumentIgnored(t *testing.T) {
 	d, store := revocationDaemon(t, true)
 	key := policy.KeyIDFor([]byte("laptop"))
 	item := unsignedKeyItem(1, key, 3)
@@ -105,13 +98,13 @@ func TestRelayMalformedDocumentCountsAsUnsigned(t *testing.T) {
 	if _, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{item}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := store.MachineState().RevokedKeys[key]; got.ChainSeq != 3 {
-		t.Fatalf("position = %+v, want the fallback at chain 3", got)
+	if _, revoked := store.MachineState().RevokedKeys[key]; revoked {
+		t.Fatal("a malformed document revoked the device key")
 	}
 }
 
 // Device-key items need the directory to verify them. Without one the batch is refused, and the sequence stays
-// unacknowledged, rather than trusting the relay's positions.
+// unacknowledged.
 func TestRelayDeviceKeyNeedsDirectory(t *testing.T) {
 	d, store := revocationDaemon(t, false)
 	key := policy.KeyIDFor([]byte("laptop"))

@@ -36,7 +36,9 @@ type splice struct {
 	terminal *policy.TerminalKey
 	// release forgets the SSH tunnel in the tunnel table. It runs before the sshd connection closes.
 	release func()
-	once    sync.Once
+	// links is the chain proof the stream was opened with. Rechecks replay it against current revocations (H-8).
+	links []policy.Envelope
+	once  sync.Once
 }
 
 // kill closes both ends; the copy loops end and the splice goes away. The tunnel is forgotten first, so
@@ -118,7 +120,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 		_ = conn.Close()
 		return
 	}
-	sp := &splice{req: requester, target: target, kind: policystore.KindForward, local: local, peer: conn}
+	sp := &splice{req: requester, target: target, kind: policystore.KindForward, local: local, peer: conn, links: proof.Links}
 	m.spMu.Lock()
 	m.splices[sp] = struct{}{}
 	m.spMu.Unlock()

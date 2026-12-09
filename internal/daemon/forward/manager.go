@@ -74,6 +74,9 @@ type Authorizer interface {
 	// Refresh recomputes a proven requester's rights (Owner, Roles, Admin) from the current policy and directory.
 	// Rechecks use it so an open stream loses rights the moment they are gone (PROTOCOL.md 12.7).
 	Refresh(req policystore.Requester) policystore.Requester
+	// ReplayChain replays an open stream's chain proof against the current revocations and policy. A failure ends the
+	// stream (H-8).
+	ReplayChain(links []policy.Envelope) error
 	// ServicePort is the port the verified policy publishes for a service. A public route dials this port,
 	// never the one the relay names (PROTOCOL HTTP_ROUTE; the relay is not trusted for ports).
 	ServicePort(service string) (int, bool)
@@ -693,6 +696,13 @@ func (m *Manager) Recheck() {
 	var stale []*splice
 	reasons := map[*splice]string{}
 	for sp := range m.splices {
+		if len(sp.links) > 0 {
+			if err := m.cfg.Policy.ReplayChain(sp.links); err != nil {
+				stale = append(stale, sp)
+				reasons[sp] = policy.CodeOf(err)
+				continue
+			}
+		}
 		req := m.cfg.Policy.Refresh(sp.req)
 		if sp.kind == policystore.KindSSH {
 			if err := m.recheckSSH(now, sp, req); err != nil {

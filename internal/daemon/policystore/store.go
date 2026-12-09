@@ -1148,7 +1148,26 @@ func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy
 	if chain.HasPendingRoot() && !allowPending {
 		return policy.DeviceChain{}, policy.DeviceLink{}, errors.New("passkey root is not followed by a link it signed")
 	}
+	// A revoked chain root ends every chain it roots, whatever the position of the revocation: its devices were attested
+	// by that root, so no login or live stream may pass through it (H-8).
+	if len(chain.Keys) > 0 {
+		if _, bad := s.state.RevokedKeys[chain.Keys[0].ID]; bad {
+			return policy.DeviceChain{}, policy.DeviceLink{}, &policy.Error{Code: policy.CodeSignerRevoked, Detail: "chain root " + chain.Keys[0].ID + " is revoked"}
+		}
+	}
 	return chain, last, nil
+}
+
+// ReplayChain replays a stream's chain proof against the current revocations and policy. Rechecks call it for every
+// open stream, so a revoked signer, a revoked chain root or a fork closes the stream at once (H-8).
+func (s *Store) ReplayChain(links []policy.Envelope) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.doc == nil {
+		return ErrNoPolicy
+	}
+	_, _, err := s.replayLocked(links, false)
+	return err
 }
 
 // Refresh recomputes the rights of an already proven requester from the current policy and directory, with the

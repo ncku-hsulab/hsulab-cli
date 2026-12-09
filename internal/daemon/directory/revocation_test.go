@@ -2,6 +2,8 @@ package directory
 
 import (
 	"encoding/json"
+	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,21 +12,49 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
-// Device-key positions are resolved by the directory (policy.Verifier.ResolveRevocations) and persisted in the
-// watermark file. Their rule is that a position is only ever lowered.
+// Device-key revocations count only with a verifying document (H-3). The fixture holds documents from the protocol's
+// admin-roster vectors, with the user chain they are verified against.
 
-var (
-	revokedKey = policy.KeyIDFor([]byte("revoked device"))
-	otherKey   = policy.KeyIDFor([]byte("other device"))
-)
+type revocationVectors struct {
+	GenesisHash     string                       `json:"genesisHash"`
+	GenesisEnvelope policy.Envelope              `json:"genesisEnvelope"`
+	UserPins        []policy.SignerChain         `json:"userPins"`
+	SelfRevocation  policy.Envelope              `json:"selfRevocation"`
+	TwoDocuments    []policy.Envelope            `json:"twoDocuments"`
+	Expect          map[string]policy.RevokedKey `json:"twoDocumentsExpect"`
+}
 
-// headAt is a canonical head hash for a chain length in these tests.
-func headAt(n int) string { return policy.HashBase64URL([]byte{byte(n)}) }
-
-// revocationCache returns a cache, persisted at path when path is not empty. Its verifier is the production one, so
-// signed documents are checked the way the daemon checks them.
-func revocationCache(t *testing.T, path string) *Cache {
+func loadRevocationVectors(t *testing.T) revocationVectors {
 	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "revocation-vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v revocationVectors
+	if err := json.Unmarshal(data, &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// revocationKey is the device key the self-path vector revokes.
+func (v revocationVectors) revocationKey(t *testing.T) string {
+	t.Helper()
+	for id := range v.Expect {
+		return id
+	}
+	t.Fatal("no expected revocation in the fixture")
+	return ""
+}
+
+// slogTo returns a text logger writing to b.
+func slogTo(b *strings.Builder) *slog.Logger { return slog.New(slog.NewTextHandler(b, nil)) }
+
+// revocationCache returns a cache with the vectors' genesis roster in force, persisted at path when path is not empty.
+// Its verifier is the production one, so documents are checked the way the daemon checks them.
+func revocationCache(t *testing.T, path string) (*Cache, *strings.Builder) {
+	t.Helper()
+	v := loadRevocationVectors(t)
 	var c *Cache
 	var err error
 	if path == "" {
@@ -32,233 +62,177 @@ func revocationCache(t *testing.T, path string) *Cache {
 	} else if c, err = OpenCache(path, clock); err != nil {
 		t.Fatal(err)
 	}
-	c.SetAdminRoster("", rosterVerifier, nil)
-	return c
+	var log strings.Builder
+	c.SetAdminRoster(v.GenesisHash, rosterVerifier, slogTo(&log))
+	raw, err := json.Marshal(v.GenesisEnvelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetRelayRoster([][]byte{raw}); err != nil {
+		t.Fatal(err)
+	}
+	return c, &log
 }
 
+func TestSignedRevocationsLowerWins(t *testing.T) {
+	v := loadRevocationVectors(t)
+	c, _ := revocationCache(t, "")
+	got, err := c.ResolveRevocations(v.TwoDocuments, v.UserPins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range v.Expect {
+		if g := got[id]; g != want {
+			t.Fatalf("position of %s = %+v, want %+v", id, g, want)
+		}
+	}
+}
+
+// A later batch cannot raise a position: the self-path document at a higher position leaves the lower one standing.
 func TestRevocationPositionNeverRaised(t *testing.T) {
-	c := revocationCache(t, "")
-	if _, err := c.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 5, HeadHash: headAt(5)}}, nil); err != nil {
+	v := loadRevocationVectors(t)
+	key := v.revocationKey(t)
+	c, _ := revocationCache(t, "")
+	if _, err := c.ResolveRevocations(v.TwoDocuments, v.UserPins); err != nil {
 		t.Fatal(err)
 	}
-	// A later, lower position lowers the recorded one.
-	if _, err := c.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 3, HeadHash: headAt(3)}}, nil); err != nil {
-		t.Fatal(err)
-	}
-	// A later, higher position (a replayed older response, say) must not raise it.
-	set, err := c.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 9, HeadHash: headAt(9)}}, nil)
+	low := v.Expect[key]
+	got, err := c.ResolveRevocations([]policy.Envelope{v.SelfRevocation}, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := set.ChainRevoked()[revokedKey]; got.ChainSeq != 3 || got.HeadHash != headAt(3) {
-		t.Fatalf("position after a higher unsigned entry = %+v, want chain 3", got)
-	}
-	if got := c.revs[revokedKey]; got.ChainSeq != 3 {
-		t.Fatalf("persisted position = %+v, want chain 3", got)
+	if got[key] != low {
+		t.Fatalf("a later, higher document raised the position to %+v, want %+v", got[key], low)
 	}
 }
 
-// A document that does not verify is not counted as a signed revocation, but its fallback position still counts as an
-// unsigned one: a revocation only removes trust.
-func TestForgedSignedRevocationCountsAsUnsigned(t *testing.T) {
-	c := revocationCache(t, "")
-	doc := policy.KeyRevocation{
-		Type: policy.TypeKeyRevocation, UserID: vectorUser, KeyID: revokedKey,
-		RevokedAtChainSeq: 1, RevokedAtHeadHash: headAt(1), RosterVersion: 0,
-		IssuedAt: policy.NewTimestamp(vectorNow),
+// Unsigned positions from any source are ignored and logged once per distinct entry.
+func TestUnsignedRevocationsIgnored(t *testing.T) {
+	v := loadRevocationVectors(t)
+	key := v.revocationKey(t)
+	c, log := revocationCache(t, "")
+	entry := SnapshotRevocation{KeyID: key, ChainSeq: 2, HeadHash: v.Expect[key].HeadHash}
+	snap := Snapshot{Format: 1, Generation: 1, IssuedAt: vectorNow.Format(time.RFC3339Nano), Revocations: []SnapshotRevocation{entry}}
+	if err := c.Put(snap); err != nil {
+		t.Fatal(err)
 	}
-	payload, err := json.Marshal(doc)
+	snap.Generation = 2
+	if err := c.Put(snap); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.ResolveRevocations(nil, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Claims a revocation, but no chain proof backs its position and the signature is not the user's.
-	forged := policy.Envelope{
-		Payload:    policy.EncodeBase64URL(payload),
-		Signatures: []policy.Signature{{Type: policy.KeyTypeEd25519, KeyID: otherKey, Signature: policy.EncodeBase64URL(make([]byte, 64))}},
+	if _, revoked := got[key]; revoked {
+		t.Fatal("an unsigned snapshot entry revoked the key")
 	}
-	fallback := policy.UnsignedRevocation{KeyID: revokedKey, ChainSeq: 2, HeadHash: headAt(2)}
-	set, err := c.ResolveRevocations([]SignedRevocation{{Envelope: forged, Fallback: fallback}}, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := set.ChainRevoked()[revokedKey]; got.ChainSeq != 2 {
-		t.Fatalf("position = %+v, want the fallback at chain 2", got)
-	}
-	if c.revs[revokedKey].ChainSeq != 2 {
-		t.Fatalf("persisted position = %+v, want chain 2", c.revs[revokedKey])
+	if n := strings.Count(log.String(), "revocation ignored"); n != 1 {
+		t.Fatalf("unsigned entry logged %d times, want once: %s", n, log.String())
 	}
 }
 
-// Portal's snapshot revocations are an input of their own, merged under the same minimum rule. A document in the
-// snapshot that does not verify falls back to its position.
-func TestSnapshotRevocationsUnionWithRelay(t *testing.T) {
-	c := revocationCache(t, "")
+// A signed document in Portal's snapshot counts, with no relay batch needed.
+func TestSnapshotSignedRevocationCounts(t *testing.T) {
+	v := loadRevocationVectors(t)
+	key := v.revocationKey(t)
+	c, _ := revocationCache(t, "")
 	snap := Snapshot{Format: 1, Generation: 1, IssuedAt: vectorNow.Format(time.RFC3339Nano), Revocations: []SnapshotRevocation{
-		{KeyID: revokedKey, ChainSeq: 7, HeadHash: headAt(7)},
-		{KeyID: otherKey, ChainSeq: 3, HeadHash: headAt(3), Envelope: &policy.Envelope{Payload: "bogus"}},
+		{KeyID: key, Envelope: &v.TwoDocuments[0]},
 	}}
 	if err := c.Put(snap); err != nil {
 		t.Fatal(err)
 	}
-	// A relay batch lowers one position and cannot drop the snapshot's entries.
-	set, err := c.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 5, HeadHash: headAt(5)}}, nil)
+	got, err := c.ResolveRevocations(nil, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	revoked := set.ChainRevoked()
-	if revoked[revokedKey].ChainSeq != 5 || revoked[otherKey].ChainSeq != 3 {
-		t.Fatalf("positions = %+v, want %s at 5 and %s at 3", revoked, revokedKey, otherKey)
+	if _, ok := got[key]; !ok {
+		t.Fatal("a signed document in the snapshot did not revoke the key")
 	}
-	// Without the relay, the snapshot alone still establishes its positions.
-	if err := c.Put(Snapshot{Format: 1, Generation: 2, IssuedAt: vectorNow.Format(time.RFC3339Nano)}); err != nil {
-		t.Fatal(err)
-	}
-	set, err = c.ResolveRevocations(nil, nil, nil)
+}
+
+// A document that does not verify is not counted and not persisted.
+func TestForgedSignedRevocationIgnored(t *testing.T) {
+	v := loadRevocationVectors(t)
+	key := v.revocationKey(t)
+	forged := v.SelfRevocation
+	forged.Signatures = append([]policy.Signature(nil), forged.Signatures...)
+	forged.Signatures[0].Signature = policy.EncodeBase64URL(make([]byte, 64))
+	c, _ := revocationCache(t, "")
+	got, err := c.ResolveRevocations([]policy.Envelope{forged}, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := set.ChainRevoked()[revokedKey]; got.ChainSeq != 5 {
-		t.Fatalf("position after a snapshot without revocations = %+v, want the persisted chain 5", got)
+	if _, revoked := got[key]; revoked {
+		t.Fatal("a forged document revoked the key")
+	}
+	if _, persisted := c.revs[key]; persisted {
+		t.Fatal("a forged document was persisted")
 	}
 }
 
 func TestRevocationPositionsSurviveRestart(t *testing.T) {
+	v := loadRevocationVectors(t)
+	key := v.revocationKey(t)
 	path := filepath.Join(t.TempDir(), "directory.json")
-	first := revocationCache(t, path)
-	if _, err := first.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 4, HeadHash: headAt(4)}}, nil); err != nil {
+	first, _ := revocationCache(t, path)
+	if _, err := first.ResolveRevocations(v.TwoDocuments, v.UserPins); err != nil {
 		t.Fatal(err)
 	}
-	f := readWatermark(t, path)
-	if at, ok := f.Revocations[revokedKey]; !ok || at.ChainSeq != 4 {
-		t.Fatalf("persisted revocations = %+v, want %s at chain 4", f.Revocations, revokedKey)
+	if at, ok := readWatermark(t, path).Revocations[key]; !ok || at != v.Expect[key] {
+		t.Fatalf("persisted revocations = %+v, want %+v", readWatermark(t, path).Revocations, v.Expect[key])
 	}
-
-	restarted := revocationCache(t, path)
-	// After the restart a higher entry from the relay is still refused, and the restored position is served.
-	set, err := restarted.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 9, HeadHash: headAt(9)}}, nil)
+	restarted, _ := revocationCache(t, path)
+	got, err := restarted.ResolveRevocations(nil, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := set.ChainRevoked()[revokedKey]; got.ChainSeq != 4 {
-		t.Fatalf("position after restart = %+v, want chain 4", got)
-	}
-	// An empty batch still returns the restored position, with no relay input at all.
-	set, err = restarted.ResolveRevocations(nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := set.ChainRevoked()[revokedKey]; got.ChainSeq != 4 || got.HeadHash != headAt(4) {
-		t.Fatalf("restored position = %+v, want chain 4", got)
+	if got[key] != v.Expect[key] {
+		t.Fatalf("restored position = %+v, want %+v", got[key], v.Expect[key])
 	}
 }
 
-// A persistence failure leaves the held positions as they were: nothing is raised or half applied.
+// A persistence failure leaves the held positions as they were.
 func TestRevocationPersistFailureKeepsPositions(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "directory.json")
-	c := revocationCache(t, path)
-	if _, err := c.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 6, HeadHash: headAt(6)}}, nil); err != nil {
+	v := loadRevocationVectors(t)
+	key := v.revocationKey(t)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	c, _ := revocationCache(t, path)
+	if _, err := c.ResolveRevocations(v.TwoDocuments, v.UserPins); err != nil {
 		t.Fatal(err)
 	}
-	// A directory where the state file should be makes the atomic write fail.
+	before := c.revs[key]
+	// A regular file where the state directory should be makes the atomic write fail.
 	c.path = filepath.Join(path, "blocked", "directory.json")
-	if _, err := c.ResolveRevocations(nil, []policy.UnsignedRevocation{{KeyID: revokedKey, ChainSeq: 2, HeadHash: headAt(2)}}, nil); err == nil {
+	if _, err := c.ResolveRevocations([]policy.Envelope{v.SelfRevocation}, v.UserPins); err == nil {
 		t.Fatal("persistence failure was not reported")
 	}
-	if got := c.revs[revokedKey]; got.ChainSeq != 6 {
-		t.Fatalf("position after a failed write = %+v, want chain 6", got)
+	if c.revs[key] != before {
+		t.Fatalf("position after a failed write = %+v, want %+v", c.revs[key], before)
 	}
 }
 
-// A chain persisted by an earlier run is replayed from the genesis at start, so a stale snapshot shorter than it keeps
-// the persisted roster, and the whole accepted chain is on disk.
-func TestRosterColdStartKeepsPersistedChain(t *testing.T) {
-	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
-	path := filepath.Join(t.TempDir(), "directory.json")
-	first, _ := rosterCache(t, g.GenesisHash, path)
-	if err := first.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
-		t.Fatal(err)
+// Two verified heads at one chain length are a conflict. The key is then refused from that length on every head.
+func TestConflictsAtOneChainLengthAreRestrictive(t *testing.T) {
+	cands := map[string]map[uint64]map[string]bool{
+		"k1": {3: {"aaa": true, "bbb": true}},
+		"k2": {3: {"aaa": true}, 5: {"aaa": true, "ccc": true}},
+		"k3": {4: {"aaa": true}},
 	}
-	if f := readWatermark(t, path); len(f.RosterChain) != len(next.Envelopes) {
-		t.Fatalf("persisted chain has %d versions, want %d", len(f.RosterChain), len(next.Envelopes))
+	got := conflictsIn(cands)
+	if len(got) != 2 || got["k1"] != 3 || got["k2"] != 5 {
+		t.Fatalf("conflicts = %+v, want k1 at 3 and k2 at 5", got)
 	}
-
-	restarted, buf := rosterCache(t, g.GenesisHash, path)
-	if restarted.good == nil || restarted.good.Version != 3 {
-		t.Fatalf("persisted chain not resolved at start: %+v", restarted.good)
+	base := map[string]policy.RevokedKey{
+		"k1": {ChainSeq: 3, HeadHash: "aaa"},
+		"k2": {ChainSeq: 2, HeadHash: "aaa"},
 	}
-	// The only snapshot after the restart carries the shorter genesis-only roster.
-	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
-	if err := restarted.Put(rosterSnapshot(2, g.Envelopes, users)); err != nil {
-		t.Fatal(err)
+	final := applyConflicts(base, got)
+	if final["k1"].ChainSeq != 3 || final["k1"].HeadHash != ConflictHead {
+		t.Fatalf("k1 = %+v, want the conflict head at 3", final["k1"])
 	}
-	removed := g.Expect.Admins[1]
-	if restarted.IsAdmin(removed.UserID, removed.RootKeyID) {
-		t.Fatalf("a stale snapshot restored an older roster; log: %s", buf.String())
-	}
-	added := next.Expect.Admins[1]
-	if !restarted.IsAdmin(added.UserID, added.RootKeyID) {
-		t.Fatalf("the persisted roster was not kept; log: %s", buf.String())
-	}
-	if !containsReason(buf.String(), ReasonRosterRollback) {
-		t.Fatalf("stale roster not logged as a rollback: %s", buf.String())
-	}
-}
-
-// A persisted chain that no longer verifies from the pinned genesis is dropped and logged, not used.
-func TestRosterColdStartDropsUnverifiableChain(t *testing.T) {
-	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
-	path := filepath.Join(t.TempDir(), "directory.json")
-	first, _ := rosterCache(t, g.GenesisHash, path)
-	if err := first.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
-		t.Fatal(err)
-	}
-	f := readWatermark(t, path)
-	f.RosterChain[1] = policy.Envelope{}
-	writeWatermark(t, path, f)
-
-	restarted, buf := rosterCache(t, g.GenesisHash, path)
-	if restarted.good != nil || restarted.chain != nil {
-		t.Fatal("an unverifiable persisted chain was held")
-	}
-	if !containsReason(buf.String(), ReasonRosterInvalid) {
-		t.Fatalf("log %q lacks %s", buf.String(), ReasonRosterInvalid)
-	}
-}
-
-func containsReason(log, reason string) bool { return strings.Contains(log, reason) }
-
-// When the persisted chain no longer verifies, no administrators are held (fail closed, logged as an error). A source
-// then restores them only with a chain that reaches the persisted floor, with the same hash at that version.
-func TestRosterFloorFailsClosedUntilSourceReachesIt(t *testing.T) {
-	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
-	path := filepath.Join(t.TempDir(), "directory.json")
-	first, _ := rosterCache(t, g.GenesisHash, path)
-	if err := first.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
-		t.Fatal(err)
-	}
-	f := readWatermark(t, path)
-	f.RosterChain[1] = policy.Envelope{}
-	writeWatermark(t, path, f)
-
-	restarted, buf := rosterCache(t, g.GenesisHash, path)
-	if !strings.Contains(buf.String(), "level=ERROR") || !strings.Contains(buf.String(), ReasonRosterInvalid) {
-		t.Fatalf("persisted chain refusal not logged as an error: %s", buf.String())
-	}
-	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
-	// The genesis alone is shorter than the floor (version 3): refused, and no administrator is held.
-	if err := restarted.Put(rosterSnapshot(2, g.Envelopes, users)); err != nil {
-		t.Fatal(err)
-	}
-	if chains, _, ok := restarted.AdminChains(); !ok || len(chains) != 0 {
-		t.Fatalf("administrators held below the floor: %+v", chains)
-	}
-	// A chain that reaches the floor with the same hash restores the roster.
-	if err := restarted.Put(rosterSnapshot(3, next.Envelopes, users)); err != nil {
-		t.Fatal(err)
-	}
-	added := next.Expect.Admins[1]
-	if !restarted.IsAdmin(added.UserID, added.RootKeyID) {
-		t.Fatalf("a chain reaching the floor was not accepted; log: %s", buf.String())
+	if final["k2"] != base["k2"] {
+		t.Fatalf("k2 = %+v: a conflict later than the base position must not replace it", final["k2"])
 	}
 }
