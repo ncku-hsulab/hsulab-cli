@@ -17,7 +17,20 @@ type fakeDirectory struct {
 	passkeys []string
 }
 
-func (f fakeDirectory) Member(string) ([]string, bool, bool) { return f.roles, f.admin, f.ok }
+func (f fakeDirectory) Member(string) ([]string, bool) { return f.roles, f.ok }
+
+// IsAdmin: every user is an administrator while admin is set, through one of the passkeys.
+func (f fakeDirectory) IsAdmin(_ string, root string) bool {
+	return f.admin && f.PasskeyBound("", root)
+}
+
+func (fakeDirectory) AdminChains() ([]policy.SignerChain, time.Time, bool) {
+	return nil, time.Time{}, false
+}
+func (f fakeDirectory) ChainRootCurrent(string, string) bool { return f.ok }
+func (fakeDirectory) ChainRootReplaced(string, string) bool  { return false }
+func (fakeDirectory) UserDisabled(string) bool               { return false }
+func (fakeDirectory) Username(string) (string, bool)         { return "", false }
 
 func (f fakeDirectory) PasskeyBound(_ string, root string) bool {
 	return f.ok && slices.Contains(f.passkeys, root)

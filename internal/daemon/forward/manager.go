@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -47,6 +48,23 @@ type Self struct {
 	DeviceKeyID string
 	Noise       noise.Keypair
 	Proof       []policy.Envelope
+}
+
+// IsMachine reports whether the proof ends in a MACHINE link (or the enrollment approval that embeds it): the daemon's
+// own key, which targets refuse for grants.
+func (s Self) IsMachine() bool {
+	if len(s.Proof) == 0 {
+		return false
+	}
+	raw, err := policy.DecodeBase64URL(s.Proof[len(s.Proof)-1].Payload)
+	if err != nil {
+		return false
+	}
+	if policy.IsApprovalPayload(raw) {
+		return true
+	}
+	var link policy.DeviceLink
+	return json.Unmarshal(raw, &link) == nil && link.Kind == policy.KindMachine
 }
 
 // TargetKeys returns the pinned X25519 Noise key of a machine. The key comes from the machine's
@@ -124,6 +142,9 @@ type Config struct {
 	Listen func(ctx context.Context, addr string) (net.Listener, error)
 	// Dial opens a connection to a service on this machine. Nil uses net.Dialer.
 	Dial func(ctx context.Context, addr string) (net.Conn, error)
+	// LocalUserAllowed decides which local account may use a mount (localPeerAllowed): the owner's and root. Nil allows
+	// every account.
+	LocalUserAllowed func(uid int) bool
 	// SSH decides SSH tunnels toward this machine's sshd. Nil refuses SSH streams.
 	SSH SSHGate
 	// SSHTunnels records each open SSH tunnel under its sshd endpoint, so the principals check can tie a
@@ -184,6 +205,11 @@ type Manager struct {
 	// clientTunnels holds the SSH tunnels this daemon opened for `hsulab ssh proxy` (guarded by spMu).
 	clientTunnels map[*clientSSH]struct{}
 	active        atomic.Int64
+	// preauth holds a slot for each stream before its handshake ends (H1); localForwards one per carried
+	// local connection.
+	preauth       chan struct{}
+	localForwards chan struct{}
+	refusals      logLimiter
 	nowFunc       func() time.Time
 	listenFn      func(ctx context.Context, addr string) (net.Listener, error)
 	dialFn        func(ctx context.Context, addr string) (net.Conn, error)
@@ -229,19 +255,21 @@ func NewManager(cfg Config) (*Manager, error) {
 		return nil, err
 	}
 	m := &Manager{
-		cfg:         cfg,
-		state:       st,
-		hosts:       HostsFile{Path: hostsPath, GOOS: cfg.GOOS},
-		access:      map[string]Machine{},
-		pendingKeys: map[string][]byte{},
-		keyAlerts:   map[string]string{},
-		listeners:   map[string]*listener{},
-		problems:    map[string]string{},
-		used:        map[netip.Addr]bool{},
-		splices:     map[*splice]struct{}{},
-		nowFunc:     cfg.Now,
-		listenFn:    cfg.Listen,
-		dialFn:      cfg.Dial,
+		cfg:           cfg,
+		state:         st,
+		hosts:         HostsFile{Path: hostsPath, GOOS: cfg.GOOS},
+		access:        map[string]Machine{},
+		pendingKeys:   map[string][]byte{},
+		keyAlerts:     map[string]string{},
+		listeners:     map[string]*listener{},
+		problems:      map[string]string{},
+		used:          map[netip.Addr]bool{},
+		splices:       map[*splice]struct{}{},
+		preauth:       make(chan struct{}, maxPreauthStreams),
+		localForwards: make(chan struct{}, maxLocalForwards),
+		nowFunc:       cfg.Now,
+		listenFn:      cfg.Listen,
+		dialFn:        cfg.Dial,
 	}
 	if m.listenFn == nil {
 		m.listenFn = func(ctx context.Context, addr string) (net.Listener, error) {
@@ -464,8 +492,15 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	problems := map[string]string{}
 
 	var mounts []mount
+	machineKey := m.self().IsMachine()
 	for _, d := range m.desired() {
 		if disabled[d.key] {
+			continue
+		}
+		// This daemon opens streams with its machine key, which targets refuse for grants: only the owner's and the
+		// administrators' pseudo-grants mount here. A grant is reached from a person's device (hsulab ssh, direct).
+		if machineKey && d.grantID != "" && d.grantID != policystore.GrantOwner && d.grantID != policystore.GrantAdmin {
+			problems[d.key] = "grant_needs_device_key"
 			continue
 		}
 		addr, err := m.state.Address(d.key)
@@ -588,7 +623,22 @@ func (m *Manager) acceptLocal(l *listener, d mount) {
 		if err != nil {
 			return
 		}
-		go m.forwardConn(d, conn)
+		if !localPeerAllowed(conn, m.cfg.LocalUserAllowed) {
+			m.refused(slog.LevelWarn, "forward refused: local account is not the owner", "mount", d.key)
+			_ = conn.Close()
+			continue
+		}
+		select {
+		case m.localForwards <- struct{}{}:
+		default:
+			m.refused(slog.LevelWarn, "forward refused: too many local connections", "mount", d.key)
+			_ = conn.Close()
+			continue
+		}
+		go func() {
+			defer func() { <-m.localForwards }()
+			m.forwardConn(d, conn)
+		}()
 	}
 }
 
@@ -666,13 +716,47 @@ func (m *Manager) Serve(ctx context.Context, sess transport.Session) {
 		}
 		m.sessMu.Unlock()
 	}()
+	// Every requester's streams arrive on this one session: it may hold maxSessionStreams at once, and at most
+	// maxPreauthStreams of all sessions may still be before their handshake (H1).
+	open := make(chan struct{}, maxSessionStreams)
 	for {
 		st, err := sess.AcceptStream(ctx)
 		if err != nil {
 			return
 		}
-		go m.serveTarget(ctx, st)
+		select {
+		case open <- struct{}{}:
+		default:
+			m.refused(slog.LevelWarn, "stream refused: session stream limit")
+			_ = st.Close()
+			continue
+		}
+		go func() {
+			defer func() { <-open }()
+			m.serveLimited(ctx, st)
+		}()
 	}
+}
+
+// serveLimited serves one stream once it holds a pre-handshake slot. It waits for a slot at most headerDeadline;
+// the slot is returned when the stream is authenticated (ready) or ends.
+func (m *Manager) serveLimited(ctx context.Context, st transport.Stream) {
+	t := time.NewTimer(headerDeadline)
+	defer t.Stop()
+	select {
+	case m.preauth <- struct{}{}:
+	case <-t.C:
+		m.refused(slog.LevelWarn, "stream refused: too many streams before their handshake")
+		_ = st.Close()
+		return
+	case <-ctx.Done():
+		_ = st.Close()
+		return
+	}
+	var once sync.Once
+	ready := func() { once.Do(func() { <-m.preauth }) }
+	defer ready()
+	m.serveTarget(ctx, st, ready)
 }
 
 // ActiveStreams counts FORWARD streams currently spliced on this machine (target side). The

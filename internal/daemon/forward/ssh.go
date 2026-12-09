@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"strconv"
@@ -208,9 +209,9 @@ func (m *Manager) machineByName(name string) (Machine, bool) {
 // rules, with the SSHGate deciding and the local sshd as the only destination. A v2 proof is a browser
 // terminal (PROTOCOL.md 12.8): its terminal key is the requester's device key, and the stream closes at the
 // key's expiresAt or when the key, its signer or the delegating Passkey is revoked.
-func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader, proof policy.RequesterProof, prologue []byte) {
+func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader, proof policy.RequesterProof, prologue []byte, ready func()) {
 	if m.cfg.SSH == nil {
-		m.cfg.Log.Info("ssh refused", "reason", errSSHDisabled.Error())
+		m.refused(slog.LevelInfo, "ssh refused", "reason", errSSHDisabled.Error())
 		_ = st.Close()
 		return
 	}
@@ -250,11 +251,12 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 	}
 	conn, err := noise.Respond(ctx, st, m.self().Noise, prologue, authorize)
 	if err != nil {
-		m.cfg.Log.Info("ssh rejected", "reason", rejectReason(err), "terminal", proof.Terminal != nil)
+		m.refused(slog.LevelInfo, "ssh rejected", "reason", rejectReason(err), "terminal", proof.Terminal != nil)
 		_ = st.Close()
 		return
 	}
 	_ = conn.SetDeadline(time.Time{})
+	ready()
 	sshAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(m.cfg.SSH.Port()))
 	local, err := m.dialFn(ctx, sshAddr)
 	if err != nil {

@@ -108,7 +108,7 @@ func TestHTTPRouteIgnoresRelayPort(t *testing.T) {
 	client, server := net.Pipe()
 	defer func() { _ = client.Close() }()
 	hdr := &controlv1.StreamHeader{RouteId: "route-1"}
-	m.serveHTTPRoute(context.Background(), pipeStream{server}, hdr)
+	m.serveHTTPRoute(context.Background(), pipeStream{server}, hdr, func() {})
 
 	for _, addr := range dl.dialed() {
 		if addr == "127.0.0.1:8001" {
@@ -126,7 +126,7 @@ func TestHTTPRouteDialsSignedPort(t *testing.T) {
 	client, server := net.Pipe()
 	done := make(chan struct{})
 	go func() {
-		m.serveHTTPRoute(context.Background(), pipeStream{server}, &controlv1.StreamHeader{RouteId: "route-2"})
+		m.serveHTTPRoute(context.Background(), pipeStream{server}, &controlv1.StreamHeader{RouteId: "route-2"}, func() {})
 		close(done)
 	}()
 	deadline := time.Now().Add(5 * time.Second)

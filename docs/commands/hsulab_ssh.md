@@ -5,10 +5,11 @@ SSH to HsuLab machines through HsuLab Connect
 ### Synopsis
 
 Connects ssh and VS Code Remote-SSH to machines as <machine>.ssh.hsulab.internal. The
-connection goes through hsulabd when it runs, or directly to the relay with this computer's device
-key otherwise; a login to the computer you are on goes to its own sshd. Host keys come from the
-machine's signed host-keys document, so there is no trust-on-first-use prompt. Logins use an
-1-hour HsuLab certificate that ssh gets and renews by itself.
+connection goes to the relay with this computer's device key, and the HsuLab certificate is bound
+to that key; a computer without a device key goes through its hsulabd, and a login to the computer
+you are on goes to its own sshd. Host keys come from the machine's signed host-keys document, so
+there is no trust-on-first-use prompt. Logins use a 1-hour HsuLab certificate that ssh gets and
+renews by itself.
 
   hsulab ssh setup       set up this computer and check every machine you can reach
   hsulab ssh status      show what is set up here and what each machine still needs

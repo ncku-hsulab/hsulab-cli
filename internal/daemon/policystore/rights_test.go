@@ -18,9 +18,7 @@ type targetDirectory struct {
 	passkeys map[string][]string
 }
 
-func (d targetDirectory) Member(id string) ([]string, bool, bool) {
-	return nil, slices.Contains(d.admins, id), d.fresh
-}
+func (d targetDirectory) Member(string) ([]string, bool) { return nil, d.fresh }
 
 func (d targetDirectory) PasskeyBound(id, root string) bool {
 	return d.fresh && slices.Contains(d.passkeys[id], root)
@@ -28,9 +26,26 @@ func (d targetDirectory) PasskeyBound(id, root string) bool {
 
 func (d targetDirectory) PasskeyKeyIDs(id string) ([]string, bool) { return d.passkeys[id], d.fresh }
 
-func (d targetDirectory) Admins() ([]string, time.Time, bool) {
-	return d.admins, time.Now().Add(time.Hour), d.fresh
+// IsAdmin: a listed administrator through one of its signing Passkeys.
+func (d targetDirectory) IsAdmin(id, root string) bool {
+	return slices.Contains(d.admins, id) && d.PasskeyBound(id, root)
 }
+
+func (d targetDirectory) AdminChains() ([]policy.SignerChain, time.Time, bool) {
+	var out []policy.SignerChain
+	for _, id := range d.admins {
+		for _, root := range d.passkeys[id] {
+			out = append(out, policy.SignerChain{UserID: id, RootKeyID: root})
+		}
+	}
+	return out, time.Now().Add(time.Hour), d.fresh
+}
+
+func (d targetDirectory) ChainRootCurrent(string, string) bool { return d.fresh }
+func (targetDirectory) ChainRootReplaced(string, string) bool  { return false }
+func (targetDirectory) UserDisabled(string) bool               { return false }
+func (d targetDirectory) FreshUntil() (time.Time, bool)        { return time.Now().Add(time.Hour), d.fresh }
+func (targetDirectory) Username(string) (string, bool)         { return "", false }
 
 // adminStore is a machine whose owner is the signer, with administrator tunnels allowed. It returns the store
 // and the signer's proof as the owner's root link.

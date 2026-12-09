@@ -40,8 +40,8 @@ const (
 
 // TunnelFile is the table hsulabd publishes for the principals helper. It is a snapshot of the tunnels
 // open in the running hsulabd process: every open, close and startup rewrites it atomically. It is
-// world-readable (sshd runs the helper as nobody) and holds only the identities of the verified
-// requesters, the same kind of facts the policy index holds.
+// readable by root and the helper's group (sshd runs the helper as nobody) and holds only the identities of the
+// verified requesters, the same kind of facts the policy index holds.
 type TunnelFile struct {
 	Version int `json:"version"`
 	// PID is the hsulabd process that wrote the table. The helper refuses a table whose process has
@@ -77,8 +77,8 @@ type TunnelTable struct {
 	instance string
 	log      *slog.Logger
 	now      func() time.Time
-	// publish writes the table file (writeIfChanged). A test replaces it to make writes fail.
-	publish func(path string, data []byte, mode os.FileMode) (bool, error)
+	// publish writes the table file (writeHelperFile). A test replaces it to make writes fail.
+	publish func(path string, data []byte) (bool, error)
 
 	mu     sync.Mutex
 	active bool
@@ -99,7 +99,7 @@ func NewTunnelTable(path string, log *slog.Logger) (*TunnelTable, error) {
 	start, _ := procStart(os.Getpid())
 	return &TunnelTable{
 		path: path, pid: os.Getpid(), pidStart: start, instance: hex.EncodeToString(b[:]), log: log,
-		now: time.Now, publish: writeIfChanged, open: map[netip.AddrPort]TunnelEntry{},
+		now: time.Now, publish: writeHelperFile, open: map[netip.AddrPort]TunnelEntry{},
 	}, nil
 }
 
@@ -187,10 +187,8 @@ func (t *TunnelTable) writeLocked() error {
 		return err
 	}
 	data = append(data, '\n')
-	// 0644 on purpose: sshd runs the principals helper as an unprivileged user (AuthorizedPrincipalsCommandUser), which
-	// must read the table. The entries hold only opaque IDs (user, grant, key IDs) and endpoints, no secret, and only
-	// hsulabd (root) writes the file. A group-restricted mode would need a dedicated group created at install; none exists.
-	_, err = t.publish(t.path, data, 0o644)
+	// Root and the helper's group only (writeHelperFile): other local accounts do not learn who is connected.
+	_, err = t.publish(t.path, data)
 	return err
 }
 

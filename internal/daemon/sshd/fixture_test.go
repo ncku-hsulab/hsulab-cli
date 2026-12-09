@@ -301,7 +301,15 @@ var fxMachineKeyID = policy.KeyIDFor(make([]byte, 32))
 // administrators and no Passkey bindings.
 type activeDir struct{}
 
-func (activeDir) Member(string) ([]string, bool, bool)  { return nil, false, true }
+func (activeDir) Member(string) ([]string, bool)        { return nil, true }
+func (activeDir) IsAdmin(string, string) bool           { return false }
+func (activeDir) ChainRootCurrent(string, string) bool  { return true }
+func (activeDir) ChainRootReplaced(string, string) bool { return false }
+func (activeDir) UserDisabled(string) bool              { return false }
+func (activeDir) Username(string) (string, bool)        { return "", false }
+func (activeDir) AdminChains() ([]policy.SignerChain, time.Time, bool) {
+	return nil, time.Time{}, false
+}
 func (activeDir) PasskeyBound(string, string) bool      { return false }
 func (activeDir) PasskeyKeyIDs(string) ([]string, bool) { return nil, true }
 func (activeDir) FreshUntil() (time.Time, bool)         { return time.Now().Add(time.Hour), true }

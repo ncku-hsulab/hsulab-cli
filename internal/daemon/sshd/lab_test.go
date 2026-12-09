@@ -10,6 +10,9 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
+// labRoot is the chain root of every administrator labDir lists.
+const labRoot = "sha256:lab-root"
+
 // labDir is a fresh directory with a fixed administrator set.
 type labDir struct {
 	admins []string
@@ -19,11 +22,24 @@ type labDir struct {
 // FreshUntil: the lab directory is fresh for an hour.
 func (d labDir) FreshUntil() (time.Time, bool) { return time.Now().Add(time.Hour), true }
 
-func (d labDir) Member(id string) ([]string, bool, bool) {
-	return nil, slices.Contains(d.admins, id), true
+func (d labDir) Member(string) ([]string, bool) { return nil, true }
+
+// IsAdmin: a listed administrator through any root (these tests cover administrator rights, not chain binding).
+func (d labDir) IsAdmin(id, _ string) bool { return !d.until.IsZero() && slices.Contains(d.admins, id) }
+
+// AdminChains lists the administrators with labRoot as their chain root.
+func (d labDir) AdminChains() ([]policy.SignerChain, time.Time, bool) {
+	var out []policy.SignerChain
+	for _, id := range d.admins {
+		out = append(out, policy.SignerChain{UserID: id, RootKeyID: labRoot})
+	}
+	return out, d.until, !d.until.IsZero()
 }
 
-func (d labDir) Admins() ([]string, time.Time, bool) { return d.admins, d.until, !d.until.IsZero() }
+func (labDir) ChainRootCurrent(string, string) bool  { return true }
+func (labDir) ChainRootReplaced(string, string) bool { return false }
+func (labDir) UserDisabled(string) bool              { return false }
+func (labDir) Username(string) (string, bool)        { return "", false }
 
 // PasskeyBound trusts every root: these tests cover administrator rights, not Passkey binding (policystore does).
 func (d labDir) PasskeyBound(string, string) bool { return true }
@@ -67,10 +83,10 @@ func TestLabIndex(t *testing.T) {
 		t.Fatalf("admin entry %+v", e)
 	}
 	keyID := otherAdmin + ":admin:sha256:abc"
-	if got, _ := Decide(idx, keyID, "root", time.Now(), carrierFor(keyID, "")); !slices.Equal(got, []string{"root"}) {
+	if got, _ := Decide(idx, keyID, "root", time.Now(), carrierFor(keyID, labRoot)); !slices.Equal(got, []string{"root"}) {
 		t.Fatalf("admin root refused: %v", got)
 	}
-	if got, code := Decide(idx, keyID, "root", until.Add(time.Second), carrierFor(keyID, "")); got != nil || code != ReasonExpired {
+	if got, code := Decide(idx, keyID, "root", until.Add(time.Second), carrierFor(keyID, labRoot)); got != nil || code != ReasonExpired {
 		t.Fatalf("stale admin entry allowed: %v %s", got, code)
 	}
 	if got, _ := Decide(idx, "7f000000-0000-4000-8000-000000000001:admin:sha256:abc", "root", time.Now(), Carrier{Reason: ReasonNoTunnel}); got != nil {

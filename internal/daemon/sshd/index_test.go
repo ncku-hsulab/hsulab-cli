@@ -2,6 +2,8 @@ package sshd
 
 import (
 	"bytes"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -144,7 +146,7 @@ func TestRunPrincipalsPrintsOnlyAllowedAccounts(t *testing.T) {
 	}
 	var out, errOut bytes.Buffer
 	tunnels := filepath.Join(dir, "ssh_tunnels.json")
-	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: "11111111-1111-4111-8111-111111111111", GrantID: "g-active", RootKeyID: testRoot})
+	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: "11111111-1111-4111-8111-111111111111", GrantID: "g-active", RootKeyID: testRoot, DeviceKeyID: "sha256:aa"})
 	RunPrincipals(path, tunnels, "alice", "11111111-1111-4111-8111-111111111111:g-active:sha256:aa", clientWords, time.Now(), &out, &errOut)
 	if out.String() != "alice\n" {
 		t.Fatalf("stdout = %q", out.String())
@@ -217,5 +219,37 @@ func TestDecideRefusesTunnelFromAnotherDevice(t *testing.T) {
 	carrier.Entry.DeviceKeyID = other
 	if accounts, code := Decide(idx, keyID, "alice", now, carrier); accounts != nil || code != ReasonTunnelDeviceMismatch {
 		t.Fatalf("other device's tunnel: accounts=%v code=%s", accounts, code)
+	}
+}
+
+// The index and the tunnel table name who may log in and who is connected: other local accounts cannot read them (L1).
+func TestHelperFilesAreNotWorldReadable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode bits; the helper does not run there")
+	}
+	path := filepath.Join(t.TempDir(), "ssh_principals.json")
+	mode := func() fs.FileMode {
+		t.Helper()
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Mode().Perm()
+	}
+	if _, err := WriteIndex(path, testIndex(true)); err != nil {
+		t.Fatal(err)
+	}
+	if mode() != helperFileMode {
+		t.Fatalf("index mode %v, want %v", mode(), helperFileMode)
+	}
+	// A file an older hsulabd left world-readable is restricted even when its content does not change.
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteIndex(path, testIndex(true)); err != nil {
+		t.Fatal(err)
+	}
+	if mode() != helperFileMode {
+		t.Fatalf("unchanged index kept mode %v", mode())
 	}
 }

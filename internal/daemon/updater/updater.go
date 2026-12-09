@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/update"
@@ -30,10 +31,12 @@ var (
 	ErrVersionUnavailable = errors.New("update_version_unavailable")
 	ErrAlreadyCurrent     = errors.New("update_already_current")
 	ErrDevelopmentBuild   = errors.New("update_development_build")
+	// ErrInProgress means another update (a relay UPDATE or the automatic one) is running.
+	ErrInProgress = errors.New("update_in_progress")
 )
 
-// Updater is safe for concurrent use only through its own Mutex-less methods; callers serialize
-// Apply (the daemon runs one update at a time).
+// Updater installs one update at a time: ApplyVersion refuses with ErrInProgress while another runs, so a
+// relay UPDATE and the automatic update never replace the binary concurrently.
 type Updater struct {
 	Current string
 	HTTP    *http.Client
@@ -41,6 +44,8 @@ type Updater struct {
 	Check func(ctx context.Context, client *http.Client, current string) (*update.Plan, error)
 	Apply func(ctx context.Context, client *http.Client, plan *update.Plan) error
 	Now   func() time.Time
+
+	running atomic.Bool
 }
 
 // New returns an Updater for the running build.
@@ -64,6 +69,10 @@ func (u *Updater) ApplyVersion(ctx context.Context, version string) (Result, err
 	if u.Current == "dev" || u.Current == "" {
 		return Result{}, ErrDevelopmentBuild
 	}
+	if !u.running.CompareAndSwap(false, true) {
+		return Result{}, ErrInProgress
+	}
+	defer u.running.Store(false)
 	plan, err := u.Check(ctx, u.HTTP, u.Current)
 	if err != nil {
 		return Result{}, err

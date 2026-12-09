@@ -51,8 +51,12 @@ func TestDirectoryProofFromRelayFeedsMembership(t *testing.T) {
 	kid := policy.KeyIDFor(portalPub)
 	body, err := json.Marshal(directory.Snapshot{
 		Format: 1, Generation: 1, KeyID: kid, IssuedAt: time.Now().UTC().Format(time.RFC3339Nano),
-		Users: []directory.User{{ID: "u-admin", Status: "ACTIVE", Admin: true, Roles: []string{"r-lab"}}, {ID: "u-role", Status: "ACTIVE", Roles: []string{"r-admin"}}},
-		Roles: []directory.Role{{ID: "r-admin", Name: "admin"}, {ID: "r-lab", Name: "lab"}},
+		Users: []directory.User{
+			{ID: "u-admin", Status: "ACTIVE", Admin: true, Roles: []string{"r-lab"}, PasskeyKeyIDs: []string{"sha256:admin-root"}},
+			{ID: "u-role", Status: "ACTIVE", Roles: []string{"r-admin"}, PasskeyKeyIDs: []string{"sha256:role-root"}},
+		},
+		Roles:      []directory.Role{{ID: "r-admin", Name: "admin"}, {ID: "r-lab", Name: "lab"}},
+		ChainRoots: []directory.ChainRoot{{UserID: "u-admin", RootKeyID: "sha256:admin-root"}, {UserID: "u-role", RootKeyID: "sha256:role-root"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -117,11 +121,11 @@ func TestDirectoryProofFromRelayFeedsMembership(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if _, admin, ok := cache.Member("u-admin"); !ok || !admin {
-		t.Fatalf("admin indicator not honored (ok=%v admin=%v)", ok, admin)
+	if _, ok := cache.Member("u-admin"); !ok || !cache.IsAdmin("u-admin", "sha256:admin-root") {
+		t.Fatalf("admin indicator not honored (member=%v)", ok)
 	}
-	if _, admin, ok := cache.Member("u-role"); !ok || admin {
-		t.Fatalf("role named admin granted administrator status (ok=%v admin=%v)", ok, admin)
+	if _, ok := cache.Member("u-role"); !ok || cache.IsAdmin("u-role", "sha256:role-root") {
+		t.Fatalf("role named admin granted administrator status (member=%v)", ok)
 	}
 }
 

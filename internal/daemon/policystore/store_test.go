@@ -311,6 +311,8 @@ func TestAuthorizeDecisions(t *testing.T) {
 		{"owner forwards any port when allowed", Requester{Owner: true}, KindForward, Target{Service: "db", Port: 9999}, false},
 		{"owner pseudo-grant on a published port", Requester{Owner: true}, KindForward, Target{Service: "db", Port: 5432, GrantID: GrantOwner}, true},
 		{"owner pseudo-grant for a non-owner", who, KindForward, Target{Service: "db", Port: 5432, GrantID: GrantOwner}, false},
+		{"machine key with its owner's grant", Requester{UserID: user, RootKeyID: testRoot, Machine: true}, KindForward, Target{Service: "db", Port: 5432, GrantID: g1ID}, false},
+		{"machine key keeps the owner pseudo-grant", Requester{Owner: true, Machine: true}, KindForward, Target{Service: "db", Port: 5432, GrantID: GrantOwner}, true},
 	}
 	for _, c := range cases {
 		got := st.Authorize(now, c.req, c.kind, c.tgt)

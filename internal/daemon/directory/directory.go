@@ -494,26 +494,24 @@ func (c *Cache) UserDisabled(userID string) bool {
 	return u != nil && u.Status != "ACTIVE"
 }
 
-// Member returns the role IDs of an ACTIVE user and whether that user is an administrator. It
-// returns ok false when no fresh snapshot exists or the user is absent or not active.
-func (c *Cache) Member(userID string) (roles []string, admin bool, ok bool) {
+// Member returns the role IDs of an ACTIVE user. It returns ok false when no fresh snapshot exists or the user is
+// absent or not active. Administrator status is IsAdmin, which also binds the chain root.
+func (c *Cache) Member(userID string) (roles []string, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.have || c.now().Sub(c.at) > CacheTTL {
-		return nil, false, false
+		return nil, false
 	}
 	for _, u := range c.snap.Users {
 		if u.ID != userID {
 			continue
 		}
 		if u.Status != "ACTIVE" {
-			return nil, false, false
+			return nil, false
 		}
-		// Admin is the directory flag of an ACTIVE account that is not automation. IsAdmin is the full rule: it also
-		// binds the chain root.
-		return append([]string(nil), u.Roles...), u.Admin && !u.Automation, true
+		return append([]string(nil), u.Roles...), true
 	}
-	return nil, false, false
+	return nil, false
 }
 
 // Admins returns the IDs of the administrators of a fresh snapshot (AdminChains) and when that list stops being
@@ -550,26 +548,33 @@ func (c *Cache) PasskeyBound(userID, rootKeyID string) bool {
 		return false
 	}
 	ids, fresh := c.PasskeyKeyIDs(userID)
-	return fresh && slices.Contains(ids, rootKeyID) && c.ChainRootAllowed(userID, rootKeyID)
+	return fresh && slices.Contains(ids, rootKeyID) && c.ChainRootCurrent(userID, rootKeyID)
 }
 
-// ChainRootAllowed reports whether a chain of userID whose root is rootKeyID may grant anything, by the latest
-// verified snapshot (its chainRoots). When the snapshot names a root for the user, only that root is allowed: a
-// reset that replaced the root leaves the old chain with nothing. When it names none, the answer is yes (the rule
-// before the list existed). Without any snapshot it is yes too; the other checks then fail closed.
-func (c *Cache) ChainRootAllowed(userID, rootKeyID string) bool {
+// ChainRootCurrent reports whether rootKeyID is userID's current chain root in a fresh snapshot (its chainRoots).
+// Everything the directory grants (user grants, roles, administrator status, target anchors) needs it, so it fails
+// closed: no fresh snapshot, or a user the snapshot does not list, is a no.
+func (c *Cache) ChainRootCurrent(userID, rootKeyID string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.chainRootAllowedLocked(userID, rootKeyID)
-}
-
-// chainRootAllowedLocked is ChainRootAllowed for a caller that holds c.mu.
-func (c *Cache) chainRootAllowedLocked(userID, rootKeyID string) bool {
-	if !c.have {
-		return true
+	if !c.freshLocked() || rootKeyID == "" {
+		return false
 	}
 	root, ok := c.chainRootLocked(userID)
-	return !ok || root == rootKeyID
+	return ok && root == rootKeyID
+}
+
+// ChainRootReplaced reports whether the latest verified snapshot, fresh or stale, lists another chain root for
+// userID: a chain reset left rootKeyID behind. The owner's own chain is pinned by the signed policy and works without
+// the directory; this is the one directory fact that takes it away.
+func (c *Cache) ChainRootReplaced(userID, rootKeyID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have {
+		return false
+	}
+	root, ok := c.chainRootLocked(userID)
+	return ok && root != rootKeyID
 }
 
 // chainRootLocked returns the current chain root the held snapshot lists for userID. The caller holds c.mu.

@@ -34,7 +34,7 @@ func preflightFor(t *testing.T, r Remote, local Local, fix bool) Preflight {
 	t.Helper()
 	dir := t.TempDir()
 	return Preflight{
-		Remote: r, Keys: Keys{Dir: dir}, KnownHosts: dir + "/known_hosts", PortalOrigin: portal,
+		Remote: r, Keys: Keys{Device: testDeviceKey, Dir: dir}, KnownHosts: dir + "/known_hosts", PortalOrigin: portal,
 		Local: local, Now: time.Now, Fix: fix,
 	}
 }
@@ -57,7 +57,8 @@ func TestPreflightReadyMachineGetsKeysAndCertificate(t *testing.T) {
 	r := &fakeRemote{machine: m, hostKeys: doc}
 	pf := preflightFor(t, r, Local{DaemonUp: true}, true)
 	rep, _ := pf.Run(context.Background(), gpu1, "alice")
-	if !rep.Ready || rep.Route != RouteDaemon || rep.Login != "alice" {
+	// The certificate is bound to this computer's device key, so its own tunnel carries the login.
+	if !rep.Ready || rep.Route != RouteDirect || rep.Login != "alice" {
 		t.Fatalf("report = %+v", rep)
 	}
 	if c := checkNamed(rep, "host_keys"); c.State != StateFixed || !pinned(pf.KnownHosts, gpu1) {
@@ -196,16 +197,21 @@ func TestPreflightRoutes(t *testing.T) {
 	m, doc := reachable(t)
 	r := &fakeRemote{machine: m, hostKeys: doc}
 	for _, tc := range []struct {
-		local Local
-		want  string
+		local  Local
+		device string
+		want   string
 	}{
-		{Local{MachineID: machineID, DaemonUp: true, SSHD: sshdUp}, RouteLocal},
-		{Local{MachineID: "another", DaemonUp: true}, RouteDaemon},
-		{Local{}, RouteDirect},
+		{Local{MachineID: machineID, DaemonUp: true, SSHD: sshdUp}, testDeviceKey, RouteLocal},
+		{Local{MachineID: "another", DaemonUp: true}, testDeviceKey, RouteDirect},
+		{Local{MachineID: "another", DaemonUp: true}, "", RouteDaemon},
+		{Local{}, testDeviceKey, RouteDirect},
+		{Local{}, "", RouteDirect},
 	} {
-		rep, _ := preflightFor(t, r, tc.local, false).Run(context.Background(), gpu1, "")
+		pf := preflightFor(t, r, tc.local, false)
+		pf.Keys.Device = tc.device
+		rep, _ := pf.Run(context.Background(), gpu1, "")
 		if rep.Route != tc.want {
-			t.Errorf("local %+v: route %q, want %q", tc.local, rep.Route, tc.want)
+			t.Errorf("local %+v device %q: route %q, want %q", tc.local, tc.device, rep.Route, tc.want)
 		}
 	}
 	// This computer being offline for Connect does not stop a login to itself.
@@ -370,10 +376,13 @@ type closeBuffer struct{ bytes.Buffer }
 
 func (c *closeBuffer) Close() error { return nil }
 
+// testDeviceKey is the key ID of testDevice.
+const testDeviceKey = "sha256:test"
+
 // testDevice is a device identity that is never dialed.
 type testDevice struct{}
 
-func (testDevice) KeyID() string                            { return "sha256:test" }
+func (testDevice) KeyID() string                            { return testDeviceKey }
 func (testDevice) Noise() noise.Keypair                     { return noise.Keypair{} }
 func (testDevice) TLSConfig(time.Time) (*tls.Config, error) { return &tls.Config{}, nil }
 

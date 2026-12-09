@@ -22,6 +22,9 @@ const RenewBefore = 30 * time.Minute
 // Keys are the user's SSH key and certificate under the managed directory (~/.config/hsulab/ssh).
 type Keys struct {
 	Dir string
+	// Device is this computer's device key ID ("" without one). Certificates are bound to it: Connect names it in the
+	// key ID, and the machine accepts the certificate only through a tunnel this device opened.
+	Device string
 }
 
 // PrivatePath is the user's private key. It is kept there for the managed config to read.
@@ -97,8 +100,8 @@ func validBefore(c *ssh.Certificate) time.Time {
 	return time.Unix(int64(c.ValidBefore), 0)
 }
 
-// StoredCert returns the parsed certificate for host when it exists, belongs to the stored key and is
-// valid at now; otherwise nil.
+// StoredCert returns the parsed certificate for host when it exists, belongs to the stored key and to this
+// device (its key ID ends in Device), and is valid at now; otherwise nil.
 func (k Keys) StoredCert(host string, now time.Time) *ssh.Certificate {
 	data, err := os.ReadFile(k.CertPathFor(host))
 	if err != nil {
@@ -109,7 +112,7 @@ func (k Keys) StoredCert(host string, now time.Time) *ssh.Certificate {
 		return nil
 	}
 	cert, ok := pub.(*ssh.Certificate)
-	if !ok || !now.Before(validBefore(cert)) {
+	if !ok || !now.Before(validBefore(cert)) || k.Device == "" || !strings.HasSuffix(cert.KeyId, ":"+k.Device) {
 		return nil
 	}
 	priv, have, err := k.Load()
@@ -146,6 +149,9 @@ func (r CertResult) Usable() bool { return r.Outcome == OutcomeKept || r.Outcome
 
 // codePortalCertOff is the reason when the signed policy (or a reduction) turns certificate login off.
 const codePortalCertOff = "portal_cert_off"
+
+// codeDeviceNotReady is the reason when this computer has no device key to bind a certificate to.
+const codeDeviceNotReady = "device_not_ready"
 
 // Ensure gets or renews the certificate for host. It resolves the machine first; EnsureFor takes one
 // already resolved.
@@ -195,6 +201,10 @@ func EnsureFor(ctx context.Context, r Remote, keys Keys, m Machine, host string,
 	if !m.PortalCertOn() {
 		return CertResult{Outcome: OutcomeNotOffered, Code: codePortalCertOff}, nil
 	}
+	// A certificate is bound to the device whose tunnel carries it: without a device key there is none to bind.
+	if keys.Device == "" {
+		return CertResult{Outcome: OutcomeNotOffered, Code: codeDeviceNotReady}, nil
+	}
 	priv, have, err := keys.Load()
 	if err != nil {
 		return CertResult{}, err
@@ -209,7 +219,7 @@ func EnsureFor(ctx context.Context, r Remote, keys Keys, m Machine, host string,
 	if err != nil {
 		return CertResult{}, err
 	}
-	cert, err := r.SignCert(ctx, m.ID, string(ssh.MarshalAuthorizedKey(pub)))
+	cert, err := r.SignCert(ctx, m.ID, string(ssh.MarshalAuthorizedKey(pub)), keys.Device)
 	if err != nil {
 		return refusedCert(err)
 	}

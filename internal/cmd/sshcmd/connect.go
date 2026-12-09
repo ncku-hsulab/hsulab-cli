@@ -165,7 +165,7 @@ func (r connectRemote) HostKeys(ctx context.Context, machineID string) ([]byte, 
 }
 
 // SignCert implements Remote.
-func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey string) (Certificate, error) {
+func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey, deviceKeyID string) (Certificate, error) {
 	api, err := r.client()
 	if err != nil {
 		return Certificate{}, err
@@ -174,7 +174,11 @@ func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey string
 	if err != nil {
 		return Certificate{}, err
 	}
-	res, err := api.CreateSshCertificateWithResponse(ctx, connectapi.SshCertificateRequest{MachineId: id, PublicKey: strings.TrimSpace(publicKey)})
+	device, err := r.deviceRow(ctx, api, deviceKeyID)
+	if err != nil {
+		return Certificate{}, err
+	}
+	res, err := api.CreateSshCertificateWithResponse(ctx, connectapi.SshCertificateRequest{MachineId: id, PublicKey: strings.TrimSpace(publicKey), DeviceKeyId: &device})
 	if err != nil {
 		return Certificate{}, err
 	}
@@ -182,6 +186,24 @@ func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey string
 		return Certificate{}, apiRefusal(res.StatusCode(), res.Body)
 	}
 	return Certificate{Line: res.JSON200.Certificate, ValidBefore: res.JSON200.ValidBefore, Principals: res.JSON200.Principals}, nil
+}
+
+// deviceRow finds the Connect row ID of the active device key keyID, which POST /ssh/certificates names.
+func (r connectRemote) deviceRow(ctx context.Context, api *connectapi.ClientWithResponses, keyID string) (uuid.UUID, error) {
+	res, err := api.ListDeviceKeysWithResponse(ctx)
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	if res.JSON200 == nil {
+		return uuid.UUID{}, apiRefusal(res.StatusCode(), res.Body)
+	}
+	for _, k := range res.JSON200.Items {
+		raw, err := policy.DecodeBase64URL(k.PublicKey)
+		if err == nil && k.RevokedAt == nil && policy.KeyIDFor(raw) == keyID {
+			return k.Id, nil
+		}
+	}
+	return uuid.UUID{}, &Refusal{Status: http.StatusUnprocessableEntity, Code: codeDeviceNotReady}
 }
 
 // Chain implements Remote: the device-link envelopes from the chain root to the device key keyID,

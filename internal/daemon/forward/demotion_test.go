@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
@@ -28,7 +30,18 @@ type passkeyDir struct {
 	passkey string
 }
 
-func (d passkeyDir) Member(string) ([]string, bool, bool) { return nil, d.admin, true }
+func (d passkeyDir) Member(string) ([]string, bool) { return nil, true }
+
+func (d passkeyDir) IsAdmin(_ string, root string) bool { return d.admin && root == d.passkey }
+
+func (passkeyDir) AdminChains() ([]policy.SignerChain, time.Time, bool) {
+	return nil, time.Time{}, false
+}
+func (passkeyDir) ChainRootCurrent(string, string) bool  { return true }
+func (passkeyDir) ChainRootReplaced(string, string) bool { return false }
+func (passkeyDir) UserDisabled(string) bool              { return false }
+func (passkeyDir) FreshUntil() (time.Time, bool)         { return time.Now().Add(time.Hour), true }
+func (passkeyDir) Username(string) (string, bool)        { return "", false }
 
 func (d passkeyDir) PasskeyBound(_ string, root string) bool { return root == d.passkey }
 

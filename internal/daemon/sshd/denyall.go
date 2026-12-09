@@ -16,6 +16,6 @@ func WriteDenyAll(p Paths, machineID string) error {
 	if err != nil {
 		return errors.New("tunnel table: " + err.Error())
 	}
-	_, err = writeIfChanged(p.Tunnels(), append(empty, '\n'), 0o644)
+	_, err = writeHelperFile(p.Tunnels(), append(empty, '\n'))
 	return err
 }

@@ -98,11 +98,14 @@ func (p Preflight) Run(ctx context.Context, host, login string) (rep MachineRepo
 		add(resolveFailure(name, err))
 		return rep, Machine{}
 	}
+	// A Portal certificate works only through a tunnel of the device it is bound to, and hsulabd's machine key gets
+	// no grants: with a device key this computer opens its own tunnel. hsulabd carries the logins of a computer that
+	// has none (the person's own keys, on machines they own or administer).
 	self := p.Local.MachineID != "" && p.Local.MachineID == m.ID
 	switch {
 	case self:
 		rep.Route = RouteLocal
-	case p.Local.DaemonUp:
+	case p.Keys.Device == "" && p.Local.DaemonUp:
 		rep.Route = RouteDaemon
 	default:
 		rep.Route = RouteDirect

@@ -20,7 +20,13 @@ type fakeDir struct {
 	userID, username string
 }
 
-func (d fakeDir) Member(id string) ([]string, bool, bool) { return nil, false, id == d.userID }
+func (d fakeDir) Member(id string) ([]string, bool) { return nil, id == d.userID }
+
+func (fakeDir) IsAdmin(string, string) bool                          { return false }
+func (fakeDir) AdminChains() ([]policy.SignerChain, time.Time, bool) { return nil, time.Time{}, false }
+func (fakeDir) ChainRootCurrent(string, string) bool                 { return true }
+func (fakeDir) ChainRootReplaced(string, string) bool                { return false }
+func (fakeDir) UserDisabled(string) bool                             { return false }
 
 // FreshUntil: the same-name test directory is fresh for an hour.
 func (d fakeDir) FreshUntil() (time.Time, bool) { return time.Now().Add(time.Hour), true }

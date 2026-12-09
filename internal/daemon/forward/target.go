@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"strconv"
 	"sync"
@@ -55,8 +56,9 @@ func (s *splice) kill() {
 // the requester's chain proof, run the Noise responder, and inside the handshake (before the
 // responder answers) prove the requester from its chain, check it against the header and the
 // policy for the exact grant; then dial the loopback service and splice. A refusal at any step
-// closes the stream without data. A browser terminal's v2 proof opens SSH only (PROTOCOL.md 12.8).
-func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
+// closes the stream without data. A browser terminal's v2 proof opens SSH only (PROTOCOL.md 12.8). ready is
+// called once the stream is authenticated, which returns its pre-handshake slot (serveLimited).
+func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready func()) {
 	_ = st.SetDeadline(time.Now().Add(headerDeadline))
 	hdr, err := clientstream.ReadHeader(st)
 	if err != nil || (hdr.GetKind() != controlv1.StreamHeader_KIND_FORWARD && hdr.GetKind() != controlv1.StreamHeader_KIND_SSH && hdr.GetKind() != controlv1.StreamHeader_KIND_HTTP_ROUTE) {
@@ -64,7 +66,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 		return
 	}
 	if hdr.GetKind() == controlv1.StreamHeader_KIND_HTTP_ROUTE {
-		m.serveHTTPRoute(ctx, st, hdr)
+		m.serveHTTPRoute(ctx, st, hdr, ready)
 		return
 	}
 	proof, err := clientstream.ReadRequesterProof(st)
@@ -73,7 +75,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 		return
 	}
 	if proof.Terminal != nil && hdr.GetKind() != controlv1.StreamHeader_KIND_SSH {
-		m.cfg.Log.Info("terminal key refused", "kind", hdr.GetKind().String(), "reason", "terminal_ssh_only")
+		m.refused(slog.LevelInfo, "terminal key refused", "kind", hdr.GetKind().String(), "reason", "terminal_ssh_only")
 		_ = st.Close()
 		return
 	}
@@ -83,7 +85,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 		return
 	}
 	if hdr.GetKind() == controlv1.StreamHeader_KIND_SSH {
-		m.serveSSH(ctx, st, hdr, proof, prologue)
+		m.serveSSH(ctx, st, hdr, proof, prologue, ready)
 		return
 	}
 	target := policystore.Target{Service: hdr.GetService(), Port: int(hdr.GetPort()), GrantID: hdr.GetGrantId()}
@@ -106,11 +108,12 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 	}
 	conn, err := noise.Respond(ctx, st, m.self().Noise, prologue, authorize)
 	if err != nil {
-		m.cfg.Log.Info("forward rejected", "service", target.Service, "port", target.Port, "reason", rejectReason(err))
+		m.refused(slog.LevelInfo, "forward rejected", "service", target.Service, "port", target.Port, "reason", rejectReason(err))
 		_ = st.Close()
 		return
 	}
 	_ = conn.SetDeadline(time.Time{})
+	ready()
 
 	local, err := m.dialFn(ctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(target.Port)))
 	if err != nil {

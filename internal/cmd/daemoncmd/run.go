@@ -173,6 +173,8 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		MachineID:  func() string { return settings.Get().MachineID },
 		// A daemon-originated forward presents the machine's MACHINE link (genesis MachineProof):
 		// the device is the machine key, and the requester is the owner.
+		// A mount carries the owner's access: only the owner's account and root may use it (H3).
+		LocalUserAllowed: func(uid int) bool { return uid == 0 || uid == settings.Get().OwnerUID },
 		SelfFunc: func() forward.Self {
 			cur := settings.Get()
 			return forward.Self{UserID: cur.OwnerUserID, DeviceKeyID: ident.KeyID(), Noise: noiseKey, Proof: cur.MachineProof}

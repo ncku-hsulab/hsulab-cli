@@ -86,3 +86,33 @@ func TestDueRules(t *testing.T) {
 		}
 	}
 }
+
+// One update at a time: a second ApplyVersion while the first installs is refused, and works again afterwards.
+func TestConcurrentUpdateRefused(t *testing.T) {
+	applied := 0
+	u := fakeUpdater("v1.2.0", true, nil, &applied)
+	started, release := make(chan struct{}), make(chan struct{})
+	apply := u.Apply
+	u.Apply = func(ctx context.Context, c *http.Client, p *update.Plan) error {
+		close(started)
+		<-release
+		return apply(ctx, c, p)
+	}
+	done := make(chan error)
+	go func() {
+		_, err := u.ApplyVersion(context.Background(), "v1.2.0")
+		done <- err
+	}()
+	<-started
+	if _, err := u.ApplyVersion(context.Background(), "v1.2.0"); !errors.Is(err, ErrInProgress) {
+		t.Fatalf("second update: err = %v, want ErrInProgress", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	u.Apply = apply
+	if _, err := u.ApplyVersion(context.Background(), "v1.2.0"); err != nil || applied != 2 {
+		t.Fatalf("update after the first ended: err=%v applied=%d", err, applied)
+	}
+}

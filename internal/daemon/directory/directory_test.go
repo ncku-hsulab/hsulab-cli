@@ -41,8 +41,12 @@ func snapshotBody(t *testing.T, kid string, gen uint64, status string) string {
 	t.Helper()
 	snap := Snapshot{
 		Format: 1, Generation: gen, KeyID: kid, IssuedAt: issuedNow(),
-		Users: []User{{ID: "u1", Status: status, Admin: true, Roles: []string{"r-admin", "r-lab"}}, {ID: "u2", Status: "ACTIVE", Roles: []string{"r-lab"}}},
-		Roles: []Role{{ID: "r-admin", Name: "admin"}, {ID: "r-lab", Name: "lab"}},
+		Users: []User{
+			{ID: "u1", Status: status, Admin: true, Roles: []string{"r-admin", "r-lab"}, PasskeyKeyIDs: []string{"sha256:u1"}},
+			{ID: "u2", Status: "ACTIVE", Roles: []string{"r-lab"}, PasskeyKeyIDs: []string{"sha256:u2"}},
+		},
+		Roles:      []Role{{ID: "r-admin", Name: "admin"}, {ID: "r-lab", Name: "lab"}},
+		ChainRoots: []ChainRoot{{UserID: "u1", RootKeyID: "sha256:u1"}, {UserID: "u2", RootKeyID: "sha256:u2"}},
 	}
 	data, err := json.Marshal(snap)
 	if err != nil {
@@ -65,14 +69,17 @@ func TestVerifiedSnapshotDrivesRolesAndAdmin(t *testing.T) {
 	if err := c.Put(snap); err != nil {
 		t.Fatal(err)
 	}
-	roles, admin, ok := c.Member("u1")
-	if !ok || !admin || len(roles) != 2 {
-		t.Fatalf("u1 = %v admin=%v ok=%v", roles, admin, ok)
+	roles, ok := c.Member("u1")
+	if !ok || !c.IsAdmin("u1", "sha256:u1") || len(roles) != 2 {
+		t.Fatalf("u1 = %v ok=%v", roles, ok)
 	}
-	if _, admin, ok := c.Member("u2"); !ok || admin {
+	if c.IsAdmin("u1", "sha256:self-made") {
+		t.Fatal("administrator through another root")
+	}
+	if _, ok := c.Member("u2"); !ok || c.IsAdmin("u2", "sha256:u2") {
 		t.Fatal("non-admin reported as admin")
 	}
-	if _, _, ok := c.Member("nobody"); ok {
+	if _, ok := c.Member("nobody"); ok {
 		t.Fatal("unknown user is a member")
 	}
 }
@@ -163,11 +170,11 @@ func TestSnapshotExpiresAfterCacheTTL(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock = clock.Add(CacheTTL - time.Second)
-	if _, _, ok := c.Member("u1"); !ok {
+	if _, ok := c.Member("u1"); !ok {
 		t.Fatal("fresh snapshot not used")
 	}
 	clock = clock.Add(2 * time.Second)
-	if _, _, ok := c.Member("u1"); ok {
+	if _, ok := c.Member("u1"); ok {
 		t.Fatal("stale snapshot still grants roles")
 	}
 }
@@ -175,7 +182,7 @@ func TestSnapshotExpiresAfterCacheTTL(t *testing.T) {
 // A role named "admin" grants no administrator status: only the snapshot's admin indicator does.
 func TestRoleNamedAdminIsNotAdministrator(t *testing.T) {
 	portal := newPortalKey(t)
-	body := `{"format":1,"generation":1,"keyId":"` + portal.jwk.KID + `","issuedAt":"` + issuedNow() + `","users":[{"id":"u3","status":"ACTIVE","admin":false,"roles":["r-admin"]}],"roles":[{"id":"r-admin","name":"admin"}]}`
+	body := `{"format":1,"generation":1,"keyId":"` + portal.jwk.KID + `","issuedAt":"` + issuedNow() + `","users":[{"id":"u3","status":"ACTIVE","admin":false,"roles":["r-admin"],"passkeyKeyIds":["sha256:u3"]}],"roles":[{"id":"r-admin","name":"admin"}],"chainRoots":[{"userId":"u3","rootKeyId":"sha256:u3"}]}`
 	var ks KeySet
 	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
 		t.Fatal(err)
@@ -188,8 +195,8 @@ func TestRoleNamedAdminIsNotAdministrator(t *testing.T) {
 	if err := c.Put(snap); err != nil {
 		t.Fatal(err)
 	}
-	if _, admin, ok := c.Member("u3"); !ok || admin {
-		t.Fatalf("role named admin made u3 an administrator (ok=%v admin=%v)", ok, admin)
+	if _, ok := c.Member("u3"); !ok || c.IsAdmin("u3", "sha256:u3") {
+		t.Fatalf("role named admin made u3 an administrator (member=%v)", ok)
 	}
 }
 

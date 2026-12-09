@@ -157,8 +157,9 @@ type Remote interface {
 	List(ctx context.Context) ([]MachineRef, error)
 	// HostKeys returns the signed host-keys document of a machine (canonical envelope bytes).
 	HostKeys(ctx context.Context, machineID string) ([]byte, error)
-	// SignCert asks for a certificate for publicKey (an OpenSSH line) on machineID.
-	SignCert(ctx context.Context, machineID, publicKey string) (Certificate, error)
+	// SignCert asks for a certificate for publicKey (an OpenSSH line) on machineID, bound to the device key
+	// deviceKeyID (its sha256 key ID).
+	SignCert(ctx context.Context, machineID, publicKey, deviceKeyID string) (Certificate, error)
 	// Chain returns the signed-in person's device-link proof for the CLI device key keyID, and the
 	// user ID it belongs to (PROTOCOL section 12.1, S6 requester proof).
 	Chain(ctx context.Context, keyID string) (userID string, links []policy.Envelope, err error)

@@ -49,6 +49,9 @@ type Requester struct {
 	// Root on any enrolled machine can reach the same owner's other machines (MACHINE link = owner-level).
 	// Accepted by the user on 2026-12-02.
 	Owner bool
+	// Machine is true when the requester's key is a MACHINE link (a daemon originating the stream). A machine key
+	// acts for its owner on the owner's machines only: it gets no grant (user or role) on any other machine.
+	Machine bool
 }
 
 // ServicePort returns the port the verified policy publishes for the named service. It is false when no
@@ -693,13 +696,8 @@ func (s *Store) LoginAccounts(userID, rootKeyID string, sameName bool) []string 
 	return s.loginAccounts(s.doc, userID, rootKeyID, sameName)
 }
 
-// usernames is implemented by the directory cache (directory.Cache.Username).
-type usernames interface {
-	Username(userID string) (string, bool)
-}
-
 func (s *Store) loginAccounts(doc *policy.MachinePolicy, userID, rootKeyID string, sameName bool) []string {
-	if !s.chainRootAllowedLocked(userID, rootKeyID) {
+	if s.chainRootReplacedLocked(userID, rootKeyID) {
 		return nil
 	}
 	if mapped := policy.MappedSSHAccounts(*doc, userID, rootKeyID); len(mapped) > 0 || !sameName {
@@ -712,11 +710,10 @@ func (s *Store) loginAccounts(doc *policy.MachinePolicy, userID, rootKeyID strin
 			return nil
 		}
 	}
-	names, ok := s.dir.(usernames)
-	if !ok {
+	if s.dir == nil {
 		return nil
 	}
-	username, ok := names.Username(userID)
+	username, ok := s.dir.Username(userID)
 	if !ok {
 		return nil
 	}
@@ -744,6 +741,11 @@ func (s *Store) SetSystemAccountCheck(f func(string) bool) {
 // matchGrant returns the grant with exactly this ID when it is live for req: not revoked, active
 // at now, carrying perm, bound to req's device key if it has one, and granted to req.
 func (s *Store) matchGrant(now time.Time, req Requester, perm, id string) (policy.Grant, bool) {
+	// A machine key never uses its owner's grants: a compromised machine must not reach what was shared with the
+	// person (the owner's pseudo-grant on the owner's own machines is separate).
+	if req.Machine {
+		return policy.Grant{}, false
+	}
 	for _, g := range s.doc.Grants {
 		if g.ID != id {
 			continue
@@ -779,16 +781,10 @@ func granteeMatches(g policy.Grantee, req Requester) bool {
 	return false
 }
 
-// disabledLister is the optional part of a Directory that says whether the latest verified snapshot lists a user as
-// not ACTIVE, fresh or stale (directory.Cache). A disabled user keeps no owner rights, whatever the policy pins.
-type disabledLister interface {
-	UserDisabled(userID string) bool
-}
-
-// userDisabled reports whether dir's latest verified snapshot lists userID as not ACTIVE.
+// userDisabled reports whether dir's latest verified snapshot lists userID as not ACTIVE. A disabled user keeps no
+// owner rights, whatever the policy pins.
 func userDisabled(dir Directory, userID string) bool {
-	d, ok := dir.(disabledLister)
-	return ok && d.UserDisabled(userID)
+	return dir != nil && dir.UserDisabled(userID)
 }
 
 // OwnerActive reports whether userID keeps owner rights on a personal machine: the latest verified snapshot does not
@@ -810,13 +806,9 @@ func (s *Store) grantOwnerActive(g policy.Grantee) bool {
 	if s.dir == nil {
 		return false
 	}
-	_, _, ok := s.dir.Member(g.ID)
-	return ok
-}
-
-// freshUntiler is the optional part of a Directory that says when its snapshot stops being fresh (directory.Cache).
-type freshUntiler interface {
-	FreshUntil() (time.Time, bool)
+	// The grant pins a chain root: it must be the person's current root in a fresh snapshot (fails closed).
+	_, ok := s.dir.Member(g.ID)
+	return ok && s.dir.ChainRootCurrent(g.ID, g.ChainRootKeyID)
 }
 
 // DirectoryFreshUntil returns when the held directory snapshot stops being fresh. ok is false without one. The
@@ -825,73 +817,45 @@ func (s *Store) DirectoryFreshUntil() (time.Time, bool) {
 	s.mu.Lock()
 	dir := s.dir
 	s.mu.Unlock()
-	fu, ok := dir.(freshUntiler)
-	if !ok {
+	if dir == nil {
 		return time.Time{}, false
 	}
-	return fu.FreshUntil()
+	return dir.FreshUntil()
 }
 
-// Directory answers role membership and admin status from Portal's verified directory snapshot
-// (internal/daemon/directory). ok is false when no fresh snapshot covers the user, and the
-// requester then has no roles and no admin status.
+// Directory is Portal's verified directory snapshot (directory.Cache). Every answer that grants something fails
+// closed without a fresh snapshot.
 type Directory interface {
-	Member(userID string) (roles []string, admin bool, ok bool)
-	// PasskeyBound reports whether rootKeyID is a signing Passkey of userID in a fresh snapshot (PROTOCOL.md 12.1a).
-	// Roles and admin status apply to a chain only through such a root.
+	// Member returns the roles of an ACTIVE user. ok is false without a fresh snapshot or for an absent or inactive user.
+	Member(userID string) (roles []string, ok bool)
+	// PasskeyBound reports whether rootKeyID is a signing Passkey and the current chain root of userID in a fresh
+	// snapshot (PROTOCOL.md 12.1a). Roles apply to a chain only through such a root.
 	PasskeyBound(userID, rootKeyID string) bool
 	// PasskeyKeyIDs returns the signing Passkey key IDs of userID. fresh is false without a fresh snapshot.
 	PasskeyKeyIDs(userID string) (ids []string, fresh bool)
+	// ChainRootCurrent reports whether rootKeyID is userID's current chain root in a fresh snapshot.
+	ChainRootCurrent(userID, rootKeyID string) bool
+	// ChainRootReplaced reports whether the latest snapshot, fresh or stale, lists another root for userID.
+	ChainRootReplaced(userID, rootKeyID string) bool
+	// IsAdmin is the one administrator rule: an administrator of a fresh snapshot through exactly rootKeyID.
+	IsAdmin(userID, rootKeyID string) bool
+	// AdminChains lists the administrators of a fresh snapshot with their chain roots, and when the list goes stale.
+	AdminChains() (chains []policy.SignerChain, freshUntil time.Time, ok bool)
+	// UserDisabled reports whether the latest snapshot, fresh or stale, lists userID as not ACTIVE.
+	UserDisabled(userID string) bool
+	// FreshUntil returns when the held snapshot stops being fresh; ok is false without one.
+	FreshUntil() (time.Time, bool)
+	// Username returns the Portal username of an ACTIVE user from a fresh snapshot.
+	Username(userID string) (string, bool)
 }
 
 // KindLabMachine is the machine-policy kind of a lab machine.
 const KindLabMachine = "LAB"
 
-// adminLister is the optional part of a Directory that lists administrator IDs (the legacy directory).
-type adminLister interface {
-	Admins() (ids []string, freshUntil time.Time, ok bool)
-}
-
-// adminChainLister is the optional part of a Directory that lists each administrator with the chain it must log in
-// through (directory.Cache).
-type adminChainLister interface {
-	AdminChains() (chains []policy.SignerChain, freshUntil time.Time, ok bool)
-}
-
-// adminRuler is the optional part of a Directory that decides administrator status for one chain (directory.Cache).
-type adminRuler interface {
-	IsAdmin(userID, rootKeyID string) bool
-}
-
-// chainRooter is the optional part of a Directory that knows each user's current chain root (the snapshot's
-// chainRoots, directory.Cache.ChainRootAllowed). A chain whose root is not the current one grants nothing.
-type chainRooter interface {
-	ChainRootAllowed(userID, rootKeyID string) bool
-}
-
-// chainRootAllowedLocked reports whether the chain userID / rootKeyID may grant anything now. The caller holds s.mu.
-func (s *Store) chainRootAllowedLocked(userID, rootKeyID string) bool {
-	if c, ok := s.dir.(chainRooter); ok {
-		return c.ChainRootAllowed(userID, rootKeyID)
-	}
-	return true
-}
-
-// adminRule is the one administrator rule. A Directory that knows the rule answers it. Otherwise (test doubles and
-// older directories) an administrator is an ID the directory lists, through a Passkey the chain root is bound to.
-func adminRule(dir Directory, userID, rootKeyID string) bool {
-	if r, ok := dir.(adminRuler); ok {
-		return r.IsAdmin(userID, rootKeyID)
-	}
-	if !dir.PasskeyBound(userID, rootKeyID) {
-		return false
-	}
-	if al, ok := dir.(adminLister); ok {
-		ids, _, fresh := al.Admins()
-		return fresh && slices.Contains(ids, userID)
-	}
-	_, admin, ok := dir.Member(userID)
-	return ok && admin
+// chainRootReplacedLocked reports whether the directory replaced the chain userID / rootKeyID (a reset). Such a chain
+// proves no identity, the owner's included. The caller holds s.mu.
+func (s *Store) chainRootReplacedLocked(userID, rootKeyID string) bool {
+	return s.dir != nil && s.dir.ChainRootReplaced(userID, rootKeyID)
 }
 
 // Admins returns the current administrators, each with the chain it must log in through, from a fresh directory
@@ -902,30 +866,18 @@ func (s *Store) Admins() ([]policy.SignerChain, time.Time) {
 	dir := s.dir
 	revoked := maps.Clone(s.state.RevokedKeys)
 	s.mu.Unlock()
-	if ac, ok := dir.(adminChainLister); ok {
-		chains, until, ok := ac.AdminChains()
-		if !ok {
-			return nil, time.Time{}
-		}
-		// A revoked chain root loses the administrator rule at once (H-8).
-		return slices.DeleteFunc(chains, func(sc policy.SignerChain) bool {
-			_, bad := revoked[sc.RootKeyID]
-			return bad
-		}), until
+	if dir == nil {
+		return nil, time.Time{}
 	}
-	al, ok := dir.(adminLister)
+	chains, until, ok := dir.AdminChains()
 	if !ok {
 		return nil, time.Time{}
 	}
-	ids, until, ok := al.Admins()
-	if !ok {
-		return nil, time.Time{}
-	}
-	chains := make([]policy.SignerChain, 0, len(ids))
-	for _, id := range ids {
-		chains = append(chains, policy.SignerChain{UserID: id})
-	}
-	return chains, until
+	// A revoked chain root loses the administrator rule at once (H-8).
+	return slices.DeleteFunc(chains, func(sc policy.SignerChain) bool {
+		_, bad := revoked[sc.RootKeyID]
+		return bad
+	}), until
 }
 
 // IsAdmin reports whether the chain userID / rootKeyID is an administrator now (isAdminLocked).
@@ -935,7 +887,7 @@ func (s *Store) IsAdmin(userID, rootKeyID string) bool {
 	return s.isAdminLocked(userID, rootKeyID)
 }
 
-// isAdminLocked is the administrator rule of adminRule for a chain whose root this daemon has not revoked: a revoked
+// isAdminLocked is the directory's administrator rule for a chain whose root this daemon has not revoked: a revoked
 // chain root loses the administrator rule at once (H-8). The caller holds s.mu.
 func (s *Store) isAdminLocked(userID, rootKeyID string) bool {
 	if s.dir == nil {
@@ -944,7 +896,7 @@ func (s *Store) isAdminLocked(userID, rootKeyID string) bool {
 	if _, revoked := s.state.RevokedKeys[rootKeyID]; revoked {
 		return false
 	}
-	return adminRule(s.dir, userID, rootKeyID)
+	return s.dir.IsAdmin(userID, rootKeyID)
 }
 
 // ConflictHead is the head recorded for a device key that verified revocations name with two different heads at one chain
@@ -1052,7 +1004,9 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	if err != nil || !bytes.Equal(pinned, noiseStatic) {
 		return Requester{}, errors.New("device noise key does not match the handshake")
 	}
-	return s.requesterLocked(chain.UserID, last.NewKey.KeyID, chain.Keys[0].ID), nil
+	req := s.requesterLocked(chain.UserID, last.NewKey.KeyID, chain.Keys[0].ID)
+	req.Machine = last.Kind == policy.KindMachine
+	return req, nil
 }
 
 // VerifyTerminalRequester proves a browser terminal from a v2 requester proof (PROTOCOL.md 12.8, "Requester
@@ -1210,9 +1164,11 @@ func (s *Store) Refresh(req Requester) Requester {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.doc == nil {
-		return Requester{UserID: req.UserID, DeviceKeyID: req.DeviceKeyID, RootKeyID: req.RootKeyID}
+		return Requester{UserID: req.UserID, DeviceKeyID: req.DeviceKeyID, RootKeyID: req.RootKeyID, Machine: req.Machine}
 	}
-	return s.requesterLocked(req.UserID, req.DeviceKeyID, req.RootKeyID)
+	out := s.requesterLocked(req.UserID, req.DeviceKeyID, req.RootKeyID)
+	out.Machine = req.Machine
+	return out
 }
 
 // requesterLocked is the requester for a device (or terminal key) of the chain that userID's root pins: Owner
@@ -1222,7 +1178,7 @@ func (s *Store) Refresh(req Requester) Requester {
 func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 	// A chain whose root the directory no longer lists for the user (a reset) proves no identity: it has no owner,
 	// role, administrator or grant rights, and a live stream from it is closed by the recheck.
-	if !s.chainRootAllowedLocked(userID, root) {
+	if s.chainRootReplacedLocked(userID, root) {
 		return Requester{DeviceKeyID: deviceKeyID}
 	}
 	owner := false
@@ -1237,7 +1193,7 @@ func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 	}
 	req := Requester{UserID: userID, DeviceKeyID: deviceKeyID, RootKeyID: root, Owner: owner}
 	if s.dir != nil && s.dir.PasskeyBound(req.UserID, root) {
-		if roles, _, ok := s.dir.Member(req.UserID); ok {
+		if roles, ok := s.dir.Member(req.UserID); ok {
 			req.Roles = roles
 		}
 	}
@@ -1310,7 +1266,7 @@ func (s *Store) anchorTargetLocked(g policy.MachinePolicy) error {
 	lab := g.Kind == KindLabMachine
 	for _, sc := range g.Signers {
 		if sc.UserID == g.OwnerUserID {
-			if ids, fresh := s.dir.PasskeyKeyIDs(sc.UserID); fresh && slices.Contains(ids, sc.RootKeyID) && s.chainRootAllowedLocked(sc.UserID, sc.RootKeyID) {
+			if ids, fresh := s.dir.PasskeyKeyIDs(sc.UserID); fresh && slices.Contains(ids, sc.RootKeyID) && s.dir.ChainRootCurrent(sc.UserID, sc.RootKeyID) {
 				return nil
 			}
 		}

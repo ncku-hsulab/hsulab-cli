@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/updater"
@@ -96,6 +97,10 @@ func (r Remover) Run(ctx context.Context) (Report, error) {
 	return rep, nil
 }
 
+// maxConcurrentCommands bounds the commands that run at once. The relay sends one at a time; more are
+// refused with command_busy instead of piling up goroutines.
+const maxConcurrentCommands = 4
+
 // Dispatcher runs commands. Restart and Remove hooks are supplied by the daemon.
 type Dispatcher struct {
 	Updater *updater.Updater
@@ -104,11 +109,19 @@ type Dispatcher struct {
 	Remover Remover
 	// Shutdown is called after a successful REMOVE so the daemon stops reconnecting.
 	Shutdown func()
+
+	running atomic.Int32
 }
 
 // Handle executes one command and reports its result.
 func (d *Dispatcher) Handle(ctx context.Context, c Command) Result {
 	res := Result{ID: c.ID}
+	if d.running.Add(1) > maxConcurrentCommands {
+		d.running.Add(-1)
+		res.ErrorCode = "command_busy"
+		return res
+	}
+	defer d.running.Add(-1)
 	switch c.Kind {
 	case KindRestart:
 		if d.Restart == nil {
@@ -159,6 +172,8 @@ func updateErrorCode(err error) string {
 		return "update_already_current"
 	case errors.Is(err, updater.ErrDevelopmentBuild):
 		return "update_development_build"
+	case errors.Is(err, updater.ErrInProgress):
+		return "update_in_progress"
 	}
 	return "update_failed"
 }

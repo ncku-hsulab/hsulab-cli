@@ -219,7 +219,15 @@ var fxMachineKeyID = policy.KeyIDFor(make([]byte, 32))
 // or Passkey bindings.
 type activeDirectory struct{}
 
-func (activeDirectory) Member(string) ([]string, bool, bool)  { return nil, false, true }
+func (activeDirectory) Member(string) ([]string, bool)        { return nil, true }
+func (activeDirectory) IsAdmin(string, string) bool           { return false }
+func (activeDirectory) ChainRootCurrent(string, string) bool  { return true }
+func (activeDirectory) ChainRootReplaced(string, string) bool { return false }
+func (activeDirectory) UserDisabled(string) bool              { return false }
+func (activeDirectory) Username(string) (string, bool)        { return "", false }
+func (activeDirectory) AdminChains() ([]policy.SignerChain, time.Time, bool) {
+	return nil, time.Time{}, false
+}
 func (activeDirectory) PasskeyBound(string, string) bool      { return false }
 func (activeDirectory) PasskeyKeyIDs(string) ([]string, bool) { return nil, true }
 func (activeDirectory) FreshUntil() (time.Time, bool)         { return time.Now().Add(time.Hour), true }

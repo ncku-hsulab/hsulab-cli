@@ -41,8 +41,8 @@ type ProxyDeps struct {
 
 // Proxy is the ProxyCommand: it connects stdin and stdout to the machine's sshd. It runs the preflight
 // first, so a problem is explained in one line before ssh's own "Connection closed". Then it picks the
-// route: the machine's own sshd when the target is this computer, the local hsulabd when one runs (its
-// identity is the machine's), or the relay directly with this computer's device key. Port is ssh's %p
+// route: the machine's own sshd when the target is this computer, the relay directly with this computer's
+// device key (the certificate is bound to it), or the local hsulabd on a computer without one. Port is ssh's %p
 // and must be 22.
 //
 // account is the login name ssh asks for (%r). When a Portal-certificate login names a missing

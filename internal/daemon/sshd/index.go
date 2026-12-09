@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -195,8 +197,8 @@ type Carrier struct {
 
 // Decide answers one principals query: keyID is the certificate key ID "userId:grantId:deviceKeyId"
 // and user is the login name. A login is allowed only when the index allows the certificate AND the
-// tunnel that carried it was opened by the same verified requester: the same user, the same grant
-// and, for an entry that pins a chain, the same chain root. It returns the accounts the certificate
+// tunnel that carried it was opened by the same verified requester: the same user, grant, chain root
+// and device key. The grant is this machine's: the index holds only this machine's policy. It returns the accounts the certificate
 // may use (the login name when allowed, nothing otherwise) and a stable reason code. Fail closed:
 // without a tunnel the answer is a refusal.
 func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]string, string) {
@@ -229,7 +231,7 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 			}
 		}
 		if slices.Contains(e.Accounts, user) {
-			if refusal := tunnelRefusal(e, carrier); refusal != "" {
+			if refusal := tunnelRefusal(e, deviceKeyID, carrier); refusal != "" {
 				code = refusal
 				continue
 			}
@@ -240,9 +242,10 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 	return nil, code
 }
 
-// tunnelRefusal checks the tunnel that carried the login against the index entry it would use. It
-// returns "" when the tunnel was opened by that entry's requester.
-func tunnelRefusal(e IndexEntry, c Carrier) string {
+// tunnelRefusal checks the tunnel that carried the login against the index entry it would use and the certificate's
+// device key. It returns "" when the tunnel was opened by that entry's requester, from the device the certificate
+// names: a certificate works only through its own device's tunnel.
+func tunnelRefusal(e IndexEntry, deviceKeyID string, c Carrier) string {
 	if c.Reason != "" {
 		return c.Reason
 	}
@@ -256,22 +259,57 @@ func tunnelRefusal(e IndexEntry, c Carrier) string {
 	if c.Entry.RootKeyID != e.RootKeyID {
 		return ReasonTunnelRootMismatch
 	}
-	// An entry bound to one device key (a device grant) admits only the tunnel that device carried. An entry with no
-	// device key admits any device of the chain.
-	if e.DeviceKeyID != "" && c.Entry.DeviceKeyID != e.DeviceKeyID {
+	// The certificate's key ID names the device it was issued to; the tunnel must be that device's. An entry bound to
+	// one device key (a device grant) is checked against the same key by Decide.
+	if c.Entry.DeviceKeyID != deviceKeyID {
 		return ReasonTunnelDeviceMismatch
 	}
 	return ""
 }
 
-// WriteIndex stores the index atomically with mode 0644 (readable by the helper's user).
+// WriteIndex stores the index atomically, readable by root and the helper's group only (writeHelperFile).
 func WriteIndex(path string, idx Index) (bool, error) {
 	data, err := json.MarshalIndent(idx, "", "  ")
 	if err != nil {
 		return false, err
 	}
 	data = append(data, '\n')
-	return writeIfChanged(path, data, 0o644)
+	return writeHelperFile(path, data)
+}
+
+// HelperUser is the account sshd runs the principals helper as (AuthorizedPrincipalsCommandUser).
+const HelperUser = "nobody"
+
+// helperFileMode keeps the index and the tunnel table from other local accounts: they name who may log in and which
+// tunnels are open. Root writes them; the helper reads them through its primary group.
+const helperFileMode os.FileMode = 0o640
+
+// writeHelperFile writes a file the principals helper reads: mode 0640, group HelperUser's primary group. The group is
+// set before the file is renamed into place, so the helper never sees it unreadable. An unprivileged writer (tests)
+// keeps its own group.
+func writeHelperFile(path string, data []byte) (bool, error) {
+	gid := -1
+	if os.Geteuid() == 0 {
+		u, err := user.Lookup(HelperUser)
+		if err != nil {
+			return false, fmt.Errorf("principals helper user %s: %w", HelperUser, err)
+		}
+		if gid, err = strconv.Atoi(u.Gid); err != nil {
+			return false, fmt.Errorf("principals helper group %q: %w", u.Gid, err)
+		}
+	}
+	changed, err := writeOwned(path, data, helperFileMode, gid)
+	if err != nil || changed {
+		return changed, err
+	}
+	// Unchanged content: a file an older hsulabd wrote 0644 still gets the restricted mode and group.
+	if err := os.Chmod(path, helperFileMode); err != nil {
+		return false, err
+	}
+	if gid >= 0 {
+		return false, os.Chown(path, 0, gid)
+	}
+	return false, nil
 }
 
 // ReadIndex loads an index file.
@@ -293,6 +331,11 @@ func ReadIndex(path string) (Index, error) {
 // writeIfChanged writes data to path through a temporary file and a rename, and reports whether the
 // content changed. Parent directories are created with mode 0755.
 func writeIfChanged(path string, data []byte, mode os.FileMode) (bool, error) {
+	return writeOwned(path, data, mode, -1)
+}
+
+// writeOwned is writeIfChanged that also gives the file root as owner and group gid when gid is not negative.
+func writeOwned(path string, data []byte, mode os.FileMode, gid int) (bool, error) {
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
 		return false, nil
 	}
@@ -313,6 +356,11 @@ func writeIfChanged(path string, data []byte, mode os.FileMode) (bool, error) {
 	}
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
 		return false, err
+	}
+	if gid >= 0 {
+		if err := os.Chown(tmp.Name(), 0, gid); err != nil {
+			return false, err
+		}
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return false, err

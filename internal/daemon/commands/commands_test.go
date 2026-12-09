@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
@@ -73,5 +74,29 @@ func TestDispatchRestartAndUnknownCommand(t *testing.T) {
 	}
 	if res := d.Handle(context.Background(), Command{ID: "c2", Kind: "EXEC"}); res.OK || res.ErrorCode != "command_unknown" {
 		t.Fatalf("unknown command result %+v", res)
+	}
+}
+
+// Commands past maxConcurrentCommands are refused with command_busy instead of piling up.
+func TestCommandsOverTheLimitAreBusy(t *testing.T) {
+	release := make(chan struct{})
+	d := &Dispatcher{Restart: func() { <-release }}
+	results := make(chan Result, maxConcurrentCommands)
+	for i := range maxConcurrentCommands {
+		go func() {
+			results <- d.Handle(context.Background(), Command{ID: string(rune('a' + i)), Kind: KindRestart})
+		}()
+	}
+	for d.running.Load() < maxConcurrentCommands {
+		runtime.Gosched()
+	}
+	if res := d.Handle(context.Background(), Command{ID: "x", Kind: KindRestart}); res.ErrorCode != "command_busy" {
+		t.Fatalf("command over the limit = %+v", res)
+	}
+	close(release)
+	for range maxConcurrentCommands {
+		if res := <-results; !res.OK {
+			t.Fatalf("command inside the limit = %+v", res)
+		}
 	}
 }

@@ -24,7 +24,7 @@ func TestCachePasskeyBinding(t *testing.T) {
 		{ID: "u1", Status: "ACTIVE", PasskeyKeyIDs: []string{"sha256:aa"}},
 		{ID: "u2", Status: "DISABLED", PasskeyKeyIDs: []string{"sha256:bb"}},
 		{ID: "u3", Status: "ACTIVE"},
-	}}); err != nil {
+	}, ChainRoots: []ChainRoot{{UserID: "u1", RootKeyID: "sha256:aa"}, {UserID: "u2", RootKeyID: "sha256:bb"}}}); err != nil {
 		t.Fatal(err)
 	}
 

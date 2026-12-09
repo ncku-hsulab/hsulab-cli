@@ -61,7 +61,7 @@ func (f *fakeRemote) Chain(context.Context, string) (string, []policy.Envelope, 
 }
 
 // SignCert issues a real OpenSSH user certificate, so the stored file parses the way ssh reads it.
-func (f *fakeRemote) SignCert(_ context.Context, machineID, publicKey string) (Certificate, error) {
+func (f *fakeRemote) SignCert(_ context.Context, machineID, publicKey, deviceKeyID string) (Certificate, error) {
 	if f.refuse != nil {
 		return Certificate{}, f.refuse
 	}
@@ -84,7 +84,7 @@ func (f *fakeRemote) SignCert(_ context.Context, machineID, publicKey string) (C
 	}
 	now := time.Now()
 	cert := &ssh.Certificate{
-		Key: pub, CertType: ssh.UserCert, KeyId: "test", ValidPrincipals: []string{"alice"},
+		Key: pub, CertType: ssh.UserCert, KeyId: "user:owner:" + deviceKeyID, ValidPrincipals: []string{"alice"},
 		ValidAfter: uint64(now.Add(-time.Minute).Unix()), ValidBefore: uint64(now.Add(valid).Unix()),
 	}
 	if err := cert.SignCert(rand.Reader, signer); err != nil {
@@ -96,7 +96,7 @@ func (f *fakeRemote) SignCert(_ context.Context, machineID, publicKey string) (C
 
 func TestEnsureIssuesAndKeepsACertificate(t *testing.T) {
 	home := t.TempDir()
-	keys := Keys{Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
+	keys := Keys{Device: testDeviceKey, Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}}
 	now := time.Now()
 
@@ -131,7 +131,7 @@ func TestEnsureIssuesAndKeepsACertificate(t *testing.T) {
 
 func TestEnsureDoesNothingWhenNotOffered(t *testing.T) {
 	home := t.TempDir()
-	keys := Keys{Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
+	keys := Keys{Device: testDeviceKey, Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}, refuse: &Refusal{Status: 422, Code: "no_principals"}}
 	res, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
 	if err != nil || res.Outcome != OutcomeNotOffered || res.Code != "no_principals" || res.Usable() {
@@ -147,7 +147,7 @@ func TestEnsureDoesNothingWhenNotOffered(t *testing.T) {
 }
 
 func TestEnsureIgnoresHostsOutsideHsulab(t *testing.T) {
-	keys := Keys{Dir: t.TempDir()}
+	keys := Keys{Device: testDeviceKey, Dir: t.TempDir()}
 	r := &fakeRemote{}
 	res, err := Ensure(context.Background(), r, keys, "example.com", time.Now())
 	if err != nil || res.Outcome != OutcomeNotOffered || len(r.signedFor) != 0 {
@@ -159,7 +159,7 @@ func TestEnsureIgnoresHostsOutsideHsulab(t *testing.T) {
 func TestEnsureSkipsWhenPortalCertOff(t *testing.T) {
 	machineID := "00000000-0000-4000-8000-000000000001"
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: false}}
-	keys := Keys{Dir: t.TempDir()}
+	keys := Keys{Device: testDeviceKey, Dir: t.TempDir()}
 	out, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
 	if err != nil || out.Outcome != OutcomeNotOffered || out.Code != codePortalCertOff {
 		t.Fatalf("ensure = %+v, %v", out, err)
@@ -171,7 +171,7 @@ func TestEnsureSkipsWhenPortalCertOff(t *testing.T) {
 
 // A Connect rate limit is a silent fallback: no key, no certificate, no error for the terminal.
 func TestEnsureRateLimitedFallsBackSilently(t *testing.T) {
-	keys := Keys{Dir: t.TempDir()}
+	keys := Keys{Device: testDeviceKey, Dir: t.TempDir()}
 	r := &fakeRemote{resolveErr: &RateLimited{Status: 429}}
 	out, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", time.Now())
 	if err != nil || out.Outcome != OutcomeRateLimited {

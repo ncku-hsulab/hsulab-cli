@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"strconv"
 	"time"
@@ -43,7 +44,7 @@ func (m *Manager) DetachRoute(routeID string) {
 // X-HsuLab-Route header and sent the request head; the rest of the stream is the HTTP exchange, which is
 // spliced to the local service. Public traffic needs the service to be publicRoute in the verified policy
 // (D12) and the route not unpublished by a reduction. There is no Noise handshake: the route is public.
-func (m *Manager) serveHTTPRoute(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader) {
+func (m *Manager) serveHTTPRoute(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader, ready func()) {
 	m.mu.Lock()
 	ref, ok := m.routes[hdr.GetRouteId()]
 	m.mu.Unlock()
@@ -54,13 +55,13 @@ func (m *Manager) serveHTTPRoute(ctx context.Context, st transport.Stream, hdr *
 	// The port comes from the signed policy. A relay that names another port is refused, not obeyed.
 	port, published := m.cfg.Policy.ServicePort(ref.service)
 	if !published || port != ref.port {
-		m.cfg.Log.Warn("route refused", "reason", "route_port_mismatch")
+		m.refused(slog.LevelWarn, "route refused", "reason", "route_port_mismatch")
 		_ = st.Close()
 		return
 	}
 	target := policystore.Target{Service: ref.service, Port: port}
 	if d := m.cfg.Policy.Authorize(m.nowFunc(), policystore.Requester{}, policystore.KindHTTPRoute, target); !d.Allowed {
-		m.cfg.Log.Info("route refused", "reason", d.Reason)
+		m.refused(slog.LevelInfo, "route refused", "reason", d.Reason)
 		_ = st.Close()
 		return
 	}
@@ -71,6 +72,7 @@ func (m *Manager) serveHTTPRoute(ctx context.Context, st transport.Stream, hdr *
 		return
 	}
 	_ = st.SetDeadline(time.Time{})
+	ready()
 	sp := &splice{target: target, kind: policystore.KindHTTPRoute, local: local, peer: st}
 	m.spMu.Lock()
 	m.splices[sp] = struct{}{}
