@@ -800,6 +800,27 @@ func granteeMatches(g policy.Grantee, req Requester) bool {
 	return false
 }
 
+// disabledLister is the optional part of a Directory that says whether the latest verified snapshot lists a user as
+// not ACTIVE, fresh or stale (directory.Cache). A disabled user keeps no owner rights, whatever the policy pins.
+type disabledLister interface {
+	UserDisabled(userID string) bool
+}
+
+// userDisabled reports whether dir's latest verified snapshot lists userID as not ACTIVE.
+func userDisabled(dir Directory, userID string) bool {
+	d, ok := dir.(disabledLister)
+	return ok && d.UserDisabled(userID)
+}
+
+// OwnerActive reports whether userID keeps owner rights on a personal machine: the latest verified snapshot does not
+// list the user as disabled. Without a snapshot the signed policy alone decides, as it does for a personal machine.
+func (s *Store) OwnerActive(userID string) bool {
+	s.mu.Lock()
+	dir := s.dir
+	s.mu.Unlock()
+	return !userDisabled(dir, userID)
+}
+
 // grantOwnerActive reports whether a grant's grantee is still a person Portal lists as ACTIVE in a fresh directory
 // snapshot (PROTOCOL.md 12.1c, H4). A user grant counts only then, so a disabled user loses it even when the
 // unsigned relay feed has not said so. Role grants already get their roles only from an ACTIVE member.
@@ -1120,6 +1141,10 @@ func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 		if sc.UserID == userID && sc.RootKeyID == root {
 			owner = true
 		}
+	}
+	// A disabled user loses owner rights on every chain, even when the signed policy still pins it (M1).
+	if owner && userDisabled(s.dir, userID) {
+		owner = false
 	}
 	req := Requester{UserID: userID, DeviceKeyID: deviceKeyID, RootKeyID: root, Owner: owner}
 	if s.dir != nil && s.dir.PasskeyBound(req.UserID, root) {

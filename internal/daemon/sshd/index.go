@@ -94,6 +94,9 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
 	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
 	for _, s := range doc.Signers {
+		if !p.OwnerActive(s.UserID) {
+			continue
+		}
 		if p.IsLab() && !p.IsAdmin(s.UserID, s.RootKeyID) {
 			continue
 		}

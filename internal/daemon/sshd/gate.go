@@ -29,6 +29,9 @@ type Policy interface {
 	IsAdmin(userID, rootKeyID string) bool
 	// IsLab reports a lab machine, whose signers hold owner rights only while they are administrators.
 	IsLab() bool
+	// OwnerActive reports whether a personal machine's owner signer keeps owner rights: the latest verified directory
+	// snapshot does not list the user as disabled (policystore.Store.OwnerActive, M1).
+	OwnerActive(userID string) bool
 	// DirectoryFreshUntil says when the verified directory snapshot stops being fresh (policystore.Store). User-grant
 	// entries of the principals index expire then (PROTOCOL.md 12.1c, H4).
 	DirectoryFreshUntil() (time.Time, bool)

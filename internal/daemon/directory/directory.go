@@ -695,6 +695,19 @@ func saveWatermark(path string, w watermark, roster *policy.RosterState) error {
 	return os.Rename(tmp, path)
 }
 
+// UserDisabled reports whether the latest verified snapshot lists userID as not ACTIVE. Unlike Member it does not need
+// a fresh snapshot: a disabled user keeps no owner rights even when the snapshot is stale (M1). An absent user is not
+// reported here.
+func (c *Cache) UserDisabled(userID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have {
+		return false
+	}
+	u := c.userLocked(userID)
+	return u != nil && u.Status != "ACTIVE"
+}
+
 // Member returns the role IDs of an ACTIVE user and whether that user is an administrator. It
 // returns ok false when no fresh snapshot exists or the user is absent or not active.
 func (c *Cache) Member(userID string) (roles []string, admin bool, ok bool) {

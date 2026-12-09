@@ -45,6 +45,8 @@ func (f *flipPolicy) IsAdmin(userID, rootKeyID string) bool {
 
 func (f *flipPolicy) IsLab() bool { return f.inner.IsLab() }
 
+func (f *flipPolicy) OwnerActive(userID string) bool { return f.inner.OwnerActive(userID) }
+
 func (f *flipPolicy) DirectoryFreshUntil() (time.Time, bool) { return f.inner.DirectoryFreshUntil() }
 
 func (f *flipPolicy) Authorize(now time.Time, req policystore.Requester, kind policystore.Kind, target policystore.Target) policystore.Decision {
