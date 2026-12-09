@@ -55,6 +55,7 @@ var Site = map[string][]string{
 var SiteExceptions = []Exception{
 	{"GET /api/v1/openapi.json", "contract document: read by tools/sync-contracts.sh"},
 	{"POST /api/v1/publications/preview", "not yet in CLI: server-side publication preview"},
+	{"POST /api/v1/publications/{id}/author-claims", "not yet in CLI: byline claims are requested and decided in the website's publication editor"},
 }
 
 // Portal maps Portal API operations (the trimmed CLI subset of the Portal's public OpenAPI
@@ -175,7 +176,6 @@ var PortalExceptions = []Exception{
 	{"* /api/v1/me/passkeys/*", "browser-only: Passkey creation and management is a WebAuthn ceremony"},
 	{"* /api/v1/me/nas*", "browser-only: NAS password vault behind a Passkey"},
 	{"* /api/v1/me/push-subscriptions*", "browser-only: Web Push subscriptions belong to a browser"},
-	{"POST /api/v1/me/key-revocations", "browser-only: the dashboard mirrors key revocations it signed for Connect (second delivery path)"},
 	// Account settings kept in the Portal's web interface.
 	{"* /api/v1/me/mfa*", "web-only: MFA enrolment (QR code, recovery codes)"},
 	{"* /api/v1/me/sessions*", "web-only: browser session management"},

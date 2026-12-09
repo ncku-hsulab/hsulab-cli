@@ -3377,7 +3377,7 @@
     "/api/v1/publications/{id}/author-links": {
       "post": {
         "operationId": "linkPublicationAuthor",
-        "summary": "Link one byline entry to a member, or unlink it; allowed while published.",
+        "summary": "Link one byline entry to a member, or unlink it; allowed while published. A member's own link request is a pending claim for an editor or linked author to approve; it links nothing yet.",
         "security": [
           {
             "bearer": []
@@ -3402,6 +3402,143 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PublicationAuthorLink"
+              }
+            }
+          }
+        },
+        "description": "Counts toward the per-account quota of 60 writes per minute.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized, invalid_token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publications/{id}/author-claims": {
+      "post": {
+        "operationId": "changePublicationAuthorClaim",
+        "summary": "Claim a byline entry as yourself (request), withdraw your claim (cancel), or, as an editor or a linked author, approve or decline someone's claim. Approving links the entry; nothing is linked by a request.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationAuthorClaim"
               }
             }
           }
@@ -6475,6 +6612,112 @@
           "history"
         ],
         "additionalProperties": false
+      },
+      "PublicationAuthorClaim": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483646
+              },
+              "position": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "action": {
+                "type": "string",
+                "const": "request"
+              }
+            },
+            "required": [
+              "version",
+              "position",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "action": {
+                "type": "string",
+                "const": "cancel"
+              }
+            },
+            "required": [
+              "position",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483646
+              },
+              "position": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "memberId": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "action": {
+                "type": "string",
+                "const": "approve"
+              }
+            },
+            "required": [
+              "version",
+              "position",
+              "memberId",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "memberId": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "action": {
+                "type": "string",
+                "const": "decline"
+              }
+            },
+            "required": [
+              "position",
+              "memberId",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "PublicationAuthorLink": {
         "oneOf": [

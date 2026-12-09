@@ -749,6 +749,66 @@ func (e PublicationType) Valid() bool {
 	}
 }
 
+// Defines values for PublicationAuthorClaim0Action.
+const (
+	Request PublicationAuthorClaim0Action = "request"
+)
+
+// Valid indicates whether the value is a known member of the PublicationAuthorClaim0Action enum.
+func (e PublicationAuthorClaim0Action) Valid() bool {
+	switch e {
+	case Request:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationAuthorClaim1Action.
+const (
+	Cancel PublicationAuthorClaim1Action = "cancel"
+)
+
+// Valid indicates whether the value is a known member of the PublicationAuthorClaim1Action enum.
+func (e PublicationAuthorClaim1Action) Valid() bool {
+	switch e {
+	case Cancel:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationAuthorClaim2Action.
+const (
+	Approve PublicationAuthorClaim2Action = "approve"
+)
+
+// Valid indicates whether the value is a known member of the PublicationAuthorClaim2Action enum.
+func (e PublicationAuthorClaim2Action) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationAuthorClaim3Action.
+const (
+	Decline PublicationAuthorClaim3Action = "decline"
+)
+
+// Valid indicates whether the value is a known member of the PublicationAuthorClaim3Action enum.
+func (e PublicationAuthorClaim3Action) Valid() bool {
+	switch e {
+	case Decline:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublicationAuthorLink0Action.
 const (
 	PublicationAuthorLink0ActionLink PublicationAuthorLink0Action = "link"
@@ -1996,6 +2056,51 @@ type PublicationStatus string
 // PublicationType defines model for Publication.Type.
 type PublicationType string
 
+// PublicationAuthorClaim defines model for PublicationAuthorClaim.
+type PublicationAuthorClaim struct {
+	union json.RawMessage
+}
+
+// PublicationAuthorClaim0 defines model for PublicationAuthorClaim.0.
+type PublicationAuthorClaim0 struct {
+	Action   PublicationAuthorClaim0Action `json:"action"`
+	Position int                           `json:"position"`
+	Version  int                           `json:"version"`
+}
+
+// PublicationAuthorClaim0Action defines model for PublicationAuthorClaim.0.Action.
+type PublicationAuthorClaim0Action string
+
+// PublicationAuthorClaim1 defines model for PublicationAuthorClaim.1.
+type PublicationAuthorClaim1 struct {
+	Action   PublicationAuthorClaim1Action `json:"action"`
+	Position int                           `json:"position"`
+}
+
+// PublicationAuthorClaim1Action defines model for PublicationAuthorClaim.1.Action.
+type PublicationAuthorClaim1Action string
+
+// PublicationAuthorClaim2 defines model for PublicationAuthorClaim.2.
+type PublicationAuthorClaim2 struct {
+	Action   PublicationAuthorClaim2Action `json:"action"`
+	MemberId string                        `json:"memberId"`
+	Position int                           `json:"position"`
+	Version  int                           `json:"version"`
+}
+
+// PublicationAuthorClaim2Action defines model for PublicationAuthorClaim.2.Action.
+type PublicationAuthorClaim2Action string
+
+// PublicationAuthorClaim3 defines model for PublicationAuthorClaim.3.
+type PublicationAuthorClaim3 struct {
+	Action   PublicationAuthorClaim3Action `json:"action"`
+	MemberId string                        `json:"memberId"`
+	Position int                           `json:"position"`
+}
+
+// PublicationAuthorClaim3Action defines model for PublicationAuthorClaim.3.Action.
+type PublicationAuthorClaim3Action string
+
 // PublicationAuthorLink defines model for PublicationAuthorLink.
 type PublicationAuthorLink struct {
 	union json.RawMessage
@@ -2472,6 +2577,9 @@ type PreviewPublicationJSONRequestBody = PublicationPreview
 // UpdatePublicationJSONRequestBody defines body for UpdatePublication for application/json ContentType.
 type UpdatePublicationJSONRequestBody = PublicationUpdate
 
+// ChangePublicationAuthorClaimJSONRequestBody defines body for ChangePublicationAuthorClaim for application/json ContentType.
+type ChangePublicationAuthorClaimJSONRequestBody = PublicationAuthorClaim
+
 // LinkPublicationAuthorJSONRequestBody defines body for LinkPublicationAuthor for application/json ContentType.
 type LinkPublicationAuthorJSONRequestBody = PublicationAuthorLink
 
@@ -2554,6 +2662,120 @@ func (t DoiLookup) MarshalJSON() ([]byte, error) {
 }
 
 func (t *DoiLookup) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsPublicationAuthorClaim0 returns the union data inside the PublicationAuthorClaim as a PublicationAuthorClaim0
+func (t PublicationAuthorClaim) AsPublicationAuthorClaim0() (PublicationAuthorClaim0, error) {
+	var body PublicationAuthorClaim0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicationAuthorClaim0 overwrites any union data inside the PublicationAuthorClaim as the provided PublicationAuthorClaim0
+func (t *PublicationAuthorClaim) FromPublicationAuthorClaim0(v PublicationAuthorClaim0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePublicationAuthorClaim0 performs a merge with any union data inside the PublicationAuthorClaim, using the provided PublicationAuthorClaim0
+func (t *PublicationAuthorClaim) MergePublicationAuthorClaim0(v PublicationAuthorClaim0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicationAuthorClaim1 returns the union data inside the PublicationAuthorClaim as a PublicationAuthorClaim1
+func (t PublicationAuthorClaim) AsPublicationAuthorClaim1() (PublicationAuthorClaim1, error) {
+	var body PublicationAuthorClaim1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicationAuthorClaim1 overwrites any union data inside the PublicationAuthorClaim as the provided PublicationAuthorClaim1
+func (t *PublicationAuthorClaim) FromPublicationAuthorClaim1(v PublicationAuthorClaim1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePublicationAuthorClaim1 performs a merge with any union data inside the PublicationAuthorClaim, using the provided PublicationAuthorClaim1
+func (t *PublicationAuthorClaim) MergePublicationAuthorClaim1(v PublicationAuthorClaim1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicationAuthorClaim2 returns the union data inside the PublicationAuthorClaim as a PublicationAuthorClaim2
+func (t PublicationAuthorClaim) AsPublicationAuthorClaim2() (PublicationAuthorClaim2, error) {
+	var body PublicationAuthorClaim2
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicationAuthorClaim2 overwrites any union data inside the PublicationAuthorClaim as the provided PublicationAuthorClaim2
+func (t *PublicationAuthorClaim) FromPublicationAuthorClaim2(v PublicationAuthorClaim2) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePublicationAuthorClaim2 performs a merge with any union data inside the PublicationAuthorClaim, using the provided PublicationAuthorClaim2
+func (t *PublicationAuthorClaim) MergePublicationAuthorClaim2(v PublicationAuthorClaim2) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicationAuthorClaim3 returns the union data inside the PublicationAuthorClaim as a PublicationAuthorClaim3
+func (t PublicationAuthorClaim) AsPublicationAuthorClaim3() (PublicationAuthorClaim3, error) {
+	var body PublicationAuthorClaim3
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicationAuthorClaim3 overwrites any union data inside the PublicationAuthorClaim as the provided PublicationAuthorClaim3
+func (t *PublicationAuthorClaim) FromPublicationAuthorClaim3(v PublicationAuthorClaim3) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePublicationAuthorClaim3 performs a merge with any union data inside the PublicationAuthorClaim, using the provided PublicationAuthorClaim3
+func (t *PublicationAuthorClaim) MergePublicationAuthorClaim3(v PublicationAuthorClaim3) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PublicationAuthorClaim) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PublicationAuthorClaim) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
