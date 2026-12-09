@@ -212,7 +212,7 @@ func TestRosterForkAtWatermarkRefused(t *testing.T) {
 	// A watermark that recorded version 1 under a different hash (a different roster).
 	writeWatermark(t, path, watermarkFile{
 		Generation: 1, IssuedAt: vectorNow.Add(-time.Minute).Format(time.RFC3339Nano),
-		Roster: &rosterMarkFile{Version: 1, Hash: "forged-hash"},
+		Roster: &rosterFile{Version: 1, Hash: "forged-hash", IssuedAt: policy.NewTimestamp(vectorNow)},
 	})
 	c, buf := rosterCache(t, g.GenesisHash, path)
 	users := rosterUsers(next.Expect.Admins)
@@ -284,6 +284,9 @@ func TestRosterWatermarkPersistsAcrossRestart(t *testing.T) {
 	if f.Roster == nil || f.Roster.Version != 3 || f.Roster.Hash != next.Expect.HeadHash {
 		t.Fatalf("watermark roster = %+v, want version 3 hash %s", f.Roster, next.Expect.HeadHash)
 	}
+	if len(f.Roster.Admins) != len(next.Expect.Admins) || f.Roster.Admins[1] != next.Expect.Admins[1] {
+		t.Fatalf("watermark admins = %+v, want %+v", f.Roster.Admins, next.Expect.Admins)
+	}
 	restarted, _ := rosterCache(t, g.GenesisHash, path)
 	if err := restarted.Put(rosterSnapshot(2, g.Envelopes, rosterUsers(g.Expect.Admins))); err != nil {
 		t.Fatal(err)
@@ -343,5 +346,51 @@ func writeWatermark(t *testing.T, path string, f watermarkFile) {
 	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// After a restart the held roster is restored from the state file, so the genesis is not replayed: a snapshot whose
+// first envelope is no longer the genesis still keeps the administrators of the restored version.
+func TestRosterRestartRestoresWithoutGenesisReplay(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	c, _ := rosterCache(t, g.GenesisHash, path)
+	if err := c.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	restarted, buf := rosterCache(t, g.GenesisHash, path)
+	garbled := append([]policy.Envelope{{}}, next.Envelopes[1:]...)
+	if err := restarted.Put(rosterSnapshot(2, garbled, rosterUsers(next.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	added := next.Expect.Admins[1]
+	if !restarted.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatalf("restored administrators were lost; log: %s", buf.String())
+	}
+	if strings.Contains(buf.String(), ReasonRosterInvalid) {
+		t.Fatalf("genesis was replayed after restart; log: %s", buf.String())
+	}
+}
+
+// After a restart that holds only the genesis, a later snapshot is checked from that state: its versions after the
+// held one are accepted in order, and the administrators they add take effect.
+func TestRosterRestartExtendsHeldStateWithLaterVersions(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
+	c, _ := rosterCache(t, g.GenesisHash, path)
+	if err := c.Put(rosterSnapshot(1, g.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	restarted, buf := rosterCache(t, g.GenesisHash, path)
+	if err := restarted.Put(rosterSnapshot(2, next.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	added := next.Expect.Admins[1]
+	if !restarted.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatalf("later roster versions were not applied; log: %s", buf.String())
+	}
+	if f := readWatermark(t, path); f.Roster == nil || f.Roster.Version != 3 {
+		t.Fatalf("persisted roster = %+v, want version 3", f.Roster)
 	}
 }

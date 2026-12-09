@@ -554,24 +554,28 @@ type Cache struct {
 	good   *policy.RosterState
 }
 
-// watermark is the highest snapshot accepted, and the highest administrator roster version accepted.
+// watermark is the highest snapshot accepted. The accepted administrator roster is kept beside it (Cache.good).
 type watermark struct {
 	generation uint64
 	issued     time.Time
 	set        bool
-	roster     rosterMark
 }
 
+// watermarkFile is the directory state on disk: the snapshot watermark and, once a roster is accepted, the full
+// accepted roster state, so a restart needs no replay from genesis.
 type watermarkFile struct {
-	Generation uint64          `json:"generation"`
-	IssuedAt   string          `json:"issuedAt"`
-	Roster     *rosterMarkFile `json:"roster,omitempty"`
+	Generation uint64      `json:"generation"`
+	IssuedAt   string      `json:"issuedAt"`
+	Roster     *rosterFile `json:"roster,omitempty"`
 }
 
-// rosterMarkFile is the persisted highest roster version: the version and its envelope hash (policy.RosterHash).
-type rosterMarkFile struct {
-	Version uint64 `json:"version"`
-	Hash    string `json:"hash"`
+// rosterFile is the persisted policy.RosterState: the accepted version, its envelope hash (policy.RosterHash), the
+// administrators with the chain root each one must log in through, and the version's issuedAt.
+type rosterFile struct {
+	Version  uint64               `json:"version"`
+	Hash     string               `json:"hash"`
+	IssuedAt policy.Timestamp     `json:"issuedAt"`
+	Admins   []policy.SignerChain `json:"admins"`
 }
 
 // NewCache returns an empty cache without persistence; now is the clock (nil uses time.Now).
@@ -603,11 +607,11 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 		return nil, fmt.Errorf("directory: decode %s: issuedAt: %w", path, err)
 	}
 	c.mark = watermark{generation: f.Generation, issued: issued, set: true}
-	if f.Roster != nil {
-		if f.Roster.Version == 0 || f.Roster.Hash == "" {
-			return nil, fmt.Errorf("directory: decode %s: roster mark is empty", path)
+	if r := f.Roster; r != nil {
+		if r.Version == 0 || r.Hash == "" || r.IssuedAt.IsZero() {
+			return nil, fmt.Errorf("directory: decode %s: roster state is incomplete", path)
 		}
-		c.mark.roster = rosterMark{version: f.Roster.Version, hash: f.Roster.Hash, set: true}
+		c.good = &policy.RosterState{Version: r.Version, Hash: r.Hash, Admins: r.Admins, IssuedAt: r.IssuedAt}
 	}
 	return c, nil
 }
@@ -637,25 +641,21 @@ func (c *Cache) Put(s Snapshot) error {
 	}
 	// The administrator roster is checked in the same snapshot; a refusal keeps the last good state and does not
 	// refuse the snapshot itself (roles and names still come from it).
-	var good *policy.RosterState
-	var rosterNext rosterMark
+	held := c.good
 	if c.rosterOn() {
-		good, rosterNext, _ = c.evaluateRosterLocked(s.AdminRoster, now)
+		if good := c.evaluateRosterLocked(s.AdminRoster, now); good != nil {
+			held = good
+		}
 	}
-	next := watermark{generation: s.Generation, issued: issued, set: true, roster: c.mark.roster}
-	if rosterNext.set {
-		next.roster = rosterNext
-	}
+	next := watermark{generation: s.Generation, issued: issued, set: true}
 	if c.path != "" {
-		if err := saveWatermark(c.path, next); err != nil {
+		if err := saveWatermark(c.path, next, held); err != nil {
 			return err
 		}
 	}
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
-	if good != nil {
-		c.good = good
-	}
+	c.good = held
 	return nil
 }
 
@@ -676,10 +676,10 @@ func (c *Cache) Fresh() bool {
 	return c.have && c.now().Sub(c.at) <= CacheTTL
 }
 
-func saveWatermark(path string, w watermark) error {
+func saveWatermark(path string, w watermark, roster *policy.RosterState) error {
 	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}
-	if w.roster.set {
-		f.Roster = &rosterMarkFile{Version: w.roster.version, Hash: w.roster.hash}
+	if roster != nil {
+		f.Roster = &rosterFile{Version: roster.Version, Hash: roster.Hash, IssuedAt: roster.IssuedAt, Admins: roster.Admins}
 	}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {

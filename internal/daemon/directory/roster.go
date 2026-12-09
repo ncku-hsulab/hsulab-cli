@@ -31,13 +31,6 @@ type rosterConfig struct {
 	log      *slog.Logger
 }
 
-// rosterMark is the highest roster version accepted, kept with the generation watermark.
-type rosterMark struct {
-	version uint64
-	hash    string
-	set     bool
-}
-
 // SetAdminRoster turns on the signed administrator roster for genesis (a hash, usually AdminRosterGenesis). It must be
 // called before snapshots arrive. revoked returns the revoked device keys this daemon knows (checked by the verifier),
 // and log receives the stable refusal reasons. An empty genesis leaves the legacy rule in force.
@@ -53,47 +46,47 @@ func (c *Cache) SetAdminRoster(genesis string, v policy.Verifier, revoked func()
 // rosterOn reports whether administrators come from the signed roster.
 func (c *Cache) rosterOn() bool { return c.roster.genesis != "" }
 
-// evaluateRosterLocked checks the roster a snapshot carries against the pinned genesis and the highest version
-// accepted. It returns the state to hold for administrator decisions (nil keeps the last good one) and, when that
-// state is ahead of the watermark, the watermark to persist. A refusal logs its reason and keeps the last good state.
-// The caller holds c.mu.
-func (c *Cache) evaluateRosterLocked(envs []policy.Envelope, now time.Time) (*policy.RosterState, rosterMark, bool) {
+// evaluateRosterLocked returns the roster state that the snapshot's envelopes establish, or nil when they are refused
+// (the reason is logged and the held state stays in force). With no state held, the chain is replayed from the pinned
+// genesis. With a state held, only the versions after it are checked: the envelope at its version must still hash to
+// the held hash, so a shorter or forked roster is refused. The caller holds c.mu.
+func (c *Cache) evaluateRosterLocked(envs []policy.Envelope, now time.Time) *policy.RosterState {
 	log := c.roster.log
-	mark := c.mark.roster
-	if len(envs) == 0 {
-		if mark.set {
-			log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster removed from a snapshot")
-			return nil, rosterMark{}, false
-		}
-		log.Warn("admin roster refused", "reason", ReasonRosterMissing)
-		return nil, rosterMark{}, false
-	}
 	var revoked map[string]policy.RevokedKey
 	if c.roster.revoked != nil {
 		revoked = c.roster.revoked()
 	}
-	state, err := c.roster.verifier.VerifyRosterChain(c.roster.genesis, envs, revoked, now)
-	if err != nil {
-		log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
-		return nil, rosterMark{}, false
+	v := c.roster.verifier
+	if c.good == nil {
+		if len(envs) == 0 {
+			log.Warn("admin roster refused", "reason", ReasonRosterMissing)
+			return nil
+		}
+		state, err := v.VerifyRosterChain(c.roster.genesis, envs, revoked, now)
+		if err != nil {
+			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
+			return nil
+		}
+		return &state
 	}
-	if mark.set {
-		// The accepted chain must still pass through the version accepted before: same length or longer, and the
-		// envelope at that version must hash to the recorded value.
-		if state.Version < mark.version || mark.version > uint64(len(envs)) {
-			log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster shorter than the highest accepted")
-			return nil, rosterMark{}, false
-		}
-		at, err := policy.RosterHash(envs[mark.version-1])
-		if err != nil || at != mark.hash {
-			log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster differs at the highest accepted version")
-			return nil, rosterMark{}, false
-		}
-		if state.Version == mark.version {
-			return &state, rosterMark{}, false
+	held := c.good
+	if uint64(len(envs)) < held.Version {
+		log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster shorter than the highest accepted")
+		return nil
+	}
+	at, err := policy.RosterHash(envs[held.Version-1])
+	if err != nil || at != held.Hash {
+		log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster differs at the highest accepted version")
+		return nil
+	}
+	state := *held
+	for _, env := range envs[held.Version:] {
+		if state, err = v.AcceptRoster(state, env, revoked, now); err != nil {
+			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
+			return nil
 		}
 	}
-	return &state, rosterMark{version: state.Version, hash: state.Hash, set: true}, true
+	return &state
 }
 
 // userLocked returns the snapshot's account with that ID, or nil. The caller holds c.mu.
