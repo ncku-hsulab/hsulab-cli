@@ -15,7 +15,7 @@ hsulab device approve <code> [flags]
 ### Examples
 
 ```
-  hsulab device approve ABCD-EFGH
+  hsulab device approve ABCDE-FGHJK
 ```
 
 ### Options

@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -30,6 +33,8 @@ type fakeConnect struct {
 	linkPath string
 	// chainKeys are the public keys in the person's chain, served by GET /device-keys.
 	chainKeys []string
+	// rateLimited makes every code lookup answer 429.
+	rateLimited bool
 }
 
 func (c *fakeConnect) handler(t *testing.T) http.Handler {
@@ -43,7 +48,7 @@ func (c *fakeConnect) handler(t *testing.T) http.Handler {
 		c.posts = append(c.posts, body)
 		c.mu.Unlock()
 		writeJSON(w, http.StatusCreated, map[string]any{
-			"code": "ABCD-EFGH", "words": wordlist.Fingerprint(pub), "expiresAt": time.Now().Add(10 * time.Minute),
+			"code": "ABCDE-FGHJK", "words": wordlist.Fingerprint(pub), "expiresAt": time.Now().Add(10 * time.Minute),
 		})
 	})
 	mux.HandleFunc("GET /api/v1/device-keys", func(w http.ResponseWriter, _ *http.Request) {
@@ -58,6 +63,10 @@ func (c *fakeConnect) handler(t *testing.T) http.Handler {
 	mux.HandleFunc("GET /api/v1/device-link-requests/{code}", func(w http.ResponseWriter, _ *http.Request) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		if c.rateLimited {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "rate_limited", "title": "Too Many Requests"})
+			return
+		}
 		if len(c.statuses) == 0 {
 			t.Errorf("unexpected status poll")
 			writeJSON(w, http.StatusInternalServerError, map[string]any{})
@@ -109,8 +118,8 @@ func setup(t *testing.T, c *fakeConnect) *cmdtest.Env {
 
 func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 	c := &fakeConnect{statuses: []map[string]any{
-		{"code": "ABCD-EFGH", "status": "PENDING", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()},
-		{"code": "ABCD-EFGH", "status": "LINKED", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()},
+		{"code": "ABCDE-FGHJK", "status": "PENDING", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()},
+		{"code": "ABCDE-FGHJK", "status": "LINKED", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()},
 	}}
 	env := setup(t, c)
 	var opened []string
@@ -125,7 +134,7 @@ func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 		t.Fatalf("POST bodies %v", c.posts)
 	}
 	mgr, _ := env.Factory.Auth()
-	if len(opened) != 1 || opened[0] != mgr.Portal+"/security/devices/link/ABCD-EFGH" {
+	if len(opened) != 1 || opened[0] != mgr.Portal+"/security/devices/link/ABCDE-FGHJK" {
 		t.Fatalf("opened %v", opened)
 	}
 	key, err := devicekey.Load(mgr.Portal)
@@ -146,7 +155,7 @@ func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 }
 
 func TestLinkReportsAnExpiredCode(t *testing.T) {
-	c := &fakeConnect{statuses: []map[string]any{{"code": "ABCD-EFGH", "status": "EXPIRED", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()}}}
+	c := &fakeConnect{statuses: []map[string]any{{"code": "ABCDE-FGHJK", "status": "EXPIRED", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()}}}
 	env := setup(t, c)
 	env.Factory.Browser = func(string) error { return nil }
 	err := env.Run(NewCmd, "link", "--no-browser", "--device-name", "laptop")
@@ -184,14 +193,14 @@ func TestApproveSignsTheDraftAfterConfirmation(t *testing.T) {
 	}
 	c.chainKeys = []string{policy.EncodeBase64URL(approver.Ed25519Public())}
 	c.statuses = []map[string]any{{
-		"code": "ABCD-EFGH", "status": "PENDING", "label": "phone", "words": wordlist.Fingerprint(newPub),
+		"code": "ABCDE-FGHJK", "status": "PENDING", "label": "phone", "words": wordlist.Fingerprint(newPub),
 		"publicKey": policy.EncodeBase64URL(newPub), "expiresAt": time.Now(),
 		"draft": map[string]any{
 			"userId": testUser, "chainSeq": 1, "prevHash": "x", "emptyChain": false,
 			"payload": policy.EncodeBase64URL(payload), "challenge": policy.HashBase64URL(payload),
 		},
 	}}
-	if err := env.Run(NewCmd, "approve", "ABCD-EFGH", "--yes"); err != nil {
+	if err := env.Run(NewCmd, "approve", "ABCDE-FGHJK", "--yes"); err != nil {
 		t.Fatalf("approve: %v\n%s", err, env.ErrOut)
 	}
 	if len(c.posts) != 1 {
@@ -213,7 +222,7 @@ func TestApproveSignsTheDraftAfterConfirmation(t *testing.T) {
 	if _, err := (policy.Verifier{}).VerifyEnvelope(got, []policy.PinnedKey{pinned}); err != nil {
 		t.Fatalf("approver signature does not verify: %v", err)
 	}
-	if c.linkPath != "/api/v1/device-keys/pending/ABCDEFGH/link" {
+	if c.linkPath != "/api/v1/device-keys/pending/ABCDEFGHJK/link" {
 		t.Fatalf("posted to %s", c.linkPath)
 	}
 }
@@ -237,17 +246,37 @@ func TestApproveRefusesAnotherKeysDraft(t *testing.T) {
 		NoiseKey: noise, Label: "phone",
 	})
 	c.statuses = []map[string]any{{
-		"code": "ABCD-EFGH", "status": "PENDING", "label": "phone", "words": wordlist.Fingerprint(newPub),
+		"code": "ABCDE-FGHJK", "status": "PENDING", "label": "phone", "words": wordlist.Fingerprint(newPub),
 		"publicKey": policy.EncodeBase64URL(newPub), "expiresAt": time.Now(),
 		"draft": map[string]any{
 			"userId": testUser, "chainSeq": 1, "prevHash": "x", "emptyChain": false,
 			"payload": policy.EncodeBase64URL(payload), "challenge": "",
 		},
 	}}
-	if err := env.Run(NewCmd, "approve", "ABCD-EFGH", "--yes"); err == nil {
+	if err := env.Run(NewCmd, "approve", "ABCDE-FGHJK", "--yes"); err == nil {
 		t.Fatal("approve signed a draft for another key")
 	}
 	if len(c.posts) != 0 {
 		t.Fatalf("%d POSTs, want none", len(c.posts))
+	}
+}
+
+// A code lookup over Connect's limit (10 misses a minute, PROTOCOL.md 12.21 F10) is one short line.
+func TestApproveRateLimitedIsOneShortLine(t *testing.T) {
+	c := &fakeConnect{rateLimited: true}
+	env := setup(t, c)
+	mgr, _ := env.Factory.Auth()
+	approver, err := devicekey.Load(mgr.Portal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := approver.Pinned(); err != nil {
+		t.Fatal(err)
+	}
+	c.chainKeys = []string{policy.EncodeBase64URL(approver.Ed25519Public())}
+	err = env.Run(NewCmd, "approve", "ABCDE-FGHJK", "--yes")
+	var e *clierr.Error
+	if !errors.As(err, &e) || e.Exit != clierr.ExitRateLimited || e.Message != "嘗試次數太多，請等一分鐘再試" {
+		t.Fatalf("err = %+v", err)
 	}
 }

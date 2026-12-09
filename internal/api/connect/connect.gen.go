@@ -3969,7 +3969,8 @@ type ClientInterface interface {
 	// `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
 	// a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
 	// This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
-	// GET /device-keys/{id}/grants.
+	// GET /device-keys/{id}/grants. Polling one's own code is not limited; after 10 lookups in a minute that
+	// find nothing (enrollment and device-link codes together), every lookup answers 429.
 	//
 	// Corresponds with GET /device-link-requests/{code} (the `GetPendingDeviceLink` operationId).
 	GetPendingDeviceLink(ctx context.Context, code string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4012,7 +4013,8 @@ type ClientInterface interface {
 	// chains, a join token: its own signers), each with its name and chain root, the chain
 	// fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 	// kind needs an administrator approver. The approval re-verifies everything.
-	// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
+	// After 10 lookups in a minute that find nothing (enrollment and device-link codes together), every lookup
+	// answers 429. Separators and case in the code are ignored.
 	//
 	// Corresponds with GET /enrollments/by-code/{userCode} (the `PreviewEnrollment` operationId).
 	PreviewEnrollment(ctx context.Context, userCode string, params *PreviewEnrollmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5082,7 +5084,8 @@ func (c *Client) ListPendingDeviceLinks(ctx context.Context, reqEditors ...Reque
 // `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
 // a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
 // This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
-// GET /device-keys/{id}/grants.
+// GET /device-keys/{id}/grants. Polling one's own code is not limited; after 10 lookups in a minute that
+// find nothing (enrollment and device-link codes together), every lookup answers 429.
 //
 // Corresponds with GET /device-link-requests/{code} (the `GetPendingDeviceLink` operationId).
 func (c *Client) GetPendingDeviceLink(ctx context.Context, code string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5155,7 +5158,8 @@ func (c *Client) CreateEnrollment(ctx context.Context, body CreateEnrollmentJSON
 // chains, a join token: its own signers), each with its name and chain root, the chain
 // fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 // kind needs an administrator approver. The approval re-verifies everything.
-// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
+// After 10 lookups in a minute that find nothing (enrollment and device-link codes together), every lookup
+// answers 429. Separators and case in the code are ignored.
 //
 // Corresponds with GET /enrollments/by-code/{userCode} (the `PreviewEnrollment` operationId).
 func (c *Client) PreviewEnrollment(ctx context.Context, userCode string, params *PreviewEnrollmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9889,7 +9893,8 @@ type ClientWithResponsesInterface interface {
 	// `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
 	// a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
 	// This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
-	// GET /device-keys/{id}/grants.
+	// GET /device-keys/{id}/grants. Polling one's own code is not limited; after 10 lookups in a minute that
+	// find nothing (enrollment and device-link codes together), every lookup answers 429.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -9934,7 +9939,8 @@ type ClientWithResponsesInterface interface {
 	// chains, a join token: its own signers), each with its name and chain root, the chain
 	// fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 	// kind needs an administrator approver. The approval re-verifies everything.
-	// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
+	// After 10 lookups in a minute that find nothing (enrollment and device-link codes together), every lookup
+	// answers 429. Separators and case in the code are ignored.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10969,7 +10975,7 @@ type CreatePendingDeviceLinkResponse struct {
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *struct {
-		// Code XXXX-XXXX.
+		// Code XXXXX-XXXXX (10 characters, the enrollment code format).
 		Code      string    `json:"code"`
 		ExpiresAt time.Time `json:"expiresAt"`
 		Words     []string  `json:"words"`
@@ -10986,7 +10992,7 @@ type CreatePendingDeviceLinkResponse struct {
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
 func (r CreatePendingDeviceLinkResponse) GetJSON201() *struct {
-	// Code XXXX-XXXX.
+	// Code XXXXX-XXXXX (10 characters, the enrollment code format).
 	Code      string    `json:"code"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Words     []string  `json:"words"`
@@ -11043,6 +11049,11 @@ func (r CreatePendingDeviceLinkResponse) ContentType() string {
 	return ""
 }
 
+// LinkPendingDeviceKeyResponse429Headers the declared response headers of an HTTP 429 response for LinkPendingDeviceKey
+type LinkPendingDeviceKeyResponse429Headers struct {
+	RetryAfter int
+}
+
 type LinkPendingDeviceKeyResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11058,8 +11069,12 @@ type LinkPendingDeviceKeyResponse struct {
 	ApplicationproblemJSON410 *map[string]any
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *LinkPendingDeviceKeyResponse429Headers
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -11090,6 +11105,11 @@ func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON410() *map[string
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
 func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON422() *Unprocessable {
 	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r LinkPendingDeviceKeyResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -11556,6 +11576,11 @@ func (r ListPendingDeviceLinksResponse) ContentType() string {
 	return ""
 }
 
+// GetPendingDeviceLinkResponse429Headers the declared response headers of an HTTP 429 response for GetPendingDeviceLink
+type GetPendingDeviceLinkResponse429Headers struct {
+	RetryAfter int
+}
+
 type GetPendingDeviceLinkResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11576,8 +11601,12 @@ type GetPendingDeviceLinkResponse struct {
 	ApplicationproblemJSON401 *Unauthorized
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetPendingDeviceLinkResponse429Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -11604,6 +11633,11 @@ func (r GetPendingDeviceLinkResponse) GetApplicationproblemJSON401() *Unauthoriz
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r GetPendingDeviceLinkResponse) GetApplicationproblemJSON404() *NotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPendingDeviceLinkResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -16539,7 +16573,8 @@ func (c *ClientWithResponses) ListPendingDeviceLinksWithResponse(ctx context.Con
 // `payload` (base64url canonical hsulab.device-link/1), `challenge` (base64url SHA-256 of the payload, for
 // a passkey), `chainSeq`, `prevHash`, and `emptyChain` (true when the passkey root must be sent).
 // This route is not under /device-keys/pending/{code}: the mux would reject that pattern against
-// GET /device-keys/{id}/grants.
+// GET /device-keys/{id}/grants. Polling one's own code is not limited; after 10 lookups in a minute that
+// find nothing (enrollment and device-link codes together), every lookup answers 429.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16602,7 +16637,8 @@ func (c *ClientWithResponses) CreateEnrollmentWithResponse(ctx context.Context, 
 // chains, a join token: its own signers), each with its name and chain root, the chain
 // fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 // kind needs an administrator approver. The approval re-verifies everything.
-// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
+// After 10 lookups in a minute that find nothing (enrollment and device-link codes together), every lookup
+// answers 429. Separators and case in the code are ignored.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -18077,7 +18113,7 @@ func ParseCreatePendingDeviceLinkResponse(rsp *http.Response) (*CreatePendingDev
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest struct {
-			// Code XXXX-XXXX.
+			// Code XXXXX-XXXXX (10 characters, the enrollment code format).
 			Code      string    `json:"code"`
 			ExpiresAt time.Time `json:"expiresAt"`
 			Words     []string  `json:"words"`
@@ -18176,6 +18212,13 @@ func ParseLinkPendingDeviceKeyResponse(rsp *http.Response) (*LinkPendingDeviceKe
 		}
 		response.ApplicationproblemJSON422 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -18183,6 +18226,19 @@ func ParseLinkPendingDeviceKeyResponse(rsp *http.Response) (*LinkPendingDeviceKe
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers LinkPendingDeviceKeyResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil
@@ -18543,6 +18599,13 @@ func ParseGetPendingDeviceLinkResponse(rsp *http.Response) (*GetPendingDeviceLin
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -18550,6 +18613,19 @@ func ParseGetPendingDeviceLinkResponse(rsp *http.Response) (*GetPendingDeviceLin
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers GetPendingDeviceLinkResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil

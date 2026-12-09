@@ -44,9 +44,10 @@ func TestReductionFromRelayReachesOverlay(t *testing.T) {
 	apply(3, "bogus", "") // refused and logged; the session continues
 }
 
-// After a Welcome the relay replays the reductions in force and ends its catch-up with MachineSettings: the overlay
-// becomes exactly that set, so a reduction Connect cleared while the daemon was away is lifted (PROTOCOL.md 12.20).
-func TestCatchUpReplacesReductionOverlay(t *testing.T) {
+// After a Welcome the relay replays the reductions in force and ends its catch-up with ReplayComplete (PROTOCOL.md
+// 12.25): the overlay becomes exactly that set, so a reduction Connect cleared while the daemon was away is lifted
+// (12.20). MachineSettings, also replayed, decides nothing about reductions.
+func TestReplayCompleteReplacesReductionOverlay(t *testing.T) {
 	store, err := policystore.Open(filepath.Join(t.TempDir(), "policy.json"), "", "", nil,
 		policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}})
 	if err != nil {
@@ -69,26 +70,38 @@ func TestCatchUpReplacesReductionOverlay(t *testing.T) {
 		return &controlv1.Envelope{Body: &controlv1.Envelope_Reduction{Reduction: &controlv1.Reduction{Seq: seq, Kind: kind, ServerTime: timestamppb.Now()}}}
 	}
 	settingsMsg := &controlv1.Envelope{Body: &controlv1.Envelope_MachineSettings{MachineSettings: &controlv1.MachineSettings{AutoUpdate: true}}}
+	complete := func(seq uint64) *controlv1.Envelope {
+		return &controlv1.Envelope{Body: &controlv1.Envelope_ReplayComplete{ReplayComplete: &controlv1.ReplayComplete{FeedSeq: seq}}}
+	}
 
 	handle(reduction(1, "disable_portal_cert"))
 	if !store.PortalCertDisabled() {
 		t.Fatal("live reduction not applied")
 	}
-	// Reconnect: the relay still holds the reduction (under its own seq) and replays it.
+	// Reconnect: the relay still holds the reduction (under its own seq) and replays it. MachineSettings comes before
+	// the end of the replay and changes nothing.
 	d.catchingUp, d.caughtReductions = true, nil
-	handle(reduction(2, "disable_portal_cert"))
 	handle(settingsMsg)
+	handle(reduction(2, "disable_portal_cert"))
+	handle(complete(2))
 	if !store.PortalCertDisabled() {
 		t.Fatal("a replayed reduction in force was lifted")
 	}
-	// A later MachineSettings (the owner changed autoUpdate) leaves the overlay alone.
+	// The same item again, live after the replay, changes nothing (idempotent by seq), and neither does a stray
+	// ReplayComplete or MachineSettings.
+	handle(reduction(2, "disable_portal_cert"))
+	handle(complete(2))
 	handle(settingsMsg)
 	if !store.PortalCertDisabled() {
-		t.Fatal("a live MachineSettings replaced the overlay")
+		t.Fatal("a repeated frame changed the overlay")
 	}
-	// Reconnect after Connect cleared it: the relay replays nothing, and the reduction is lifted.
+	// Reconnect after Connect cleared it: MachineSettings alone lifts nothing; ReplayComplete with nothing replayed does.
 	d.catchingUp, d.caughtReductions = true, nil
 	handle(settingsMsg)
+	if !store.PortalCertDisabled() {
+		t.Fatal("MachineSettings ended the replay")
+	}
+	handle(complete(3))
 	if store.PortalCertDisabled() {
 		t.Fatal("a reduction the relay no longer holds is still in force")
 	}

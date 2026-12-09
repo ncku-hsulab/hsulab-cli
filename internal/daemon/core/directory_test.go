@@ -213,16 +213,12 @@ func TestProofBeforeKeysIsDeferredWithoutAnUntrustedWarning(t *testing.T) {
 	send(&controlv1.Envelope{Body: &controlv1.Envelope_DirectoryProof{DirectoryProof: &controlv1.DirectoryProof{
 		Body: body, Signature: ed25519.Sign(portalPriv, body), Kid: kid,
 	}}})
-	// The daemon reports nothing about the proof (DirectoryStatus is gone, PROTOCOL.md 12.22).
+	// The proof waits for the origin's keys; the daemon reports nothing about it (PROTOCOL.md 12.22).
 	quiet := time.Now().Add(300 * time.Millisecond)
 	for time.Now().Before(quiet) {
 		_ = relay.SetReadDeadline(quiet)
-		env, err := ReadFrame(relay)
-		if err != nil {
+		if _, err := ReadFrame(relay); err != nil {
 			break
-		}
-		if env.GetDirectoryStatus() != nil {
-			t.Fatal("the daemon sent a DirectoryStatus frame")
 		}
 	}
 	// The next proof request (the daemon asks again every 30 s while it has no fresh snapshot) finds the origin

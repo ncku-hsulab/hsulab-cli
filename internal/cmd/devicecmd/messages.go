@@ -3,6 +3,7 @@ package devicecmd
 import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("devicecmd", i18n.Catalog{
+	"too_many_tries":           {En: "Too many tries. Wait a minute and try again", Zh: "嘗試次數太多，請等一分鐘再試"},
 	"connect_http":             {En: "Connect answered HTTP %d", Zh: "Connect 回應 HTTP %d"},
 	"words_mismatch_local":     {En: "The six words don't match this computer's key", Zh: "回傳的六個字與這台電腦的金鑰不符"},
 	"link_confirm_words":       {En: "Check these 6 words in the browser and approve with your Passkey:\n\n  %s\n\nCode: %s (valid for 10 minutes)", Zh: "請在瀏覽器確認這 6 個字，並用 Passkey 核准：\n\n  %s\n\n代碼：%s（10 分鐘內有效）"},

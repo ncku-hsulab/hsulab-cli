@@ -40,7 +40,7 @@ func testCOSE(t *testing.T) []byte {
 
 func passkeyRequest(cose []byte, payload []byte) map[string]any {
 	return map[string]any{
-		"code": "ABCD-EFGH", "kind": "PASSKEY", "status": "PENDING", "label": "iCloud 鑰匙圈",
+		"code": "ABCDE-FGHJK", "kind": "PASSKEY", "status": "PENDING", "label": "iCloud 鑰匙圈",
 		"words": wordlist.Fingerprint(cose), "publicKey": policy.EncodeBase64URL(cose), "expiresAt": time.Now(),
 		"draft": map[string]any{
 			"userId": testUser, "chainSeq": 1, "prevHash": "x", "emptyChain": false,
@@ -69,7 +69,7 @@ func TestApproveSignsAPasskeyLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.statuses = []map[string]any{passkeyRequest(cose, payload)}
-	if err := env.Run(NewCmd, "approve", "ABCD-EFGH", "--yes"); err != nil {
+	if err := env.Run(NewCmd, "approve", "ABCDE-FGHJK", "--yes"); err != nil {
 		t.Fatalf("approve: %v\n%s", err, env.ErrOut)
 	}
 	if len(c.posts) != 1 {
@@ -98,7 +98,7 @@ func TestApproveRefusesAKindMismatch(t *testing.T) {
 		NoiseKey: policy.EncodeBase64URL(make([]byte, 32)), Label: "iCloud 鑰匙圈",
 	})
 	c.statuses = []map[string]any{passkeyRequest(cose, payload)}
-	if err := env.Run(NewCmd, "approve", "ABCD-EFGH", "--yes"); err == nil {
+	if err := env.Run(NewCmd, "approve", "ABCDE-FGHJK", "--yes"); err == nil {
 		t.Fatal("approve signed a passkey draft that carries a Noise key")
 	}
 	if len(c.posts) != 0 {
@@ -175,7 +175,7 @@ func TestResetRefusedKeepsTheOldKey(t *testing.T) {
 // continues to the signing page, so the link prints the URL and opens nothing.
 func TestHandOffOpensNoSecondTab(t *testing.T) {
 	c := &fakeConnect{statuses: []map[string]any{
-		{"code": "ABCD-EFGH", "status": "LINKED", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()},
+		{"code": "ABCDE-FGHJK", "status": "LINKED", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()},
 	}}
 	env := setup(t, c)
 	var opened []string
@@ -186,7 +186,7 @@ func TestHandOffOpensNoSecondTab(t *testing.T) {
 	if len(opened) != 0 {
 		t.Fatalf("opened %v, want no tab", opened)
 	}
-	if !strings.Contains(env.ErrOut.String(), "/security/devices/link/ABCD-EFGH") {
+	if !strings.Contains(env.ErrOut.String(), "/security/devices/link/ABCDE-FGHJK") {
 		t.Fatalf("link not printed:\n%s", env.ErrOut)
 	}
 }

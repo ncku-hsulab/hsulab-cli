@@ -92,7 +92,7 @@ func newApproveCmd(f *cmdutil.Factory, s Session) *cobra.Command {
 		Long: `Approve a device that asked for a code: a computer that ran "hsulab device link", or a passkey you are
 adding in the Portal (Security › Signing devices). This computer must already be in your signed devices. The words
 and the name are shown first, and you confirm before anything is signed.`,
-		Example: "  hsulab device approve ABCD-EFGH",
+		Example: "  hsulab device approve ABCDE-FGHJK",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host, _ := os.Hostname()
@@ -153,6 +153,10 @@ func (c *connect) do(ctx context.Context, method, path string, body, out any) er
 			Detail string `json:"detail"`
 		}
 		_ = json.Unmarshal(raw, &problem)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			// Code lookups allow 10 misses a minute (PROTOCOL.md 12.21 F10): one short line.
+			return &clierr.Error{Exit: clierr.ExitRateLimited, Code: problem.Code, Message: msg.T("too_many_tries")}
+		}
 		text := problem.Title
 		if text == "" {
 			text = msg.T("connect_http", resp.StatusCode)
