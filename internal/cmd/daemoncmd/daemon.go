@@ -11,14 +11,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/directory"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
@@ -182,10 +180,7 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
 		Short: "Show whether hsulabd is running and connected",
-		Long: `Shows whether hsulabd runs and is connected, the administrator roster version, and when Portal's
-directory was last refreshed. A directory older than ten minutes is marked stale. --output json includes
-rosterVersion, rosterState (verified, legacy, invalid or conflict) and directoryRefreshedAt.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			h, err := hostFor()
 			if err != nil {
@@ -199,67 +194,8 @@ rosterVersion, rosterState (verified, legacy, invalid or conflict) and directory
 				return printResult(f, map[string]any{"running": false, "installed": installed, "reason": err.Error()},
 					map[bool]string{true: msg.T("installed_not_running"), false: msg.T("not_installed")}[installed])
 			}
-			return printResult(f, st, msg.T("status_line", st.DaemonVersion, boolText(st.Connected)), statusFields(st, time.Now())...)
+			return printResult(f, st, msg.T("status_line", st.DaemonVersion, boolText(st.Connected)))
 		},
-	}
-}
-
-// directoryStaleAfter is how old the directory snapshot may be before `daemon status` marks it stale. It is the same
-// ten minutes after which the daemon logs that its directory is not refreshed.
-const directoryStaleAfter = 10 * time.Minute
-
-// statusFields are the roster version and the directory's last refresh, as rows under the status line. now is the
-// clock the relative time is taken from.
-func statusFields(st localapi.Status, now time.Time) [][2]string {
-	return [][2]string{
-		{msg.T("label_roster_version"), rosterText(st)},
-		{msg.T("label_last_update"), refreshText(st.DirectoryRefreshedAt, now)},
-	}
-}
-
-func rosterText(st localapi.Status) string {
-	switch st.RosterState {
-	case directory.RosterVerified:
-		return msg.T("roster_version", st.RosterVersion)
-	case directory.RosterLegacy:
-		return msg.T("roster_legacy")
-	case directory.RosterInvalid:
-		return msg.T("roster_invalid")
-	case directory.RosterConflict:
-		return msg.T("roster_conflict")
-	}
-	return msg.T("roster_unknown")
-}
-
-// refreshText is the relative age of the last accepted snapshot, with the stale warning when it is older than
-// directoryStaleAfter.
-func refreshText(at string, now time.Time) string {
-	if at == "" {
-		return msg.T("not_received")
-	}
-	t, err := time.Parse(time.RFC3339, at)
-	if err != nil {
-		return at
-	}
-	age := now.Sub(t)
-	text := relativeText(age)
-	if age > directoryStaleAfter {
-		text = msg.T("refresh_stale", text, int(directoryStaleAfter/time.Minute))
-	}
-	return text
-}
-
-// relativeText renders an age in the largest whole unit. A negative age (a clock that stepped back) reads as just now.
-func relativeText(age time.Duration) string {
-	switch {
-	case age < time.Minute:
-		return msg.T("ago_just_now")
-	case age < time.Hour:
-		return msg.T("ago_minutes", int(age/time.Minute))
-	case age < 24*time.Hour:
-		return msg.T("ago_hours", int(age/time.Hour))
-	default:
-		return msg.T("ago_days", int(age/(24*time.Hour)))
 	}
 }
 
@@ -328,17 +264,13 @@ It works once per machine. ` + "`hsulab machine add --ssh`" + ` calls it over SS
 }
 
 // printResult renders value as JSON or table, with a one-line human summary.
-// printResult prints value; the table shows the summary line and then any extra rows.
-func printResult(f *cmdutil.Factory, value any, summary string, rows ...[2]string) error {
+func printResult(f *cmdutil.Factory, value any, summary string) error {
 	printer, err := f.Printer()
 	if err != nil {
 		return err
 	}
 	return printer.Print(value, func(t *output.Table) {
 		t.Field(msg.T("label_result"), summary)
-		for _, row := range rows {
-			t.Field(row[0], row[1])
-		}
 	})
 }
 

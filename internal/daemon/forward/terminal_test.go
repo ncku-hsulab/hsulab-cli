@@ -312,51 +312,43 @@ func TestTerminalStreamLifetime(t *testing.T) {
 	}
 }
 
-// The proof frame after the StreamHeader: a v1 array is read as before (lenient), a v2 object strictly.
-func TestReadRequesterProofVersions(t *testing.T) {
+// The proof frame after the StreamHeader is one JSON object: links alone for a device, links and the terminal key for
+// a browser. The old array form and malformed objects are refused.
+func TestReadRequesterProofObjectOnly(t *testing.T) {
 	w := newFxWorld(t, sshGrant)
 	term := newFxTerminal(t, w.owner, time.Now())
 	frame := func(body []byte) []byte {
 		return append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...)
 	}
 
-	var v1 bytes.Buffer
-	if err := clientstream.WriteProof(&v1, w.proof); err != nil {
+	var device bytes.Buffer
+	if err := clientstream.WriteRequesterProof(&device, policy.RequesterProof{Links: w.proof}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := readRequesterProof(&v1)
+	got, err := clientstream.ReadRequesterProof(&device)
 	if err != nil || got.Terminal != nil || len(got.Links) != len(w.proof) {
-		t.Fatalf("v1: %+v %v", got, err)
-	}
-	// v1 stays lenient: data after the array was never refused.
-	body, _ := json.Marshal(w.proof)
-	if got, err := readRequesterProof(bytes.NewReader(frame(append(body, " 1"...)))); err != nil || len(got.Links) != len(w.proof) {
-		t.Fatalf("v1 with trailing data: %v", err)
+		t.Fatalf("device: %+v %v", got, err)
 	}
 
-	var v2 bytes.Buffer
-	if err := clientstream.WriteRequesterProof(&v2, term.proof); err != nil {
+	var browser bytes.Buffer
+	if err := clientstream.WriteRequesterProof(&browser, term.proof); err != nil {
 		t.Fatal(err)
 	}
-	got, err = readRequesterProof(&v2)
+	got, err = clientstream.ReadRequesterProof(&browser)
 	if err != nil || got.Terminal == nil || len(got.Links) != 2 {
-		t.Fatalf("v2: %+v %v", got, err)
+		t.Fatalf("browser: %+v %v", got, err)
 	}
-	// v2 is strict: unknown members, null, trailing data and a missing terminal are refused.
-	v2body, _ := policy.MarshalRequesterProof(term.proof)
-	for name, body := range map[string][]byte{
-		"unknown member":   append(bytes.TrimSuffix(v2body, []byte("}")), `,"x":1}`...),
-		"trailing data":    append(append([]byte{}, v2body...), " {}"...),
-		"null delegation":  append(bytes.TrimSuffix(v2body, []byte("}")), `,"delegation":null}`...),
-		"no terminal":      []byte(`{"links":[]}`),
-		"neither":          []byte(`"links"`),
-		"truncated length": frame(v2body)[:3],
+
+	array, _ := json.Marshal(w.proof)
+	body, _ := policy.MarshalRequesterProof(term.proof)
+	for name, raw := range map[string][]byte{
+		"array form":      array,
+		"unknown member":  append(bytes.TrimSuffix(body, []byte("}")), `,"x":1}`...),
+		"trailing data":   append(append([]byte{}, body...), " {}"...),
+		"null delegation": append(bytes.TrimSuffix(body, []byte("}")), `,"delegation":null}`...),
+		"no links":        []byte(`{"links":[]}`),
 	} {
-		r := bytes.NewReader(frame(body))
-		if name == "truncated length" {
-			r = bytes.NewReader(body)
-		}
-		if _, err := readRequesterProof(r); err == nil {
+		if _, err := clientstream.ReadRequesterProof(bytes.NewReader(frame(raw))); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}

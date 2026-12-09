@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
-
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 )
 
@@ -102,13 +100,8 @@ func TestSshdStatusSentOnChange(t *testing.T) {
 
 	var mu sync.Mutex
 	listening := false
-	id, err := keys.Generate()
-	if err != nil {
-		t.Fatal(err)
-	}
 	d := &Daemon{deps: Deps{
-		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Reports: signerFor(t, id),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		SshdStatus: func() *controlv1.SshdStatus {
 			mu.Lock()
 			defer mu.Unlock()
@@ -118,7 +111,7 @@ func TestSshdStatusSentOnChange(t *testing.T) {
 	sent := make(chan *controlv1.SshdStatus, 10)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go d.sshdStatusWatch(ctx, func(e *controlv1.Envelope) { sent <- reportedSshd(e) })
+	go d.sshdStatusWatch(ctx, func(e *controlv1.Envelope) { sent <- e.GetSshdStatus() })
 
 	if st := <-sent; st.GetListening() {
 		t.Fatalf("first report %v", st)

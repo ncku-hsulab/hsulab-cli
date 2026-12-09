@@ -1,13 +1,14 @@
 package core
 
 import (
+	"fmt"
+
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 	"google.golang.org/protobuf/proto"
 )
 
-// Reports about the machine travel as signed machine reports (hsulab.machine-report/1, Envelope.machine_report,
-// protocol v0.11.3). The body of each report is the legacy control message of its kind, which Connect decodes and
-// applies. The signer numbers reports in the order they are sent.
+// Reports about the machine travel as plain control frames over the mTLS machine connection (protocol v0.15.0). The
+// relay knows the machine from the connection, so a report carries no signature of its own.
 
 // Bounds of one sshd_status report: a longer list is cut, not refused (the same bounds Connect has always applied).
 const (
@@ -15,16 +16,43 @@ const (
 	maxLoginAccounts = 200
 )
 
-// sendReport signs and sends one machine report carrying msg. Without a signer nothing is sent: the report is dropped
-// and logged, since the unsigned frames are no longer sent.
-func (d *Daemon) sendReport(send func(*controlv1.Envelope), kind string, msg proto.Message) {
-	if d.deps.Reports == nil {
-		d.deps.Log.Warn("machine report not sent: no signer", "kind", kind)
+// sendReport sends one machine report: msg in its own control frame.
+func (d *Daemon) sendReport(send func(*controlv1.Envelope), msg proto.Message) {
+	env := reportEnvelope(msg)
+	if env == nil {
+		d.deps.Log.Warn("machine report not sent: unknown kind", "type", fmt.Sprintf("%T", msg))
 		return
 	}
-	if err := d.deps.Reports.Send(send, kind, msg); err != nil {
-		d.deps.Log.Warn("machine report not sent", "kind", kind, "error", err.Error())
+	send(env)
+}
+
+// reportEnvelope wraps a report message in its control frame, or returns nil for a message that is not a report.
+func reportEnvelope(msg proto.Message) *controlv1.Envelope {
+	switch m := msg.(type) {
+	case *controlv1.Hello:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_Hello{Hello: m}}
+	case *controlv1.Inventory:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_Inventory{Inventory: m}}
+	case *controlv1.Metrics:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_Metrics{Metrics: m}}
+	case *controlv1.RouteState:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_RouteState{RouteState: m}}
+	case *controlv1.CommandResult:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_CommandResult{CommandResult: m}}
+	case *controlv1.PolicyResult:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_PolicyResult{PolicyResult: m}}
+	case *controlv1.LocalAccounts:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_LocalAccounts{LocalAccounts: m}}
+	case *controlv1.AccountRemovalResult:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_AccountRemovalResult{AccountRemovalResult: m}}
+	case *controlv1.AccountCreateResult:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_AccountCreateResult{AccountCreateResult: m}}
+	case *controlv1.DirectoryStatus:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_DirectoryStatus{DirectoryStatus: m}}
+	case *controlv1.SshdStatus:
+		return &controlv1.Envelope{Body: &controlv1.Envelope_SshdStatus{SshdStatus: m}}
 	}
+	return nil
 }
 
 // sshdReport is the sshd status with its lists cut at their bounds and empty names dropped.
@@ -52,20 +80,10 @@ func sshdReport(st *controlv1.SshdStatus) *controlv1.SshdStatus {
 	return out
 }
 
-// sendMetrics signs a metrics sample and queues it on out. A full queue drops the sample; the next one is 2 s or
-// 60 s away, and the number it would have used is simply skipped.
+// sendMetrics queues a metrics sample on out. A full queue drops the sample; the next one is 2 s or 60 s away.
 func (d *Daemon) sendMetrics(out chan<- *controlv1.Envelope, msg *controlv1.Metrics) {
-	if d.deps.Reports == nil {
-		d.deps.Log.Warn("machine report not sent: no signer", "kind", "metrics")
-		return
-	}
-	err := d.deps.Reports.Send(func(env *controlv1.Envelope) {
-		select {
-		case out <- env:
-		default:
-		}
-	}, "metrics", msg)
-	if err != nil {
-		d.deps.Log.Warn("machine report not sent", "kind", "metrics", "error", err.Error())
+	select {
+	case out <- &controlv1.Envelope{Body: &controlv1.Envelope_Metrics{Metrics: msg}}:
+	default:
 	}
 }

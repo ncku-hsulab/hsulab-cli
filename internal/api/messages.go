@@ -17,8 +17,6 @@ var msg = i18n.Register("api", i18n.Catalog{
 	"hint_recent_login":          {En: "this needs a sign-in from the last 5 minutes: run `hsulab auth verify`, then retry", Zh: "這個操作需要 5 分鐘內的登入：先執行 hsulab auth verify 再重試"},
 	"hint_conflict":              {En: "read the object again and retry with its current version", Zh: "請重新讀取後，以最新版本再試一次"},
 	"hint_retry_after":           {En: "retry after %ss", Zh: "請 %s 秒後再試"},
-	"hint_admin_roster":          {En: "change administrators on the Portal's members page: %s", Zh: "請到 Portal 的成員頁變更管理員：%s"},
-	"admin_roster_required":      {En: "Administrator rights are set in the Portal's signed administrator roster, not from the command line.", Zh: "管理員權限由 Portal 簽署的管理員名冊決定，不能用命令列變更。"},
 	"hint_retry_after_n":         {En: "retry after %ds", Zh: "請 %d 秒後再試"},
 
 	// Codes the servers send without a message.

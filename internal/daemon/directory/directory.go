@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -78,9 +79,6 @@ type Snapshot struct {
 	IssuedAt   string `json:"issuedAt"`
 	Users      []User `json:"users"`
 	Roles      []Role `json:"roles"`
-	// AdminRoster is Portal's signed administrator roster, every version ascending (hsulab.admin-roster/1). It is
-	// empty before the genesis exists. It is used only when AdminRosterGenesis is pinned (roster.go).
-	AdminRoster []policy.Envelope `json:"adminRoster"`
 	// Revocations are Portal's device-key revocations (see SnapshotRevocation). The body is signed, so a relay cannot
 	// drop them.
 	Revocations []SnapshotRevocation `json:"revocations,omitempty"`
@@ -118,8 +116,7 @@ type User struct {
 	Username string `json:"username"`
 	Status   string `json:"status"`
 	Admin    bool   `json:"admin"`
-	// Automation marks an automation test account (P1 users[].automation). Such an account is never an administrator
-	// under the signed roster.
+	// Automation marks an automation test account (P1 users[].automation). Such an account is never an administrator.
 	Automation bool     `json:"automation"`
 	Roles      []string `json:"roles"`
 	// PasskeyKeyIDs are the signing-capable Passkey key IDs (`sha256:` + hex) of this user (PROTOCOL.md 12.1a, P1).
@@ -553,7 +550,7 @@ func (k *KeySet) saveLocked() error {
 
 // Cache keeps the latest verified snapshot for CacheTTL, counted from its issuedAt. It implements
 // policystore.Directory. With a path it also keeps, on disk, the watermark (the highest accepted generation and its
-// issuedAt), the accepted administrator roster chain, and the device-key revocation positions it has resolved.
+// issuedAt) and the device-key revocation positions it has resolved.
 type Cache struct {
 	mu   sync.Mutex
 	now  func() time.Time
@@ -565,24 +562,9 @@ type Cache struct {
 	received time.Time
 	have     bool
 	mark     watermark
-	// roster is the pinned genesis and verifier (empty genesis: legacy administrators). good is the last roster state
-	// accepted, and chain is the envelope chain that proves it (versions 1..good.Version).
-	roster rosterConfig
-	good   *policy.RosterState
-	chain  []policy.Envelope
-	// relayEnvs is the roster chain the relay sent. It is verified with the snapshot's copy, never trusted alone.
-	relayEnvs []policy.Envelope
-	// floor is the highest accepted roster version and its hash. With no good state (a persisted chain that no longer
-	// verifies), a source must supply a chain that reaches it before any roster is accepted again (roster.go).
-	floor *rosterFloor
-	// conflict is the fork the roster copies disagree on, nil when they agree. It is recomputed from the copies whenever
-	// they change, so it is not persisted; while it is set, good stays in force and nothing advances (roster.go).
-	conflict *rosterConflict
-	// conflictLogged records the conflicts already logged, so each is logged once.
-	conflictLogged map[string]bool
-	// history is the per-version state of the accepted chain (rosterHistoryLocked), valid for historyHead.
-	history     []policy.RosterState
-	historyHead string
+	// verifier checks the key revocation documents.
+	verifier policy.Verifier
+	log      *slog.Logger
 	// snapSigned are the verified-candidate documents of the held snapshot (see SnapshotRevocation).
 	snapSigned []policy.Envelope
 	// revs holds, per device key, the lowest position any verified document established. Only lowered.
@@ -593,44 +575,29 @@ type Cache struct {
 	warned map[string]bool
 }
 
-// watermark is the highest snapshot accepted. The accepted administrator roster is kept beside it (Cache.good).
+// watermark is the highest snapshot accepted.
 type watermark struct {
 	generation uint64
 	issued     time.Time
 	set        bool
 }
 
-// watermarkFile is the directory state on disk, kept root-only. Once a roster is accepted, its full chain is stored, so
-// a restart replays it from the pinned genesis before any source is read. Revocations are the lowest positions.
+// watermarkFile is the directory state on disk, kept root-only. Revocations are the lowest positions.
 type watermarkFile struct {
-	Generation uint64      `json:"generation"`
-	IssuedAt   string      `json:"issuedAt"`
-	Roster     *rosterFile `json:"roster,omitempty"`
-	// RosterChain is the accepted roster chain, version 1 first. A file written before it existed has only Roster,
-	// which is then the base the chain is extended from.
-	RosterChain []policy.Envelope `json:"rosterChain,omitempty"`
-	// RosterFloor is the highest accepted roster version and hash. It is kept apart from the chain, so a chain that no
-	// longer verifies still leaves the floor in force.
-	RosterFloor *rosterFloor `json:"rosterFloor,omitempty"`
+	Generation uint64 `json:"generation"`
+	IssuedAt   string `json:"issuedAt"`
 	// Revocations maps each revoked device key to its lowest verified position (policy.RevokedKey).
 	Revocations map[string]policy.RevokedKey `json:"revocations,omitempty"`
 	// RevocationConflicts maps a device key to the chain length its verified documents disagree on (see ConflictHead).
 	RevocationConflicts map[string]uint64 `json:"revocationConflicts,omitempty"`
 }
 
-// rosterFloor is a roster version and the hash of its envelope: a source's chain must reach it with the same hash.
-type rosterFloor struct {
-	Version uint64 `json:"version"`
-	Hash    string `json:"hash"`
-}
-
-// rosterFile is the persisted policy.RosterState: the accepted version, its envelope hash (policy.RosterHash), the
-// administrators with the chain root each one must log in through, and the version's issuedAt.
-type rosterFile struct {
-	Version  uint64               `json:"version"`
-	Hash     string               `json:"hash"`
-	IssuedAt policy.Timestamp     `json:"issuedAt"`
-	Admins   []policy.SignerChain `json:"admins"`
+// SetVerifier sets the verifier the key revocation documents are checked with, and the logger. It must be called
+// before snapshots arrive.
+func (c *Cache) SetVerifier(v policy.Verifier, log *slog.Logger) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.verifier, c.log = v, log
 }
 
 // NewCache returns an empty cache without persistence; now is the clock (nil uses time.Now).
@@ -662,24 +629,6 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 		return nil, fmt.Errorf("directory: decode %s: issuedAt: %w", path, err)
 	}
 	c.mark = watermark{generation: f.Generation, issued: issued, set: true}
-	if f.RosterFloor != nil {
-		if f.RosterFloor.Version == 0 || f.RosterFloor.Hash == "" {
-			return nil, fmt.Errorf("directory: decode %s: roster floor is incomplete", path)
-		}
-		c.floor = f.RosterFloor
-	}
-	switch {
-	case len(f.RosterChain) > 0:
-		// The chain is the authority; SetAdminRoster replays it from the pinned genesis.
-		c.chain = f.RosterChain
-	case f.Roster != nil:
-		r := f.Roster
-		if r.Version == 0 || r.Hash == "" || r.IssuedAt.IsZero() {
-			return nil, fmt.Errorf("directory: decode %s: roster state is incomplete", path)
-		}
-		c.good = &policy.RosterState{Version: r.Version, Hash: r.Hash, Admins: r.Admins, IssuedAt: r.IssuedAt}
-		c.floor = &rosterFloor{Version: r.Version, Hash: r.Hash}
-	}
 	for id, at := range f.Revocations {
 		if at.ChainSeq < 1 || at.HeadHash == "" {
 			return nil, fmt.Errorf("directory: decode %s: revocation of %s has no position", path, id)
@@ -725,28 +674,15 @@ func (c *Cache) Put(s Snapshot) error {
 			return ErrSnapshotOlder
 		}
 	}
-	// The administrator roster is checked in the same snapshot; a refusal keeps the last good state and does not
-	// refuse the snapshot itself (roles and names still come from it).
-	held, chain, conflict := c.good, c.chain, c.conflict
-	if c.rosterOn() {
-		var good *policy.RosterState
-		var goodChain []policy.Envelope
-		good, goodChain, conflict = c.evaluateRosterLocked(s.AdminRoster)
-		if good != nil {
-			held, chain = good, goodChain
-		}
-	}
 	next := watermark{generation: s.Generation, issued: issued, set: true}
-	floor := c.floorFor(held)
 	if c.path != "" {
-		if err := c.saveLocked(next, held, chain, floor, c.revs, c.conflicts); err != nil {
+		if err := c.saveLocked(next, c.revs, c.conflicts); err != nil {
 			return err
 		}
 	}
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
 	c.received = c.now()
-	c.good, c.chain, c.floor, c.conflict = held, chain, floor, conflict
 	var unsigned []SnapshotRevocation
 	c.snapSigned, unsigned = snapshotRevocations(s.Revocations)
 	for _, u := range unsigned {
@@ -772,21 +708,9 @@ func (c *Cache) Fresh() bool {
 	return c.have && c.now().Sub(c.at) <= CacheTTL
 }
 
-// floorFor returns the roster floor after good is accepted: good itself, or the floor already held when none is.
-func (c *Cache) floorFor(good *policy.RosterState) *rosterFloor {
-	if good != nil {
-		return &rosterFloor{Version: good.Version, Hash: good.Hash}
-	}
-	return c.floor
-}
-
 // saveLocked writes the whole directory state to the watermark file. The caller holds c.mu.
-func (c *Cache) saveLocked(w watermark, roster *policy.RosterState, chain []policy.Envelope, floor *rosterFloor, revs map[string]policy.RevokedKey, conflicts map[string]uint64) error {
-	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano), RosterFloor: floor}
-	if roster != nil {
-		f.Roster = &rosterFile{Version: roster.Version, Hash: roster.Hash, IssuedAt: roster.IssuedAt, Admins: roster.Admins}
-		f.RosterChain = chain
-	}
+func (c *Cache) saveLocked(w watermark, revs map[string]policy.RevokedKey, conflicts map[string]uint64) error {
+	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}
 	if len(revs) > 0 {
 		f.Revocations = revs
 	}
@@ -869,9 +793,9 @@ func (c *Cache) Member(userID string) (roles []string, admin bool, ok bool) {
 		if u.Status != "ACTIVE" {
 			return nil, false, false
 		}
-		// Admin means admin && status ACTIVE (the status check above). With the roster in force the flag is not the
-		// rule: IsAdmin binds the chain root and the roster, so this reports false.
-		return append([]string(nil), u.Roles...), !c.rosterOn() && u.Admin, true
+		// Admin is the directory flag of an ACTIVE account that is not automation. IsAdmin is the full rule: it also
+		// binds the chain root.
+		return append([]string(nil), u.Roles...), u.Admin && !u.Automation, true
 	}
 	return nil, false, false
 }
@@ -928,12 +852,18 @@ func (c *Cache) chainRootAllowedLocked(userID, rootKeyID string) bool {
 	if !c.have {
 		return true
 	}
+	root, ok := c.chainRootLocked(userID)
+	return !ok || root == rootKeyID
+}
+
+// chainRootLocked returns the current chain root the held snapshot lists for userID. The caller holds c.mu.
+func (c *Cache) chainRootLocked(userID string) (string, bool) {
 	for _, cr := range c.snap.ChainRoots {
 		if cr.UserID == userID {
-			return cr.RootKeyID == rootKeyID
+			return cr.RootKeyID, true
 		}
 	}
-	return true
+	return "", false
 }
 
 // Username returns the Portal username of an active user from a fresh snapshot. ok is false when the
@@ -950,4 +880,72 @@ func (c *Cache) Username(userID string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// userLocked returns the snapshot's account with that ID, or nil. The caller holds c.mu.
+func (c *Cache) userLocked(userID string) *User {
+	for i := range c.snap.Users {
+		if c.snap.Users[i].ID == userID {
+			return &c.snap.Users[i]
+		}
+	}
+	return nil
+}
+
+// freshLocked reports whether a snapshot is held and inside CacheTTL. The caller holds c.mu.
+func (c *Cache) freshLocked() bool {
+	return c.have && c.now().Sub(c.at) <= CacheTTL
+}
+
+// adminChainsLocked lists the administrators of the held snapshot, fresh or not, each with the chain root they must
+// sign and log in through: an ACTIVE account that Portal flags as administrator, is not automation, and whose current
+// chain root (chainRoots) is one of its signing Passkeys and is not revoked. The caller holds c.mu.
+func (c *Cache) adminChainsLocked() []policy.SignerChain {
+	if !c.have {
+		return nil
+	}
+	var out []policy.SignerChain
+	for _, u := range c.snap.Users {
+		if !u.Admin || u.Status != "ACTIVE" || u.Automation {
+			continue
+		}
+		root, ok := c.chainRootLocked(u.ID)
+		if !ok || !slices.Contains(u.PasskeyKeyIDs, root) || c.revokedLocked(root) {
+			continue
+		}
+		out = append(out, policy.SignerChain{UserID: u.ID, RootKeyID: root})
+	}
+	return out
+}
+
+// IsAdmin is the one administrator rule (policystore uses it for requesters, lab signers and the principals index):
+// in a fresh snapshot, userID is one of the administrators (adminChainsLocked) through exactly rootKeyID.
+func (c *Cache) IsAdmin(userID, rootKeyID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.freshLocked() || rootKeyID == "" {
+		return false
+	}
+	return slices.Contains(c.adminChainsLocked(), policy.SignerChain{UserID: userID, RootKeyID: rootKeyID})
+}
+
+// AdminChains lists the administrators of a fresh snapshot with the chain each one must log in through, and when the
+// list stops being fresh. ok is false without a fresh snapshot, so administrator access fails closed.
+func (c *Cache) AdminChains() ([]policy.SignerChain, time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.freshLocked() {
+		return nil, time.Time{}, false
+	}
+	return c.adminChainsLocked(), c.at.Add(CacheTTL), true
+}
+
+// revokedLocked reports whether a verified revocation (or a conflict) covers the device key keyID at any chain length. A
+// revoked administrator root loses the administrator rule at once (H-8). The caller holds c.mu.
+func (c *Cache) revokedLocked(keyID string) bool {
+	if _, ok := c.revs[keyID]; ok {
+		return true
+	}
+	_, ok := c.conflicts[keyID]
+	return ok
 }

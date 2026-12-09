@@ -117,12 +117,6 @@ func (l Layout) PortalKeysPath() string { return filepath.Join(l.StateDir, "port
 // issuedAt, so a restart refuses an older snapshot (PROTOCOL.md 12.1c, H1).
 func (l Layout) DirectoryStatePath() string { return filepath.Join(l.StateDir, "directory-state.json") }
 
-// MachineReportSeqPath is the highest sequence number of the signed machine reports (root-only). It keeps the
-// numbers strictly increasing across restarts.
-func (l Layout) MachineReportSeqPath() string {
-	return filepath.Join(l.StateDir, "machine-report-seq.json")
-}
-
 // Spec describes the service to install.
 type Spec struct {
 	// Exe is the absolute path of the binary the service runs (BinaryPath).

@@ -9,7 +9,6 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/directory"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
@@ -29,8 +28,6 @@ type API struct {
 	Settings *SettingsStore
 	// Connect runs the local forwards. Nil when forwarding is not configured. Hook: forward.
 	Connect localapi.ConnectBackend
-	// Directory is the verified directory cache (roster state and last refresh). Nil reports a legacy roster.
-	Directory *directory.Cache
 }
 
 // Status implements localapi.Backend.
@@ -38,14 +35,6 @@ func (a *API) Status(context.Context) (localapi.Status, error) {
 	st := a.Daemon.Status()
 	settings := a.Settings.Get()
 	version, _ := a.Policy.Version()
-	roster := directory.RosterInfo{State: directory.RosterLegacy}
-	refreshed := ""
-	if a.Directory != nil {
-		roster = a.Directory.RosterInfo()
-		if at, ok := a.Directory.LastRefresh(); ok {
-			refreshed = at.UTC().Format(time.RFC3339)
-		}
-	}
 	return localapi.Status{
 		APIVersion:    localapi.Version,
 		DaemonVersion: a.Version,
@@ -59,10 +48,6 @@ func (a *API) Status(context.Context) (localapi.Status, error) {
 		AutoUpdate:    settings.AutoUpdate,
 		Removed:       a.Policy.Removed(),
 		Problem:       st.Problem,
-
-		RosterVersion:        roster.Version,
-		RosterState:          roster.State,
-		DirectoryRefreshedAt: refreshed,
 	}, nil
 }
 

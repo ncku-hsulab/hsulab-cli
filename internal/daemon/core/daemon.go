@@ -28,7 +28,6 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/machinereport"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
@@ -126,9 +125,6 @@ type Deps struct {
 	// Accounts is the shared-server side (account removal, confirmed creation, ledger report). Nil
 	// disables it: the daemon then answers those messages with shared_server_unsupported.
 	Accounts AccountOps
-	// Reports signs and numbers the machine reports (inventory, policy and command results, local accounts,
-	// sshd and directory status, account removals). Nil sends none: the daemon logs each dropped report.
-	Reports *machinereport.Signer
 }
 
 // Status is the live connection state, for `hsulab daemon status`.
@@ -384,8 +380,8 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	d.setStatus(func(s *Status) { s.Connected, s.Transport, s.Problem = true, string(sess.Kind()), "" })
 	d.setSessionSend(send)
 	defer d.setSessionSend(nil)
-	// The daemon says what it runs and which policy it applies, signed (hsulab.machine-report/1, kind daemon_hello).
-	d.sendReport(send, "daemon_hello", hello)
+	// The daemon says what it runs and which policy it applies: a Hello after Welcome is the daemon_hello report.
+	d.sendReport(send, hello)
 	d.deps.Log.Info("connected to relay", "transport", sess.Kind())
 	// Hook: data streams (forward). They end with the session, through ctx.
 	if d.deps.Streams != nil {
@@ -436,7 +432,7 @@ func (d *Daemon) reportInventory(ctx context.Context, send func(*controlv1.Envel
 			return
 		}
 		sent = inv.Hash
-		d.sendReport(send, "inventory", inventoryMessage(inv))
+		d.sendReport(send, inventoryMessage(inv))
 	}
 	check()
 	ticker := time.NewTicker(d.deps.InventoryRecheck)
@@ -558,15 +554,6 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 	switch b := env.Body.(type) {
 	case *controlv1.Envelope_Welcome:
 		// Welcome is only valid once per session; ignore repeats.
-	case *controlv1.Envelope_AdminRoster:
-		// The relay's copy of the administrator roster chain (on Welcome and each new version). It is verified with
-		// the directory's copy; a copy that does not verify is refused and the last good roster stays in force.
-		if d.deps.Directory != nil {
-			if err := d.deps.Directory.SetRelayRoster(b.AdminRoster.GetVersions()); err != nil {
-				d.deps.Log.Warn("relay admin roster refused", "error", err.Error())
-			}
-			d.recheckStreams() // Hook: administrator rights may have changed.
-		}
 	case *controlv1.Envelope_Policy:
 		// PolicyResult tells Connect where the policy stands (PROTOCOL.md 6): the dashboard's 已生效
 		// waits for it. Without it appliedPolicyVersion stayed empty and every change read 「等待確認」.
@@ -575,14 +562,14 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 			code := policy.CodeOf(err)
 			d.deps.Log.Warn("policy rejected", "code", code)
 			version, _ := d.deps.Policy.Version()
-			d.sendReport(send, "policy_result", &controlv1.PolicyResult{
+			d.sendReport(send, &controlv1.PolicyResult{
 				Version: version, Ok: false, ErrorCode: code,
 			})
 		} else {
 			version, _ := d.deps.Policy.Version()
 			d.deps.Log.Info("policy accepted", "version", version)
 			d.recheckStreams() // Hook: open streams are checked against the new policy.
-			d.sendReport(send, "policy_result", &controlv1.PolicyResult{
+			d.sendReport(send, &controlv1.PolicyResult{
 				Version: version, Ok: true,
 			})
 		}
@@ -597,7 +584,7 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 		cmd := commands.Command{ID: b.Command.Id, Kind: commandKind(b.Command.Kind), Version: b.Command.Version}
 		go func() {
 			res := d.deps.Commands.Handle(ctx, cmd)
-			d.sendReport(send, "command_result", &controlv1.CommandResult{
+			d.sendReport(send, &controlv1.CommandResult{
 				Id: res.ID, Ok: res.OK, ErrorCode: res.ErrorCode,
 			})
 		}()

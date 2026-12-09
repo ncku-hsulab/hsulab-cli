@@ -72,7 +72,7 @@ func (d *Daemon) sshdStatusWatch(ctx context.Context, send func(*controlv1.Envel
 			return
 		}
 		sent = st
-		d.sendReport(send, "sshd_status", sshdReport(st))
+		d.sendReport(send, sshdReport(st))
 	}
 	check()
 	ticker := time.NewTicker(hostKeysCheckInterval)

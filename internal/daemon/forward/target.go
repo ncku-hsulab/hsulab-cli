@@ -1,9 +1,7 @@
 package forward
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -69,7 +67,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 		m.serveHTTPRoute(ctx, st, hdr)
 		return
 	}
-	proof, err := readRequesterProof(st)
+	proof, err := clientstream.ReadRequesterProof(st)
 	if err != nil {
 		_ = st.Close()
 		return
@@ -134,27 +132,6 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream) {
 	// A policy change between the handshake and the dial is caught by the next Recheck.
 	spliceDuplex(asDuplex(local), conn)
 	sp.kill()
-}
-
-// readRequesterProof reads the proof frame after the StreamHeader (PROTOCOL.md 12.8, "Proof readers"): a v1
-// array leniently as before (clientstream.ReadProof, for current CLIs), a v2 object strictly
-// (policy.ParseRequesterProof).
-func readRequesterProof(r io.Reader) (policy.RequesterProof, error) {
-	var frame bytes.Buffer
-	links, err := clientstream.ReadProof(io.TeeReader(r, &frame))
-	if err == nil {
-		return policy.RequesterProof{Links: links}, nil
-	}
-	// ReadProof reads the whole frame (uint32 length, then JSON) before it decodes the array, so a v2 object
-	// fails only in decoding, with the complete frame recorded.
-	raw := frame.Bytes()
-	if len(raw) < 4 || int64(len(raw)-4) != int64(binary.BigEndian.Uint32(raw)) {
-		return policy.RequesterProof{}, err
-	}
-	if body := bytes.TrimLeft(raw[4:], " \t\r\n"); len(body) == 0 || body[0] != '{' {
-		return policy.RequesterProof{}, err
-	}
-	return policy.ParseRequesterProof(raw[4:])
 }
 
 // rejectReason keeps log lines to stable codes; peer-supplied text never reaches the log.

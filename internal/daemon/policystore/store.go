@@ -877,7 +877,7 @@ type adminLister interface {
 }
 
 // adminChainLister is the optional part of a Directory that lists each administrator with the chain it must log in
-// through (directory.Cache, which knows the signed roster).
+// through (directory.Cache).
 type adminChainLister interface {
 	AdminChains() (chains []policy.SignerChain, freshUntil time.Time, ok bool)
 }
@@ -920,7 +920,7 @@ func adminRule(dir Directory, userID, rootKeyID string) bool {
 
 // Admins returns the current administrators, each with the chain it must log in through, from a fresh directory
 // snapshot, and when that answer expires. It is empty without a fresh snapshot. The principals index lists them for
-// the "admin" pseudo-grant. Without a signed roster the chains carry no root.
+// the "admin" pseudo-grant.
 func (s *Store) Admins() ([]policy.SignerChain, time.Time) {
 	s.mu.Lock()
 	dir := s.dir
@@ -1225,7 +1225,7 @@ func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 			req.Roles = roles
 		}
 	}
-	// Administrator status is the one rule (adminRule): with the signed roster it binds the chain root.
+	// Administrator status is the one rule (adminRule): it binds the chain root.
 	if s.dir != nil {
 		req.Admin = adminRule(s.dir, req.UserID, root)
 	}

@@ -22,7 +22,6 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/machinereport"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
@@ -109,9 +108,8 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if err != nil {
 		return denyOnFail(err)
 	}
-	// Administrators come from the signed roster once the release pins its genesis (directory.AdminRosterGenesis);
-	// until then the directory flag applies. The verifier is the one the policy store uses.
-	dirCache.SetAdminRoster(directory.AdminRosterGenesis, verifier, log)
+	// Key revocations are checked with the verifier the policy store uses.
+	dirCache.SetVerifier(verifier, log)
 	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath(), time.Now)
 	if err != nil {
 		return err
@@ -209,7 +207,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 				return
 			case <-ticker.C:
 				sshReconcile()
-				// The roster and directory must be refreshed from some source at least every ten minutes (M-2).
+				// The directory must be refreshed from some source at least every ten minutes (M-2).
 				if last, ok := dirCache.LastRefresh(); ok && time.Since(last) > 10*time.Minute {
 					log.Warn("directory not refreshed from any source", "lastRefresh", last.UTC().Format(time.RFC3339))
 				}
@@ -220,10 +218,6 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 
 	// Hardware is collected once here and at most hourly after (vendor tools, firmware tables);
 	// samples never collect it.
-	reports, err := machinereport.Open(layout.MachineReportSeqPath(), settings.Get().MachineID, ident, time.Now)
-	if err != nil {
-		return fmt.Errorf("machine reports: %w", err)
-	}
 	hardware := inventory.NewCache(nil)
 	sampler := metrics.NewSampler()
 	sampler.SetGPUCount(hardware.GPUCount)
@@ -244,7 +238,6 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		PortalKeys:      portalKeys,
 		FetchPortalKeys: fetchPortalKeys,
 		Accounts:        accountsOps,
-		Reports:         reports,
 	})
 
 	owner := settings.Get()
@@ -262,7 +255,6 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		RestartFn: restart,
 		Settings:  settings,
 		Connect:   fwd,
-		Directory: dirCache,
 	}
 	go func() {
 		if err := localapi.Serve(ctx, ln, api); err != nil {

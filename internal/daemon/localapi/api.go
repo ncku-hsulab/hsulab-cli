@@ -32,13 +32,6 @@ type Status struct {
 	AutoUpdate    bool   `json:"autoUpdate"`
 	Removed       bool   `json:"removed"`
 	Problem       string `json:"problem,omitempty"`
-	// RosterVersion is the held administrator roster version (0 without one). RosterState is "verified", "legacy"
-	// (no roster pinned), "invalid" (pinned, but none accepted) or "conflict" (the roster copies disagree; the held
-	// version, if any, stays in force). DirectoryRefreshedAt is when Portal's directory
-	// snapshot was last accepted (RFC 3339), empty before the first one.
-	RosterVersion        uint64 `json:"rosterVersion"`
-	RosterState          string `json:"rosterState"`
-	DirectoryRefreshedAt string `json:"directoryRefreshedAt,omitempty"`
 }
 
 // Identity is GET /v1/identity: public material only, used by `machine add --ssh`.

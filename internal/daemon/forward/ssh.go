@@ -66,7 +66,7 @@ func OpenSSHStream(ctx context.Context, sess transport.Session, self Self, machi
 		_ = st.Close()
 		return nil, err
 	}
-	if err := clientstream.WriteProof(st, self.Proof); err != nil {
+	if err := clientstream.WriteRequesterProof(st, policy.RequesterProof{Links: self.Proof}); err != nil {
 		_ = st.Close()
 		return nil, err
 	}

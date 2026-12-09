@@ -31,7 +31,7 @@ func revocationDaemon(t *testing.T, withDirectory bool) (*Daemon, *policystore.S
 		if err != nil {
 			t.Fatal(err)
 		}
-		cache.SetAdminRoster("", revVerifier, nil)
+		cache.SetVerifier(revVerifier, nil)
 		deps.Directory = cache
 	}
 	return New(deps), store

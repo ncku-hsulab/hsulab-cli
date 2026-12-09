@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -104,7 +103,6 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 		Now:          time.Now,
 		Backoff:      func(int) time.Duration { return 10 * time.Millisecond },
 		PingInterval: time.Hour,
-		Reports:      signerFor(t, id),
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -128,16 +126,16 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 		return env
 	}
 
-	// Plain control frames skip the signed reports (daemon_hello, metrics, command results) the daemon sends too.
+	// Other frames skip the machine reports (daemon_hello, metrics, inventory) the daemon sends too.
 	plain := func() *controlv1.Envelope {
 		t.Helper()
 		for {
-			if env := recv(); env.GetMachineReport() == nil {
+			if env := recv(); env.GetHello() == nil && env.GetMetrics() == nil && env.GetInventory() == nil && env.GetSshdStatus() == nil && env.GetDirectoryStatus() == nil {
 				return env
 			}
 		}
 	}
-	hello := plain()
+	hello := recv()
 	h := hello.GetHello()
 	if h == nil || h.MachineId != "11111111-2222-4333-8444-555555555555" || h.Kind != controlv1.ClientKind_CLIENT_KIND_DAEMON {
 		t.Fatalf("hello = %+v", hello)
@@ -158,16 +156,10 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 	var res controlv1.CommandResult
 	for {
 		env := recv()
-		if env.GetMachineReport() == nil {
+		if env.GetCommandResult() == nil {
 			continue
 		}
-		rep, raw := verifyReport(t, id, env)
-		if rep.Kind != "command_result" {
-			continue
-		}
-		if err := proto.Unmarshal(raw, &res); err != nil {
-			t.Fatal(err)
-		}
+		res = *env.GetCommandResult()
 		break
 	}
 	if !res.Ok || res.Id != "cmd-1" {

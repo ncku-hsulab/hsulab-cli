@@ -629,7 +629,7 @@ func (m *Manager) forwardConn(d mount, local net.Conn) {
 		_ = stream.Close()
 		return
 	}
-	if err := clientstream.WriteProof(stream, m.self().Proof); err != nil {
+	if err := clientstream.WriteRequesterProof(stream, policy.RequesterProof{Links: m.self().Proof}); err != nil {
 		_ = stream.Close()
 		return
 	}

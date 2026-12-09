@@ -59,8 +59,7 @@ type IndexEntry struct {
 	// grantee's chain, as permanent shares allow.
 	DeviceKeyID string `json:"deviceKeyId,omitempty"`
 	// RootKeyID is the chain root the entry's login must come through: the grantee's chain root for a user grant,
-	// the signer's root for the owner, the administrator's root from the signed roster. Empty for an administrator
-	// when no roster is in force (the legacy rule pins no root).
+	// the signer's root for the owner, the administrator's current chain root from the directory.
 	RootKeyID string   `json:"rootKeyId,omitempty"`
 	Accounts  []string `json:"accounts"`
 	// ValidBefore is the grant's expiry (RFC 3339, UTC). Empty means no expiry.
@@ -253,9 +252,8 @@ func tunnelRefusal(e IndexEntry, c Carrier) string {
 	if c.Entry.GrantID != e.GrantID {
 		return ReasonTunnelGrantMismatch
 	}
-	// An administrator entry pins its chain root when the signed roster is in force; without a roster it has none,
-	// and only the user and grant are checked.
-	if (e.GrantID != policystore.GrantAdmin || e.RootKeyID != "") && c.Entry.RootKeyID != e.RootKeyID {
+	// Every entry pins its chain root, an administrator's included.
+	if c.Entry.RootKeyID != e.RootKeyID {
 		return ReasonTunnelRootMismatch
 	}
 	// An entry bound to one device key (a device grant) admits only the tunnel that device carried. An entry with no

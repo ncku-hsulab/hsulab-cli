@@ -73,7 +73,7 @@ func errorCode(err error) string {
 // A removalId that already ran gets its stored result back and nothing runs again.
 func (d *Daemon) removeAccounts(ctx context.Context, send func(*controlv1.Envelope), document []byte) {
 	if d.deps.Accounts == nil {
-		d.sendReport(send, "account_removal_result", &controlv1.AccountRemovalResult{
+		d.sendReport(send, &controlv1.AccountRemovalResult{
 			Ok: false, Code: "shared_server_unsupported",
 		})
 		return
@@ -83,7 +83,7 @@ func (d *Daemon) removeAccounts(ctx context.Context, send func(*controlv1.Envelo
 		d.deps.Log.Warn("account removal refused", "code", out.Code)
 	}
 	if out.RemovalID != "" {
-		d.sendReport(send, "account_removal_result", &controlv1.AccountRemovalResult{
+		d.sendReport(send, &controlv1.AccountRemovalResult{
 			RemovalId: out.RemovalID, Ok: out.OK, Code: out.Code,
 		})
 	}
@@ -95,7 +95,7 @@ func (d *Daemon) removeAccounts(ctx context.Context, send func(*controlv1.Envelo
 // confirmAccount runs one AccountCreateConfirm and replies with AccountCreateResult.
 func (d *Daemon) confirmAccount(ctx context.Context, send func(*controlv1.Envelope), req AccountConfirm) {
 	if d.deps.Accounts == nil {
-		d.sendReport(send, "account_create_result", &controlv1.AccountCreateResult{
+		d.sendReport(send, &controlv1.AccountCreateResult{
 			ConfirmationId: req.ConfirmationID, Ok: false, Code: "shared_server_unsupported",
 		})
 		return
@@ -105,7 +105,7 @@ func (d *Daemon) confirmAccount(ctx context.Context, send func(*controlv1.Envelo
 	if err != nil {
 		res.Code = errorCode(err)
 	}
-	d.sendReport(send, "account_create_result", res)
+	d.sendReport(send, res)
 	// A created account changes the ledger; an existing one (already_exists) does not.
 	if err == nil && code == "" {
 		d.reportLocalAccounts(ctx, send)
@@ -137,7 +137,7 @@ func (d *Daemon) reportLocalAccounts(ctx context.Context, send func(*controlv1.E
 		}
 		msg.Accounts = append(msg.Accounts, la)
 	}
-	d.sendReport(send, "local_accounts", msg)
+	d.sendReport(send, msg)
 }
 
 // applyPortalKeyPin verifies a PortalKeyPin against the pinned signers and re-pins the Portal keys.

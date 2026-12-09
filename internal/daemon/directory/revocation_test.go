@@ -12,25 +12,32 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
-// Device-key revocations count only with a verifying document (H-3). The fixture holds documents from the protocol's
-// admin-roster vectors, with the user chain they are verified against.
+// Device-key revocations count only with a verifying document (H-3). The fixture is hsulab-connect-protocol's
+// key-revocation vectors (testdata/vectors/key-revocation.json, v0.16.0), copied to testdata/key-revocation.json.
+
+var vectorNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+func clock() time.Time { return vectorNow }
+
+// vectorVerifier is the production verifier for portal.hsulab.net (run.go's Verifier) at the vectors' time.
+var vectorVerifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}, Now: clock}
+
+type revocationSet struct {
+	Name        string            `json:"name"`
+	Revocations []policy.Envelope `json:"revocations"`
+	Expect      struct {
+		ChainRevoked map[string]policy.RevokedKey `json:"chainRevoked"`
+	} `json:"expect"`
+}
 
 type revocationVectors struct {
-	GenesisHash     string               `json:"genesisHash"`
-	GenesisEnvelope policy.Envelope      `json:"genesisEnvelope"`
-	RosterChain     []policy.Envelope    `json:"rosterChain"`
-	UserPins        []policy.SignerChain `json:"userPins"`
-	SelfRevocation  policy.Envelope      `json:"selfRevocation"`
-	HigherDocument  policy.Envelope      `json:"higherDocument"`
-	// EarlierVersionDocument is an administrator revocation that names roster version 2 while version 3 is current.
-	EarlierVersionDocument policy.Envelope              `json:"earlierVersionDocument"`
-	TwoDocuments           []policy.Envelope            `json:"twoDocuments"`
-	Expect                 map[string]policy.RevokedKey `json:"twoDocumentsExpect"`
+	UserPins []policy.SignerChain `json:"userPins"`
+	Sets     []revocationSet      `json:"revocationSets"`
 }
 
 func loadRevocationVectors(t *testing.T) revocationVectors {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "revocation-vectors.json"))
+	data, err := os.ReadFile(filepath.Join("testdata", "key-revocation.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,25 +48,41 @@ func loadRevocationVectors(t *testing.T) revocationVectors {
 	return v
 }
 
-// revocationKey is the device key the self-path vector revokes.
-func (v revocationVectors) revocationKey(t *testing.T) string {
+// set returns the revocation set whose name starts with prefix.
+func (v revocationVectors) set(t *testing.T, prefix string) revocationSet {
 	t.Helper()
-	for id := range v.Expect {
-		return id
+	for _, s := range v.Sets {
+		if strings.HasPrefix(s.Name, prefix) {
+			return s
+		}
 	}
-	t.Fatal("no expected revocation in the fixture")
-	return ""
+	t.Fatalf("no revocation set %q", prefix)
+	return revocationSet{}
 }
+
+const (
+	lowerWinsSet = "accepted: two administrator documents for one key"
+	signerSet    = "rejected: a self-revocation by a key that was revoked"
+	forgedSet    = "accepted: a forged document does not hold back a valid one"
+)
 
 // slogTo returns a text logger writing to b.
 func slogTo(b *strings.Builder) *slog.Logger { return slog.New(slog.NewTextHandler(b, nil)) }
 
-// revocationCache returns a cache with the vectors' roster in force (every version, so the administrator path can name
-// any of them), persisted at path when path is not empty. Its verifier is the production one, so documents are checked
-// the way the daemon checks them.
+// adminSnapshot lists both vector users as ACTIVE administrators, each through the chain root the vectors pin.
+func adminSnapshot(v revocationVectors, gen uint64) Snapshot {
+	snap := Snapshot{Format: 1, Generation: gen, IssuedAt: vectorNow.Format(time.RFC3339Nano)}
+	for _, p := range v.UserPins {
+		snap.Users = append(snap.Users, User{ID: p.UserID, Username: "admin", Status: "ACTIVE", Admin: true, PasskeyKeyIDs: []string{p.RootKeyID}})
+		snap.ChainRoots = append(snap.ChainRoots, ChainRoot{UserID: p.UserID, RootKeyID: p.RootKeyID, Generation: 1})
+	}
+	return snap
+}
+
+// revocationCache returns a cache with the vectors' administrators in a held snapshot, persisted at path when path is
+// not empty. Its verifier is the production one, so documents are checked the way the daemon checks them.
 func revocationCache(t *testing.T, path string) (*Cache, *strings.Builder) {
 	t.Helper()
-	v := loadRevocationVectors(t)
 	var c *Cache
 	var err error
 	if path == "" {
@@ -68,67 +91,110 @@ func revocationCache(t *testing.T, path string) (*Cache, *strings.Builder) {
 		t.Fatal(err)
 	}
 	var log strings.Builder
-	c.SetAdminRoster(v.GenesisHash, rosterVerifier, slogTo(&log))
-	var versions [][]byte
-	for _, env := range v.RosterChain {
-		raw, err := json.Marshal(env)
-		if err != nil {
-			t.Fatal(err)
-		}
-		versions = append(versions, raw)
-	}
-	if err := c.SetRelayRoster(versions); err != nil {
+	c.SetVerifier(vectorVerifier, slogTo(&log))
+	return c, &log
+}
+
+func putSnapshot(t *testing.T, c *Cache, snap Snapshot) {
+	t.Helper()
+	if err := c.Put(snap); err != nil {
 		t.Fatal(err)
 	}
-	return c, &log
 }
 
 func TestSignedRevocationsLowerWins(t *testing.T) {
 	v := loadRevocationVectors(t)
+	set := v.set(t, lowerWinsSet)
 	c, _ := revocationCache(t, "")
-	got, err := c.ResolveRevocations(v.TwoDocuments, v.UserPins)
+	putSnapshot(t, c, adminSnapshot(v, 1))
+	got, err := c.ResolveRevocations(set.Revocations, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range v.Expect {
+	for id, want := range set.Expect.ChainRevoked {
 		if g := got[id]; g != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, g, want)
 		}
 	}
 }
 
-// A later batch cannot raise a position: the self-path document at a higher position leaves the lower one standing.
-func TestRevocationPositionNeverRaised(t *testing.T) {
+// The administrator path needs the signer to be an administrator in the held snapshot.
+func TestAdminRevocationNeedsDirectoryAdministrator(t *testing.T) {
 	v := loadRevocationVectors(t)
-	key := v.revocationKey(t)
+	set := v.set(t, lowerWinsSet)
 	c, _ := revocationCache(t, "")
-	if _, err := c.ResolveRevocations(v.TwoDocuments, v.UserPins); err != nil {
-		t.Fatal(err)
+	snap := adminSnapshot(v, 1)
+	for i := range snap.Users {
+		snap.Users[i].Admin = false
 	}
-	low := v.Expect[key]
-	got, err := c.ResolveRevocations([]policy.Envelope{v.HigherDocument}, v.UserPins)
+	putSnapshot(t, c, snap)
+	got, err := c.ResolveRevocations(set.Revocations, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[key] != low {
-		t.Fatalf("a later, higher document raised the position to %+v, want %+v", got[key], low)
+	if len(got) != 0 {
+		t.Fatalf("administrator revocations counted without a directory administrator: %+v", got)
+	}
+}
+
+// A self-path revocation by a key that is itself revoked at or before its position does not count.
+func TestRevokedSignerDocumentRefused(t *testing.T) {
+	v := loadRevocationVectors(t)
+	set := v.set(t, signerSet)
+	c, _ := revocationCache(t, "")
+	putSnapshot(t, c, adminSnapshot(v, 1))
+	got, err := c.ResolveRevocations(set.Revocations, v.UserPins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(set.Expect.ChainRevoked) {
+		t.Fatalf("revoked = %+v, want %+v", got, set.Expect.ChainRevoked)
+	}
+	for id, want := range set.Expect.ChainRevoked {
+		if got[id] != want {
+			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
+		}
+	}
+}
+
+// A document that does not verify is not counted and does not hold back a valid one.
+func TestForgedSignedRevocationIgnored(t *testing.T) {
+	v := loadRevocationVectors(t)
+	set := v.set(t, forgedSet)
+	c, _ := revocationCache(t, "")
+	putSnapshot(t, c, adminSnapshot(v, 1))
+	got, err := c.ResolveRevocations(set.Revocations[:1], v.UserPins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("a forged document revoked a key: %+v", got)
+	}
+	got, err = c.ResolveRevocations(set.Revocations, v.UserPins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range set.Expect.ChainRevoked {
+		if got[id] != want {
+			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
+		}
 	}
 }
 
 // Unsigned positions from any source are ignored and logged once per distinct entry.
 func TestUnsignedRevocationsIgnored(t *testing.T) {
 	v := loadRevocationVectors(t)
-	key := v.revocationKey(t)
+	set := v.set(t, lowerWinsSet)
 	c, log := revocationCache(t, "")
-	entry := SnapshotRevocation{KeyID: key, ChainSeq: 2, HeadHash: v.Expect[key].HeadHash}
-	snap := Snapshot{Format: 1, Generation: 1, IssuedAt: vectorNow.Format(time.RFC3339Nano), Revocations: []SnapshotRevocation{entry}}
-	if err := c.Put(snap); err != nil {
-		t.Fatal(err)
+	var key string
+	var at policy.RevokedKey
+	for key, at = range set.Expect.ChainRevoked {
 	}
+	snap := adminSnapshot(v, 1)
+	snap.Revocations = []SnapshotRevocation{{KeyID: key, ChainSeq: at.ChainSeq, HeadHash: at.HeadHash}}
+	putSnapshot(t, c, snap)
 	snap.Generation = 2
-	if err := c.Put(snap); err != nil {
-		t.Fatal(err)
-	}
+	putSnapshot(t, c, snap)
 	got, err := c.ResolveRevocations(nil, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
@@ -144,134 +210,20 @@ func TestUnsignedRevocationsIgnored(t *testing.T) {
 // A signed document in Portal's snapshot counts, with no relay batch needed.
 func TestSnapshotSignedRevocationCounts(t *testing.T) {
 	v := loadRevocationVectors(t)
-	key := v.revocationKey(t)
+	set := v.set(t, lowerWinsSet)
 	c, _ := revocationCache(t, "")
-	snap := Snapshot{Format: 1, Generation: 1, IssuedAt: vectorNow.Format(time.RFC3339Nano), Revocations: []SnapshotRevocation{
-		{KeyID: key, Envelope: &v.TwoDocuments[0]},
-	}}
-	if err := c.Put(snap); err != nil {
-		t.Fatal(err)
+	snap := adminSnapshot(v, 1)
+	for i := range set.Revocations {
+		snap.Revocations = append(snap.Revocations, SnapshotRevocation{Envelope: &set.Revocations[i]})
 	}
+	putSnapshot(t, c, snap)
 	got, err := c.ResolveRevocations(nil, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := got[key]; !ok {
-		t.Fatal("a signed document in the snapshot did not revoke the key")
-	}
-}
-
-// A document that does not verify is not counted and not persisted.
-func TestForgedSignedRevocationIgnored(t *testing.T) {
-	v := loadRevocationVectors(t)
-	key := v.revocationKey(t)
-	forged := v.SelfRevocation
-	forged.Signatures = append([]policy.Signature(nil), forged.Signatures...)
-	forged.Signatures[0].Signature = policy.EncodeBase64URL(make([]byte, 64))
-	c, _ := revocationCache(t, "")
-	got, err := c.ResolveRevocations([]policy.Envelope{forged}, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, revoked := got[key]; revoked {
-		t.Fatal("a forged document revoked the key")
-	}
-	if _, persisted := c.revs[key]; persisted {
-		t.Fatal("a forged document was persisted")
-	}
-}
-
-func TestRevocationPositionsSurviveRestart(t *testing.T) {
-	v := loadRevocationVectors(t)
-	key := v.revocationKey(t)
-	path := filepath.Join(t.TempDir(), "directory.json")
-	first, _ := revocationCache(t, path)
-	if _, err := first.ResolveRevocations(v.TwoDocuments, v.UserPins); err != nil {
-		t.Fatal(err)
-	}
-	if at, ok := readWatermark(t, path).Revocations[key]; !ok || at != v.Expect[key] {
-		t.Fatalf("persisted revocations = %+v, want %+v", readWatermark(t, path).Revocations, v.Expect[key])
-	}
-	restarted, _ := revocationCache(t, path)
-	got, err := restarted.ResolveRevocations(nil, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got[key] != v.Expect[key] {
-		t.Fatalf("restored position = %+v, want %+v", got[key], v.Expect[key])
-	}
-}
-
-// The administrator path checks a document against the administrators of the version it names. With the chain held, a
-// document naming an earlier version counts; with only the genesis held, the version is unknown and it does not.
-func TestRevocationNamingEarlierRosterVersionUsesHistory(t *testing.T) {
-	v := loadRevocationVectors(t)
-	c, _ := revocationCache(t, "")
-	got, err := c.ResolveRevocations([]policy.Envelope{v.EarlierVersionDocument}, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) == 0 {
-		t.Fatal("an administrator revocation of an earlier roster version was not counted with the chain held")
-	}
-	genesisOnly := NewCache(clock)
-	genesisOnly.SetAdminRoster(v.GenesisHash, rosterVerifier, slogTo(&strings.Builder{}))
-	raw, err := json.Marshal(v.RosterChain[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := genesisOnly.SetRelayRoster([][]byte{raw}); err != nil {
-		t.Fatal(err)
-	}
-	got, err = genesisOnly.ResolveRevocations([]policy.Envelope{v.EarlierVersionDocument}, v.UserPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("a document naming version 2 counted with only version 1 held: %+v", got)
-	}
-}
-
-// A persistence failure leaves the held positions as they were.
-func TestRevocationPersistFailureKeepsPositions(t *testing.T) {
-	v := loadRevocationVectors(t)
-	key := v.revocationKey(t)
-	path := filepath.Join(t.TempDir(), "directory.json")
-	c, _ := revocationCache(t, path)
-	if _, err := c.ResolveRevocations(v.TwoDocuments, v.UserPins); err != nil {
-		t.Fatal(err)
-	}
-	before := c.revs[key]
-	// A regular file where the state directory should be makes the atomic write fail.
-	c.path = filepath.Join(path, "blocked", "directory.json")
-	if _, err := c.ResolveRevocations([]policy.Envelope{v.HigherDocument}, v.UserPins); err == nil {
-		t.Fatal("persistence failure was not reported")
-	}
-	if c.revs[key] != before {
-		t.Fatalf("position after a failed write = %+v, want %+v", c.revs[key], before)
-	}
-}
-
-// Two verified heads at one chain length are a conflict. The key is then refused from that length on every head.
-func TestConflictsAtOneChainLengthAreRestrictive(t *testing.T) {
-	cands := map[string]map[uint64]map[string]bool{
-		"k1": {3: {"aaa": true, "bbb": true}},
-		"k2": {3: {"aaa": true}, 5: {"aaa": true, "ccc": true}},
-		"k3": {4: {"aaa": true}},
-	}
-	got := conflictsIn(cands)
-	if len(got) != 2 || got["k1"] != 3 || got["k2"] != 5 {
-		t.Fatalf("conflicts = %+v, want k1 at 3 and k2 at 5", got)
-	}
-	base := map[string]policy.RevokedKey{
-		"k1": {ChainSeq: 3, HeadHash: "aaa"},
-		"k2": {ChainSeq: 2, HeadHash: "aaa"},
-	}
-	final := applyConflicts(base, got)
-	if final["k1"].ChainSeq != 3 || final["k1"].HeadHash != ConflictHead {
-		t.Fatalf("k1 = %+v, want the conflict head at 3", final["k1"])
-	}
-	if final["k2"] != base["k2"] {
-		t.Fatalf("k2 = %+v: a conflict later than the base position must not replace it", final["k2"])
+	for id, want := range set.Expect.ChainRevoked {
+		if got[id] != want {
+			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
+		}
 	}
 }

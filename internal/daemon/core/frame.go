@@ -10,8 +10,8 @@ import (
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 )
 
-// MaxFrame is the largest control frame accepted, read or written, in bytes. Administrator roster and policy envelopes can
-// carry up to 8 chain proofs of 1024 links each, so a roster frame may reach several MiB; 16 MiB leaves room above that.
+// MaxFrame is the largest control frame accepted, read or written, in bytes. Policy and revocation envelopes can carry up
+// to 8 chain proofs of 1024 links each, so a frame may reach several MiB; 16 MiB leaves room above that.
 // It is the one control-frame limit: the reader checks the length before it allocates.
 const MaxFrame = 16 << 20
 
