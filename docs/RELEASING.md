@@ -40,9 +40,12 @@ git push origin v1.2.0
 
 1. gates the release on two container tests (job `daemon-smoke`; `mise run ci` runs both against the newest tag):
    `tools/realsshd.sh` logs in with Portal certificates through a real OpenSSH sshd, the principals helper and the
-   tunnel binding, and `tools/daemonsmoke.sh <previous release>` enrolls the previous release's hsulabd offline
-   (`tools/smokegenesis`), then starts this commit's hsulabd on the state it wrote and checks it keeps the
-   enrollment and the principals index. Nothing is published when either fails,
+   tunnel binding, and `tools/daemonsmoke.sh <previous release>` runs the previous release's hsulabd against an
+   offline relay and Portal (`tools/smokeworld`: genesis, a signed directory snapshot, a revocation batch with a grant
+   and a signed device-key revocation), so it writes every state file an enrolled machine has, then starts this
+   commit's hsulabd on them. It must report the same revocation sequence and policy version to the relay, stay up
+   without errors and keep the enrollment, the revocations and the principals index. A layout change in any of those
+   files fails it (reverting the v0.1.28 fix fails it from v0.1.27 state). Nothing is published when either fails,
 1. runs the tests,
 2. builds `linux`, `darwin` and `windows` for `amd64` and `arm64` with GoReleaser
    (`CGO_ENABLED=0`, `-trimpath`, version injected with `-ldflags`),
