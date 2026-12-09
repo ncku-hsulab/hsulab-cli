@@ -65,6 +65,18 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready fu
 		_ = st.Close()
 		return
 	}
+	// Of the shared pre-handshake slots, one peer holds at most maxPreauthPerPeer until its handshake ends.
+	peer := preauthPeer(hdr)
+	if !m.preauthPeers.take(peer) {
+		m.refused(slog.LevelWarn, "stream refused: too many streams of one peer before their handshake")
+		_ = st.Close()
+		return
+	}
+	var peerOnce sync.Once
+	releasePeer := func() { peerOnce.Do(func() { m.preauthPeers.done(peer) }) }
+	defer releasePeer()
+	held := ready
+	ready = func() { releasePeer(); held() }
 	if hdr.GetKind() == controlv1.StreamHeader_KIND_HTTP_ROUTE {
 		m.serveHTTPRoute(ctx, st, hdr, ready)
 		return

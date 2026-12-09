@@ -207,6 +207,7 @@ type Manager struct {
 	// preauth holds a slot for each stream before its handshake ends (H1); localForwards one per carried
 	// local connection.
 	preauth       chan struct{}
+	preauthPeers  peerSlots
 	localForwards chan struct{}
 	refusals      logLimiter
 	nowFunc       func() time.Time
