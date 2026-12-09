@@ -1,13 +1,13 @@
 # hsulab
 
-`hsulab` is the command-line interface for the HsuLab Portal and website. It publishes local
-services through the lab gateway, manages applications, single sign-on settings and accounts,
-and writes website content. It talks to the same APIs as the web interface and is subject to the
-same server-side permissions; it has no administrative shortcuts of its own.
+`hsulab` is the command line for HsuLab: the Portal, the lab website and HsuLab Connect. It publishes local services
+through the lab gateway, manages applications, routes, single sign-on and accounts, enrolls machines and reaches them
+with forwards and SSH, and writes website content. The same binary is `hsulabd`, the machine daemon of HsuLab
+Connect.
 
-The CLI is designed for people and for coding agents alike: every command can produce JSON,
-failures carry stable error codes and exit statuses, and nothing prompts when there is no
-terminal.
+The CLI calls the same APIs as the web interface and is subject to the same server-side permissions; it has no
+administrative shortcuts of its own. Every command can produce JSON, failures carry stable error codes and exit
+statuses, and nothing prompts when there is no terminal, so people and coding agents can use it alike.
 
 ## Install
 
@@ -33,8 +33,9 @@ Run `hsulab` as yourself, never as `sudo hsulab`: sudo searches only its own `se
 not include `~/.local/bin`, so it answers "command not found". Commands that need root, such as
 `hsulab machine add` and `hsulab machine reset-lock`, ask sudo themselves for that one step.
 
-Update in place with `hsulab update`. Updates are verified (see [Releases](docs/RELEASING.md))
-and never installed automatically; interactive terminals show a notice at most once a day.
+Update in place with `hsulab update`. Updates are verified (see [Releases](docs/RELEASING.md)).
+The CLI never updates itself; interactive terminals show a notice at most once a day. The machine
+daemon `hsulabd` does update itself (see [HsuLab Connect](#hsulab-connect)).
 
 The install scripts also set up tab completion for your shell (`hsulab completion install`) and
 print what they changed. Set `HSULAB_NO_COMPLETION=1` to skip it. Completion can be managed any
@@ -55,18 +56,18 @@ the installed scripts.
 ## Sign in
 
 ```sh
-hsulab auth login            # opens the Portal in your browser
-hsulab auth login --device   # prints a link and a code to approve from another device
+hsulab auth login                  # opens the Portal in your browser
+hsulab auth login --device         # prints a link and a code to approve from another device
+hsulab auth login --scope connect  # only HsuLab Connect, for shared servers
 hsulab auth status
 ```
 
-Over SSH, or on a Linux machine without a display, `login` uses the device flow automatically.
-Either way you approve the sign-in on the Portal, which lists it under your signed-in devices as
-"HsuLab CLI (*host name*)" where it can be revoked. See [Authentication](docs/AUTHENTICATION.md).
+Over SSH, or on a Linux machine without a display, `login` uses the device flow automatically. Either way you
+approve the sign-in on the Portal, which lists it under your signed-in devices as "HsuLab CLI (*host name*)", where
+it can be revoked. Tokens are kept in the OS keychain, or in a `0600` file where there is none. See
+[Authentication](docs/AUTHENTICATION.md).
 
-## Examples
-
-Publish a service running on this machine:
+## Publish a local service
 
 ```sh
 hsulab service 8080 --temporary                      # https://heron-0c41f7aa.apps.hsulab.net, until Ctrl-C
@@ -106,7 +107,7 @@ a heartbeat every 30 seconds, and the Portal deletes the route about two minutes
 one, so a crashed process or a computer that went away leaves nothing behind. A route deleted on
 the web ends the command with exit status 7; it is never created again.
 
-Manage routes, applications and accounts:
+## Applications, routes and accounts
 
 ```sh
 hsulab route list
@@ -127,7 +128,49 @@ hsulab user create --username alice --email alice@example.edu --name "Alice Chen
 hsulab user delete alice --dry-run                   # what deleting an account takes with it
 ```
 
-Write website content from Markdown:
+## HsuLab Connect
+
+Connect reaches machines that have no public address. `hsulabd` runs on each machine as a system service (launchd,
+systemd or a Windows service), keeps one connection to the relay and makes the final access decision: it applies
+only policies signed by the owner's device chain, which is rooted in the owner's Passkeys.
+
+```sh
+hsulab machine add                          # guided: this computer, another over SSH, or by code
+hsulab machine add --ssh user@host --name gpu1
+hsulab machine add --code                   # on the machine: a code and six words to approve elsewhere
+hsulab machine list
+hsulab machine show gpu1
+hsulab machine requests                     # review, approve or deny access requests
+hsulab machine handover gpu1 --to lab       # hand a machine to the lab (or --to <username>)
+```
+
+The first time a computer manages machines it is **authorized** once (`hsulab device link`): you approve its device
+key with a Passkey or a computer you already authorized. The Portal cannot approve on your behalf. `hsulab approve`
+signs a change that a browser without a Passkey asked for, after you compare its six words.
+
+Reach machines and services:
+
+```sh
+hsulab connect list                         # what you can reach
+hsulab connect status                       # what is mounted here (e.g. jupyter.gpu1.hsulab.internal)
+hsulab connect port gpu1 5432 --for 2h      # owner: one port of your machine, through your own tunnel
+hsulab ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
+```
+
+- Forwards and SSH are end to end (Noise) between this computer and the machine; the relay carries ciphertext.
+- SSH uses the machine's own sshd with a one-hour certificate bound to this computer's device key. sshd accepts it
+  only through a tunnel that this device opened. Host keys come from the machine's signed document, so there is no
+  trust-on-first-use prompt.
+- A machine's own key reaches only the services its owner's machines declare; it never gets SSH, administrator
+  access or arbitrary ports.
+- Revoking a share, a device or a user ends live forwards and SSH sessions.
+- `hsulabd` updates itself only to a release whose Sigstore signature verifies, once no session has been open for
+  10 minutes and at the latest 24 hours after it sees the release. It runs no remote commands.
+
+See the [Connect command reference](docs/commands/hsulab_machine.md) and, for the design, the
+[security whitepaper](https://github.com/ncku-hsulab/hsulab-connect/blob/main/docs/SECURITY-WHITEPAPER.en.md).
+
+## Website content
 
 ```sh
 hsulab site validate post.md
@@ -151,7 +194,7 @@ hsulab site profile photo set me.jpg --kind portrait
 
 See [Your public profile](docs/CONTENT.md#your-public-profile).
 
-Reach any endpoint that has no dedicated command yet:
+## Other API calls
 
 ```sh
 hsulab api /api/v1/me
@@ -212,6 +255,16 @@ then the Windows display language. Any `zh*` locale shows 繁體中文, everythi
 (`HSULAB_LANG=en` or `HSULAB_LANG=zh-Hant` to choose). Commands, flags, error codes and JSON/YAML
 output are the same in both. Messages from the Portal and the website are shown as the server
 wrote them. On Windows the console is switched to UTF-8 while hsulab runs.
+
+## Security
+
+- Credentials stay in the OS keychain (or a `0600` file where there is none); the CLI never prints them.
+- Releases and updates are verified against this repository's Sigstore signature (see [Releasing](docs/RELEASING.md)).
+- Accepted risks of the CLI and `hsulabd` are listed in [Authentication](docs/AUTHENTICATION.md#accepted-risks).
+- The [HsuLab security whitepaper](https://github.com/ncku-hsulab/hsulab-connect/blob/main/docs/SECURITY-WHITEPAPER.en.md)
+  ([繁體中文](https://github.com/ncku-hsulab/hsulab-connect/blob/main/docs/SECURITY-WHITEPAPER.md)) describes the
+  whole system.
+- Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
