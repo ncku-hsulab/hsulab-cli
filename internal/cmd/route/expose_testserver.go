@@ -12,7 +12,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/whoami"
 )
 
-// testServer is the built-in "who am I" service behind `hsulab expose --test`.
+// testServer is the built-in "who am I" service behind `hsulab service --test`.
 type testServer struct {
 	server *whoami.Server
 	http   *http.Server

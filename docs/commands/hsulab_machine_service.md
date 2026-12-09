@@ -5,7 +5,7 @@ List and change the services a machine publishes
 ### Synopsis
 
 A service is a port on the machine that HsuLab Connect may reach: people you grant access
-mount it, and with --public-route an app route (hsulab expose, hsulab app create --via connect)
+mount it, and with --public-route an app route (hsulab service, hsulab app create --via connect)
 may send public web traffic to it.
 
 Each change signs the machine's next policy version with this computer's device key, like the

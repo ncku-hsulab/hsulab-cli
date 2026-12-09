@@ -67,8 +67,8 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
 	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-	if err := env.Run(NewExposeCmd, port, "--service", "--subdomain", "jupyter"); err != nil {
-		t.Fatalf("expose --service: %v\n%s", err, env.ErrOut)
+	if err := env.Run(NewServiceCmd, port, "--subdomain", "jupyter"); err != nil {
+		t.Fatalf("service: %v\n%s", err, env.ErrOut)
 	}
 	if portal.created["lease"] != "service" {
 		t.Fatalf("a service lease must be requested: %v", portal.created)
@@ -78,7 +78,7 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `ExecStart="/opt/hsulab bin/hsulab" "expose" "agent" "--route" "` + fakeRouteID + `" "--hostname" "jupyter.int.hsulab.net"`
+	want := `ExecStart="/opt/hsulab bin/hsulab" "service" "agent" "--route" "` + fakeRouteID + `" "--hostname" "jupyter.int.hsulab.net"`
 	if !strings.Contains(string(unit), want) || !strings.Contains(string(unit), `Environment="HSULAB_CREDENTIAL_STORE=file"`) ||
 		!strings.Contains(string(unit), "Restart=on-failure") || !strings.Contains(string(unit), "WantedBy=default.target") {
 		t.Fatalf("unit file:\n%s", unit)
@@ -96,7 +96,7 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	assertApplied(t, portal, env.Out.Bytes())
 
 	// list: this computer's service, with the Portal's last-seen time.
-	if err := env.Run(NewExposeCmd, "list"); err != nil {
+	if err := env.Run(NewServiceCmd, "list"); err != nil {
 		t.Fatal(err)
 	}
 	var listed struct {
@@ -110,10 +110,10 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	}
 
 	// stop asks first; --yes deletes the route and uninstalls the agent.
-	if err := env.Run(NewExposeCmd, "stop", "jupyter"); err == nil || err.Code != "usage" {
+	if err := env.Run(NewServiceCmd, "stop", "jupyter"); err == nil || err.Code != "usage" {
 		t.Fatalf("stop without a terminal must ask for --yes, got %v", err)
 	}
-	if err := env.Run(NewExposeCmd, "stop", "jupyter", "--yes"); err != nil {
+	if err := env.Run(NewServiceCmd, "stop", "jupyter", "--yes"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, deleted := portal.state(); !deleted {
@@ -125,7 +125,7 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	if !rec.saw("systemctl --user disable --now hsulab-expose-jupyter.service") {
 		t.Fatalf("stop must disable the unit: %v", rec.calls)
 	}
-	if err := env.Run(NewExposeCmd, "stop", "jupyter", "--yes"); err == nil || err.Code != "not_found" {
+	if err := env.Run(NewServiceCmd, "stop", "jupyter", "--yes"); err == nil || err.Code != "not_found" {
 		t.Fatalf("nothing left to stop, got %v", err)
 	}
 }
@@ -152,7 +152,7 @@ func TestExposeAgentUninstallsWhenTheRouteIsDeleted(t *testing.T) {
 	env.Factory.IOStreams.ErrOut = stderr
 	done := make(chan *clierr.Error, 1)
 	go func() {
-		done <- env.RunContext(context.Background(), NewExposeCmd, "agent", "--route", fakeRouteID, "--hostname", target.hostname, "--host", "127.0.0.1", "--port", "1")
+		done <- env.RunContext(context.Background(), NewServiceCmd, "agent", "--route", fakeRouteID, "--hostname", target.hostname, "--host", "127.0.0.1", "--port", "1")
 	}()
 	eventually(t, "the agent to recover from failed reports", func() bool {
 		_, _, beats, _ := portal.state()
@@ -223,7 +223,7 @@ func TestAgentDefinitions(t *testing.T) {
 	xmlText := string(utf16.Decode(words))
 	for _, want := range []string{
 		`<UserId>LAB\alice</UserId>`, "<LogonType>InteractiveToken</LogonType>", "<RunLevel>LeastPrivilege</RunLevel>",
-		"<Command>/opt/hsulab bin/hsulab</Command>", "expose agent --route " + fakeRouteID, "--log-file", "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>",
+		"<Command>/opt/hsulab bin/hsulab</Command>", "service agent --route " + fakeRouteID, "--log-file", "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>",
 	} {
 		if !strings.Contains(xmlText, want) {
 			t.Errorf("task XML lacks %q:\n%s", want, xmlText)
@@ -271,7 +271,7 @@ func TestWindowsAgentAccessDenied(t *testing.T) {
 	target := exposeTarget{routeID: fakeRouteID, hostname: "notebook.int.hsulab.net", host: netip.MustParseAddr("10.1.2.3"), port: 8888}
 	_, err := win.install(context.Background(), target)
 	e := clierr.AsError(err)
-	if e.Code != "agent_not_permitted" || !strings.Contains(e.Hint, "hsulab expose 8888") || strings.Contains(e.Message, "exit status") {
+	if e.Code != "agent_not_permitted" || !strings.Contains(e.Hint, "hsulab service 8888 --temporary") || strings.Contains(e.Message, "exit status") {
 		t.Fatalf("got %+v", e)
 	}
 	if _, statErr := os.Stat(win.unitFor(target.hostname).Path); !os.IsNotExist(statErr) {

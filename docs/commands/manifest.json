@@ -1537,158 +1537,6 @@
       "operations": []
     },
     {
-      "path": "hsulab expose",
-      "use": "expose \u003cport\u003e",
-      "short": "Publish a service on this computer through the lab gateway",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "access",
-          "usage": "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)",
-          "default": "sso"
-        },
-        {
-          "name": "allow",
-          "usage": "source IP or CIDR allowed to connect (repeatable; default anywhere)",
-          "default": "[]"
-        },
-        {
-          "name": "category",
-          "usage": "類別: the app directory category",
-          "default": ""
-        },
-        {
-          "name": "directory-role",
-          "usage": "roles that see it in the app directory (with --listed)",
-          "default": "[]"
-        },
-        {
-          "name": "disabled",
-          "usage": "create the route disabled",
-          "default": "false"
-        },
-        {
-          "name": "externals",
-          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
-          "default": "false"
-        },
-        {
-          "name": "host",
-          "usage": "upstream IP address (default: this machine's address in an approved network)",
-          "default": ""
-        },
-        {
-          "name": "ingress",
-          "usage": "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)",
-          "default": "wan"
-        },
-        {
-          "name": "insecure",
-          "usage": "accept an invalid TLS certificate from an https upstream",
-          "default": "false"
-        },
-        {
-          "name": "listed",
-          "usage": "顯示在應用目錄: show it in the app directory",
-          "default": "false"
-        },
-        {
-          "name": "name",
-          "usage": "display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)",
-          "default": ""
-        },
-        {
-          "name": "probe-path",
-          "usage": "path requested when probing the service",
-          "default": "/"
-        },
-        {
-          "name": "protocol",
-          "usage": "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)",
-          "default": "http"
-        },
-        {
-          "name": "role",
-          "usage": "role allowed when --access roles (repeatable)",
-          "default": "[]"
-        },
-        {
-          "name": "rule",
-          "usage": "path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)",
-          "default": "[]"
-        },
-        {
-          "name": "service",
-          "usage": "permanent: keep the route and run a background agent on this computer instead of staying in the foreground",
-          "default": "false"
-        },
-        {
-          "name": "skip-probe",
-          "usage": "skip the local and gateway reachability checks",
-          "default": "false"
-        },
-        {
-          "name": "subdomain",
-          "usage": "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)",
-          "default": ""
-        },
-        {
-          "name": "test",
-          "usage": "expose a built-in \"who am I\" test page (no port needed; temporary)",
-          "default": "false"
-        },
-        {
-          "name": "token-header",
-          "usage": "header that carries access tokens for token rules (default Authorization)",
-          "default": ""
-        },
-        {
-          "name": "via",
-          "usage": "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct",
-          "default": "auto"
-        },
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "accepted for scripts; expose never asks",
-          "default": "false"
-        }
-      ],
-      "operations": [
-        "GET /api/v1/admin/app-routes",
-        "GET /api/v1/admin/app-routes/probe/{id}",
-        "POST /api/v1/admin/app-routes",
-        "POST /api/v1/admin/app-routes/probe",
-        "POST /api/v1/admin/app-routes/{id}/delete",
-        "POST /api/v1/admin/app-routes/{id}/heartbeat"
-      ]
-    },
-    {
-      "path": "hsulab expose list",
-      "use": "list",
-      "short": "List this computer's exposures (running temporary ones and services)",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab expose stop",
-      "use": "stop \u003cname|id\u003e",
-      "short": "Delete an exposure's route and stop it on this computer",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask for confirmation",
-          "default": "false"
-        }
-      ],
-      "operations": [
-        "POST /api/v1/admin/app-routes/{id}/delete"
-      ]
-    },
-    {
       "path": "hsulab machine",
       "use": "machine",
       "short": "Enroll and manage machines running hsulabd (HsuLab Connect)",
@@ -2043,7 +1891,7 @@
         },
         {
           "name": "public-route",
-          "usage": "let a public app route send web traffic to it (hsulab expose, app create --via connect)",
+          "usage": "let a public app route send web traffic to it (hsulab service, app create --via connect)",
           "default": "false"
         }
       ],
@@ -2100,7 +1948,7 @@
         },
         {
           "name": "public-route",
-          "usage": "let a public app route send web traffic to it (hsulab expose, app create --via connect)",
+          "usage": "let a public app route send web traffic to it (hsulab service, app create --via connect)",
           "default": "false"
         },
         {
@@ -2934,6 +2782,160 @@
       ],
       "operations": [
         "PATCH /api/v1/admin/app-routes/{id}"
+      ]
+    },
+    {
+      "path": "hsulab service",
+      "use": "service \u003cport\u003e",
+      "short": "Publish a service on this computer through the lab gateway",
+      "aliases": [
+        "expose"
+      ],
+      "flags": [
+        {
+          "name": "access",
+          "usage": "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)",
+          "default": "sso"
+        },
+        {
+          "name": "allow",
+          "usage": "source IP or CIDR allowed to connect (repeatable; default anywhere)",
+          "default": "[]"
+        },
+        {
+          "name": "category",
+          "usage": "類別: the app directory category",
+          "default": ""
+        },
+        {
+          "name": "directory-role",
+          "usage": "roles that see it in the app directory (with --listed)",
+          "default": "[]"
+        },
+        {
+          "name": "disabled",
+          "usage": "create the route disabled",
+          "default": "false"
+        },
+        {
+          "name": "externals",
+          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "default": "false"
+        },
+        {
+          "name": "host",
+          "usage": "upstream IP address (default: this machine's address in an approved network)",
+          "default": ""
+        },
+        {
+          "name": "ingress",
+          "usage": "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)",
+          "default": "wan"
+        },
+        {
+          "name": "insecure",
+          "usage": "accept an invalid TLS certificate from an https upstream",
+          "default": "false"
+        },
+        {
+          "name": "listed",
+          "usage": "顯示在應用目錄: show it in the app directory",
+          "default": "false"
+        },
+        {
+          "name": "name",
+          "usage": "display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)",
+          "default": ""
+        },
+        {
+          "name": "probe-path",
+          "usage": "path requested when probing the service",
+          "default": "/"
+        },
+        {
+          "name": "protocol",
+          "usage": "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)",
+          "default": "http"
+        },
+        {
+          "name": "role",
+          "usage": "role allowed when --access roles (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "rule",
+          "usage": "path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "skip-probe",
+          "usage": "skip the local and gateway reachability checks",
+          "default": "false"
+        },
+        {
+          "name": "subdomain",
+          "usage": "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)",
+          "default": ""
+        },
+        {
+          "name": "temporary",
+          "usage": "stay in the foreground and delete the route on Ctrl-C instead of keeping it with a background agent (hsulab expose)",
+          "default": "false"
+        },
+        {
+          "name": "test",
+          "usage": "publish a built-in \"who am I\" test page (no port needed; temporary)",
+          "default": "false"
+        },
+        {
+          "name": "token-header",
+          "usage": "header that carries access tokens for token rules (default Authorization)",
+          "default": ""
+        },
+        {
+          "name": "via",
+          "usage": "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct",
+          "default": "auto"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "accepted for scripts; service never asks",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "GET /api/v1/admin/app-routes",
+        "GET /api/v1/admin/app-routes/probe/{id}",
+        "POST /api/v1/admin/app-routes",
+        "POST /api/v1/admin/app-routes/probe",
+        "POST /api/v1/admin/app-routes/{id}/delete",
+        "POST /api/v1/admin/app-routes/{id}/heartbeat"
+      ]
+    },
+    {
+      "path": "hsulab service list",
+      "use": "list",
+      "short": "List this computer's exposures (running temporary ones and services)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab service stop",
+      "use": "stop \u003cname|id\u003e",
+      "short": "Delete an exposure's route and stop it on this computer",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": [
+        "POST /api/v1/admin/app-routes/{id}/delete"
       ]
     },
     {

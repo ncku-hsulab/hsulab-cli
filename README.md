@@ -69,41 +69,42 @@ Either way you approve the sign-in on the Portal, which lists it under your sign
 Publish a service running on this machine:
 
 ```sh
-hsulab expose 8080                                   # https://heron-0c41f7aa.apps.hsulab.net, until Ctrl-C
-hsulab expose 8080 --ingress internal                # lab network / VPN only: *.int.hsulab.net
-hsulab expose 3000 --subdomain notebook --access roles --role member
-hsulab expose --test                                 # a built-in page showing who the gateway says you are
-hsulab expose 8888 --service --subdomain jupyter     # permanent, kept by a background agent
-hsulab expose list                                   # this computer's exposures
-hsulab expose stop jupyter                           # delete the route and remove the agent
+hsulab service 8080 --temporary                      # https://heron-0c41f7aa.apps.hsulab.net, until Ctrl-C
+hsulab expose 8080                                   # the same: expose is service --temporary
+hsulab service 8080 --temporary --ingress internal   # lab network / VPN only: *.int.hsulab.net
+hsulab service 3000 --subdomain notebook --access roles --role member
+hsulab service --test                                # a built-in page showing who the gateway says you are
+hsulab service 8888 --subdomain jupyter              # kept by a background agent
+hsulab service list                                  # what this computer publishes
+hsulab service stop jupyter                          # delete the route and remove the agent
 ```
 
-Routes from `expose` are public (`*.apps.hsulab.net`) by default and require a HsuLab sign-in
-(`--access sso`); `--ingress internal` keeps one on the lab network and VPN. Bare `hsulab expose`
-prints examples. `hsulab expose --test` serves a page (and `/api/whoami` JSON) with the identity
+Routes from `service` are public (`*.apps.hsulab.net`) by default and require a HsuLab sign-in
+(`--access sso`); `--ingress internal` keeps one on the lab network and VPN. Bare `hsulab service`
+prints examples. `hsulab service --test` serves a page (and `/api/whoami` JSON) with the identity
 the gateway passes on: the `x-auth-request-*` headers and whether the signed `X-HsuLab-Identity`
 header verifies against the Portal's published keys.
 
-Before creating the route, `expose` checks that this machine has an address in a network the
+Before creating the route, `service` checks that this machine has an address in a network the
 Portal approves for upstreams, whether the port accepts connections on that address, and asks the
 gateway to connect to it.
 
-By default the route is **temporary**, like a tunnel: the command stays in the foreground, prints
-the URL and reports when the service comes up or stops answering (if nothing listens yet it
-waits instead of failing). Ctrl-C deletes the route. The command sends a heartbeat every 30
-seconds, and the Portal deletes the route about two minutes after the last one, so a crashed
-process or a computer that went away leaves nothing behind. A route deleted on the web ends the
-command with exit status 7; it is never created again.
-
-With `--service` the route is **permanent** and a background agent for your user keeps its
-"last seen" time current: a launchd agent in `~/Library/LaunchAgents` on macOS, a systemd user
-unit in `~/.config/systemd/user` on Linux, and a Task Scheduler task that runs at sign-in on
-Windows. None needs administrator rights. The agent uses your stored CLI sign-in; if that sign-in
-expires or is revoked it logs the problem and keeps retrying, and it removes itself when the
-route is deleted on the web. Service routes stay while the computer is off. Systemd user units
-run while you are signed in unless lingering is enabled (`loginctl enable-linger`). Logs:
+By default the route is **kept** and a background agent for your user keeps its "last seen"
+time current: a launchd agent in `~/Library/LaunchAgents` on macOS, a systemd user unit in
+`~/.config/systemd/user` on Linux, and a Task Scheduler task that runs at sign-in on Windows.
+None needs administrator rights. The agent uses your stored CLI sign-in; if that sign-in expires
+or is revoked it logs the problem and keeps retrying, and it removes itself when the route is
+deleted on the web. Kept routes stay while the computer is off. Systemd user units run while you
+are signed in unless lingering is enabled (`loginctl enable-linger`). Logs:
 `~/Library/Logs/hsulab/`, `journalctl --user -u hsulab-expose-<name>`, or
 `%LOCALAPPDATA%\hsulab\logs\`.
+
+With `--temporary` (or as `hsulab expose`) the route is **temporary**, like a tunnel: the command
+stays in the foreground, prints the URL and reports when the service comes up or stops answering
+(if nothing listens yet it waits instead of failing). Ctrl-C deletes the route. The command sends
+a heartbeat every 30 seconds, and the Portal deletes the route about two minutes after the last
+one, so a crashed process or a computer that went away leaves nothing behind. A route deleted on
+the web ends the command with exit status 7; it is never created again.
 
 Manage routes, applications and accounts:
 

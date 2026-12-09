@@ -31,7 +31,7 @@ type exposeOptions struct {
 	noPublish bool
 	skipProbe bool
 	disabled  bool
-	service   bool
+	temporary bool
 	test      bool
 	via       string
 	yes       bool
@@ -40,30 +40,34 @@ type exposeOptions struct {
 	access     accessFlags
 }
 
-// NewExposeCmd returns `hsulab expose`.
-func NewExposeCmd(f *cmdutil.Factory) *cobra.Command {
+// NewServiceCmd returns `hsulab service`. `hsulab expose` is its alias for a temporary service: called by that
+// name, it runs with --temporary.
+func NewServiceCmd(f *cmdutil.Factory) *cobra.Command {
 	opts := &exposeOptions{}
 	cmd := &cobra.Command{
-		Use:   "expose <port>",
-		Short: "Publish a service on this computer through the lab gateway",
+		Use:     "service <port>",
+		Aliases: []string{"expose"},
+		Short:   "Publish a service on this computer through the lab gateway",
 		Long: `Give a service running on this computer an HTTPS address through the lab gateway.
 
-  hsulab expose 8080             temporary: until Ctrl-C (like a tunnel)
-  hsulab expose 8080 --service   permanent: a background agent keeps it
-  hsulab expose --test           try it with a built-in "who am I" page
-  hsulab expose list             what this computer exposes
-  hsulab expose stop <name>      delete one (and stop its agent)
+  hsulab service 8080               kept: a background agent keeps it
+  hsulab service 8080 --temporary   until Ctrl-C (like a tunnel)
+  hsulab service --test             try it with a built-in "who am I" page (temporary)
+  hsulab service list               what this computer publishes
+  hsulab service stop <name>        delete one (and stop its agent)
 
-Temporary (default). The command stays in the foreground, prints the URL and reports when
+` + "`hsulab expose <port>`" + ` is the same as ` + "`hsulab service <port> --temporary`" + `.
+
+Kept (default). The route stays, and a background agent for your user (launchd on macOS, a
+systemd user unit on Linux, a Task Scheduler task on Windows; no administrator rights) reports
+"last seen" to the Portal. The route survives the computer being off; the agent removes itself
+when the route is deleted on the web. Stop it with ` + "`hsulab service stop`" + `.
+
+Temporary (--temporary). The command stays in the foreground, prints the URL and reports when
 the service comes up or stops answering; if nothing listens yet it waits instead of failing.
 Ctrl-C deletes the route. If the computer sleeps or the process dies, the Portal deletes the
 route about two minutes after the last heartbeat. If someone deletes the route on the web,
 the command says so and exits with status 7; it never creates the route again.
-
-Permanent (--service). The route stays, and a background agent for your user (launchd on
-macOS, a systemd user unit on Linux, a Task Scheduler task on Windows; no administrator
-rights) reports "last seen" to the Portal. The route survives the computer being off; the
-agent removes itself when the route is deleted on the web. Stop it with ` + "`hsulab expose stop`" + `.
 
 Where the URL works (--ingress):
   wan (default)       https://<name>.apps.hsulab.net, on the public internet
@@ -85,7 +89,7 @@ How the gateway reaches the service (--via):
   connect             through this computer's hsulabd and the Connect relay: works behind NAT
                       and for services bound to 127.0.0.1. The CLI signs the port as a public
                       service in the machine's policy (an expose-<port> service, removed again
-                      when the exposure stops) with this computer's device key.
+                      when the service stops) with this computer's device key.
   direct              the gateway connects to this computer's address (below)
 
 Direct: before creating anything, the CLI picks this computer's address inside a network the Portal
@@ -93,26 +97,26 @@ approved for upstreams, checks that the port accepts connections on that address
 bound only to 127.0.0.1 cannot be reached: bind it to 0.0.0.0), and asks the gateway to
 connect. WebSocket upgrades are proxied; --protocol ws also checks the upgrade handshake.
 
---test starts a small web server on a free port and exposes it temporarily. Its page shows
+--test starts a small web server on a free port and publishes it temporarily. Its page shows
 who the gateway says you are, the identity headers your service would receive, and whether
 the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JSON.`,
 		Example: `  # Jupyter on port 8888, until Ctrl-C, for anyone signed in to HsuLab
-  hsulab expose 8888
+  hsulab service 8888 --temporary
 
   # The same, but only reachable on the lab network or VPN
-  hsulab expose 8888 --ingress internal
+  hsulab service 8888 --temporary --ingress internal
 
   # A fixed name, only for lab members, kept running in the background
-  hsulab expose 3000 --subdomain notebook --access roles --role member --service
+  hsulab service 3000 --subdomain notebook --access roles --role member
 
   # See what your service would receive from the gateway
-  hsulab expose --test
+  hsulab service --test
 
   # HTTPS upstream with a self-signed certificate
-  hsulab expose 8443 --protocol https --insecure
+  hsulab service 8443 --protocol https --insecure
 
-  hsulab expose list
-  hsulab expose stop notebook`,
+  hsulab service list
+  hsulab service stop notebook`,
 		Args: func(_ *cobra.Command, args []string) error {
 			switch {
 			case opts.test && len(args) > 0:
@@ -128,6 +132,10 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.ingressSet = cmd.Flags().Changed("ingress")
+			// `hsulab expose` is the temporary form; the test page is always temporary.
+			if cmd.CalledAs() == "expose" || opts.test {
+				opts.temporary = true
+			}
 			if !opts.test {
 				port, err := strconv.Atoi(args[0])
 				if err != nil || port < 1 || port > 65535 {
@@ -154,10 +162,10 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	_ = flags.MarkHidden("no-publish")
 	flags.BoolVar(&opts.skipProbe, "skip-probe", false, "skip the local and gateway reachability checks")
 	flags.BoolVar(&opts.disabled, "disabled", false, "create the route disabled")
-	flags.BoolVar(&opts.service, "service", false, "permanent: keep the route and run a background agent on this computer instead of staying in the foreground")
-	flags.BoolVar(&opts.test, "test", false, "expose a built-in \"who am I\" test page (no port needed; temporary)")
+	flags.BoolVar(&opts.temporary, "temporary", false, "stay in the foreground and delete the route on Ctrl-C instead of keeping it with a background agent (hsulab expose)")
+	flags.BoolVar(&opts.test, "test", false, "publish a built-in \"who am I\" test page (no port needed; temporary)")
 	flags.StringVar(&opts.via, "via", "auto", "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct")
-	flags.BoolVarP(&opts.yes, "yes", "y", false, "accepted for scripts; expose never asks")
+	flags.BoolVarP(&opts.yes, "yes", "y", false, "accepted for scripts; service never asks")
 	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"auto", "connect", "direct"}, cobra.ShellCompDirectiveNoFileComp))
 	opts.access.register(cmd, true)
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"http", "https", "ws", "wss"}, cobra.ShellCompDirectiveNoFileComp))
@@ -196,8 +204,6 @@ type reachability struct {
 func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) error {
 	if opts.test {
 		switch {
-		case opts.service:
-			return clierr.UsageError("%s", msg.T("test_with_service"))
 		case opts.host != "":
 			return clierr.UsageError("%s", msg.T("test_with_host"))
 		case opts.protocol != "http":
@@ -238,7 +244,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		}
 	}
 
-	// What `hsulab expose` publishes is the caller's own service (MEMBER).
+	// What `hsulab service` publishes is the caller's own service (MEMBER).
 	suffix := routeParent(overview, string(*input.Ingress), "MEMBER", "")
 	if opts.subdomain != "" {
 		if opts.subdomain, err = labelFromSubdomain(opts.subdomain, suffix); err != nil {
@@ -264,7 +270,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		defer test.close()
 		opts.port = test.port
 		if opts.name == "" {
-			opts.name = "hsulab expose --test"
+			opts.name = "hsulab service --test"
 		}
 	}
 	checks := &reachability{}
@@ -285,13 +291,13 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 
 	// A service host is prepared before the route exists, so an unsupported platform fails early.
 	var host *agentHost
-	if opts.service {
+	if !opts.temporary {
 		if host, err = currentAgentHost(); err != nil {
 			return err
 		}
 	}
 	lease := portal.Temporary
-	if opts.service {
+	if !opts.temporary {
 		lease = portal.Service
 	}
 	device := deviceName()
@@ -323,7 +329,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		test.server.SetAudience(created.Hostname)
 	}
 
-	if opts.service {
+	if !opts.temporary {
 		unit, err := host.install(ctx, target)
 		if err != nil {
 			// Nothing would keep the route alive or remove it later: take it back.
@@ -360,7 +366,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		if result.Agent != nil {
 			t.Field(msg.T("label_kind"), msg.T("kind_permanent", result.Agent.Manager, result.Agent.Name))
 			t.Field(msg.T("label_agent_file"), result.Agent.Path)
-			t.Field(msg.T("label_stop"), "hsulab expose stop "+created.HostnameLabel)
+			t.Field(msg.T("label_stop"), "hsulab service stop "+created.HostnameLabel)
 		} else {
 			t.Field(msg.T("label_kind"), msg.T("kind_temporary"))
 			t.Field(msg.T("label_stop"), msg.T("stop_temporary", created.HostnameLabel))
@@ -372,7 +378,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	}); err != nil {
 		return err
 	}
-	if opts.service {
+	if !opts.temporary {
 		cmdutil.Status(f.IOStreams, "%s", msg.T("agent_keeps", result.URL, created.HostnameLabel))
 		return nil
 	}
@@ -532,7 +538,7 @@ func printApplied(t *output.Table, o *publishOutcome) {
 	t.Field(msg.T("label_published"), msg.T("published_no", o.Reason))
 }
 
-// exposeUsage answers a bare `hsulab expose`.
+// exposeUsage answers a bare `hsulab service`.
 func exposeUsage() error {
 	return &clierr.Error{
 		Exit: clierr.ExitUsage, Code: "usage",

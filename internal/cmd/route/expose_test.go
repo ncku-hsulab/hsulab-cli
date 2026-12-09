@@ -203,7 +203,7 @@ func start(env *cmdtest.Env, args ...string) *started {
 	env.Factory.IOStreams.ErrOut = s.stderr
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
-	go func() { s.done <- env.RunContext(ctx, NewExposeCmd, args...) }()
+	go func() { s.done <- env.RunContext(ctx, newExposeCmd, args...) }()
 	return s
 }
 
@@ -309,7 +309,7 @@ func TestExposeRefusesWhenGatewayCannotReach(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 	portal := &fakePortal{network: cidr, probeOK: false, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(NewExposeCmd, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
+	err := env.Run(newExposeCmd, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
 	if err == nil || err.Code != "gateway_cannot_reach" || err.Exit != clierr.ExitInvalid {
 		t.Fatalf("want gateway_cannot_reach, got %v", err)
 	}
@@ -321,7 +321,7 @@ func TestExposeRefusesWhenGatewayCannotReach(t *testing.T) {
 func TestExposeRefusesOutsideApprovedNetworks(t *testing.T) {
 	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(NewExposeCmd, "8080")
+	err := env.Run(newExposeCmd, "8080")
 	if err == nil || err.Code != "not_reachable_network" {
 		t.Fatalf("want not_reachable_network, got %v", err)
 	}
@@ -339,7 +339,7 @@ func TestExposeExplicitLabelConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	portal.taken["notebook"] = true
-	if err := env.Run(NewExposeCmd, "8080", "--host", "10.1.2.3", "--subdomain", "notebook"); err == nil || err.Code != "hostname_exists" || err.Exit != clierr.ExitConflict {
+	if err := env.Run(newExposeCmd, "8080", "--host", "10.1.2.3", "--subdomain", "notebook"); err == nil || err.Code != "hostname_exists" || err.Exit != clierr.ExitConflict {
 		t.Fatalf("explicit taken label must fail with hostname_exists, got %v", err)
 	}
 }

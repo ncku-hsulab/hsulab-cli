@@ -31,9 +31,9 @@ rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blo
      `app create --kind sso` with `--redirect-uri` or `--metadata`;
    - handing an app on (`app owner set`), `route revert`, `route sign-out-all`, and creating,
      rotating or revoking tokens (`app token …`, `route tokens …`);
-   - anything on the public internet: `hsulab expose` without `--ingress internal` (the default
+   - anything on the public internet: `hsulab service` without `--ingress internal` (the default
      is public, `*.apps.hsulab.net`), and `route update --ingress wan`;
-   - deleting apps or routes (`app delete`, `route delete`, `expose stop`): they stop working at once.
+   - deleting apps or routes (`app delete`, `route delete`, `service stop`): they stop working at once.
 2. **Confirmation flags.** Destructive commands confirm on a terminal and refuse without one
    unless `--yes` is given. Pass `--yes` only after the user approved that specific action.
    `publish`, `unpublish` and `--publish` do not prompt at all, so ask first yourself.
@@ -270,49 +270,49 @@ hsulab site profile photo remove --kind portrait     # asks first; --yes after t
 
 ```sh
 hsulab route network list                     # networks approved for upstreams
-hsulab expose 8080                            # temporary public route (*.apps.hsulab.net), sign-in required
-hsulab expose 8080 --ingress internal         # lab network / VPN only (*.int.hsulab.net)
-hsulab expose --test                          # built-in "who am I" page: shows the identity headers
-hsulab expose 3000 --subdomain notebook --access roles --role member
-hsulab expose 8888 --service --subdomain jupyter   # permanent route + background agent
-hsulab expose 8000 --via direct               # on a Connect machine: skip Connect, gateway connects directly
-hsulab expose list                            # this computer's exposures
-hsulab expose stop jupyter                    # delete the route, stop/uninstall the agent (asks)
+hsulab service 8080 --temporary               # temporary public route (*.apps.hsulab.net), sign-in required; `hsulab service 8080` is the same
+hsulab service 8080 --temporary --ingress internal   # lab network / VPN only (*.int.hsulab.net)
+hsulab service --test                         # built-in "who am I" page: shows the identity headers
+hsulab service 3000 --temporary --subdomain notebook --access roles --role member
+hsulab service 8888 --subdomain jupyter       # kept route + background agent (ask first)
+hsulab service 8000 --temporary --via direct  # on a Connect machine: skip Connect, gateway connects directly
+hsulab service list                           # what this computer publishes
+hsulab service stop jupyter                   # delete the route, stop/uninstall the agent (asks)
 ```
 
 How the gateway reaches the service (`--via`, default `auto`): on a computer enrolled with HsuLab
-Connect (`hsulab machine add`, hsulabd running) and without `--host`, `expose` goes **through
+Connect (`hsulab machine add`, hsulabd running) and without `--host`, `service` goes **through
 Connect**. It signs the port as a public service in the machine's policy (an `expose-<port>`
 service, or an existing service on that port with public routes turned on) with this computer's
 device key, waits for hsulabd to load it, and targets the route at that service. This works behind
 NAT and for a service bound to `127.0.0.1`, needs no approved network and skips the gateway probe.
-When the exposure stops (Ctrl-C, `expose stop`, or the agent removing itself) the service is taken
+When the exposure stops (Ctrl-C, `service stop`, or the agent removing itself) the service is taken
 back unless another route still uses it. Connect forwards plain HTTP: an `https` upstream goes
 directly. Use `--via direct` to force the old path; `--via connect` fails with `not_enrolled` (exit 6)
-on a computer that is not an enrolled machine. `--yes` is accepted and does nothing: `expose`
+on a computer that is not an enrolled machine. `--yes` is accepted and does nothing: `service`
 never asks.
 
-Direct: `expose` first checks that this machine has an address in an approved network, whether the port
+Direct: `service` first checks that this machine has an address in an approved network, whether the port
 accepts connections on that address (not only `127.0.0.1`: bind the service to `0.0.0.0` or that
 address), and asks the gateway to connect. It creates the route and publishes the gateway
 configuration unless `--no-publish`. Defaults: public internet (`--ingress wan`) with sign-in
 required (`--access sso`). Ask before exposing anything, and suggest `--ingress internal` when the
 user only needs it on the lab network; also ask before `--access public`, path `--rule`s or
-`--listed`. Do not use `--skip-probe` to hide a failing check; report it. Bare `hsulab expose`
+`--listed`. Do not use `--skip-probe` to hide a failing check; report it. Bare `hsulab service`
 (no port) prints examples and exits 2. `--subdomain` takes a name (`notebook`); a full hostname is
 accepted only under the Portal's route domain, anything else exits 2 with `invalid_hostname` before
 a request is sent, and the hint names the domain.
 
-- **Temporary (default)** stays in the foreground until Ctrl-C, which deletes the route. Run it in
-  the background of your session (and stop it with Ctrl-C or `hsulab expose stop <name>`), not
+- **Temporary (`--temporary`, or `hsulab service`)** stays in the foreground until Ctrl-C, which deletes the route. Run it in
+  the background of your session (and stop it with Ctrl-C or `hsulab service stop <name>`), not
   as a command you wait for: it never returns on its own while things work. It prints the URL
   first (a table on a terminal, JSON with `-o json` or when piped), then progress on stderr; if nothing listens yet it waits ("Waiting
   for …") instead of failing. If the process dies, the Portal deletes the route about two
   minutes later. Exit 7 `route_deleted` means someone deleted the route on the web: tell the
   user, do not re-run it unasked.
-- **`--service`** keeps the route permanently and installs a per-user background agent on this
-  computer (launchd, systemd user unit or Task Scheduler). Ask before using it: it changes the
-  computer's startup items and leaves a lasting route. It returns right away.
+- **Kept (the default, without `--temporary`)** keeps the route and installs a per-user background
+  agent on this computer (launchd, systemd user unit or Task Scheduler). Ask before using it: it
+  changes the computer's startup items and leaves a lasting route. It returns right away.
 
 Debug reachability with `hsulab route probe <host:port>` (an IP or a cluster Service name) (`--protocol https`, `--path`,
 `--websocket`, `--insecure`).
@@ -344,7 +344,7 @@ hsulab route requests approve notebook cy@example.edu --expires 2w
 Path rules can target one group: `--rule /admin=sso@members`, `--rule /share=sso@externals`.
 
 Creating, changing and deleting a route (or a route-backed app) takes effect when saved. For a
-route this computer exposes, use `hsulab expose stop`.
+route this computer exposes, use `hsulab service stop`.
 
 ## Shell completion
 

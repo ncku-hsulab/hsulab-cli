@@ -1,4 +1,4 @@
-// Package route implements `hsulab expose` and `hsulab route`: Portal app routes that publish a
+// Package route implements `hsulab service` and `hsulab route`: Portal app routes that publish a
 // service on this or another machine through the lab gateway.
 package route
 

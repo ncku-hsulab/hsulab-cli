@@ -1,15 +1,15 @@
-## hsulab expose list
+## hsulab service list
 
 List this computer's exposures (running temporary ones and services)
 
 ### Synopsis
 
-List the routes this computer exposes: temporary ones whose `hsulab expose` is still
+List the routes this computer exposes: temporary ones whose `hsulab service` is still
 running, and services kept by a background agent. When signed in, each entry also shows the
 Portal's view (last seen, or that the route is gone).
 
 ```
-hsulab expose list [flags]
+hsulab service list [flags]
 ```
 
 ### Options
@@ -27,5 +27,5 @@ hsulab expose list [flags]
 
 ### SEE ALSO
 
-* [hsulab expose](hsulab_expose.md)	 - Publish a service on this computer through the lab gateway
+* [hsulab service](hsulab_service.md)	 - Publish a service on this computer through the lab gateway
 

@@ -1,4 +1,4 @@
-// Package whoami is the test service behind `hsulab expose --test`: a small web page and JSON
+// Package whoami is the test service behind `hsulab service --test`: a small web page and JSON
 // endpoint that show who the gateway says the visitor is, and whether the gateway's signed
 // identity header (X-HsuLab-Identity) verifies against the Portal's published keys.
 package whoami

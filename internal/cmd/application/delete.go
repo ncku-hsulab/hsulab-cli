@@ -26,7 +26,7 @@ people's preferences) and what stays (a linked sign-in app, or a route that sign
 it). Then it asks; --yes skips the question once you have reviewed the impact.
 
 An app that belongs to an app route takes the route with it, and the gateway stops serving
-it immediately. For a route this computer exposes, ` + "`hsulab expose stop`" + ` also stops the
+it immediately. For a route this computer exposes, ` + "`hsulab service stop`" + ` also stops the
 local process or agent; ` + "`hsulab route delete`" + ` deletes a route by its hostname.
 First-party apps (NAS, the Portal's own entry, deployment-configured clients) can be deleted
 too: the preview lists what else stops working, and you confirm by typing the slug (or pass

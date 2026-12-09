@@ -34,7 +34,7 @@ func newExposeListCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List this computer's exposures (running temporary ones and services)",
-		Long: `List the routes this computer exposes: temporary ones whose ` + "`hsulab expose`" + ` is still
+		Long: `List the routes this computer exposes: temporary ones whose ` + "`hsulab service`" + ` is still
 running, and services kept by a background agent. When signed in, each entry also shows the
 Portal's view (last seen, or that the route is gone).`,
 		Args: cobra.NoArgs,
@@ -107,7 +107,7 @@ func newExposeStopCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "stop <name|id>",
 		Short: "Delete an exposure's route and stop it on this computer",
 		Long: `Delete the route of one of this computer's exposures (by name, hostname or route ID, as
-` + "`hsulab expose list`" + ` shows) and stop it: a running temporary exposure stops as on Ctrl-C;
+` + "`hsulab service list`" + ` shows) and stop it: a running temporary exposure stops as on Ctrl-C;
 a service's background agent is stopped and uninstalled. Asks first unless --yes is given.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -221,7 +221,7 @@ func waitGone(ctx context.Context, routeID string, timeout time.Duration) bool {
 	return false
 }
 
-// ── Background agent (`hsulab expose agent`, run by launchd/systemd/Task Scheduler) ──
+// ── Background agent (`hsulab service agent`, run by launchd/systemd/Task Scheduler) ──
 
 func newExposeAgentCmd(f *cmdutil.Factory) *cobra.Command {
 	var (

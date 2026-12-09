@@ -81,7 +81,7 @@ func TestExposeRefusesAnotherDomainLocally(t *testing.T) {
 	defer i18n.Set(i18n.English)()
 	portal := &fakePortal{network: "10.1.2.0/24", probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(NewExposeCmd, "8080", "--host", "10.1.2.3", "--subdomain", "notebook.example.com", "--ingress", "internal", "--skip-probe")
+	err := env.Run(newExposeCmd, "8080", "--host", "10.1.2.3", "--subdomain", "notebook.example.com", "--ingress", "internal", "--skip-probe")
 	if err == nil || err.Code != "invalid_hostname" || err.Exit != clierr.ExitUsage {
 		t.Fatalf("want a local invalid_hostname usage error, got %v", err)
 	}

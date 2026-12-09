@@ -255,7 +255,7 @@ footer{margin-top:3rem;color:var(--muted);font-size:.85rem}
 </head>
 <body>
 <main>
-<span class="eyebrow">hsulab expose --test</span>
+<span class="eyebrow">hsulab service --test</span>
 <h1>{{if .SignedIn}}你好，{{if .Identity.Name}}{{.Identity.Name}}{{else}}{{.Identity.Username}}{{end}}{{else}}閘道沒有傳來身分{{end}}</h1>
 <p class="lead">這是從你的電腦經 HsuLab 閘道轉送的測試頁，顯示服務實際收到的身分資訊。</p>
 

@@ -16,7 +16,7 @@ func processAlive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// interruptProcess asks a running `hsulab expose` to stop as Ctrl-C would.
+// interruptProcess asks a running `hsulab service` to stop as Ctrl-C would.
 func interruptProcess(pid int) error { return syscall.Kill(pid, syscall.SIGINT) }
 
 // detachConsole is needed on Windows only.

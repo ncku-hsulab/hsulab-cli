@@ -78,7 +78,7 @@ try {
     # Leftovers of earlier updates; one that is still running stays until next time.
     Get-ChildItem -Path $installDir -Filter 'hsulab.exe.old*' -ErrorAction SilentlyContinue |
         Remove-Item -Force -ErrorAction SilentlyContinue
-    # A running hsulab.exe (an `expose --service` agent, another terminal) cannot be overwritten,
+    # A running hsulab.exe (an `hsulab service` agent, another terminal) cannot be overwritten,
     # but it can be renamed; the new binary then takes its place.
     if (Test-Path $target) {
         Move-Item $target ("$target.old-" + [guid]::NewGuid().ToString('N')) -Force

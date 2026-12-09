@@ -23,12 +23,19 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/whoami"
 )
 
-// underRoot mounts expose under a root command, as in the real tree, so subcommands and the
+// underRoot mounts service (and its expose alias) under a root command, as in the real tree, so subcommands and the
 // positional port are resolved the same way.
 func underRoot(f *cmdutil.Factory) *cobra.Command {
 	root := &cobra.Command{Use: "hsulab", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(NewExposeCmd(f))
+	root.AddCommand(NewServiceCmd(f))
 	return root
+}
+
+// newExposeCmd is the service command as `hsulab expose` runs it: temporary.
+func newExposeCmd(f *cmdutil.Factory) *cobra.Command {
+	c := NewServiceCmd(f)
+	_ = c.Flags().Set("temporary", "true")
+	return c
 }
 
 func TestExposeSubcommandsAndUsage(t *testing.T) {
@@ -44,7 +51,7 @@ func TestExposeSubcommandsAndUsage(t *testing.T) {
 		t.Fatalf("expose stop must reach the stop subcommand, got %v", err)
 	}
 	err := env.Run(underRoot, "expose")
-	if err == nil || err.Exit != clierr.ExitUsage || !strings.Contains(err.Hint, "hsulab expose 8080 --service") || strings.Contains(err.Error(), "arg(s)") {
+	if err == nil || err.Exit != clierr.ExitUsage || !strings.Contains(err.Hint, "hsulab service 8080 --temporary") || strings.Contains(err.Error(), "arg(s)") {
 		t.Fatalf("bare expose must explain itself, got %+v", err)
 	}
 	if err := env.Run(underRoot, "expose", "lst"); err == nil || !strings.Contains(err.Hint, "list") {
@@ -52,9 +59,6 @@ func TestExposeSubcommandsAndUsage(t *testing.T) {
 	}
 	if err := env.Run(underRoot, "expose", "--test", "8080"); err == nil || err.Exit != clierr.ExitUsage {
 		t.Fatalf("--test takes no port, got %v", err)
-	}
-	if err := env.Run(underRoot, "expose", "--test", "--service"); err == nil || err.Exit != clierr.ExitUsage {
-		t.Fatalf("--test is temporary only, got %v", err)
 	}
 }
 
@@ -95,7 +99,7 @@ func TestExposeDefaultsToTheInternet(t *testing.T) {
 	// An explicit --ingress wan without a WAN entrypoint is an error, not a fallback.
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	if err := env.Run(NewExposeCmd, port, "--ingress", "wan"); err == nil || err.Code != "wan_ingress_not_configured" {
+	if err := env.Run(newExposeCmd, port, "--ingress", "wan"); err == nil || err.Code != "wan_ingress_not_configured" {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -117,7 +121,7 @@ func TestExposeTestServerVerifiesTheGatewaySignature(t *testing.T) {
 	run := start(env, "--test", "--subdomain", "whoami")
 	eventually(t, "the route", func() bool { return strings.Contains(run.stderr.String(), "Press Ctrl-C") })
 	created, _, _, _ := portal.state()
-	if created["name"] != "hsulab expose --test" || created["lease"] != "temporary" {
+	if created["name"] != "hsulab service --test" || created["lease"] != "temporary" {
 		t.Fatalf("created: %v", created)
 	}
 	upstream := created["upstream"].(map[string]any)

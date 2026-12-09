@@ -131,7 +131,7 @@ func TestExposeViaDirectOnEnrolledMachine(t *testing.T) {
 	m.install(t)
 	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(NewExposeCmd, "8080", "--via", "direct")
+	err := env.Run(newExposeCmd, "8080", "--via", "direct")
 	if err == nil || err.Code != "not_reachable_network" {
 		t.Fatalf("want the direct path's network check, got %v", err)
 	}
@@ -144,7 +144,7 @@ func TestExposeViaConnectNeedsAnEnrolledMachine(t *testing.T) {
 	m := &fakeMachine{enrolled: false}
 	m.install(t)
 	env := cmdtest.New(t, &fakePortal{network: "10.0.0.0/8", taken: map[string]bool{}}, nil)
-	if err := env.Run(NewExposeCmd, "8080", "--via", "connect"); err == nil || err.Code != "not_enrolled" || err.Exit != clierr.ExitInvalid {
+	if err := env.Run(newExposeCmd, "8080", "--via", "connect"); err == nil || err.Code != "not_enrolled" || err.Exit != clierr.ExitInvalid {
 		t.Fatalf("want not_enrolled, got %v", err)
 	}
 	m.enrolled = true
@@ -153,7 +153,7 @@ func TestExposeViaConnectNeedsAnEnrolledMachine(t *testing.T) {
 		{"8443", "--via", "connect", "--protocol", "https"},
 		{"8080", "--via", "tunnel"},
 	} {
-		if err := env.Run(NewExposeCmd, args...); err == nil || err.Exit != clierr.ExitUsage {
+		if err := env.Run(newExposeCmd, args...); err == nil || err.Exit != clierr.ExitUsage {
 			t.Errorf("%v: want a usage error, got %v", args, err)
 		}
 	}
@@ -166,7 +166,7 @@ func TestExposeConnectCreateFailureUnpublishes(t *testing.T) {
 	port := loopbackListener(t)
 	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{"taken": true}}
 	env := cmdtest.New(t, portal, nil)
-	if err := env.Run(NewExposeCmd, strconv.Itoa(port), "--subdomain", "taken"); err == nil || err.Code != "hostname_exists" {
+	if err := env.Run(newExposeCmd, strconv.Itoa(port), "--subdomain", "taken"); err == nil || err.Code != "hostname_exists" {
 		t.Fatalf("want hostname_exists, got %v", err)
 	}
 	if _, unpublished := m.state(); len(unpublished) != 1 {
@@ -184,7 +184,7 @@ func TestExposeConnectMachineNeverConfirms(t *testing.T) {
 	port := loopbackListener(t)
 	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{}, waiting: 1 << 30}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(NewExposeCmd, strconv.Itoa(port), "--subdomain", "never")
+	err := env.Run(newExposeCmd, strconv.Itoa(port), "--subdomain", "never")
 	if err == nil || err.Code != "machine_not_confirmed" || err.Hint == "" {
 		t.Fatalf("want machine_not_confirmed with a hint, got %v", err)
 	}
@@ -208,7 +208,7 @@ func TestExposeConnectOwnerMismatch(t *testing.T) {
 	port := loopbackListener(t)
 	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{}, ownerMismatch: true}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(NewExposeCmd, strconv.Itoa(port), "--subdomain", "theirs")
+	err := env.Run(newExposeCmd, strconv.Itoa(port), "--subdomain", "theirs")
 	if err == nil || err.Code != "machine_owner_required" {
 		t.Fatalf("want machine_owner_required, got %v", err)
 	}

@@ -13,7 +13,7 @@ hsulab machine service add [machine] --name <name> --port <port> [flags]
       --name string                 service name: lowercase letters, digits and hyphens, at most 40 characters
       --port int                    port on the machine
       --protocol string             http, tcp or udp (default "http")
-      --public-route[=true|false]   let a public app route send web traffic to it (hsulab expose, app create --via connect)
+      --public-route[=true|false]   let a public app route send web traffic to it (hsulab service, app create --via connect)
 ```
 
 ### Options inherited from parent commands

@@ -19,7 +19,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 )
 
-// agentUnit is the background agent installed for one `expose --service` route.
+// agentUnit is the background agent installed for one kept `hsulab service` route.
 type agentUnit struct {
 	// Manager is launchd, systemd or schtasks.
 	Manager string `json:"manager"`
@@ -134,7 +134,7 @@ func (h *agentHost) unitFor(hostname string) *agentUnit {
 
 // agentArgs is the agent's command line (after the executable).
 func (h *agentHost) agentArgs(t exposeTarget, unit *agentUnit) []string {
-	args := []string{"expose", "agent", "--route", t.routeID, "--hostname", t.hostname, "--host", t.host.String(), "--port", strconv.Itoa(t.port)}
+	args := []string{"service", "agent", "--route", t.routeID, "--hostname", t.hostname, "--host", t.host.String(), "--port", strconv.Itoa(t.port)}
 	if unit.Manager == "schtasks" {
 		args = append(args, "--log-file", unit.Log)
 	}
@@ -196,8 +196,8 @@ func (h *agentHost) definition(t exposeTarget, unit *agentUnit) ([]byte, error) 
 			quoted[i] = systemdQuote(arg)
 		}
 		var b strings.Builder
-		b.WriteString("# Installed by `hsulab expose --service`; removed by `hsulab expose stop` or when the route is deleted.\n")
-		b.WriteString("[Unit]\nDescription=hsulab expose " + strings.ReplaceAll(t.hostname, "%", "%%") + "\n")
+		b.WriteString("# Installed by `hsulab service`; removed by `hsulab service stop` or when the route is deleted.\n")
+		b.WriteString("[Unit]\nDescription=hsulab service " + strings.ReplaceAll(t.hostname, "%", "%%") + "\n")
 		b.WriteString("After=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\n")
 		b.WriteString("ExecStart=" + strings.Join(quoted, " ") + "\n")
 		for _, key := range keys {
@@ -213,7 +213,7 @@ func (h *agentHost) definition(t exposeTarget, unit *agentUnit) ([]byte, error) 
 		doc := `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>hsulab expose ` + xmlText(t.hostname) + ` (installed by hsulab expose --service)</Description>
+    <Description>hsulab service ` + xmlText(t.hostname) + ` (installed by hsulab service)</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

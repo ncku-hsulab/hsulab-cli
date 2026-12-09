@@ -10,7 +10,7 @@ Members see and manage the routes they own; administrators see all. A route can 
 its ID, hostname, the slug of the app it serves, <label>.<prefix> or its hostname label; a
 label that several routes share (kartsim.apps, kartsim.ada.apps) is refused as ambiguous,
 with their hostnames. `hsulab app route` is the same command. Create one with
-`hsulab app create --kind hosted` or `hsulab expose`; either is your own service
+`hsulab app create --kind hosted` or `hsulab service`; either is your own service
 (zone member) unless an administrator chooses --zone lab or infra.
 
 Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN routes
@@ -19,8 +19,8 @@ Internal routes (*.int.hsulab.net) work only on the lab network or VPN; WAN rout
 also run lab apps (<name>.apps.hsulab.net, --zone lab) and infrastructure (<name>.infra.hsulab.net, --zone infra). Creating, changing and
 deleting a route takes effect when it is saved.
 
-To publish a service on this computer, `hsulab expose` is quicker: it creates, checks and
-publishes the route, and `hsulab expose stop` removes it again.
+To publish a service on this computer, `hsulab service` is quicker: it creates, checks and
+publishes the route, and `hsulab service stop` removes it again.
 
 ### Examples
 

@@ -10,7 +10,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 )
 
-// accessFlags are the access settings shared by `expose` and `route update`. They mirror the
+// accessFlags are the access settings shared by `service` and `route update`. They mirror the
 // web form: who may open the route, from where, and per-path exceptions.
 type accessFlags struct {
 	access         string

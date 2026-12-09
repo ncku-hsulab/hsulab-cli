@@ -35,7 +35,7 @@ func newServiceCmd(f *cmdutil.Factory) *cobra.Command {
 		Aliases: []string{"services"},
 		Short:   "List and change the services a machine publishes",
 		Long: `A service is a port on the machine that HsuLab Connect may reach: people you grant access
-mount it, and with --public-route an app route (hsulab expose, hsulab app create --via connect)
+mount it, and with --public-route an app route (hsulab service, hsulab app create --via connect)
 may send public web traffic to it.
 
 Each change signs the machine's next policy version with this computer's device key, like the
@@ -100,7 +100,7 @@ func (s *serviceFlags) register(cmd *cobra.Command) {
 	flags.StringVar(&s.name, "name", "", "service name: lowercase letters, digits and hyphens, at most 40 characters")
 	flags.IntVar(&s.port, "port", 0, "port on the machine")
 	flags.StringVar(&s.protocol, "protocol", "http", "http, tcp or udp")
-	flags.BoolVar(&s.publicRoute, "public-route", false, "let a public app route send web traffic to it (hsulab expose, app create --via connect)")
+	flags.BoolVar(&s.publicRoute, "public-route", false, "let a public app route send web traffic to it (hsulab service, app create --via connect)")
 	_ = cmd.MarkFlagRequired("name")
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"http", "tcp", "udp"}, cobra.ShellCompDirectiveNoFileComp))
 }
@@ -490,7 +490,7 @@ type PublicService struct {
 	Opened bool `json:"opened"`
 }
 
-// ExposePrefix starts the names of services that hsulab expose adds; such a service is removed again
+// ExposePrefix starts the names of services that hsulab service adds; such a service is removed again
 // when no route uses it any more.
 const ExposePrefix = "expose-"
 

@@ -7,7 +7,7 @@ Delete a route; the gateway stops serving it at once
 Delete a route and its 應用目錄 entry. The removal takes effect immediately.
 
 A linked single sign-on application is kept (as its own entry) unless --delete-sso is given.
-For a route this computer exposes with `hsulab expose`, prefer `hsulab expose stop`, which
+For a route this computer exposes with `hsulab service`, prefer `hsulab service stop`, which
 also stops the local process or background agent.
 
 ```
