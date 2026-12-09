@@ -201,7 +201,7 @@ func (d *Daemon) reportDirectoryStatus(trusted bool, kid string) {
 	if !changed || send == nil {
 		return
 	}
-	send(&controlv1.Envelope{Body: &controlv1.Envelope_DirectoryStatus{DirectoryStatus: &controlv1.DirectoryStatus{Trusted: trusted, Kid: kid}}})
+	d.sendReport(send, "directory_status", &controlv1.DirectoryStatus{Trusted: trusted, Kid: kid})
 }
 
 // acceptPortalPin applies a PortalKeyPin (an emergency re-pin signed by a machine signer). The

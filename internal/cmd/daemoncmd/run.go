@@ -22,6 +22,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/machinereport"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
@@ -216,6 +217,10 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 
 	// Hardware is collected once here and at most hourly after (vendor tools, firmware tables);
 	// samples never collect it.
+	reports, err := machinereport.Open(layout.MachineReportSeqPath(), settings.Get().MachineID, ident, time.Now)
+	if err != nil {
+		return fmt.Errorf("machine reports: %w", err)
+	}
 	hardware := inventory.NewCache(nil)
 	sampler := metrics.NewSampler()
 	sampler.SetGPUCount(hardware.GPUCount)
@@ -236,6 +241,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		PortalKeys:      portalKeys,
 		FetchPortalKeys: fetchPortalKeys,
 		Accounts:        accountsOps,
+		Reports:         reports,
 	})
 
 	owner := settings.Get()

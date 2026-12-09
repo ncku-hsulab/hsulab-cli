@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -103,6 +104,7 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 		Now:          time.Now,
 		Backoff:      func(int) time.Duration { return 10 * time.Millisecond },
 		PingInterval: time.Hour,
+		Reports:      signerFor(t, id),
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -126,7 +128,16 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 		return env
 	}
 
-	hello := recv()
+	// Plain control frames skip the signed reports (daemon_hello, metrics, command results) the daemon sends too.
+	plain := func() *controlv1.Envelope {
+		t.Helper()
+		for {
+			if env := recv(); env.GetMachineReport() == nil {
+				return env
+			}
+		}
+	}
+	hello := plain()
 	h := hello.GetHello()
 	if h == nil || h.MachineId != "11111111-2222-4333-8444-555555555555" || h.Kind != controlv1.ClientKind_CLIENT_KIND_DAEMON {
 		t.Fatalf("hello = %+v", hello)
@@ -137,16 +148,30 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 	send(&controlv1.Envelope{Body: &controlv1.Envelope_Revocations{Revocations: &controlv1.Revocations{Seq: 7, Items: []*controlv1.Revocation{
 		{Seq: 7, Kind: "user_disabled", SubjectId: "u1"},
 	}}}})
-	ack := recv()
+	ack := plain()
 	if ack.GetAck() == nil || ack.GetAck().Seq != 7 {
 		t.Fatalf("ack = %+v", ack)
 	}
 
 	// A RESTART command runs and reports its result.
 	send(&controlv1.Envelope{Body: &controlv1.Envelope_Command{Command: &controlv1.Command{Id: "cmd-1", Kind: controlv1.CommandKind_COMMAND_KIND_RESTART}}})
-	res := recv()
-	if res.GetCommandResult() == nil || !res.GetCommandResult().Ok || res.GetCommandResult().Id != "cmd-1" {
-		t.Fatalf("command result = %+v", res)
+	var res controlv1.CommandResult
+	for {
+		env := recv()
+		if env.GetMachineReport() == nil {
+			continue
+		}
+		rep, raw := verifyReport(t, id, env)
+		if rep.Kind != "command_result" {
+			continue
+		}
+		if err := proto.Unmarshal(raw, &res); err != nil {
+			t.Fatal(err)
+		}
+		break
+	}
+	if !res.Ok || res.Id != "cmd-1" {
+		t.Fatalf("command result = %+v", &res)
 	}
 	select {
 	case <-restarts:
@@ -156,9 +181,9 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 
 	// Ping gets a pong.
 	send(&controlv1.Envelope{Body: &controlv1.Envelope_Ping{Ping: &controlv1.Ping{Nonce: 42}}})
-	pong := recv()
+	pong := plain()
 	for pong.GetPong() == nil && pong.GetMetrics() != nil {
-		pong = recv()
+		pong = plain()
 	}
 	if pong.GetPong() == nil || pong.GetPong().Nonce != 42 {
 		t.Fatalf("pong = %+v", pong)

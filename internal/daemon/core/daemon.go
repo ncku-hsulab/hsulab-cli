@@ -28,6 +28,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/machinereport"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
@@ -125,6 +126,9 @@ type Deps struct {
 	// Accounts is the shared-server side (account removal, confirmed creation, ledger report). Nil
 	// disables it: the daemon then answers those messages with shared_server_unsupported.
 	Accounts AccountOps
+	// Reports signs and numbers the machine reports (inventory, policy and command results, local accounts,
+	// sshd and directory status, account removals). Nil sends none: the daemon logs each dropped report.
+	Reports *machinereport.Signer
 }
 
 // Status is the live connection state, for `hsulab daemon status`.
@@ -343,7 +347,7 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	}
 
 	policyVersion, head := d.deps.Policy.Version()
-	send(&controlv1.Envelope{Body: &controlv1.Envelope_Hello{Hello: &controlv1.Hello{
+	hello := &controlv1.Hello{
 		ProtoVersion:    ProtoVersion,
 		Kind:            controlv1.ClientKind_CLIENT_KIND_DAEMON,
 		MachineId:       d.deps.Settings.Get().MachineID,
@@ -356,7 +360,8 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 		PolicyVersion:   policyVersion,
 		PolicyHeadHash:  head,
 		PathId:          d.pathID,
-	}}})
+	}
+	send(&controlv1.Envelope{Body: &controlv1.Envelope_Hello{Hello: hello}})
 
 	welcome, err := readWelcome(ctx, ctrl)
 	if err != nil {
@@ -379,6 +384,8 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	d.setStatus(func(s *Status) { s.Connected, s.Transport, s.Problem = true, string(sess.Kind()), "" })
 	d.setSessionSend(send)
 	defer d.setSessionSend(nil)
+	// The daemon says what it runs and which policy it applies, signed (hsulab.machine-report/1, kind daemon_hello).
+	d.sendReport(send, "daemon_hello", hello)
 	d.deps.Log.Info("connected to relay", "transport", sess.Kind())
 	// Hook: data streams (forward). They end with the session, through ctx.
 	if d.deps.Streams != nil {
@@ -396,10 +403,7 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	go d.hostKeysWatch(ctx, send)
 	go d.sshdStatusWatch(ctx, send)
 	go d.deps.Sampler.Run(ctx, func(s metrics.Sample) {
-		select {
-		case out <- &controlv1.Envelope{Body: &controlv1.Envelope_Metrics{Metrics: metricsMessage(s)}}:
-		default: // a full queue drops a sample; the next one is 60 s or 2 s away
-		}
+		d.sendMetrics(out, metricsMessage(s))
 	})
 	lastPong := make(chan struct{}, 1)
 	go d.pings(ctx, send, lastPong, cancel)
@@ -432,7 +436,7 @@ func (d *Daemon) reportInventory(ctx context.Context, send func(*controlv1.Envel
 			return
 		}
 		sent = inv.Hash
-		send(&controlv1.Envelope{Body: &controlv1.Envelope_Inventory{Inventory: inventoryMessage(inv)}})
+		d.sendReport(send, "inventory", inventoryMessage(inv))
 	}
 	check()
 	ticker := time.NewTicker(d.deps.InventoryRecheck)
@@ -571,16 +575,16 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 			code := policy.CodeOf(err)
 			d.deps.Log.Warn("policy rejected", "code", code)
 			version, _ := d.deps.Policy.Version()
-			send(&controlv1.Envelope{Body: &controlv1.Envelope_PolicyResult{PolicyResult: &controlv1.PolicyResult{
+			d.sendReport(send, "policy_result", &controlv1.PolicyResult{
 				Version: version, Ok: false, ErrorCode: code,
-			}}})
+			})
 		} else {
 			version, _ := d.deps.Policy.Version()
 			d.deps.Log.Info("policy accepted", "version", version)
 			d.recheckStreams() // Hook: open streams are checked against the new policy.
-			send(&controlv1.Envelope{Body: &controlv1.Envelope_PolicyResult{PolicyResult: &controlv1.PolicyResult{
+			d.sendReport(send, "policy_result", &controlv1.PolicyResult{
 				Version: version, Ok: true,
-			}}})
+			})
 		}
 	case *controlv1.Envelope_Revocations:
 		seq, err := d.applyRevocations(b.Revocations)
@@ -593,9 +597,9 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 		cmd := commands.Command{ID: b.Command.Id, Kind: commandKind(b.Command.Kind), Version: b.Command.Version}
 		go func() {
 			res := d.deps.Commands.Handle(ctx, cmd)
-			send(&controlv1.Envelope{Body: &controlv1.Envelope_CommandResult{CommandResult: &controlv1.CommandResult{
+			d.sendReport(send, "command_result", &controlv1.CommandResult{
 				Id: res.ID, Ok: res.OK, ErrorCode: res.ErrorCode,
-			}}})
+			})
 		}()
 	case *controlv1.Envelope_MetricsMode:
 		if !d.deps.Sampler.SetInterval(millis(b.MetricsMode.IntervalMs)) {

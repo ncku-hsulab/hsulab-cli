@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -172,7 +173,7 @@ func TestProofBeforeKeysIsDeferredWithoutAnUntrustedWarning(t *testing.T) {
 	dialer := &fakeDialer{sessions: make(chan *fakeSession, 4)}
 	d := New(Deps{
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Identity: id, Settings: settings, Version: "test", Dialer: dialer,
-		Policy: store, Commands: &commands.Dispatcher{}, Sampler: metrics.NewSampler(), Now: time.Now,
+		Policy: store, Commands: &commands.Dispatcher{}, Sampler: metrics.NewSampler(), Now: time.Now, Reports: signerFor(t, id),
 		Backoff: func(int) time.Duration { return 10 * time.Millisecond }, PingInterval: time.Hour,
 		Directory: cache, PortalKeys: portalKeys, FetchPortalKeys: fetch, KeysRetry: 10 * time.Millisecond,
 	})
@@ -217,8 +218,11 @@ func TestProofBeforeKeysIsDeferredWithoutAnUntrustedWarning(t *testing.T) {
 		if err != nil {
 			break
 		}
-		if st := env.GetDirectoryStatus(); st != nil && !st.Trusted {
-			t.Fatalf("an untrusted-key status was reported before any key was known: kid %q", st.Kid)
+		if kind, raw, ok := reportFrame(env); ok && kind == "directory_status" {
+			var st controlv1.DirectoryStatus
+			if err := proto.Unmarshal(raw, &st); err == nil && !st.Trusted {
+				t.Fatalf("an untrusted-key status was reported before any key was known: kid %q", st.Kid)
+			}
 		}
 	}
 	// The next proof request (the daemon asks again every 30 s while it has no fresh snapshot) finds the origin
@@ -276,7 +280,7 @@ func TestRelayKeySetIsIgnored(t *testing.T) {
 	dialer := &fakeDialer{sessions: make(chan *fakeSession, 4)}
 	d := New(Deps{
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Identity: id, Settings: settings, Version: "test", Dialer: dialer,
-		Policy: store, Commands: &commands.Dispatcher{}, Sampler: metrics.NewSampler(), Now: time.Now,
+		Policy: store, Commands: &commands.Dispatcher{}, Sampler: metrics.NewSampler(), Now: time.Now, Reports: signerFor(t, id),
 		Backoff: func(int) time.Duration { return 10 * time.Millisecond }, PingInterval: time.Hour,
 		Directory: cache, PortalKeys: portalKeys,
 		FetchPortalKeys: originKeys(directory.JWK{KID: policy.KeyIDFor(realPub), X: policy.EncodeBase64URL(realPub)}),

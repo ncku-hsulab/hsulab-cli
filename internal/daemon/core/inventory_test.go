@@ -9,8 +9,10 @@ import (
 	"time"
 
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/inventory"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
 )
 
@@ -92,8 +94,13 @@ func TestMetricsMessageExtras(t *testing.T) {
 func TestReportInventoryOnChange(t *testing.T) {
 	var mu sync.Mutex
 	hash := "a"
+	id, err := keys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
 	d := New(Deps{
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Reports: signerFor(t, id),
 		Inventory: func(context.Context) (inventory.Inventory, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -104,7 +111,14 @@ func TestReportInventoryOnChange(t *testing.T) {
 	sent := make(chan string, 10)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go d.reportInventory(ctx, func(env *controlv1.Envelope) { sent <- env.GetInventory().GetHash() })
+	go d.reportInventory(ctx, func(env *controlv1.Envelope) {
+		if kind, raw, ok := reportFrame(env); ok && kind == "inventory" {
+			var inv controlv1.Inventory
+			if proto.Unmarshal(raw, &inv) == nil {
+				sent <- inv.GetHash()
+			}
+		}
+	})
 	if got := <-sent; got != "a" {
 		t.Fatalf("first %q", got)
 	}

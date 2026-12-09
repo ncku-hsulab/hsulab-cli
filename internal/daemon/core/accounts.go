@@ -73,9 +73,9 @@ func errorCode(err error) string {
 // A removalId that already ran gets its stored result back and nothing runs again.
 func (d *Daemon) removeAccounts(ctx context.Context, send func(*controlv1.Envelope), document []byte) {
 	if d.deps.Accounts == nil {
-		send(&controlv1.Envelope{Body: &controlv1.Envelope_AccountRemovalResult{AccountRemovalResult: &controlv1.AccountRemovalResult{
+		d.sendReport(send, "account_removal_result", &controlv1.AccountRemovalResult{
 			Ok: false, Code: "shared_server_unsupported",
-		}}})
+		})
 		return
 	}
 	out, err := d.deps.Accounts.Remove(ctx, document)
@@ -83,9 +83,9 @@ func (d *Daemon) removeAccounts(ctx context.Context, send func(*controlv1.Envelo
 		d.deps.Log.Warn("account removal refused", "code", out.Code)
 	}
 	if out.RemovalID != "" {
-		send(&controlv1.Envelope{Body: &controlv1.Envelope_AccountRemovalResult{AccountRemovalResult: &controlv1.AccountRemovalResult{
+		d.sendReport(send, "account_removal_result", &controlv1.AccountRemovalResult{
 			RemovalId: out.RemovalID, Ok: out.OK, Code: out.Code,
-		}}})
+		})
 	}
 	if out.Ran {
 		d.reportLocalAccounts(ctx, send)
@@ -95,9 +95,9 @@ func (d *Daemon) removeAccounts(ctx context.Context, send func(*controlv1.Envelo
 // confirmAccount runs one AccountCreateConfirm and replies with AccountCreateResult.
 func (d *Daemon) confirmAccount(ctx context.Context, send func(*controlv1.Envelope), req AccountConfirm) {
 	if d.deps.Accounts == nil {
-		send(&controlv1.Envelope{Body: &controlv1.Envelope_AccountCreateResult{AccountCreateResult: &controlv1.AccountCreateResult{
+		d.sendReport(send, "account_create_result", &controlv1.AccountCreateResult{
 			ConfirmationId: req.ConfirmationID, Ok: false, Code: "shared_server_unsupported",
-		}}})
+		})
 		return
 	}
 	code, err := d.deps.Accounts.Confirm(ctx, req)
@@ -105,7 +105,7 @@ func (d *Daemon) confirmAccount(ctx context.Context, send func(*controlv1.Envelo
 	if err != nil {
 		res.Code = errorCode(err)
 	}
-	send(&controlv1.Envelope{Body: &controlv1.Envelope_AccountCreateResult{AccountCreateResult: res}})
+	d.sendReport(send, "account_create_result", res)
 	// A created account changes the ledger; an existing one (already_exists) does not.
 	if err == nil && code == "" {
 		d.reportLocalAccounts(ctx, send)
@@ -137,7 +137,7 @@ func (d *Daemon) reportLocalAccounts(ctx context.Context, send func(*controlv1.E
 		}
 		msg.Accounts = append(msg.Accounts, la)
 	}
-	send(&controlv1.Envelope{Body: &controlv1.Envelope_LocalAccounts{LocalAccounts: msg}})
+	d.sendReport(send, "local_accounts", msg)
 }
 
 // applyPortalKeyPin verifies a PortalKeyPin against the pinned signers and re-pins the Portal keys.
