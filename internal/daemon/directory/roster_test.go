@@ -394,3 +394,32 @@ func TestRosterRestartExtendsHeldStateWithLaterVersions(t *testing.T) {
 		t.Fatalf("persisted roster = %+v, want version 3", f.Roster)
 	}
 }
+
+// The roster names the chain root of an administrator. In the fresh snapshot that root must still be one of the
+// user's Passkeys; otherwise the user is not an administrator and is left out of the index entries.
+func TestRosterAdministratorRootMustStillBePasskey(t *testing.T) {
+	v := vectorCase(t, genesisCase)
+	a := v.Expect.Admins[0]
+	c, _ := rosterCache(t, v.GenesisHash, "")
+	users := rosterUsers(v.Expect.Admins)
+	for i := range users {
+		if users[i].ID == a.UserID {
+			users[i].PasskeyKeyIDs = []string{"sha256:some-other-passkey"}
+		}
+	}
+	if err := c.Put(rosterSnapshot(1, v.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if c.IsAdmin(a.UserID, a.RootKeyID) {
+		t.Fatal("administrator whose chain root is no longer a Passkey kept the rule")
+	}
+	chains, _, ok := c.AdminChains()
+	if !ok {
+		t.Fatal("no fresh admin list")
+	}
+	for _, sc := range chains {
+		if sc.UserID == a.UserID {
+			t.Fatalf("administrator without its chain root listed: %+v", sc)
+		}
+	}
+}

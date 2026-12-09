@@ -106,7 +106,7 @@ func (c *Cache) freshLocked() bool {
 
 // IsAdmin is the one administrator rule (policystore uses it for requesters, lab signers and the principals index).
 // With the roster in force, userID is an administrator only when the last good roster names the chain rootKeyID of
-// that user, and the user is ACTIVE and not automation in the same fresh snapshot. Without a roster, the legacy
+// that user, and in the same fresh snapshot the user is ACTIVE, not automation, and still holds rootKeyID as a Passkey. Without a roster, the legacy
 // rule applies: the directory flag, for an ACTIVE user, with rootKeyID bound as one of their Passkeys.
 func (c *Cache) IsAdmin(userID, rootKeyID string) bool {
 	c.mu.Lock()
@@ -119,14 +119,15 @@ func (c *Cache) IsAdmin(userID, rootKeyID string) bool {
 		return false
 	}
 	if c.rosterOn() {
-		return c.good != nil && c.good.IsAdmin(userID, rootKeyID) && !u.Automation
+		return c.good != nil && rootKeyID != "" && c.good.IsAdmin(userID, rootKeyID) && !u.Automation &&
+			containsString(u.PasskeyKeyIDs, rootKeyID)
 	}
 	return u.Admin && rootKeyID != "" && containsString(u.PasskeyKeyIDs, rootKeyID)
 }
 
 // AdminChains lists the administrators of a fresh snapshot with the chain each one must log in through, and when the
 // list stops being fresh. With the roster in force the chains are the last good roster's, restricted to users who are
-// ACTIVE and not automation in this snapshot. Without a roster the chain root is empty, as the legacy rule does not pin one.
+// ACTIVE, not automation, and still holding the chain root as a Passkey in this snapshot. Without a roster the chain root is empty, as the legacy rule does not pin one.
 func (c *Cache) AdminChains() ([]policy.SignerChain, time.Time, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -138,7 +139,7 @@ func (c *Cache) AdminChains() ([]policy.SignerChain, time.Time, bool) {
 		if c.good != nil {
 			for _, sc := range c.good.Admins {
 				u := c.userLocked(sc.UserID)
-				if u != nil && u.Status == "ACTIVE" && !u.Automation {
+				if u != nil && u.Status == "ACTIVE" && !u.Automation && containsString(u.PasskeyKeyIDs, sc.RootKeyID) {
 					out = append(out, sc)
 				}
 			}
