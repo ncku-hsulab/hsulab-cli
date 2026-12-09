@@ -1259,6 +1259,54 @@ func (e CliConfigClientId) Valid() bool {
 	}
 }
 
+// Defines values for CliSessionScope.
+const (
+	CliSessionScopeConnect CliSessionScope = "connect"
+	CliSessionScopeFull    CliSessionScope = "full"
+)
+
+// Valid indicates whether the value is a known member of the CliSessionScope enum.
+func (e CliSessionScope) Valid() bool {
+	switch e {
+	case CliSessionScopeConnect:
+		return true
+	case CliSessionScopeFull:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CliSessionRescopeScope.
+const (
+	CliSessionRescopeScopeConnect CliSessionRescopeScope = "connect"
+)
+
+// Valid indicates whether the value is a known member of the CliSessionRescopeScope enum.
+func (e CliSessionRescopeScope) Valid() bool {
+	switch e {
+	case CliSessionRescopeScopeConnect:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CliSessionRevokedOk.
+const (
+	CliSessionRevokedOkTrue CliSessionRevokedOk = true
+)
+
+// Valid indicates whether the value is a known member of the CliSessionRevokedOk enum.
+func (e CliSessionRevokedOk) Valid() bool {
+	switch e {
+	case CliSessionRevokedOkTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConnectTokenTokenType.
 const (
 	Bearer ConnectTokenTokenType = "Bearer"
@@ -4443,6 +4491,41 @@ type CliConfig struct {
 // CliConfigClientId defines model for CliConfig.ClientId.
 type CliConfigClientId string
 
+// CliSession defines model for CliSession.
+type CliSession struct {
+	CreatedAt   time.Time           `json:"createdAt"`
+	Current     bool                `json:"current"`
+	DeviceLabel *string             `json:"deviceLabel"`
+	Id          openapi_types.UUID  `json:"id"`
+	LastUsedAt  *time.Time          `json:"lastUsedAt"`
+	MachineId   *openapi_types.UUID `json:"machineId"`
+	Scope       CliSessionScope     `json:"scope"`
+}
+
+// CliSessionScope defines model for CliSession.Scope.
+type CliSessionScope string
+
+// CliSessionList defines model for CliSessionList.
+type CliSessionList struct {
+	Items []CliSession `json:"items"`
+}
+
+// CliSessionRescope defines model for CliSessionRescope.
+type CliSessionRescope struct {
+	Scope CliSessionRescopeScope `json:"scope"`
+}
+
+// CliSessionRescopeScope defines model for CliSessionRescope.Scope.
+type CliSessionRescopeScope string
+
+// CliSessionRevoked defines model for CliSessionRevoked.
+type CliSessionRevoked struct {
+	Ok CliSessionRevokedOk `json:"ok"`
+}
+
+// CliSessionRevokedOk defines model for CliSessionRevoked.Ok.
+type CliSessionRevokedOk bool
+
 // ConnectToken defines model for ConnectToken.
 type ConnectToken struct {
 	AccessToken string                `json:"access_token"`
@@ -6368,6 +6451,9 @@ type PostApiV1MeApiTokensJSONRequestBody = NewApiToken
 
 // PostApiV1MeApiTokensIdRotateJSONRequestBody defines body for PostApiV1MeApiTokensIdRotate for application/json ContentType.
 type PostApiV1MeApiTokensIdRotateJSONRequestBody = RotateApiToken
+
+// PutApiV1MeCliSessionsIdScopeJSONRequestBody defines body for PutApiV1MeCliSessionsIdScope for application/json ContentType.
+type PutApiV1MeCliSessionsIdScopeJSONRequestBody = CliSessionRescope
 
 // PostApiV1MeConnectTokenJSONRequestBody defines body for PostApiV1MeConnectToken for application/json ContentType.
 type PostApiV1MeConnectTokenJSONRequestBody = ConnectTokenRequest

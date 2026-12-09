@@ -2680,6 +2680,101 @@
           "websiteApiBase"
         ]
       },
+      "CliSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deviceLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "full",
+              "connect"
+            ]
+          },
+          "machineId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "deviceLabel",
+          "scope",
+          "machineId",
+          "createdAt",
+          "lastUsedAt",
+          "current"
+        ]
+      },
+      "CliSessionList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CliSession"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CliSessionRescope": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "connect"
+            ]
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "CliSessionRevoked": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
       "ConnectToken": {
         "type": "object",
         "properties": {
@@ -16593,7 +16688,7 @@
     },
     "/api/v1/admin/users/{id}/delete": {
       "post": {
-        "description": "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self). The NAS account is deleted in the background.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "description": "Deletes the account with everything GET …/deletion lists; never refused for what the account holds. Administrators only, with a recent identity check (403 recent_login_required). An administrator cannot delete their own account (409 cannot_delete_self), nor the last administrator who can sign a roster change (409 last_admin). The NAS account is deleted in the background.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -17151,6 +17246,16 @@
             }
           },
           "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "OK",
             "content": {
               "application/json": {
@@ -19541,6 +19646,194 @@
         ]
       }
     },
+    "/api/v1/me/cli-sessions": {
+      "get": {
+        "tags": [
+          "帳號"
+        ],
+        "description": "My CLI sign-ins that are still usable, newest first. Each has its scope (full or connect), the enrolled machine it named (if any) and when it was last used.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliSessionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/me/cli-sessions/{id}/revoke": {
+      "post": {
+        "tags": [
+          "帳號"
+        ],
+        "description": "Ends one of my CLI sign-ins: its central session, and with it its access and refresh tokens, at once.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliSessionRevoked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
+    "/api/v1/me/cli-sessions/{id}/scope": {
+      "put": {
+        "tags": [
+          "帳號"
+        ],
+        "description": "Lowers one of my CLI sign-ins to the `connect` scope: it may then only create HsuLab Connect tokens and read its own identity and status. Only downgrades are accepted; a connect-only sign-in cannot be raised again.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "OK",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CliSessionRescope"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ]
+      }
+    },
     "/api/v1/me/connect-token": {
       "post": {
         "tags": [
@@ -19654,6 +19947,7 @@
           "browser",
           "cli"
         ],
+        "x-hsulab-scope": "connect",
         "x-hsulab-rate-limits": [
           {
             "name": "connect-token",

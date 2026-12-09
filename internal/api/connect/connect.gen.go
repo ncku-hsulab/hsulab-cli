@@ -1630,6 +1630,65 @@ type ActivitySession struct {
 	Service     *string             `json:"service"`
 }
 
+// AdminRosterAccepted defines model for AdminRosterAccepted.
+type AdminRosterAccepted struct {
+	Hash    string `json:"hash"`
+	Version int    `json:"version"`
+}
+
+// AdminRosterCurrent The current roster version. Its admins are the pinned signers of the next version.
+type AdminRosterCurrent struct {
+	Admins []SignerChain `json:"admins"`
+
+	// Hash base64url(SHA-256) of the payload bytes (policy.RosterHash).
+	Hash    string `json:"hash"`
+	Version int    `json:"version"`
+}
+
+// AdminRosterDraft defines model for AdminRosterDraft.
+type AdminRosterDraft struct {
+	// Admins The administrators of this version (sorted by userId, each with its active chain root).
+	Admins []SignerChain `json:"admins"`
+
+	// Chains The caller's chain proof, present when the caller is a pinned signer of the version that must sign it.
+	Chains *[]struct {
+		Links []Envelope `json:"links"`
+	} `json:"chains,omitempty"`
+
+	// Challenge base64url(SHA-256(payload bytes)), the WebAuthn challenge.
+	Challenge string `json:"challenge"`
+
+	// Payload base64url of the JCS bytes the client must check and sign.
+	Payload string `json:"payload"`
+
+	// PrevHash Empty for the genesis (version 1).
+	PrevHash string `json:"prevHash"`
+
+	// Signers Who may sign this version - the administrators of the previous version, or for the genesis its own administrators.
+	Signers []SignerChain `json:"signers"`
+	Version int           `json:"version"`
+}
+
+// AdminRosterDraftRequest defines model for AdminRosterDraftRequest.
+type AdminRosterDraftRequest struct {
+	Admins []openapi_types.UUID `json:"admins"`
+}
+
+// AdminRosterList defines model for AdminRosterList.
+type AdminRosterList struct {
+	// Current Null when no roster has been stored yet.
+	Current *AdminRosterCurrent `json:"current"`
+
+	// Versions Every accepted version, ascending. The first is the genesis.
+	Versions []Envelope `json:"versions"`
+}
+
+// AdminRosterSubmit defines model for AdminRosterSubmit.
+type AdminRosterSubmit struct {
+	// Envelope Signed envelope (PROTOCOL.md section 3). The payload is the signed document; `chains` prove signing keys belong to pinned chains (section 3.1).
+	Envelope Envelope `json:"envelope"`
+}
+
 // ApproveEnrollmentRequest defines model for ApproveEnrollmentRequest.
 type ApproveEnrollmentRequest struct {
 	// Approval The enrollment approval bundle (genesis and MACHINE link), one signature by a key of the approver's chain.
@@ -3259,6 +3318,12 @@ type ListAccessRequestsParams struct {
 // ListAccessRequestsParamsRole defines parameters for ListAccessRequests.
 type ListAccessRequestsParamsRole string
 
+// SubmitAdminRosterJSONRequestBody defines body for SubmitAdminRoster for application/json ContentType.
+type SubmitAdminRosterJSONRequestBody = AdminRosterSubmit
+
+// DraftAdminRosterJSONRequestBody defines body for DraftAdminRoster for application/json ContentType.
+type DraftAdminRosterJSONRequestBody = AdminRosterDraftRequest
+
 // CreateDeviceKeyJSONRequestBody defines body for CreateDeviceKey for application/json ContentType.
 type CreateDeviceKeyJSONRequestBody CreateDeviceKeyJSONBody
 
@@ -3785,6 +3850,60 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// ListAdminRoster Every accepted roster version (ascending) and the current administrators.
+	//
+	// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
+	// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+	//
+	// Corresponds with GET /admin-roster (the `ListAdminRoster` operationId).
+	ListAdminRoster(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitAdminRosterWithBody Submit the next signed roster version (administrators only).
+	//
+	// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+	// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+	// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+	// audited.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+	SubmitAdminRosterWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitAdminRoster Submit the next signed roster version (administrators only).
+	//
+	// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+	// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+	// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+	// audited.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+	SubmitAdminRoster(ctx context.Context, body SubmitAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DraftAdminRosterWithBody Server-computed next roster version for the caller to check and sign (administrators only).
+	//
+	// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+	// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+	DraftAdminRosterWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DraftAdminRoster Server-computed next roster version for the caller to check and sign (administrators only).
+	//
+	// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+	// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+	DraftAdminRoster(ctx context.Context, body DraftAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDeviceKeys The caller's device and passkey chain.
 	//
@@ -4754,6 +4873,110 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /terminal-keys/{keyId} (the `RevokeTerminalKey` operationId).
 	RevokeTerminalKey(ctx context.Context, keyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListAdminRoster Every accepted roster version (ascending) and the current administrators.
+//
+// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
+// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+//
+// Corresponds with GET /admin-roster (the `ListAdminRoster` operationId).
+func (c *Client) ListAdminRoster(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAdminRosterRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitAdminRosterWithBody Submit the next signed roster version (administrators only).
+//
+// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+// audited.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+func (c *Client) SubmitAdminRosterWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitAdminRosterRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitAdminRoster Submit the next signed roster version (administrators only).
+//
+// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+// audited.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+func (c *Client) SubmitAdminRoster(ctx context.Context, body SubmitAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitAdminRosterRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DraftAdminRosterWithBody Server-computed next roster version for the caller to check and sign (administrators only).
+//
+// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+func (c *Client) DraftAdminRosterWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDraftAdminRosterRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DraftAdminRoster Server-computed next roster version for the caller to check and sign (administrators only).
+//
+// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+func (c *Client) DraftAdminRoster(ctx context.Context, body DraftAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDraftAdminRosterRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // ListDeviceKeys The caller's device and passkey chain.
@@ -6743,6 +6966,113 @@ func (c *Client) RevokeTerminalKey(ctx context.Context, keyId string, reqEditors
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListAdminRosterRequest constructs an http.Request for the ListAdminRoster method
+func NewListAdminRosterRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin-roster"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSubmitAdminRosterRequest calls the generic SubmitAdminRoster builder with application/json body
+func NewSubmitAdminRosterRequest(server string, body SubmitAdminRosterJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSubmitAdminRosterRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSubmitAdminRosterRequestWithBody constructs an http.Request for the SubmitAdminRoster method, with any body, and a specified content type
+func NewSubmitAdminRosterRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin-roster"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDraftAdminRosterRequest calls the generic DraftAdminRoster builder with application/json body
+func NewDraftAdminRosterRequest(server string, body DraftAdminRosterJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDraftAdminRosterRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewDraftAdminRosterRequestWithBody constructs an http.Request for the DraftAdminRoster method, with any body, and a specified content type
+func NewDraftAdminRosterRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin-roster/drafts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewListDeviceKeysRequest constructs an http.Request for the ListDeviceKeys method
@@ -9772,6 +10102,62 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListAdminRosterWithResponse Every accepted roster version (ascending) and the current administrators.
+	//
+	// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
+	// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin-roster (the `ListAdminRoster` operationId).
+	ListAdminRosterWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAdminRosterResponse, error)
+
+	// SubmitAdminRosterWithBodyWithResponse Submit the next signed roster version (administrators only).
+	//
+	// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+	// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+	// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+	// audited.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+	SubmitAdminRosterWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAdminRosterResponse, error)
+
+	// SubmitAdminRosterWithResponse Submit the next signed roster version (administrators only).
+	//
+	// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+	// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+	// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+	// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+	// audited.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+	SubmitAdminRosterWithResponse(ctx context.Context, body SubmitAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAdminRosterResponse, error)
+
+	// DraftAdminRosterWithBodyWithResponse Server-computed next roster version for the caller to check and sign (administrators only).
+	//
+	// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+	// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+	DraftAdminRosterWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DraftAdminRosterResponse, error)
+
+	// DraftAdminRosterWithResponse Server-computed next roster version for the caller to check and sign (administrators only).
+	//
+	// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+	// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+	DraftAdminRosterWithResponse(ctx context.Context, body DraftAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*DraftAdminRosterResponse, error)
+
 	// ListDeviceKeysWithResponse The caller's device and passkey chain.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -10820,6 +11206,227 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /terminal-keys/{keyId} (the `RevokeTerminalKey` operationId).
 	RevokeTerminalKeyWithResponse(ctx context.Context, keyId string, reqEditors ...RequestEditorFn) (*RevokeTerminalKeyResponse, error)
+}
+
+type ListAdminRosterResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminRosterList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAdminRosterResponse) GetJSON200() *AdminRosterList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListAdminRosterResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAdminRosterResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAdminRosterResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAdminRosterResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAdminRosterResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAdminRosterResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAdminRosterResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SubmitAdminRosterResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AdminRosterAccepted
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *VersionConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SubmitAdminRosterResponse) GetJSON201() *AdminRosterAccepted {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SubmitAdminRosterResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SubmitAdminRosterResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SubmitAdminRosterResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SubmitAdminRosterResponse) GetApplicationproblemJSON409() *VersionConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SubmitAdminRosterResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SubmitAdminRosterResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SubmitAdminRosterResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SubmitAdminRosterResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SubmitAdminRosterResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SubmitAdminRosterResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DraftAdminRosterResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminRosterDraft
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DraftAdminRosterResponse) GetJSON200() *AdminRosterDraft {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DraftAdminRosterResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DraftAdminRosterResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DraftAdminRosterResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DraftAdminRosterResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DraftAdminRosterResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DraftAdminRosterResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DraftAdminRosterResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DraftAdminRosterResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DraftAdminRosterResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type ListDeviceKeysResponse struct {
@@ -16345,6 +16952,92 @@ func (r RevokeTerminalKeyResponse) ContentType() string {
 	return ""
 }
 
+// ListAdminRosterWithResponse Every accepted roster version (ascending) and the current administrators.
+//
+// Any signed-in user may read the roster. `versions` is the whole chain from the genesis (version 1), so a
+// verifier can replay it from the hash pinned in hsulabd's release. `current` is null before the genesis is stored.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin-roster (the `ListAdminRoster` operationId).
+func (c *ClientWithResponses) ListAdminRosterWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAdminRosterResponse, error) {
+	rsp, err := c.ListAdminRoster(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAdminRosterResponse(rsp)
+}
+
+// SubmitAdminRosterWithBodyWithResponse Submit the next signed roster version (administrators only).
+//
+// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+// audited.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+func (c *ClientWithResponses) SubmitAdminRosterWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitAdminRosterResponse, error) {
+	rsp, err := c.SubmitAdminRosterWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitAdminRosterResponse(rsp)
+}
+
+// SubmitAdminRosterWithResponse Submit the next signed roster version (administrators only).
+//
+// The envelope is verified with hsulab-connect-protocol (`AcceptGenesisRoster` for version 1, otherwise `AcceptRoster`
+// against the stored current version). Every signature must come from a Passkey or a delegated browser session key of
+// the caller, and from an administrator of the previous version (the genesis: one of the administrators it names).
+// The version is stored in one transaction, and the full chain is then sent to Portal. Each stored version is also
+// audited.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin-roster (the `SubmitAdminRoster` operationId).
+func (c *ClientWithResponses) SubmitAdminRosterWithResponse(ctx context.Context, body SubmitAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitAdminRosterResponse, error) {
+	rsp, err := c.SubmitAdminRoster(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitAdminRosterResponse(rsp)
+}
+
+// DraftAdminRosterWithBodyWithResponse Server-computed next roster version for the caller to check and sign (administrators only).
+//
+// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+func (c *ClientWithResponses) DraftAdminRosterWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DraftAdminRosterResponse, error) {
+	rsp, err := c.DraftAdminRosterWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDraftAdminRosterResponse(rsp)
+}
+
+// DraftAdminRosterWithResponse Server-computed next roster version for the caller to check and sign (administrators only).
+//
+// The draft names the administrators of the next version. Connect resolves each user's current chain root from its
+// stored chains. The client re-checks every field before signing. The draft changes nothing by itself.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin-roster/drafts (the `DraftAdminRoster` operationId).
+func (c *ClientWithResponses) DraftAdminRosterWithResponse(ctx context.Context, body DraftAdminRosterJSONRequestBody, reqEditors ...RequestEditorFn) (*DraftAdminRosterResponse, error) {
+	rsp, err := c.DraftAdminRoster(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDraftAdminRosterResponse(rsp)
+}
+
 // ListDeviceKeysWithResponse The caller's device and passkey chain.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -18004,6 +18697,182 @@ func (c *ClientWithResponses) RevokeTerminalKeyWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseRevokeTerminalKeyResponse(rsp)
+}
+
+// ParseListAdminRosterResponse parses an HTTP response from a ListAdminRosterWithResponse call
+func ParseListAdminRosterResponse(rsp *http.Response) (*ListAdminRosterResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAdminRosterResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminRosterList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSubmitAdminRosterResponse parses an HTTP response from a SubmitAdminRosterWithResponse call
+func ParseSubmitAdminRosterResponse(rsp *http.Response) (*SubmitAdminRosterResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SubmitAdminRosterResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AdminRosterAccepted
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest VersionConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDraftAdminRosterResponse parses an HTTP response from a DraftAdminRosterWithResponse call
+func ParseDraftAdminRosterResponse(rsp *http.Response) (*DraftAdminRosterResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DraftAdminRosterResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminRosterDraft
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListDeviceKeysResponse parses an HTTP response from a ListDeviceKeysWithResponse call
