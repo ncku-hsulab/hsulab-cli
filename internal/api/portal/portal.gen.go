@@ -1450,19 +1450,19 @@ func (e CreateUserRoles) Valid() bool {
 
 // Defines values for CreatedUserInvitation.
 const (
-	Accepted CreatedUserInvitation = "accepted"
-	Failed   CreatedUserInvitation = "failed"
-	Limited  CreatedUserInvitation = "limited"
+	CreatedUserInvitationAccepted CreatedUserInvitation = "accepted"
+	CreatedUserInvitationFailed   CreatedUserInvitation = "failed"
+	CreatedUserInvitationLimited  CreatedUserInvitation = "limited"
 )
 
 // Valid indicates whether the value is a known member of the CreatedUserInvitation enum.
 func (e CreatedUserInvitation) Valid() bool {
 	switch e {
-	case Accepted:
+	case CreatedUserInvitationAccepted:
 		return true
-	case Failed:
+	case CreatedUserInvitationFailed:
 		return true
-	case Limited:
+	case CreatedUserInvitationLimited:
 		return true
 	default:
 		return false
@@ -2117,6 +2117,51 @@ func (e NewServiceTokenScopes) Valid() bool {
 	}
 }
 
+// Defines values for NotificationLogItemsChannelsChannel.
+const (
+	NotificationLogItemsChannelsChannelEmail NotificationLogItemsChannelsChannel = "email"
+	NotificationLogItemsChannelsChannelInbox NotificationLogItemsChannelsChannel = "inbox"
+	NotificationLogItemsChannelsChannelPush  NotificationLogItemsChannelsChannel = "push"
+)
+
+// Valid indicates whether the value is a known member of the NotificationLogItemsChannelsChannel enum.
+func (e NotificationLogItemsChannelsChannel) Valid() bool {
+	switch e {
+	case NotificationLogItemsChannelsChannelEmail:
+		return true
+	case NotificationLogItemsChannelsChannelInbox:
+		return true
+	case NotificationLogItemsChannelsChannelPush:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotificationLogItemsChannelsResult.
+const (
+	NotificationLogItemsChannelsResultDelivered NotificationLogItemsChannelsResult = "delivered"
+	NotificationLogItemsChannelsResultFailed    NotificationLogItemsChannelsResult = "failed"
+	NotificationLogItemsChannelsResultPending   NotificationLogItemsChannelsResult = "pending"
+	NotificationLogItemsChannelsResultSkipped   NotificationLogItemsChannelsResult = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the NotificationLogItemsChannelsResult enum.
+func (e NotificationLogItemsChannelsResult) Valid() bool {
+	switch e {
+	case NotificationLogItemsChannelsResultDelivered:
+		return true
+	case NotificationLogItemsChannelsResultFailed:
+		return true
+	case NotificationLogItemsChannelsResultPending:
+		return true
+	case NotificationLogItemsChannelsResultSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSettingsCategoriesCategory.
 const (
 	NotificationSettingsCategoriesCategoryAccount       NotificationSettingsCategoriesCategory = "account"
@@ -2698,19 +2743,20 @@ func (e SessionKind) Valid() bool {
 
 // Defines values for TabBarConsole.
 const (
-	TabBarConsoleAdmin          TabBarConsole = "/admin"
-	TabBarConsoleAdminapps      TabBarConsole = "/admin/apps"
-	TabBarConsoleAdminaudit     TabBarConsole = "/admin/audit"
-	TabBarConsoleAdminconnect   TabBarConsole = "/admin/connect"
-	TabBarConsoleAdminmailboxes TabBarConsole = "/admin/mailboxes"
-	TabBarConsoleAdminnas       TabBarConsole = "/admin/nas"
-	TabBarConsoleAdminsync      TabBarConsole = "/admin/sync"
-	TabBarConsoleAdminsystem    TabBarConsole = "/admin/system"
-	TabBarConsoleAdmintokens    TabBarConsole = "/admin/tokens"
-	TabBarConsoleAdminusers     TabBarConsole = "/admin/users"
-	TabBarConsoleDocs           TabBarConsole = "/docs"
-	TabBarConsoleEmpty          TabBarConsole = "/"
-	TabBarConsoleStatus         TabBarConsole = "/status"
+	TabBarConsoleAdmin              TabBarConsole = "/admin"
+	TabBarConsoleAdminapps          TabBarConsole = "/admin/apps"
+	TabBarConsoleAdminaudit         TabBarConsole = "/admin/audit"
+	TabBarConsoleAdminconnect       TabBarConsole = "/admin/connect"
+	TabBarConsoleAdminmailboxes     TabBarConsole = "/admin/mailboxes"
+	TabBarConsoleAdminnas           TabBarConsole = "/admin/nas"
+	TabBarConsoleAdminnotifications TabBarConsole = "/admin/notifications"
+	TabBarConsoleAdminsync          TabBarConsole = "/admin/sync"
+	TabBarConsoleAdminsystem        TabBarConsole = "/admin/system"
+	TabBarConsoleAdmintokens        TabBarConsole = "/admin/tokens"
+	TabBarConsoleAdminusers         TabBarConsole = "/admin/users"
+	TabBarConsoleDocs               TabBarConsole = "/docs"
+	TabBarConsoleEmpty              TabBarConsole = "/"
+	TabBarConsoleStatus             TabBarConsole = "/status"
 )
 
 // Valid indicates whether the value is a known member of the TabBarConsole enum.
@@ -2727,6 +2773,8 @@ func (e TabBarConsole) Valid() bool {
 	case TabBarConsoleAdminmailboxes:
 		return true
 	case TabBarConsoleAdminnas:
+		return true
+	case TabBarConsoleAdminnotifications:
 		return true
 	case TabBarConsoleAdminsync:
 		return true
@@ -2857,19 +2905,20 @@ func (e TabBarUpdate1Context) Valid() bool {
 
 // Defines values for TabBarUpdate1Tabs.
 const (
-	TabBarUpdate1TabsAdmin          TabBarUpdate1Tabs = "/admin"
-	TabBarUpdate1TabsAdminapps      TabBarUpdate1Tabs = "/admin/apps"
-	TabBarUpdate1TabsAdminaudit     TabBarUpdate1Tabs = "/admin/audit"
-	TabBarUpdate1TabsAdminconnect   TabBarUpdate1Tabs = "/admin/connect"
-	TabBarUpdate1TabsAdminmailboxes TabBarUpdate1Tabs = "/admin/mailboxes"
-	TabBarUpdate1TabsAdminnas       TabBarUpdate1Tabs = "/admin/nas"
-	TabBarUpdate1TabsAdminsync      TabBarUpdate1Tabs = "/admin/sync"
-	TabBarUpdate1TabsAdminsystem    TabBarUpdate1Tabs = "/admin/system"
-	TabBarUpdate1TabsAdmintokens    TabBarUpdate1Tabs = "/admin/tokens"
-	TabBarUpdate1TabsAdminusers     TabBarUpdate1Tabs = "/admin/users"
-	TabBarUpdate1TabsDocs           TabBarUpdate1Tabs = "/docs"
-	TabBarUpdate1TabsEmpty          TabBarUpdate1Tabs = "/"
-	TabBarUpdate1TabsStatus         TabBarUpdate1Tabs = "/status"
+	TabBarUpdate1TabsAdmin              TabBarUpdate1Tabs = "/admin"
+	TabBarUpdate1TabsAdminapps          TabBarUpdate1Tabs = "/admin/apps"
+	TabBarUpdate1TabsAdminaudit         TabBarUpdate1Tabs = "/admin/audit"
+	TabBarUpdate1TabsAdminconnect       TabBarUpdate1Tabs = "/admin/connect"
+	TabBarUpdate1TabsAdminmailboxes     TabBarUpdate1Tabs = "/admin/mailboxes"
+	TabBarUpdate1TabsAdminnas           TabBarUpdate1Tabs = "/admin/nas"
+	TabBarUpdate1TabsAdminnotifications TabBarUpdate1Tabs = "/admin/notifications"
+	TabBarUpdate1TabsAdminsync          TabBarUpdate1Tabs = "/admin/sync"
+	TabBarUpdate1TabsAdminsystem        TabBarUpdate1Tabs = "/admin/system"
+	TabBarUpdate1TabsAdmintokens        TabBarUpdate1Tabs = "/admin/tokens"
+	TabBarUpdate1TabsAdminusers         TabBarUpdate1Tabs = "/admin/users"
+	TabBarUpdate1TabsDocs               TabBarUpdate1Tabs = "/docs"
+	TabBarUpdate1TabsEmpty              TabBarUpdate1Tabs = "/"
+	TabBarUpdate1TabsStatus             TabBarUpdate1Tabs = "/status"
 )
 
 // Valid indicates whether the value is a known member of the TabBarUpdate1Tabs enum.
@@ -2886,6 +2935,8 @@ func (e TabBarUpdate1Tabs) Valid() bool {
 	case TabBarUpdate1TabsAdminmailboxes:
 		return true
 	case TabBarUpdate1TabsAdminnas:
+		return true
+	case TabBarUpdate1TabsAdminnotifications:
 		return true
 	case TabBarUpdate1TabsAdminsync:
 		return true
@@ -3623,6 +3674,27 @@ const (
 func (e PutApiV1MeNasPasswordVaultJSONBodyCredentialType) Valid() bool {
 	switch e {
 	case PutApiV1MeNasPasswordVaultJSONBodyCredentialTypePublicKey:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetApiV1MeNotificationLogParamsChannel.
+const (
+	GetApiV1MeNotificationLogParamsChannelEmail GetApiV1MeNotificationLogParamsChannel = "email"
+	GetApiV1MeNotificationLogParamsChannelInbox GetApiV1MeNotificationLogParamsChannel = "inbox"
+	GetApiV1MeNotificationLogParamsChannelPush  GetApiV1MeNotificationLogParamsChannel = "push"
+)
+
+// Valid indicates whether the value is a known member of the GetApiV1MeNotificationLogParamsChannel enum.
+func (e GetApiV1MeNotificationLogParamsChannel) Valid() bool {
+	switch e {
+	case GetApiV1MeNotificationLogParamsChannelEmail:
+		return true
+	case GetApiV1MeNotificationLogParamsChannelInbox:
+		return true
+	case GetApiV1MeNotificationLogParamsChannelPush:
 		return true
 	default:
 		return false
@@ -4603,6 +4675,7 @@ type CreatedUser struct {
 	Email            openapi_types.Email   `json:"email"`
 	Id               openapi_types.UUID    `json:"id"`
 	Invitation       CreatedUserInvitation `json:"invitation"`
+	ItNotifications  *bool                 `json:"itNotifications,omitempty"`
 	Kind             *CreatedUserKind      `json:"kind,omitempty"`
 	NasTier          *CreatedUserNasTier   `json:"nasTier"`
 	RecoveryRequired *bool                 `json:"recoveryRequired,omitempty"`
@@ -4970,6 +5043,7 @@ type Me struct {
 	DisplayName      string              `json:"displayName"`
 	Email            openapi_types.Email `json:"email"`
 	Id               openapi_types.UUID  `json:"id"`
+	ItNotifications  *bool               `json:"itNotifications,omitempty"`
 	Kind             *MeKind             `json:"kind,omitempty"`
 	NasTier          *MeNasTier          `json:"nasTier"`
 	RecoveryRequired *bool               `json:"recoveryRequired,omitempty"`
@@ -5127,6 +5201,39 @@ type NewServiceToken struct {
 // NewServiceTokenScopes defines model for NewServiceToken.Scopes.
 type NewServiceTokenScopes string
 
+// NotificationLog defines model for NotificationLog.
+type NotificationLog struct {
+	Items []struct {
+		Channels []struct {
+			At      *time.Time                          `json:"at"`
+			Channel NotificationLogItemsChannelsChannel `json:"channel"`
+			Reason  *string                             `json:"reason"`
+			Result  NotificationLogItemsChannelsResult  `json:"result"`
+		} `json:"channels"`
+		CreatedAt time.Time          `json:"createdAt"`
+		Id        openapi_types.UUID `json:"id"`
+		Recipient struct {
+			DisplayName string             `json:"displayName"`
+			Id          openapi_types.UUID `json:"id"`
+			Username    string             `json:"username"`
+		} `json:"recipient"`
+		Title      string `json:"title"`
+		Topic      string `json:"topic"`
+		TopicLabel string `json:"topicLabel"`
+	} `json:"items"`
+	NextCursor *openapi_types.UUID `json:"nextCursor"`
+	Topics     []struct {
+		Key   string `json:"key"`
+		Label string `json:"label"`
+	} `json:"topics"`
+}
+
+// NotificationLogItemsChannelsChannel defines model for NotificationLog.Items.Channels.Channel.
+type NotificationLogItemsChannelsChannel string
+
+// NotificationLogItemsChannelsResult defines model for NotificationLog.Items.Channels.Result.
+type NotificationLogItemsChannelsResult string
+
 // NotificationSettings defines model for NotificationSettings.
 type NotificationSettings struct {
 	Categories []struct {
@@ -5146,6 +5253,10 @@ type NotificationSettings struct {
 		Available bool `json:"available"`
 		Verified  bool `json:"verified"`
 	} `json:"email"`
+	It struct {
+		Available bool `json:"available"`
+		Enabled   bool `json:"enabled"`
+	} `json:"it"`
 	Push struct {
 		PublicKey *string `json:"publicKey"`
 	} `json:"push"`
@@ -5600,6 +5711,7 @@ type SamlApplicationSettingsType string
 
 // SaveNotificationSettings defines model for SaveNotificationSettings.
 type SaveNotificationSettings struct {
+	It          *bool `json:"it,omitempty"`
 	Preferences *[]struct {
 		Category SaveNotificationSettingsPreferencesCategory `json:"category"`
 		Channel  SaveNotificationSettingsPreferencesChannel  `json:"channel"`
@@ -5858,6 +5970,7 @@ type User struct {
 	DisplayName      string              `json:"displayName"`
 	Email            openapi_types.Email `json:"email"`
 	Id               openapi_types.UUID  `json:"id"`
+	ItNotifications  *bool               `json:"itNotifications,omitempty"`
 	Kind             *UserKind           `json:"kind,omitempty"`
 	NasTier          *UserNasTier        `json:"nasTier"`
 	RecoveryRequired *bool               `json:"recoveryRequired,omitempty"`
@@ -5928,12 +6041,13 @@ type UserDeletionUserKind string
 
 // UserListItem defines model for UserListItem.
 type UserListItem struct {
-	CreatedAt   time.Time            `json:"createdAt"`
-	DisplayName string               `json:"displayName"`
-	Email       openapi_types.Email  `json:"email"`
-	Id          openapi_types.UUID   `json:"id"`
-	Kind        *UserListItemKind    `json:"kind,omitempty"`
-	NasTier     *UserListItemNasTier `json:"nasTier"`
+	CreatedAt       time.Time            `json:"createdAt"`
+	DisplayName     string               `json:"displayName"`
+	Email           openapi_types.Email  `json:"email"`
+	Id              openapi_types.UUID   `json:"id"`
+	ItNotifications *bool                `json:"itNotifications,omitempty"`
+	Kind            *UserListItemKind    `json:"kind,omitempty"`
+	NasTier         *UserListItemNasTier `json:"nasTier"`
 
 	// Passkeys Registered passkeys
 	Passkeys         int                `json:"passkeys"`
@@ -6280,6 +6394,16 @@ type PutApiV1MeNasPasswordVaultJSONBody_Credential struct {
 	Type                   PutApiV1MeNasPasswordVaultJSONBodyCredentialType       `json:"type"`
 	AdditionalProperties   map[string]any                                         `json:"-"`
 }
+
+// GetApiV1MeNotificationLogParams defines parameters for GetApiV1MeNotificationLog.
+type GetApiV1MeNotificationLogParams struct {
+	Topic   *string                                 `form:"topic,omitempty" json:"topic,omitempty"`
+	Channel *GetApiV1MeNotificationLogParamsChannel `form:"channel,omitempty" json:"channel,omitempty"`
+	Before  *openapi_types.UUID                     `form:"before,omitempty" json:"before,omitempty"`
+}
+
+// GetApiV1MeNotificationLogParamsChannel defines parameters for GetApiV1MeNotificationLog.
+type GetApiV1MeNotificationLogParamsChannel string
 
 // GetApiV1MePersonalPrefixPreviewParams defines parameters for GetApiV1MePersonalPrefixPreview.
 type GetApiV1MePersonalPrefixPreviewParams struct {

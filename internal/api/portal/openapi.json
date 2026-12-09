@@ -4531,6 +4531,139 @@
         ],
         "additionalProperties": false
       },
+      "NotificationLog": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "topic": {
+                  "type": "string"
+                },
+                "topicLabel": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "recipient": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "username",
+                    "displayName"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "channel": {
+                        "type": "string",
+                        "enum": [
+                          "inbox",
+                          "email",
+                          "push"
+                        ]
+                      },
+                      "result": {
+                        "type": "string",
+                        "enum": [
+                          "delivered",
+                          "failed",
+                          "skipped",
+                          "pending"
+                        ]
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "result",
+                      "reason",
+                      "at"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "topic",
+                "topicLabel",
+                "title",
+                "recipient",
+                "createdAt",
+                "channels"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "topics"
+        ]
+      },
       "NotificationSettings": {
         "type": "object",
         "properties": {
@@ -4610,6 +4743,21 @@
               ]
             }
           },
+          "it": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "available",
+              "enabled"
+            ]
+          },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
           },
@@ -4651,6 +4799,7 @@
         },
         "required": [
           "categories",
+          "it",
           "quietHours",
           "email",
           "push",
@@ -6110,6 +6259,9 @@
           },
           "quietHours": {
             "$ref": "#/components/schemas/QuietHours"
+          },
+          "it": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -6251,6 +6403,7 @@
                 "/admin/tokens",
                 "/admin/sync",
                 "/admin/audit",
+                "/admin/notifications",
                 "/admin/system",
                 "/status",
                 "/docs"
@@ -6322,6 +6475,7 @@
                     "/admin/tokens",
                     "/admin/sync",
                     "/admin/audit",
+                    "/admin/notifications",
                     "/admin/system",
                     "/status",
                     "/docs"
@@ -6904,6 +7058,9 @@
               "ADMIN",
               null
             ]
+          },
+          "itNotifications": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -21474,6 +21631,99 @@
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
       }
     },
+    "/api/v1/me/notification-log": {
+      "get": {
+        "description": "通知紀錄: the caller's own notifications of the last 30 days, newest first, 50 per page, with each channel's result (inbox, push, email).\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`notifications:read`）　**限流**：不限",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[a-z]+(\\.[a-z_]+)+$"
+            },
+            "required": false,
+            "name": "topic",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "email",
+                "push"
+              ]
+            },
+            "required": false,
+            "name": "channel",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "before",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationLog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "通知"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          },
+          {
+            "apiToken": [
+              "notifications:read"
+            ]
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli",
+          "api_token"
+        ],
+        "x-hsulab-scope": "notifications:read"
+      }
+    },
     "/api/v1/me/notification-preferences": {
       "get": {
         "responses": {
@@ -21548,6 +21798,16 @@
             }
           },
           "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "OK",
             "content": {
               "application/json": {

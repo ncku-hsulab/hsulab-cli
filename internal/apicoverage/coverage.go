@@ -186,6 +186,7 @@ var PortalExceptions = []Exception{
 	{"* /api/v1/me/onboarding", "web-only: Portal onboarding state"},
 	{"* /api/v1/me/directory-settings", "web-only: Portal directory display preference"},
 	{"* /api/v1/me/notification-preferences", "web-only: Portal notification preferences"},
+	{"GET /api/v1/me/notification-log", "web-only: 通知紀錄 (what was sent and how each channel ended) sits beside notification preferences; the CLI has no notification commands"},
 	{"* /api/v1/me/tab-bar", "web-only: phone tab bar preference"},
 	{"PUT /api/v1/me/sessions/{id}/sign-in-requests", "web-only: 接收登入請求 per device, set in 裝置與工作階段"},
 	// Portal signin-ux (2026-12-06), not yet in a command: ending the old secret of other rotated tokens.
