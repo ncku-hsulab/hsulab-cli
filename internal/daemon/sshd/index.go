@@ -98,7 +98,7 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
 	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
 	for _, s := range doc.Signers {
-		if !p.OwnerActive(s.UserID) {
+		if !p.OwnerActive(s.UserID) || revoked(s.RootKeyID) {
 			continue
 		}
 		if p.IsLab() && !p.IsAdmin(s.UserID, s.RootKeyID) {
@@ -118,6 +118,9 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// certificate logins at the next directory refresh, and at the latest when the snapshot goes stale.
 	if len(doc.AdminsAllowed.SSHAccounts) > 0 && !adminsUntil.IsZero() {
 		for _, a := range admins {
+			if revoked(a.RootKeyID) {
+				continue
+			}
 			req := policystore.Requester{UserID: a.UserID, RootKeyID: a.RootKeyID, Admin: true}
 			allowed := allowedAccounts(p, now, req, policystore.GrantAdmin, doc.AdminsAllowed.SSHAccounts)
 			if len(allowed) == 0 {

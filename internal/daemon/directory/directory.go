@@ -549,9 +549,11 @@ type Cache struct {
 	path string
 	snap Snapshot
 	// at is the issuedAt of snap: freshness runs from it, never from when the snapshot arrived.
-	at   time.Time
-	have bool
-	mark watermark
+	at time.Time
+	// received is when the last snapshot was accepted here (not its issuedAt). Staleness warnings run from it (M-2).
+	received time.Time
+	have     bool
+	mark     watermark
 	// roster is the pinned genesis and verifier (empty genesis: legacy administrators). good is the last roster state
 	// accepted, and chain is the envelope chain that proves it (versions 1..good.Version).
 	roster rosterConfig
@@ -678,6 +680,13 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 // CacheTTL old and at most maxClockSkew ahead of the clock, and its generation is not below the highest one
 // accepted (an equal generation needs an issuedAt that is not earlier). The watermark is written before the
 // snapshot is held, so a snapshot the daemon could not remember is not held either.
+// LastRefresh is when a snapshot was last accepted, and false before the first one.
+func (c *Cache) LastRefresh() (time.Time, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.received, !c.received.IsZero()
+}
+
 func (c *Cache) Put(s Snapshot) error {
 	issued, err := s.Issued()
 	if err != nil {
@@ -714,6 +723,7 @@ func (c *Cache) Put(s Snapshot) error {
 	}
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
+	c.received = c.now()
 	c.good, c.chain, c.floor = held, chain, floor
 	var unsigned []SnapshotRevocation
 	c.snapSigned, unsigned = snapshotRevocations(s.Revocations)

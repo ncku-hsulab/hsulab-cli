@@ -192,6 +192,24 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		}
 	}
 	go sshReconcile()
+	// A healthy daemon rewrites the principals index every two minutes, so owner and administrator entries (which
+	// carry a ValidBefore) stay usable. A stopped or unhealthy daemon stops rewriting, and the entries expire (M-3).
+	go func() {
+		ticker := time.NewTicker(2 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				sshReconcile()
+				// The roster and directory must be refreshed from some source at least every ten minutes (M-2).
+				if last, ok := dirCache.LastRefresh(); ok && time.Since(last) > 10*time.Minute {
+					log.Warn("directory not refreshed from any source", "lastRefresh", last.UTC().Format(time.RFC3339))
+				}
+			}
+		}
+	}()
 	sshStreamsHook := newSSHStreams(fwd, sshReconcile)
 
 	// Hardware is collected once here and at most hourly after (vendor tools, firmware tables);
