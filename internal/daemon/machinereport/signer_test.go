@@ -3,6 +3,7 @@ package machinereport
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -95,12 +96,15 @@ func TestSequenceContinuesAfterRestart(t *testing.T) {
 	if after.Seq <= before || after.Kind != "policy_result" {
 		t.Fatalf("after restart seq %d kind %s, want above %d", after.Seq, after.Kind, before)
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm()&0o077 != 0 && os.Getenv("GOOS") == "" && info.Mode().IsRegular() {
-		t.Fatalf("state file mode %v is not root-only", info.Mode().Perm())
+	// Windows keeps the file under the profile's ACL and reports no Unix mode, so the mode is checked elsewhere only.
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode := info.Mode().Perm(); mode&0o077 != 0 {
+			t.Fatalf("state file mode %v is not root-only", mode)
+		}
 	}
 }
 
