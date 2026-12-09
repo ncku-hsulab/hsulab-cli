@@ -15,8 +15,9 @@ func NewDoctorCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor [machine]",
 		Short: "Find where a connection to the relay, a machine or its sshd stops (read-only)",
-		Long: `Tests each relay transport on its own (QUIC on UDP 443, TLS on TCP 443 and the WebSocket
-wss://relay.hsulab.net/v1/ws) through DNS, the socket, TLS, the WebSocket upgrade and the relay's Hello,
+		Long: `Tests each relay transport on its own (QUIC on UDP 443, TLS on TCP 443, the WebSocket
+wss://relay.hsulab.net/v1/ws and the WebSocket tunnel wss://connect.hsulab.net/v1/tunnel, which
+works through proxies that inspect TLS) through DNS, the socket, TLS, the WebSocket upgrade and the relay's Hello,
 and shows the time and result of each stage and what to do next. With a machine it then opens the
 tunnel the way ssh does and waits for sshd's first line.
 

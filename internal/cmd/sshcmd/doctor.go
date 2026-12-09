@@ -2,6 +2,7 @@ package sshcmd
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -152,14 +153,17 @@ func Doctor(ctx context.Context, e Env, machine string) DoctorReport {
 		debugf("hsulab connect doctor: device: %v", devErr)
 		tlsConf = nil
 	}
-	wsProxy := wsProxyFor(n, e.Relay.WSURL)
-	rep.Proxy = wsProxy
+	proxies := map[transport.Kind]string{
+		transport.KindWS:       wsProxyFor(n, e.Relay.WSURL),
+		transport.KindWSTunnel: wsProxyFor(n, e.Relay.TunnelURL),
+	}
+	rep.Proxy = cmp.Or(proxies[transport.KindWS], proxies[transport.KindWSTunnel])
 
-	kinds := []transport.Kind{transport.KindQUIC, transport.KindTCP, transport.KindWS}
+	kinds := []transport.Kind{transport.KindQUIC, transport.KindTCP, transport.KindWS, transport.KindWSTunnel}
 	per := make([][]DoctorStage, len(kinds))
 	var wg sync.WaitGroup
 	for i, k := range kinds {
-		wg.Go(func() { per[i] = probeTransport(ctx, e, n, k, tlsConf, wsProxy) })
+		wg.Go(func() { per[i] = probeTransport(ctx, e, n, k, tlsConf, proxies[k]) })
 	}
 	wg.Wait()
 	relayOK := false
@@ -196,7 +200,7 @@ func Doctor(ctx context.Context, e Env, machine string) DoctorReport {
 // returned.
 func wsProxyFor(n doctorNet, wsURL string) string {
 	u, err := url.Parse(wsURL)
-	if err != nil {
+	if err != nil || wsURL == "" {
 		return ""
 	}
 	// The WebSocket library sends the upgrade as an https request, so the HTTPS proxy settings apply.
@@ -218,8 +222,9 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 		stages = append(stages, s)
 		return s.Code == CodeOK
 	}
+	isWS := kind == transport.KindWS || kind == transport.KindWSTunnel
 	names := []string{StageDNS, StageSocket, StageTLS}
-	if kind == transport.KindWS {
+	if isWS {
 		names = append(names, StageWSUpgrade)
 	}
 	names = append(names, StageRelayHello)
@@ -235,7 +240,7 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 		return skipRest(dmsg.T("dr_no_address"))
 	}
 	host, _, _ := net.SplitHostPort(addr)
-	proxied := kind == transport.KindWS && wsProxy != ""
+	proxied := isWS && wsProxy != ""
 	if proxied {
 		hint := dmsg.T("dr_via_proxy", wsProxy)
 		add(DoctorStage{Stage: StageDNS, Code: CodeSkipped, Hint: hint})
@@ -267,10 +272,14 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 	}
 
 	// The WebSocket's own TLS handshake (http/1.1, the same certificate and roots) separates TLS from the upgrade.
-	// Through a proxy both happen inside the proxied dial and are reported together.
-	if kind == transport.KindWS && !proxied {
+	// Through a proxy both happen inside the proxied dial and are reported together. The tunnel's outer TLS carries
+	// no client certificate and is for the tunnel host; its issuer shows whether something re-signs it.
+	if isWS && !proxied {
 		conf := tlsConf.Clone()
 		conf.ServerName, conf.NextProtos = e.Relay.Host, []string{transport.WebSocketALPN}
+		if kind == transport.KindWSTunnel {
+			conf = &tls.Config{RootCAs: tlsConf.RootCAs, ServerName: host, NextProtos: []string{transport.WebSocketALPN}, MinVersion: tls.VersionTLS12}
+		}
 		var state *tls.ConnectionState
 		s := runStage(ctx, StageTLS, kind, host, func(ctx context.Context) error {
 			var err error
@@ -290,12 +299,20 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 	sess, err := e.Dialer.Dial(ctx, e.Relay, transport.DialOptions{TLSConfig: tlsConf, Force: kind})
 	elapsed := time.Since(start).Milliseconds()
 	dialStage := StageTLS
-	if kind == transport.KindWS {
+	if isWS {
 		dialStage = StageWSUpgrade
 	}
 	if err != nil {
 		stage, code := classify(err)
+		if kind == transport.KindWSTunnel && strings.Contains(err.Error(), "inner tls") {
+			// The relay's TLS inside the tunnel: after the upgrade, so it belongs to that stage.
+			stage, code = StageWSUpgrade, "inner_"+code
+		}
 		switch {
+		case strings.HasPrefix(code, "inner_"):
+			if proxied {
+				add(DoctorStage{Stage: StageTLS, Code: CodeOK, Hint: dmsg.T("dr_ws_together")})
+			}
 		case proxied && stage == StageTLS:
 		case proxied:
 			// Through a proxy TLS and the upgrade are one step; it got past TLS when the failure is later.
@@ -308,7 +325,7 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 		return skipRest(dmsg.T("dr_earlier_failed"))
 	}
 	defer func() { _ = sess.Close() }()
-	if kind == transport.KindWS && proxied {
+	if proxied {
 		add(DoctorStage{Stage: StageTLS, Code: CodeOK, Hint: dmsg.T("dr_ws_together")})
 	}
 	add(DoctorStage{Stage: dialStage, Code: CodeOK, ElapsedMS: elapsed})
@@ -352,7 +369,11 @@ func transportAddr(t transport.Target, kind transport.Kind) string {
 	case transport.KindTCP:
 		return t.TCPAddr
 	}
-	u, err := url.Parse(t.WSURL)
+	raw := t.WSURL
+	if kind == transport.KindWSTunnel {
+		raw = t.TunnelURL
+	}
+	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" {
 		return ""
 	}
@@ -428,8 +449,12 @@ func classify(err error) (string, string) {
 
 // hintFor is the next step for a failure code.
 func hintFor(code string, kind transport.Kind, host, proxy string) string {
-	proto := map[transport.Kind]string{transport.KindQUIC: "UDP 443", transport.KindTCP: "TCP 443", transport.KindWS: "TCP 443"}[kind]
+	proto := map[transport.Kind]string{transport.KindQUIC: "UDP 443", transport.KindTCP: "TCP 443", transport.KindWS: "TCP 443", transport.KindWSTunnel: "TCP 443"}[kind]
 	switch {
+	case strings.HasPrefix(code, "inner_"):
+		return dmsg.T("dr_inner_tls")
+	case code == "tls_untrusted" && kind == transport.KindWSTunnel:
+		return dmsg.T("dr_tunnel_untrusted", host)
 	case code == "dns_not_found":
 		return dmsg.T("dr_dns_not_found", host)
 	case code == "dns_failed" || code == "dns_timeout":

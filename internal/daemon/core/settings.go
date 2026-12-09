@@ -44,6 +44,9 @@ type RelaySettings struct {
 	QUICAddr string `json:"quicAddr"`
 	TCPAddr  string `json:"tcpAddr"`
 	WSURL    string `json:"wsUrl"`
+	// TunnelURL is the WebSocket tunnel for networks whose proxy inspects TLS (PROTOCOL.md 8.1a). Empty leaves
+	// it out of the race.
+	TunnelURL string `json:"tunnelUrl,omitempty"`
 }
 
 // DefaultRelay is the production relay (design section 4.4).
@@ -52,6 +55,9 @@ var DefaultRelay = RelaySettings{
 	QUICAddr: "relay.hsulab.net:443",
 	TCPAddr:  "relay.hsulab.net:443",
 	WSURL:    "wss://relay.hsulab.net/v1/ws",
+	// The tunnel's outer leg is the public API host, whose certificate any proxy can re-sign; the relay's own TLS
+	// runs inside it.
+	TunnelURL: "wss://connect.hsulab.net/v1/tunnel",
 }
 
 // SettingsStore holds the settings and writes changes atomically. Enrollment changes the machine
@@ -73,11 +79,18 @@ func OpenSettings(path string) (*SettingsStore, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The tunnel is filled in after decoding, so that a file naming a relay of its own does not inherit the
+	// production tunnel.
+	st.s.Relay.TunnelURL = ""
 	if err := json.Unmarshal(data, &st.s); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
 	if st.s.Relay.Host == "" {
 		st.s.Relay = DefaultRelay
+	}
+	// Settings written before the tunnel existed name the production relay without it.
+	if st.s.Relay.TunnelURL == "" && st.s.Relay.Host == DefaultRelay.Host {
+		st.s.Relay.TunnelURL = DefaultRelay.TunnelURL
 	}
 	return st, nil
 }

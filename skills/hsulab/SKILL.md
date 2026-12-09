@@ -658,8 +658,12 @@ report what it found; do not change the machine, its policy or the account to wo
 problem.
 
 - It tests each transport on its own (`quic` on UDP 443, `tcp` on TCP 443, `ws` for
-  `wss://relay.hsulab.net/v1/ws`), with the same dial ssh uses, through the stages `dns`, `socket`,
-  `tls`, `ws_upgrade` (ws only) and `relay_hello`. With a machine it then opens the tunnel through the
+  `wss://relay.hsulab.net/v1/ws`, `ws-tunnel` for `wss://connect.hsulab.net/v1/tunnel`), with the same
+  dial ssh uses, through the stages `dns`, `socket`, `tls`, `ws_upgrade` (ws and ws-tunnel) and
+  `relay_hello`. `ws-tunnel` is the transport for networks whose egress proxy inspects TLS (cloud
+  sandboxes, company gateways): the proxy may decrypt the outer HTTPS, and the relay's own TLS with the
+  device certificate runs inside it, checked against a CA built into hsulab, never the system roots.
+  When `ws` shows `http_503` and `ws-tunnel` reaches `relay_hello`, ssh works through the tunnel. With a machine it then opens the tunnel through the
   normal transport race (or hsulabd, or this computer's own sshd, as ssh would) — `target_tunnel` — and
   waits for sshd's first line — `ssh_login`. It does not authenticate; `ssh_login` ok means sshd answered
   and the read-only checks found nothing that stops the login.
@@ -668,7 +672,8 @@ problem.
   not run; `hint` says why) or a failure such as `dns_failed`, `dns_not_found`, `network_unreachable`,
   `connection_refused`, `timeout`, `tls_untrusted` (a TLS-inspecting proxy), `client_cert_rejected`,
   `http_503` (a proxy or gateway answered instead of the relay, which asks for the client certificate
-  before any HTTP), `proxy_failed`, `tunnel_refused`, `sshd_no_answer`, or a preflight code. `result`
+  before any HTTP), `proxy_failed`, `inner_tls_untrusted` (inside the tunnel the relay failed the pinned check: update
+  hsulab, never add a root to work around it), `tunnel_refused`, `sshd_no_answer`, or a preflight code. `result`
   is `ok` or the code that stops the connection; the exit code is 0 only for `ok`.
 - A working Portal sign-in or a fetched certificate does not mean SSH works; only `ssh_login` says the
   machine's sshd answered.
