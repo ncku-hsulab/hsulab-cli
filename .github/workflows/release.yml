@@ -11,7 +11,41 @@ permissions:
   contents: read
 
 jobs:
+  # Gate before anything is published: a real sshd login through the tunnel binding (tools/realsshd.sh), and this
+  # commit's hsulabd started on the state the previous release's hsulabd wrote after enrolling (tools/daemonsmoke.sh).
+  # v0.1.28 did not start on v0.1.27 state and v0.1.29 refused every certificate login; both fail here.
+  daemon-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Real sshd login through the tunnel binding
+        run: sh tools/realsshd.sh
+      - name: Find the previous release
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT: ${{ github.ref_name }}
+        run: |
+          set -eu
+          prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 30 \
+            --json tagName --jq '.[].tagName' | grep -vx "$CURRENT" | head -n 1 || true)
+          echo "previous release: ${prev:-none}"
+          echo "tag=$prev" >> "$GITHUB_OUTPUT"
+      - name: hsulabd starts on the previous release's state
+        if: steps.prev.outputs.tag != ''
+        env:
+          PREV: ${{ steps.prev.outputs.tag }}
+        run: sh tools/daemonsmoke.sh "$PREV"
+
   release:
+    needs: daemon-smoke
     runs-on: ubuntu-latest
     environment: release
     permissions:

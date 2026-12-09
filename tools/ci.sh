@@ -1,8 +1,8 @@
 #!/bin/sh
 # The one CI entry point (`mise run ci`). .github/workflows/ci.yml runs exactly this on Linux, macOS and Windows;
 # run it locally before every push. Static checks (format, lint, cross-platform vet, generated-file drift, install
-# scripts) and the real-sshd login test (tools/realsshd.sh, in containers) run on Linux and macOS hosts; every host
-# runs the race tests.
+# scripts) and the container tests (tools/realsshd.sh, tools/daemonsmoke.sh) run on Linux and macOS hosts; every
+# host runs the race tests.
 set -eu
 
 host=$(go env GOHOSTOS)
@@ -51,9 +51,12 @@ if command -v pwsh >/dev/null 2>&1; then
 fi
 
 if [ "$host" != windows ]; then
-	step "real sshd login through the tunnel binding (containers)"
+	step "real sshd login through the tunnel binding, and hsulabd on the newest release's state (containers)"
 	if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 		sh tools/realsshd.sh
+		# The release workflow runs the same against the previous published release before it publishes.
+		newest=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*/||' | grep -v -- - | sort -V | tail -n 1)
+		sh tools/daemonsmoke.sh "$newest"
 	elif [ "${CI:-}" = true ] && [ "$host" = linux ]; then
 		echo "docker is missing: the real-sshd test cannot run" >&2
 		exit 1

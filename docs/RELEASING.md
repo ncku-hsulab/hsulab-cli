@@ -38,6 +38,11 @@ git push origin v1.2.0
 
 `.github/workflows/release.yml` then:
 
+1. gates the release on two container tests (job `daemon-smoke`; `mise run ci` runs both against the newest tag):
+   `tools/realsshd.sh` logs in with Portal certificates through a real OpenSSH sshd, the principals helper and the
+   tunnel binding, and `tools/daemonsmoke.sh <previous release>` enrolls the previous release's hsulabd offline
+   (`tools/smokegenesis`), then starts this commit's hsulabd on the state it wrote and checks it keeps the
+   enrollment and the principals index. Nothing is published when either fails,
 1. runs the tests,
 2. builds `linux`, `darwin` and `windows` for `amd64` and `arm64` with GoReleaser
    (`CGO_ENABLED=0`, `-trimpath`, version injected with `-ldflags`),
