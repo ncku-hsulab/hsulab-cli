@@ -85,7 +85,7 @@ type doctorNet struct {
 	tlsDial func(ctx context.Context, addr string, conf *tls.Config) (*tls.ConnectionState, error)
 	proxy   func(u *url.URL) (*url.URL, error)
 	hello   func(ctx context.Context, sess transport.Session) error
-	openSSH func(ctx context.Context, sess transport.Session, self forward.Self, m Machine) (io.ReadWriteCloser, error)
+	openSSH func(ctx context.Context, sess transport.Session, self forward.Self, m Machine, account string) (io.ReadWriteCloser, error)
 	// banner is how long the doctor waits for sshd's first line.
 	banner time.Duration
 }
@@ -119,8 +119,8 @@ func (n doctorNet) withDefaults() doctorNet {
 		n.hello = relayHello
 	}
 	if n.openSSH == nil {
-		n.openSSH = func(ctx context.Context, sess transport.Session, self forward.Self, m Machine) (io.ReadWriteCloser, error) {
-			return forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, "", m.NoiseKey)
+		n.openSSH = func(ctx context.Context, sess transport.Session, self forward.Self, m Machine, account string) (io.ReadWriteCloser, error) {
+			return forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, account, m.NoiseKey)
 		}
 	}
 	if n.banner <= 0 {
@@ -515,6 +515,12 @@ func targetStages(ctx context.Context, e Env, n doctorNet, machine string, dev D
 		}
 	}
 
+	// Every tunnel is bound to the account it logs in as (PROTOCOL.md 12.28): the login ssh would use, else the first
+	// one this person may use here.
+	account := loginName
+	if accounts := m.LoginAccounts(); account == "" && len(accounts) > 0 {
+		account = accounts[0]
+	}
 	var conn io.ReadWriteCloser
 	start := time.Now()
 	switch pfRep.Route {
@@ -533,7 +539,7 @@ func targetStages(ctx context.Context, e Env, n doctorNet, machine string, dev D
 		}
 	case RouteDaemon:
 		tunnel.Transport = viaDaemon
-		c, br, err := localapi.DialSSHProxy(ctx, e.Endpoint, machine)
+		c, br, err := localapi.DialSSHProxy(ctx, e.Endpoint, machine, account)
 		if err != nil {
 			var p *localapi.Problem
 			tunnel.Code, tunnel.Hint, tunnel.Detail = "daemon_unavailable", msg.T("daemon_unavailable"), redact(err)
@@ -545,7 +551,7 @@ func targetStages(ctx context.Context, e Env, n doctorNet, machine string, dev D
 			tunnel.Code, tunnel.Hint, conn = CodeOK, dmsg.T("dr_daemon_route"), readCloser{Reader: br, Closer: c}
 		}
 	default:
-		tunnel.Code, tunnel.Hint, tunnel.Transport, conn = directTunnel(ctx, e, n, m, dev, tlsConf, &tunnel)
+		tunnel.Code, tunnel.Hint, tunnel.Transport, conn = directTunnel(ctx, e, n, m, account, dev, tlsConf, &tunnel)
 	}
 	tunnel.ElapsedMS = time.Since(start).Milliseconds()
 	if conn == nil {
@@ -580,7 +586,7 @@ func targetStages(ctx context.Context, e Env, n doctorNet, machine string, dev D
 
 // directTunnel opens the tunnel the way `hsulab connect ssh proxy` does without hsulabd: the transport race, the relay's
 // Hello, then the SSH stream to the machine.
-func directTunnel(ctx context.Context, e Env, n doctorNet, m Machine, dev Device, tlsConf *tls.Config, s *DoctorStage) (string, string, string, io.ReadWriteCloser) {
+func directTunnel(ctx context.Context, e Env, n doctorNet, m Machine, account string, dev Device, tlsConf *tls.Config, s *DoctorStage) (string, string, string, io.ReadWriteCloser) {
 	if tlsConf == nil || dev == nil {
 		return "device_not_ready", msg.T("pf_device_not_ready"), "", nil
 	}
@@ -606,7 +612,7 @@ func directTunnel(ctx context.Context, e Env, n doctorNet, m Machine, dev Device
 	self := forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}
 	octx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	conn, err := n.openSSH(octx, sess, self, m)
+	conn, err := n.openSSH(octx, sess, self, m, account)
 	if err != nil {
 		_ = sess.Close()
 		s.Detail = redact(err)

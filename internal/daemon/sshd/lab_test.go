@@ -83,10 +83,10 @@ func TestLabIndex(t *testing.T) {
 		t.Fatalf("admin entry %+v", e)
 	}
 	keyID := otherAdmin + ":admin:sha256:abc"
-	if got, _ := Decide(idx, keyID, "root", time.Now(), carrierFor(keyID, labRoot)); !slices.Equal(got, []string{"root"}) {
+	if got, _ := Decide(idx, keyID, "root", time.Now(), carrierFor(keyID, labRoot, "root")); !slices.Equal(got, []string{"root"}) {
 		t.Fatalf("admin root refused: %v", got)
 	}
-	if got, code := Decide(idx, keyID, "root", until.Add(time.Second), carrierFor(keyID, labRoot)); got != nil || code != ReasonExpired {
+	if got, code := Decide(idx, keyID, "root", until.Add(time.Second), carrierFor(keyID, labRoot, "root")); got != nil || code != ReasonExpired {
 		t.Fatalf("stale admin entry allowed: %v %s", got, code)
 	}
 	if got, _ := Decide(idx, "7f000000-0000-4000-8000-000000000001:admin:sha256:abc", "root", time.Now(), Carrier{Reason: ReasonNoTunnel}); got != nil {

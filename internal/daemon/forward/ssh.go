@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"slices"
 	"strconv"
 	"time"
 
@@ -30,12 +29,9 @@ const SSHPort = clientstream.SSHPort
 // the reduction overlay, and it names the local sshd port. A nil gate refuses every SSH stream.
 type SSHGate interface {
 	// Allow decides whether req may open an SSH tunnel under grantID ("owner", "admin" or a grant
-	// ID), bound to account (StreamHeader.ssh_account; empty for clients before v0.20.0). An error refuses
-	// the stream; it never carries peer-supplied text.
+	// ID), bound to account (StreamHeader.ssh_account, required). An error refuses the stream; it never
+	// carries peer-supplied text.
 	Allow(now time.Time, req policystore.Requester, grantID, account string) error
-	// Accounts lists the accounts req may log in as under grantID now (nil for the owner). An unbound tunnel
-	// records it at open; a recheck closes the tunnel when any of them is gone (PROTOCOL.md 12.28).
-	Accounts(now time.Time, req policystore.Requester, grantID string) []string
 	// Port is the local sshd port the tunnel is spliced to.
 	Port() int
 }
@@ -175,7 +171,7 @@ func serveListener(ctx context.Context, ln net.Listener, refused func(error), op
 // ConnectSSH implements localapi.ConnectBackend: it opens an SSH tunnel to the named machine from
 // the access view and returns the connection for the local `hsulab connect ssh proxy` to splice. The
 // daemon's own identity (owner and machine link) is the requester.
-func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteCloser, error) {
+func (m *Manager) ConnectSSH(ctx context.Context, machine, account string) (io.ReadWriteCloser, error) {
 	mc, ok := m.machineByName(machine)
 	if !ok {
 		return nil, &sshRefused{code: "machine_unknown"}
@@ -187,7 +183,7 @@ func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteC
 	}
 	ctx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
-	conn, err := OpenSSHStream(ctx, sess, self, mc.ID, mc.GrantID, "", mc.NoiseKey)
+	conn, err := OpenSSHStream(ctx, sess, self, mc.ID, mc.GrantID, account, mc.NoiseKey)
 	if err != nil {
 		return nil, &sshRefused{code: "tunnel_refused", err: err}
 	}
@@ -361,11 +357,6 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 	}
 	target := policystore.Target{GrantID: grantID, Account: account}
 	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH, terminal: terminal, release: release}
-	if account == "" {
-		// An unbound tunnel can be logged in as any account its grant allows: remember them, so that taking any one
-		// away closes it (PROTOCOL.md 12.28).
-		sp.opened = m.cfg.SSH.Accounts(m.nowFunc(), requester, grantID)
-	}
 	if terminal == nil {
 		sp.links = proof.Links
 	}
@@ -430,16 +421,5 @@ func (m *Manager) recheckSSH(now time.Time, sp *splice, req policystore.Requeste
 			return errors.New(policy.CodeOf(err))
 		}
 	}
-	if err := m.cfg.SSH.Allow(now, req, sp.target.GrantID, sp.target.Account); err != nil {
-		return err
-	}
-	if sp.target.Account == "" && len(sp.opened) > 0 {
-		still := m.cfg.SSH.Accounts(now, req, sp.target.GrantID)
-		for _, acc := range sp.opened {
-			if !slices.Contains(still, acc) {
-				return errors.New("unbound_account_removed")
-			}
-		}
-	}
-	return nil
+	return m.cfg.SSH.Allow(now, req, sp.target.GrantID, sp.target.Account)
 }

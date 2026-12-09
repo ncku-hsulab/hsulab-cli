@@ -63,7 +63,7 @@ func (p PortTunnel) ServeAdminService(ctx context.Context, machine, service stri
 	if len(m.NoiseKey) == 0 {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "machine_key_unknown", Message: msg.T("tunnel_refused", m.Name)}
 	}
-	sess, self, _, err := p.deps.dialDirect(ctx)
+	sess, self, err := p.deps.dialDirect(ctx)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (p PortTunnel) Serve(ctx context.Context, machine string, port int, ln net.
 	if len(m.NoiseKey) == 0 {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "machine_key_unknown", Message: msg.T("tunnel_refused", m.Name)}
 	}
-	sess, self, _, err := p.deps.dialDirect(ctx)
+	sess, self, err := p.deps.dialDirect(ctx)
 	if err != nil {
 		return err
 	}

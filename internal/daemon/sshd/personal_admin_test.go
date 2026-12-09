@@ -1,7 +1,8 @@
 package sshd
 
 import (
-	"slices"
+	"net/netip"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -48,6 +49,8 @@ func TestBoundTunnelFollowsItsAccount(t *testing.T) {
 		{"grant keeps its own account", closed, closed.requester(t), fxGrantID, "alice", ""},
 		{"grant never gets the admins' root", withRoot, admin(withRoot), fxGrantID, "root", "account_not_allowed"},
 		{"bad account name", withRoot, admin(withRoot), policystore.GrantAdmin, "Root;", "account_invalid"},
+		{"no account", withRoot, admin(withRoot), policystore.GrantAdmin, "", "account_required"},
+		{"owner without an account", withRoot, withRoot.requester(t), policystore.GrantOwner, "", "account_required"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -63,33 +66,8 @@ func TestBoundTunnelFollowsItsAccount(t *testing.T) {
 	}
 }
 
-// TestUnboundTunnelAccounts: a tunnel from a client before v0.20.0 names no account. Accounts is what it records at
-// open; a recheck compares it with the current list, so closing root changes the administrators' list and the
-// unbound admin tunnel closes (conservative), while an individual grant's list does not change.
-func TestUnboundTunnelAccounts(t *testing.T) {
-	now := time.Now()
-	withRoot := newWorld(t, sshOn, grantAlice, adminsMay("alice", policy.RootAccount))
-	noRoot := newWorld(t, sshOn, grantAlice, adminsMay("alice"))
-	reqA, reqB := withRoot.requester(t), noRoot.requester(t)
-	reqA.Admin, reqB.Admin = true, true
-	before := Gate{Policy: withRoot.store}.Accounts(now, reqA, policystore.GrantAdmin)
-	after := Gate{Policy: noRoot.store}.Accounts(now, reqB, policystore.GrantAdmin)
-	if !slices.Equal(before, []string{"alice", "root"}) || !slices.Equal(after, []string{"alice"}) {
-		t.Fatalf("admin accounts before %v, after %v", before, after)
-	}
-	if got := (Gate{Policy: noRoot.store}).Accounts(now, noRoot.requester(t), policystore.GrantAdmin); len(got) != 0 {
-		t.Fatalf("a non-administrator gets %v", got)
-	}
-	if got := (Gate{Policy: noRoot.store}).Accounts(now, reqB, fxGrantID); !slices.Equal(got, []string{"alice"}) {
-		t.Fatalf("grant accounts %v", got)
-	}
-	if got := (Gate{Policy: noRoot.store}).Accounts(now, reqB, policystore.GrantOwner); got != nil {
-		t.Fatalf("owner accounts %v, want none recorded", got)
-	}
-}
-
-// TestDecideBindsTheTunnelAccount: the principals helper accepts only the login a bound tunnel was opened for, so a
-// tunnel kept open for alice never carries a root login.
+// TestDecideBindsTheTunnelAccount: the principals helper accepts only the login a tunnel was opened for, so a
+// tunnel kept open for alice never carries a root login, and an entry without an account carries none.
 func TestDecideBindsTheTunnelAccount(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	user := "11111111-1111-4111-8111-111111111111"
@@ -99,11 +77,10 @@ func TestDecideBindsTheTunnelAccount(t *testing.T) {
 		bound, login, want string
 	}{
 		{"alice", "alice", ReasonActive},
-		{"", "alice", ReasonActive},
+		{"", "alice", ReasonTunnelAccountMismatch},
 		{"root", "alice", ReasonTunnelAccountMismatch},
 	} {
-		carrier := carrierFor(key, testRoot)
-		carrier.Entry.Account = c.bound
+		carrier := carrierFor(key, testRoot, c.bound)
 		if _, code := Decide(idx, key, c.login, now, carrier); code != c.want {
 			t.Fatalf("bound %q, login %q: %q, want %q", c.bound, c.login, code, c.want)
 		}
@@ -134,5 +111,21 @@ func TestReadRootLoginAsksForRoot(t *testing.T) {
 	}
 	if got := ReadRootLogin(t.Context(), &fakeRunner{}); got != controlv1.SshdStatus_ROOT_LOGIN_UNSPECIFIED {
 		t.Fatalf("no output: %v", got)
+	}
+}
+
+// TestTunnelTableNeedsAnAccount: hsulabd never records a tunnel without its login account (PROTOCOL.md 12.28).
+func TestTunnelTableNeedsAnAccount(t *testing.T) {
+	table, err := NewTunnelTable(filepath.Join(t.TempDir(), "tunnels.json"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, server := netip.MustParseAddrPort("127.0.0.1:50000"), netip.MustParseAddrPort("127.0.0.1:22")
+	req := policystore.Requester{UserID: "u1", RootKeyID: testRoot, DeviceKeyID: "sha256:aa"}
+	if err := table.Open(client, server, req, policystore.GrantOwner, ""); err == nil {
+		t.Fatal("a tunnel without an account was recorded")
+	}
+	if err := table.Open(client, server, req, policystore.GrantOwner, "alice"); err != nil {
+		t.Fatal(err)
 	}
 }

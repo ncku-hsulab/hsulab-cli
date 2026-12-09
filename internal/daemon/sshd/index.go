@@ -264,9 +264,9 @@ func tunnelRefusal(e IndexEntry, deviceKeyID, user string, c Carrier) string {
 	if c.Entry.DeviceKeyID != deviceKeyID {
 		return ReasonTunnelDeviceMismatch
 	}
-	// A tunnel bound to an account carries logins as that account only, so a recheck that keeps it open for that
-	// account never keeps another login alive.
-	if c.Entry.Account != "" && c.Entry.Account != user {
+	// Every tunnel is bound to one account and carries logins as that account only, so a recheck that keeps it open
+	// for that account never keeps another login alive. An entry without one (none is recorded) matches no login.
+	if c.Entry.Account == "" || c.Entry.Account != user {
 		return ReasonTunnelAccountMismatch
 	}
 	return ""

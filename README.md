@@ -175,7 +175,8 @@ hsulab connect service forward jupyter.gpu1 --as-admin   # administrator: reach 
 ```
 
 Administrators log in with a fresh Passkey, and every login is in the machine's activity log with its account.
-Turning a control off ends exactly the sessions it allowed.
+Turning a control off ends exactly the sessions it allowed. Every SSH tunnel names the account it logs in as, so
+the CLI and hsulabd must both be this release or later (rerun `hsulab ssh setup` once).
 
 - Forwards and SSH are end to end (Noise) between this computer and the machine; the relay carries ciphertext.
 - SSH uses the machine's own sshd with a one-hour certificate bound to this computer's device key. sshd accepts it

@@ -37,10 +37,7 @@ type splice struct {
 	release func()
 	// links is the chain proof the stream was opened with. Rechecks replay it against current revocations (H-8).
 	links []policy.Envelope
-	// opened are the accounts an SSH tunnel without a bound account could log in as when it opened. A recheck closes
-	// it when any of them is no longer allowed (PROTOCOL.md 12.28).
-	opened []string
-	once   sync.Once
+	once  sync.Once
 }
 
 // kill closes both ends; the copy loops end and the splice goes away. The tunnel is forgotten first, so

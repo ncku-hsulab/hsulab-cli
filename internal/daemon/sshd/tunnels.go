@@ -66,8 +66,8 @@ type TunnelEntry struct {
 	RootKeyID   string         `json:"rootKeyId,omitempty"`
 	DeviceKeyID string         `json:"deviceKeyId,omitempty"`
 	// Account is the login the tunnel is bound to (StreamHeader.ssh_account, PROTOCOL.md 12.28): the principals helper
-	// accepts no other login name on it. Empty for a tunnel from a client before v0.20.0.
-	Account string    `json:"account,omitempty"`
+	// accepts no other login name on it. Every tunnel has one.
+	Account string    `json:"account"`
 	Opened  time.Time `json:"opened"`
 }
 
@@ -136,6 +136,9 @@ func (t *TunnelTable) SetActive(on bool) error {
 // dialed. A failed write refuses the tunnel: the caller must not splice it. The entry is kept in
 // memory either way, so Close always removes it.
 func (t *TunnelTable) Open(client, server netip.AddrPort, req policystore.Requester, grantID, account string) error {
+	if account == "" {
+		return errors.New("sshd: a tunnel needs its login account")
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	client = normalize(client)

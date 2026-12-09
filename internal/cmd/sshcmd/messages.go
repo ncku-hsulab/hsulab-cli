@@ -31,6 +31,7 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"relay_refused":          {En: "The HsuLab relay didn't admit this computer", Zh: "HsuLab 中繼站拒絕了這台電腦"},
 	"port_owner_only":        {En: "Any-port access is only for the machine's owner", Zh: "只有機器擁有者可以開放任意連接埠"},
 	"tunnel_refused":         {En: "The tunnel to %s was refused", Zh: "到 %s 的通道被拒絕"},
+	"login_required":         {En: "Name the account to log in to %s as (ssh account@machine)", Zh: "請指定登入 %s 的帳號（ssh 帳號@機器）"},
 	"f_config":               {En: "SSH config", Zh: "SSH 設定"},
 	"f_key":                  {En: "Key", Zh: "金鑰"},
 	"block_present":          {En: "set up", Zh: "已設定"},

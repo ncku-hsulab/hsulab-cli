@@ -291,7 +291,7 @@ func TestDoctorRelayWorksButSSHDDoesNotAnswer(t *testing.T) {
 	e := doctorTestEnv(t, d)
 	doctorMachine(t, &e)
 	var tunnels int
-	e.doctor.openSSH = func(_ context.Context, _ transport.Session, self forward.Self, m Machine) (io.ReadWriteCloser, error) {
+	e.doctor.openSSH = func(_ context.Context, _ transport.Session, self forward.Self, m Machine, _ string) (io.ReadWriteCloser, error) {
 		tunnels++
 		if m.ID != machineID || self.DeviceKeyID != testDeviceKey || len(self.Proof) == 0 {
 			return nil, fmt.Errorf("tunnel opened with %+v for %s", self, m.ID)
@@ -319,7 +319,7 @@ func TestDoctorSSHDAnswersWithoutALogin(t *testing.T) {
 	e := doctorTestEnv(t, d)
 	doctorMachine(t, &e)
 	wrote := make(chan []byte, 1)
-	e.doctor.openSSH = func(context.Context, transport.Session, forward.Self, Machine) (io.ReadWriteCloser, error) {
+	e.doctor.openSSH = func(context.Context, transport.Session, forward.Self, Machine, string) (io.ReadWriteCloser, error) {
 		a, b := net.Pipe()
 		go func() {
 			_, _ = b.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n"))
@@ -349,7 +349,7 @@ func TestDoctorChangesNothing(t *testing.T) {
 	e := doctorTestEnv(t, d)
 	r := doctorMachine(t, &e)
 	r.machine.PortalCert = true
-	e.doctor.openSSH = func(context.Context, transport.Session, forward.Self, Machine) (io.ReadWriteCloser, error) {
+	e.doctor.openSSH = func(context.Context, transport.Session, forward.Self, Machine, string) (io.ReadWriteCloser, error) {
 		a, b := net.Pipe()
 		go func() { _, _ = b.Write([]byte("SSH-2.0-x\r\n")) }()
 		return a, nil

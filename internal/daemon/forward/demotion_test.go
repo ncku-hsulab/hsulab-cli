@@ -58,7 +58,7 @@ func TestSSHTunnelCutWhenAdminDemoted(t *testing.T) {
 	if err := clientMgr.SetAccess(ctx, []Machine{{ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, GrantID: fxGrantID}}); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := clientMgr.ConnectSSH(ctx, "gpu1")
+	conn, err := clientMgr.ConnectSSH(ctx, "gpu1", "alice")
 	if err != nil {
 		t.Fatalf("administrator refused before demotion: %v", err)
 	}

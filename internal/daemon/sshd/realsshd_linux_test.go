@@ -34,7 +34,7 @@ const realSSHDAccount = "hsulab-test"
 // owner's and an administrator's certificate log in through the tunnel hsulabd recorded for them, and are refused
 // without it, through another chain root's tunnel or through another device's tunnel. A tunnel bound to one login
 // account (PROTOCOL.md 12.28) logs in only as that account, and an administrator whose root was turned off still logs
-// in as the other account but no longer as root. Each answer reaches the system log. hsulabd v0.1.29 passed every
+// in as the other account but no longer as root. Every tunnel is bound to its account. Each answer reaches the system log. hsulabd v0.1.29 passed every
 // unit test and refused every login here (no_tunnel: %C order).
 func TestRealSSHDTunnelBinding(t *testing.T) {
 	bin := os.Getenv(RealSSHDEnv)
@@ -88,8 +88,8 @@ func TestRealSSHDTunnelBinding(t *testing.T) {
 	addr := startSSHD(t, sshdPath)
 	server := netip.MustParseAddrPort(addr)
 	// login dials sshd as hsulabd does (serveSSH: TCP to loopback), records the tunnel under the connection's local
-	// endpoint (openTunnel) when tunnel is set, bound to the login account `bound` names ("" for a client before
-	// v0.20.0), and logs in with a certificate whose key ID names grant and device.
+	// endpoint (openTunnel) when tunnel is set, bound to the login account `bound` names, and logs in with a
+	// certificate whose key ID names grant and device.
 	login := func(account, grant string, tunnel *policystore.Requester, bound string) (string, error) {
 		conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(context.Background(), "tcp", addr)
 		if err != nil {
@@ -138,26 +138,19 @@ func TestRealSSHDTunnelBinding(t *testing.T) {
 
 	owner := policystore.Requester{UserID: userID, RootKeyID: root, DeviceKeyID: device, Owner: true}
 	// Updated in place, the old helper refuses every login: the failure mode this step exists for.
-	if _, err := login(realSSHDAccount, policystore.GrantOwner, &owner, ""); err == nil {
+	if _, err := login(realSSHDAccount, policystore.GrantOwner, &owner, realSSHDAccount); err == nil {
 		t.Fatal("the v0.1.29 helper allowed a login with this binary; the update test proves nothing")
 	}
 	// What hsulabd does first at start (daemoncmd run): rewrite the helper for this binary.
 	if changed, err := NewMode(Options{Binary: bin}).RefreshHelper(); err != nil || !changed {
 		t.Fatalf("RefreshHelper: %v %v", changed, err)
 	}
-	if who, err := login(realSSHDAccount, policystore.GrantOwner, &owner, ""); err != nil || who != realSSHDAccount {
+	if who, err := login(realSSHDAccount, policystore.GrantOwner, &owner, realSSHDAccount); err != nil || who != realSSHDAccount {
 		t.Fatalf("owner login through its tunnel: %q, %v\nsshd log:\n%s", who, err, logs.text())
 	}
 	admin := policystore.Requester{UserID: userID, RootKeyID: root, DeviceKeyID: device, Admin: true}
-	if who, err := login("root", policystore.GrantAdmin, &admin, ""); err != nil || who != "root" {
-		t.Fatalf("administrator root login through its tunnel: %q, %v\nsystem log:\n%s", who, err, logs.text())
-	}
-	// A tunnel bound to its login account logs in as that account.
-	if who, err := login(realSSHDAccount, policystore.GrantOwner, &owner, realSSHDAccount); err != nil || who != realSSHDAccount {
-		t.Fatalf("owner login through a tunnel bound to %s: %q, %v\nsystem log:\n%s", realSSHDAccount, who, err, logs.text())
-	}
 	if who, err := login("root", policystore.GrantAdmin, &admin, "root"); err != nil || who != "root" {
-		t.Fatalf("administrator login through a tunnel bound to root: %q, %v\nsystem log:\n%s", who, err, logs.text())
+		t.Fatalf("administrator root login through its tunnel: %q, %v\nsystem log:\n%s", who, err, logs.text())
 	}
 	otherRoot, otherDevice := owner, owner
 	otherRoot.RootKeyID = "sha256:another-root"
@@ -172,7 +165,7 @@ func TestRealSSHDTunnelBinding(t *testing.T) {
 		{"another device's tunnel", &otherDevice, ReasonTunnelDeviceMismatch},
 	}
 	for _, r := range refusals {
-		if _, err := login(realSSHDAccount, policystore.GrantOwner, r.tunnel, ""); err == nil {
+		if _, err := login(realSSHDAccount, policystore.GrantOwner, r.tunnel, realSSHDAccount); err == nil {
 			t.Fatalf("%s: login allowed", r.name)
 		}
 		logs.waitFor(t, "certificate login refused: reason="+r.reason+" ")
@@ -186,15 +179,13 @@ func TestRealSSHDTunnelBinding(t *testing.T) {
 	logs.waitFor(t, "certificate login refused: reason="+ReasonTunnelAccountMismatch+" ")
 
 	// The administrators' root turned off (a signed version without root): the other account still logs in, root
-	// does not, through an unbound or a bound tunnel.
+	// does not.
 	writeIndex(realSSHDAccount)
 	if who, err := login(realSSHDAccount, policystore.GrantAdmin, &admin, realSSHDAccount); err != nil || who != realSSHDAccount {
 		t.Fatalf("administrator login as %s after root off: %q, %v\nsystem log:\n%s", realSSHDAccount, who, err, logs.text())
 	}
-	for _, bound := range []string{"", "root"} {
-		if _, err := login("root", policystore.GrantAdmin, &admin, bound); err == nil {
-			t.Fatalf("administrator root login after root off (tunnel bound to %q) allowed", bound)
-		}
+	if _, err := login("root", policystore.GrantAdmin, &admin, "root"); err == nil {
+		t.Fatal("administrator root login after root off allowed")
 	}
 	logs.waitFor(t, "certificate login refused: reason="+ReasonWrongAccount+" ")
 }

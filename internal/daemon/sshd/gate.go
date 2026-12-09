@@ -3,7 +3,6 @@ package sshd
 import (
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -59,10 +58,9 @@ func (g Gate) Port() int {
 
 // Allow implements forward.SSHGate. The returned error is a stable reason code, never peer text.
 //
-// account is the login the tunnel is bound to (StreamHeader.ssh_account, PROTOCOL.md 12.28). A bound tunnel is
-// allowed exactly while its grant lets the requester log in as that account, so taking one account away (root, or a
-// grantee's account) ends the tunnels bound to it and no other. An unbound tunnel (a client before v0.20.0) is allowed
-// while the grant lets the requester log in as any account; the caller compares Accounts with what it allowed at open.
+// account is the login the tunnel is bound to (StreamHeader.ssh_account, PROTOCOL.md 12.28), and every tunnel has
+// one. A tunnel is allowed exactly while its grant lets the requester log in as that account, so taking one account
+// away (root, or a grantee's account) ends the tunnels bound to it and no other.
 func (g Gate) Allow(now time.Time, req policystore.Requester, grantID, account string) error {
 	doc, err := g.Policy.Policy()
 	if err != nil {
@@ -71,7 +69,10 @@ func (g Gate) Allow(now time.Time, req policystore.Requester, grantID, account s
 	if !doc.SSH.Enabled {
 		return errors.New("ssh_disabled")
 	}
-	if account != "" && !policy.ValidAccount(account) {
+	if account == "" {
+		return errors.New("account_required")
+	}
+	if !policy.ValidAccount(account) {
 		return errors.New("account_invalid")
 	}
 	switch grantID {
@@ -84,45 +85,15 @@ func (g Gate) Allow(now time.Time, req policystore.Requester, grantID, account s
 	if len(accounts) == 0 {
 		return errors.New(fallback)
 	}
-	if account != "" {
-		if !slices.Contains(accounts, account) {
-			return errors.New("account_not_allowed")
-		}
-		d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: account})
-		if !d.Allowed && grantID == policystore.GrantAdmin {
-			return errors.New(fallback)
-		}
-		return decide(d, fallback)
+	if !slices.Contains(accounts, account) {
+		return errors.New("account_not_allowed")
 	}
-	// The policy names the reason: an overlay reduction wins, otherwise the grant itself is not live
-	// for this requester (revoked, expired, bound to another device, or another person's).
-	reason := fallback
-	for _, acc := range accounts {
-		d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: acc})
-		if d.Allowed {
-			return nil
-		}
-		if grantID == policystore.GrantAdmin {
-			continue
-		}
-		if strings.HasPrefix(d.Reason, "reduced:") {
-			return errors.New(d.Reason)
-		}
-		reason = d.Reason
+	d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: account})
+	if !d.Allowed && grantID == policystore.GrantAdmin {
+		// Administrators are told only that they are not let in (the old refusal), never why.
+		return errors.New(fallback)
 	}
-	return errors.New(reason)
-}
-
-// Accounts lists the accounts req may log in as under grantID now. The owner's logins are not listed (nil): an
-// owner's tunnel lasts while they are the owner. A tunnel without a bound account records this list when it opens, and
-// closes as soon as one of them is taken away (PROTOCOL.md 12.28, conservative for older clients).
-func (g Gate) Accounts(now time.Time, req policystore.Requester, grantID string) []string {
-	doc, err := g.Policy.Policy()
-	if err != nil || grantID == policystore.GrantOwner || grantID == "" {
-		return nil
-	}
-	accounts, _ := g.candidates(doc, grantID)
-	return allowedAccounts(g.Policy, now, req, grantID, accounts)
+	return decide(d, fallback)
 }
 
 // candidates are the accounts a grant names before the requester and the overlay are checked: the administrators'

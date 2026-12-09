@@ -19,21 +19,14 @@ import (
 // tunnels without a daemon (`hsulab connect ssh proxy` with no hsulabd) must send it too. The relay then answers
 // Welcome, and pings on the control stream are answered until the session ends.
 func relayHello(ctx context.Context, sess transport.Session) error {
-	_, err := relayWelcome(ctx, sess)
-	return err
-}
-
-// relayWelcome is relayHello returning the relay's Welcome. Its ssh_account says the relay passes a tunnel's
-// login account on (PROTOCOL.md 12.28); a client sends one only then.
-func relayWelcome(ctx context.Context, sess transport.Session) (*controlv1.Welcome, error) {
 	ctrl, err := sess.OpenStream(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	pathID := make([]byte, 16)
 	if _, err := rand.Read(pathID); err != nil {
 		_ = ctrl.Close()
-		return nil, err
+		return err
 	}
 	hello := &controlv1.Envelope{Body: &controlv1.Envelope_Hello{Hello: &controlv1.Hello{
 		ProtoVersion: core.ProtoVersion,
@@ -44,24 +37,24 @@ func relayWelcome(ctx context.Context, sess transport.Session) (*controlv1.Welco
 	}}}
 	if err := core.WriteFrame(ctrl, hello); err != nil {
 		_ = ctrl.Close()
-		return nil, err
+		return err
 	}
 	_ = ctrl.SetDeadline(time.Now().Add(10 * time.Second))
 	env, err := core.ReadFrame(ctrl)
 	_ = ctrl.SetDeadline(time.Time{})
 	if err != nil {
 		_ = ctrl.Close()
-		return nil, err
+		return err
 	}
 	if env.GetWelcome() == nil {
 		_ = ctrl.Close()
 		if g := env.GetGoodbye(); g != nil {
-			return nil, fmt.Errorf("relay said goodbye: %s", g.GetReason())
+			return fmt.Errorf("relay said goodbye: %s", g.GetReason())
 		}
-		return nil, errors.New("relay did not answer Hello with Welcome")
+		return errors.New("relay did not answer Hello with Welcome")
 	}
 	go answerPings(ctrl)
-	return env.GetWelcome(), nil
+	return nil
 }
 
 // answerPings replies to the relay's pings until the control stream ends. It is the only writer after Hello.

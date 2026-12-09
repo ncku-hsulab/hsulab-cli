@@ -47,16 +47,16 @@ func TestGateTunnelDecisions(t *testing.T) {
 	if got := gate.Port(); got != 22 {
 		t.Fatalf("port = %d, want 22", got)
 	}
-	if err := gate.Allow(now, req, policystore.GrantOwner, ""); err != nil {
+	if err := gate.Allow(now, req, policystore.GrantOwner, "alice"); err != nil {
 		t.Fatalf("owner tunnel refused: %v", err)
 	}
-	if err := gate.Allow(now, req, fxGrantID, ""); err != nil {
+	if err := gate.Allow(now, req, fxGrantID, "alice"); err != nil {
 		t.Fatalf("granted tunnel refused: %v", err)
 	}
-	if err := gate.Allow(now, req, fxGrantID2, ""); err == nil {
+	if err := gate.Allow(now, req, fxGrantID2, "alice"); err == nil {
 		t.Fatal("unknown grant accepted")
 	}
-	if err := gate.Allow(now, req, "", ""); err == nil {
+	if err := gate.Allow(now, req, "", "alice"); err == nil {
 		t.Fatal("tunnel without a grant accepted")
 	}
 }
@@ -121,7 +121,7 @@ func TestGateRefusalsAndOverlay(t *testing.T) {
 				c.setup(t, w)
 			}
 			gate := Gate{Policy: w.store}
-			err := gate.Allow(time.Now(), w.requester(t), c.grant, "")
+			err := gate.Allow(time.Now(), w.requester(t), c.grant, "alice")
 			if c.want == "" {
 				if err != nil {
 					t.Fatalf("refused: %v", err)
