@@ -231,7 +231,7 @@ Tool versions are pinned in `mise.toml` (Go, golangci-lint, GoReleaser).
 
 ```sh
 mise install
-mise run check            # lint, tests, generated files up to date
+mise run ci               # everything CI runs: lint, cross-OS vet, generated files, tests
 mise run sync-contracts   # refresh API contracts from sibling portal/ and website/ checkouts
 ```
 

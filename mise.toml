@@ -27,7 +27,6 @@ run = "sh tools/sync-contracts.sh"
 description = "Build a local snapshot for every platform into dist/"
 run = "goreleaser build --snapshot --clean"
 
-[tasks.check]
-description = "Everything CI checks"
-depends = ["lint", "test"]
-run = ["go run ./tools/gendocs docs/commands", "git diff --exit-code -- docs/commands internal/api"]
+[tasks.ci]
+description = "Everything CI runs (the workflow calls only this); run it before every push"
+run = "sh tools/ci.sh"

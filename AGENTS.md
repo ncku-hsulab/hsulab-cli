@@ -25,5 +25,5 @@ Read `README.md` and `docs/ARCHITECTURE.md` first. When this checkout sits besid
   commands, flags, exit codes or safety rules change, update it in the same change and use only
   commands that exist in `docs/commands/`.
 - Never print, log or commit tokens or credentials; tests use fake servers (`internal/cmdtest`).
-- Before committing run `mise run check`. Product, security, API-contract and release decisions
+- Before committing run `mise run ci`. Product, security, API-contract and release decisions
   that are not documented need the maintainers' approval first.

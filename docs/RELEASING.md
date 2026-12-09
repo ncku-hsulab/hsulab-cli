@@ -24,7 +24,7 @@ mise run sync-contracts
 ```
 
 Then give every new member-facing operation a command or an exception with a reason in
-`internal/apicoverage`, run `mise run check` and open a PR. The check log
+`internal/apicoverage`, run `mise run ci` and open a PR. The check log
 (`sudo kubectl -n monitoring logs job/<job>`) lists the changed operations.
 
 ## Cutting a release

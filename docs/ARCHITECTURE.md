@@ -137,7 +137,7 @@ the new binary, which rewrites only the scripts that are installed. The install 
 6. Map each operation the command calls in `internal/apicoverage` (`Site` or `Portal`), and
    remove any exception it replaces.
 7. Test the behavior with `internal/cmdtest` against a fake server: the requests sent, the output
-   and the exit status. Run `mise run check`, which also regenerates `docs/commands`
+   and the exit status. Run `mise run ci`, which also regenerates `docs/commands`
    (including `manifest.json`, released as `hsulab-manifest.json`).
 
 ## Contract drift
