@@ -84,9 +84,16 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if err != nil {
 		return err
 	}
+	denyOnFail := func(err error) error {
+		// Startup could not open state: refuse every certificate login before exiting (M-3).
+		if werr := sshd.WriteDenyAll(sshd.Paths{Root: h.Root}, settings.Get().MachineID); werr != nil {
+			log.Error("ssh deny-all index not written", "error", werr)
+		}
+		return err
+	}
 	store, err := policystore.Open(layout.PolicyPath(), settings.Get().MachineID, ident.KeyID(), nil, verifier)
 	if err != nil {
-		return err
+		return denyOnFail(err)
 	}
 	// The machine's own key may sign a version (a local reset-lock, PROTOCOL 12.1a). It is pinned here.
 	if err := store.PinMachineKey(ident.Ed25519Public()); err != nil {
@@ -96,7 +103,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	// one, the cache is empty and role grants fail closed.
 	dirCache, err := directory.OpenCache(layout.DirectoryStatePath(), time.Now)
 	if err != nil {
-		return err
+		return denyOnFail(err)
 	}
 	// Administrators come from the signed roster once the release pins its genesis (directory.AdminRosterGenesis);
 	// until then the directory flag applies. The verifier is the one the policy store uses.

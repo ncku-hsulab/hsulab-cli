@@ -152,3 +152,11 @@ lists the added, removed and changed operations (`tools/contractdiff`). A failed
 pushes. The Connect contract has no public URL and is synced only from a sibling checkout.
 
 To fix drift, sync from production and open a PR (see [Releasing](RELEASING.md#api-contracts)).
+
+## Conflicting revocations (L-5)
+
+If two verified key-revocation documents name the same device key and chain length but different heads, the
+conflict is recorded and the key is refused from that chain length on every head. The position is stored with
+`ConflictHead` (an empty head that matches no canonical chain), so links the key signed up to that length are refused
+on all forks. This is the restrictive choice: a fork cannot be used to keep a revoked key alive. The conflict is kept
+in the directory watermark until a later, consistent revocation is verified, and it is logged once per key.

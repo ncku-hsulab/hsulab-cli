@@ -14,6 +14,10 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
+// IndexOwnerTTL bounds how long an owner entry stays usable without a rewrite (M-3). The daemon rewrites the index on
+// every change and on each refresh, so a live index stays valid; a stale one stops answering within this window.
+const IndexOwnerTTL = 10 * time.Minute
+
 // IndexVersion is the layout of the principals index. Version 2 adds the chain root of each entry,
 // which the tunnel check compares; an older file is refused until the daemon rewrites it.
 const IndexVersion = 2
@@ -104,7 +108,9 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		req := policystore.Requester{UserID: s.UserID, RootKeyID: s.RootKeyID, Owner: true}
 		allowed := allowedAccounts(p, now, req, policystore.GrantOwner, accounts)
 		if len(allowed) > 0 {
-			idx.Entries = append(idx.Entries, IndexEntry{GrantID: policystore.GrantOwner, UserID: s.UserID, RootKeyID: s.RootKeyID, Accounts: allowed})
+			entry := IndexEntry{GrantID: policystore.GrantOwner, UserID: s.UserID, RootKeyID: s.RootKeyID, Accounts: allowed}
+			entry.ValidBefore = now.Add(IndexOwnerTTL).UTC().Format(time.RFC3339)
+			idx.Entries = append(idx.Entries, entry)
 		}
 	}
 	// Administrators: the "admin" pseudo-grant for adminsAllowed.sshAccounts, any device of their chain. The
