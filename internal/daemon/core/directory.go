@@ -154,12 +154,7 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 	}
 	snap, err := d.deps.PortalKeys.Verify(p)
 	if errors.Is(err, directory.ErrUntrustedKey) {
-		// Until the Portal keys have been fetched, a proof simply waits for them: that is not an untrusted key, so
-		// nothing is reported (the relay would log an untrusted-key warning about a new machine's first proof). Once keys are
-		// present and the proof still fails, the kid is reported as untrusted.
-		if len(d.deps.PortalKeys.Trusted()) > 0 {
-			d.reportDirectoryStatus(false, p.KID)
-		}
+		// The proof waits until the Portal origin serves its key.
 		d.setPendingProof(p)
 		d.wantPortalKeys()
 		return
@@ -168,7 +163,6 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 		d.deps.Log.Warn("directory proof refused", "error", err.Error())
 		return
 	}
-	d.reportDirectoryStatus(true, p.KID)
 	if err := d.deps.Directory.Put(snap); err != nil {
 		d.deps.Log.Warn("directory snapshot refused", "error", err.Error())
 		return
@@ -179,28 +173,4 @@ func (d *Daemon) acceptDirectoryProof(p directory.Proof) {
 	}
 	// Usernames feed the same-name SSH default, so the principals index is rebuilt (PROTOCOL.md 12.5).
 	d.recheckStreams()
-}
-
-// directoryStatus is the trust state of the directory signing kid last reported to the relay.
-type directoryStatus struct {
-	known   bool
-	trusted bool
-	kid     string
-}
-
-// reportDirectoryStatus sends DirectoryStatus{trusted, kid} to the relay when the state changes. An untrusted kid
-// makes the relay and Connect report that the machine does not trust the key (portal_key_untrusted): the key is not in
-// the set the Portal origin served last.
-func (d *Daemon) reportDirectoryStatus(trusted bool, kid string) {
-	d.mu.Lock()
-	changed := !d.dirStatus.known || d.dirStatus.trusted != trusted || d.dirStatus.kid != kid
-	if changed {
-		d.dirStatus = directoryStatus{known: true, trusted: trusted, kid: kid}
-	}
-	send := d.sessionSend
-	d.mu.Unlock()
-	if !changed || send == nil {
-		return
-	}
-	d.sendReport(send, &controlv1.DirectoryStatus{Trusted: trusted, Kid: kid})
 }

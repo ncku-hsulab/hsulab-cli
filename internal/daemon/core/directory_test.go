@@ -213,7 +213,7 @@ func TestProofBeforeKeysIsDeferredWithoutAnUntrustedWarning(t *testing.T) {
 	send(&controlv1.Envelope{Body: &controlv1.Envelope_DirectoryProof{DirectoryProof: &controlv1.DirectoryProof{
 		Body: body, Signature: ed25519.Sign(portalPriv, body), Kid: kid,
 	}}})
-	// Nothing untrusted may be reported while no key is known.
+	// The daemon reports nothing about the proof (DirectoryStatus is gone, PROTOCOL.md 12.22).
 	quiet := time.Now().Add(300 * time.Millisecond)
 	for time.Now().Before(quiet) {
 		_ = relay.SetReadDeadline(quiet)
@@ -221,8 +221,8 @@ func TestProofBeforeKeysIsDeferredWithoutAnUntrustedWarning(t *testing.T) {
 		if err != nil {
 			break
 		}
-		if st := env.GetDirectoryStatus(); st != nil && !st.Trusted {
-			t.Fatalf("an untrusted-key status was reported before any key was known: kid %q", st.Kid)
+		if env.GetDirectoryStatus() != nil {
+			t.Fatal("the daemon sent a DirectoryStatus frame")
 		}
 	}
 	// The next proof request (the daemon asks again every 30 s while it has no fresh snapshot) finds the origin

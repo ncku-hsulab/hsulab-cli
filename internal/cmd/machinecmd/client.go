@@ -32,15 +32,15 @@ func apiError(status int, body []byte) error {
 	if code == "" {
 		code = fmt.Sprintf("http_%d", status)
 	}
-	msg := problem.Detail
-	if msg == "" {
-		msg = problem.Title
+	text := problem.Detail
+	if text == "" {
+		text = problem.Title
 	}
-	if msg == "" {
-		msg = problem.Message
+	if text == "" {
+		text = problem.Message
 	}
-	if msg == "" {
-		msg = http.StatusText(status)
+	if text == "" {
+		text = http.StatusText(status)
 	}
 	exit := clierr.ExitError
 	switch status {
@@ -55,9 +55,10 @@ func apiError(status int, body []byte) error {
 	case http.StatusUnprocessableEntity:
 		exit = clierr.ExitInvalid
 	case http.StatusTooManyRequests:
-		exit = clierr.ExitRateLimited
+		// Enrollment codes allow a few lookups and creations a minute (PROTOCOL.md 12.21 F10): one short line.
+		exit, text = clierr.ExitRateLimited, msg.T("too_many_tries")
 	}
-	return &clierr.Error{Exit: exit, Code: code, Message: msg}
+	return &clierr.Error{Exit: exit, Code: code, Message: text}
 }
 
 // deviceKey is the CLI device key (internal/devicekey), shared with sign-in.

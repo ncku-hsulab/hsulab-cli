@@ -8,9 +8,9 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
-// A reduction denies at once, replays cannot re-add an older one, and only a signed version issued
-// after it clears it.
-func TestReductionOverlayIsMonotonicAndClearedBySignedVersion(t *testing.T) {
+// A reduction denies at once and survives a restart; a signed version does not clear it by its issuedAt. The overlay
+// follows the relay: ReplaceReductions makes it the relay's set in force, ClearReductions lifts it (PROTOCOL.md 12.20).
+func TestReductionOverlayFollowsTheRelay(t *testing.T) {
 	now := time.Now().UTC()
 	owner := newSigner(t)
 	path := filepath.Join(t.TempDir(), "p.json")
@@ -31,43 +31,57 @@ func TestReductionOverlayIsMonotonicAndClearedBySignedVersion(t *testing.T) {
 		t.Fatalf("baseline refused: %s", d.Reason)
 	}
 
-	serverTime := now
-	seq, err := st.ApplyReductions([]Reduction{{Seq: 1, Kind: "remove_service", Target: "db", ServerTime: serverTime}})
+	reduction := Reduction{Seq: 1, Kind: "remove_service", Target: "db", ServerTime: now}
+	seq, err := st.ApplyReductions([]Reduction{reduction})
 	if err != nil || seq != 1 {
 		t.Fatalf("apply: seq=%d err=%v", seq, err)
 	}
 	if d := st.Authorize(now, who, KindForward, forward); d.Allowed || d.Reason != "reduced:remove_service" {
 		t.Fatalf("reduced service allowed: %+v", d)
 	}
-	// Replaying seq 1 (or an older one) changes nothing, and the overlay survives a restart.
-	if _, err := st.ApplyReductions([]Reduction{{Seq: 1, Kind: "remove_service", Target: "other", ServerTime: serverTime}}); err != nil {
+	// Replaying seq 1 changes nothing, and the overlay survives a restart.
+	if _, err := st.ApplyReductions([]Reduction{{Seq: 1, Kind: "remove_service", Target: "other", ServerTime: now}}); err != nil {
 		t.Fatal(err)
 	}
 	reopened := openStore(t, path, nil)
 	if d := reopened.Authorize(now, who, KindForward, forward); d.Allowed {
 		t.Fatal("overlay lost on restart")
 	}
-
-	// A version issued before the reduction does not clear it.
-	doc3 := baseDoc(owner, 3, headOf(t, owner.envelope(t, doc2)), now.Add(-time.Minute))
+	// A version dated after the reduction does not clear it by itself: only the relay's word does.
+	doc3 := baseDoc(owner, 3, headOf(t, owner.envelope(t, doc2)), now.Add(time.Minute))
 	doc3.Grants = []policy.Grant{grant}
-	if _, err := reopened.Accept(owner.envelope(t, doc3), now); err != nil {
+	if _, err := reopened.Accept(owner.envelope(t, doc3), now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if d := reopened.Authorize(now, who, KindForward, forward); d.Allowed {
-		t.Fatal("version signed before the reduction cleared it")
+		t.Fatal("a version's issuedAt cleared the reduction")
 	}
-	// A version issued after it clears it.
-	doc4 := baseDoc(owner, 4, headOf(t, owner.envelope(t, doc3)), now.Add(time.Minute))
-	doc4.Grants = []policy.Grant{grant}
-	if _, err := reopened.Accept(owner.envelope(t, doc4), now.Add(time.Minute)); err != nil {
+	// The relay's catch-up still lists it: it stays.
+	if err := reopened.ReplaceReductions([]Reduction{reduction}); err != nil {
+		t.Fatal(err)
+	}
+	if d := reopened.Authorize(now, who, KindForward, forward); d.Allowed {
+		t.Fatal("a reduction in force was lifted")
+	}
+	// Connect cleared it: the next catch-up no longer lists it.
+	if err := reopened.ReplaceReductions(nil); err != nil {
 		t.Fatal(err)
 	}
 	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {
-		t.Fatalf("later signed version did not clear the reduction: %s", d.Reason)
+		t.Fatalf("cleared reduction still in force: %s", d.Reason)
 	}
-	// Old sequence numbers stay dead after clearing.
-	if _, err := reopened.ApplyReductions([]Reduction{{Seq: 1, Kind: "remove_service", Target: "db", ServerTime: serverTime}}); err != nil {
+	// A live version clears everything held.
+	if _, err := reopened.ApplyReductions([]Reduction{{Seq: 2, Kind: "remove_service", Target: "db", ServerTime: now}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.ClearReductions(); err != nil {
+		t.Fatal(err)
+	}
+	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {
+		t.Fatalf("ClearReductions kept a reduction: %s", d.Reason)
+	}
+	// Old sequence numbers stay dead.
+	if _, err := reopened.ApplyReductions([]Reduction{reduction}); err != nil {
 		t.Fatal(err)
 	}
 	if d := reopened.Authorize(now, who, KindForward, forward); !d.Allowed {

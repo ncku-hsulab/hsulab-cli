@@ -71,6 +71,7 @@ var msg = i18n.Register("machinecmd", i18n.Catalog{
 	"daemon_not_running":              {En: "hsulabd isn't running on this computer: %s", Zh: "hsulabd 沒有在這台電腦上執行: %s"},
 	"daemon_not_running_hint":         {En: "Install and enroll with: hsulab machine add --code", Zh: "請用 hsulab machine add --code 安裝並加入"},
 	"daemon_not_running_hint_windows": {En: "Open PowerShell with “Run as administrator” and run: hsulab machine add --code", Zh: "用「以系統管理員身分執行」開啟 PowerShell，再執行：hsulab machine add --code"},
+	"too_many_tries":                  {En: "Too many tries. Wait a minute and try again", Zh: "嘗試次數太多，請等一分鐘再試"},
 	"code_open_link":                  {En: "Open this link on a signed-in computer, or scan the QR code:\n%s\nDevice code: %s\n", Zh: "請在已登入的電腦打開這個連結，或掃描 QR code：\n%s\n裝置代碼: %s\n"},
 	"code_machine_words":              {En: "Machine key: %s\nMachine words: %s\nCompare these six words with the approval page before approving.\n", Zh: "機器金鑰: %s\n機器六個字: %s\n核准前請先與核准頁面的六個字核對。\n"},
 	"signer_words":                    {En: "Signing chain words: %s\n", Zh: "簽署鏈的六個字: %s\n"},

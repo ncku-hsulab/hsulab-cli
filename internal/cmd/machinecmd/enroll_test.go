@@ -63,7 +63,7 @@ func (f *fakeConnect) handler(t *testing.T) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"id":"` + testEnrollmentID + `","name":"` + req.Name + `","kind":"PERSONAL","status":"PENDING",` +
-			`"deviceCode":"DEV-CODE-123","verificationUrl":"https://portal.hsulab.net/connect/approve","userCode":"DEV-CODE-123","verificationUri":"https://portal.hsulab.net/connect/approve","pollSecret":"poll-secret-test","machineId":"` + testMachineID + `",` +
+			`"deviceCode":"DEV-CODE-123","verificationUrl":"https://portal.hsulab.net/connect/approve","userCode":"ABCDE-FGHJK","verificationUri":"https://portal.hsulab.net/connect/approve","pollSecret":"poll-secret-test","machineId":"` + testMachineID + `",` +
 			`"expiresAt":"2030-01-01T00:00:00Z"}`))
 	})
 	mux.HandleFunc("POST /api/v1/enrollments/{id}/approve", func(w http.ResponseWriter, r *http.Request) {
@@ -356,7 +356,7 @@ func TestEnrollDeviceShowsCodeAndReportsPendingGenesis(t *testing.T) {
 	if !strings.Contains(cliErr.Error(), "核准") {
 		t.Fatalf("error = %v", cliErr)
 	}
-	if len(shown) != 2 || shown[1] != "DEV-CODE-123" {
+	if len(shown) != 2 || shown[1] != "ABCDE-FGHJK" {
 		t.Fatalf("shown = %v", shown)
 	}
 	fc.mu.Lock()

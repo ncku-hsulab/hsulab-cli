@@ -2045,13 +2045,10 @@ type EnrollmentApproval struct {
 	Mine bool `json:"mine"`
 
 	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
-	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
-	Name             string     `json:"name"`
-
-	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
-	NeedsPortalKeyRepin  *bool    `json:"needsPortalKeyRepin,omitempty"`
-	NetworkRxBytesPerSec *float32 `json:"networkRxBytesPerSec"`
-	NetworkTxBytesPerSec *float32 `json:"networkTxBytesPerSec"`
+	MyGrantExpiresAt     *time.Time `json:"myGrantExpiresAt"`
+	Name                 string     `json:"name"`
+	NetworkRxBytesPerSec *float32   `json:"networkRxBytesPerSec"`
+	NetworkTxBytesPerSec *float32   `json:"networkTxBytesPerSec"`
 
 	// NoiseKey base64url X25519 static key of the machine.
 	NoiseKey *string `json:"noiseKey"`
@@ -2294,11 +2291,8 @@ type Machine struct {
 	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
 	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
 	Name             string     `json:"name"`
-
-	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
-	NeedsPortalKeyRepin *bool   `json:"needsPortalKeyRepin,omitempty"`
-	Online              bool    `json:"online"`
-	Os                  *string `json:"os"`
+	Online           bool       `json:"online"`
+	Os               *string    `json:"os"`
 
 	// OwnerName Full views only. The owner's display name.
 	OwnerName *string `json:"ownerName,omitempty"`
@@ -2387,13 +2381,10 @@ type MachineByName struct {
 	Mine bool `json:"mine"`
 
 	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
-	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
-	Name             string     `json:"name"`
-
-	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
-	NeedsPortalKeyRepin  *bool    `json:"needsPortalKeyRepin,omitempty"`
-	NetworkRxBytesPerSec *float32 `json:"networkRxBytesPerSec"`
-	NetworkTxBytesPerSec *float32 `json:"networkTxBytesPerSec"`
+	MyGrantExpiresAt     *time.Time `json:"myGrantExpiresAt"`
+	Name                 string     `json:"name"`
+	NetworkRxBytesPerSec *float32   `json:"networkRxBytesPerSec"`
+	NetworkTxBytesPerSec *float32   `json:"networkTxBytesPerSec"`
 
 	// NoiseKey base64url X25519 static key of the machine.
 	NoiseKey *string `json:"noiseKey"`
@@ -2530,13 +2521,10 @@ type MachineDetail struct {
 	Mine bool `json:"mine"`
 
 	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
-	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
-	Name             string     `json:"name"`
-
-	// NeedsPortalKeyRepin Full views only. True when the daemon's latest directory_status report does not trust the Portal directory signing kid (an emergency rotation broke the endorsement chain). The signer then re-pins with POST /machines/{id}/portal-key-pins. False when the daemon trusts the kid or has not reported yet.
-	NeedsPortalKeyRepin  *bool    `json:"needsPortalKeyRepin,omitempty"`
-	NetworkRxBytesPerSec *float32 `json:"networkRxBytesPerSec"`
-	NetworkTxBytesPerSec *float32 `json:"networkTxBytesPerSec"`
+	MyGrantExpiresAt     *time.Time `json:"myGrantExpiresAt"`
+	Name                 string     `json:"name"`
+	NetworkRxBytesPerSec *float32   `json:"networkRxBytesPerSec"`
+	NetworkTxBytesPerSec *float32   `json:"networkTxBytesPerSec"`
 
 	// NoiseKey base64url X25519 static key of the machine.
 	NoiseKey *string `json:"noiseKey"`
@@ -2793,13 +2781,6 @@ type PolicyHistoryItem struct {
 // PolicyHistoryItemSource local_reset: the version is signed by the machine's own key (chain reset-lock, I4 follow-ups).
 type PolicyHistoryItemSource string
 
-// PortalKeyPinAccepted defines model for PortalKeyPinAccepted.
-type PortalKeyPinAccepted struct {
-	IssuedAt time.Time `json:"issuedAt"`
-	Kids     []string  `json:"kids"`
-	Online   bool      `json:"online"`
-}
-
 // Problem RFC 9457 problem details with a stable `code`.
 type Problem struct {
 	// Code Stable machine-readable code, for example `policy_rollback`, `signer_not_in_previous_set`, `removal_replayed`. The full list is the code table in pkg/policy/errors.go and the handlers.
@@ -3020,8 +3001,8 @@ type SshCertificate struct {
 // SshCertificateRequest defines model for SshCertificateRequest.
 type SshCertificateRequest struct {
 	// DeviceKeyId A device key or a terminal key (`TerminalKeyRegistered.id`).
-	DeviceKeyId *openapi_types.UUID `json:"deviceKeyId,omitempty"`
-	MachineId   openapi_types.UUID  `json:"machineId"`
+	DeviceKeyId openapi_types.UUID `json:"deviceKeyId"`
+	MachineId   openapi_types.UUID `json:"machineId"`
 
 	// PublicKey OpenSSH public key line (ed25519 or ecdsa-sha2-nistp256).
 	PublicKey string `json:"publicKey"`
@@ -3353,9 +3334,6 @@ type PostMachineLinkJSONRequestBody = Envelope
 
 // UploadMachinePolicyJSONRequestBody defines body for UploadMachinePolicy for application/json ContentType.
 type UploadMachinePolicyJSONRequestBody = Envelope
-
-// PostPortalKeyPinJSONRequestBody defines body for PostPortalKeyPin for application/json ContentType.
-type PostPortalKeyPinJSONRequestBody = Envelope
 
 // CreateReductionJSONRequestBody defines body for CreateReduction for application/json ContentType.
 type CreateReductionJSONRequestBody CreateReductionJSONBody
@@ -4003,8 +3981,9 @@ type ClientInterface interface {
 	//   `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 	//   an administrator, or a `joinSecret` of a LAB join token.
 	// - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-	//   `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-	//   in total. The enrollment lives 10 minutes.
+	//   `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+	//   `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+	//   the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4018,8 +3997,9 @@ type ClientInterface interface {
 	//   `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 	//   an administrator, or a `joinSecret` of a LAB join token.
 	// - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-	//   `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-	//   in total. The enrollment lives 10 minutes.
+	//   `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+	//   `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+	//   the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4032,6 +4012,7 @@ type ClientInterface interface {
 	// chains, a join token: its own signers), each with its name and chain root, the chain
 	// fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 	// kind needs an administrator approver. The approval re-verifies everything.
+	// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
 	//
 	// Corresponds with GET /enrollments/by-code/{userCode} (the `PreviewEnrollment` operationId).
 	PreviewEnrollment(ctx context.Context, userCode string, params *PreviewEnrollmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4420,30 +4401,6 @@ type ClientInterface interface {
 	// Corresponds with GET /machines/{id}/policy/history (the `GetMachinePolicyHistory` operationId).
 	GetMachinePolicyHistory(ctx context.Context, id Id, params *GetMachinePolicyHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostPortalKeyPinWithBody Pin the Portal stream keys a machine accepts. Owner or administrator.
-	//
-	// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-	// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-	// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-	// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-	PostPortalKeyPinWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// PostPortalKeyPin Pin the Portal stream keys a machine accepts. Owner or administrator.
-	//
-	// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-	// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-	// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-	// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-	PostPortalKeyPin(ctx context.Context, id Id, body PostPortalKeyPinJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// CreateReductionWithBody Reduce access on a machine. No signature needed. Owner, signer, or administrator of a lab machine. Audited.
 	//
 	// A reduction only takes access away. It is kept as an overlay on the daemon until a policy
@@ -4730,8 +4687,10 @@ type ClientInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4742,8 +4701,10 @@ type ClientInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5143,8 +5104,9 @@ func (c *Client) GetPendingDeviceLink(ctx context.Context, code string, reqEdito
 //     `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 //     an administrator, or a `joinSecret` of a LAB join token.
 //   - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-//     `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-//     in total. The enrollment lives 10 minutes.
+//     `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+//     `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+//     the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5168,8 +5130,9 @@ func (c *Client) CreateEnrollmentWithBody(ctx context.Context, contentType strin
 //     `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 //     an administrator, or a `joinSecret` of a LAB join token.
 //   - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-//     `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-//     in total. The enrollment lives 10 minutes.
+//     `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+//     `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+//     the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5192,6 +5155,7 @@ func (c *Client) CreateEnrollment(ctx context.Context, body CreateEnrollmentJSON
 // chains, a join token: its own signers), each with its name and chain root, the chain
 // fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 // kind needs an administrator approver. The approval re-verifies everything.
+// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
 //
 // Corresponds with GET /enrollments/by-code/{userCode} (the `PreviewEnrollment` operationId).
 func (c *Client) PreviewEnrollment(ctx context.Context, userCode string, params *PreviewEnrollmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6030,50 +5994,6 @@ func (c *Client) GetMachinePolicyHistory(ctx context.Context, id Id, params *Get
 	return c.Client.Do(req)
 }
 
-// PostPortalKeyPinWithBody Pin the Portal stream keys a machine accepts. Owner or administrator.
-//
-// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-func (c *Client) PostPortalKeyPinWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostPortalKeyPinRequestWithBody(c.Server, id, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// PostPortalKeyPin Pin the Portal stream keys a machine accepts. Owner or administrator.
-//
-// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-func (c *Client) PostPortalKeyPin(ctx context.Context, id Id, body PostPortalKeyPinJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostPortalKeyPinRequest(c.Server, id, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
 // CreateReductionWithBody Reduce access on a machine. No signature needed. Owner, signer, or administrator of a lab machine. Audited.
 //
 // A reduction only takes access away. It is kept as an overlay on the daemon until a policy
@@ -6670,8 +6590,10 @@ func (c *Client) GetSshCaPublicKey(ctx context.Context, reqEditors ...RequestEdi
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6692,8 +6614,10 @@ func (c *Client) CreateSshCertificateWithBody(ctx context.Context, contentType s
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8774,53 +8698,6 @@ func NewGetMachinePolicyHistoryRequest(server string, id Id, params *GetMachineP
 	return req, nil
 }
 
-// NewPostPortalKeyPinRequest calls the generic PostPortalKeyPin builder with application/json body
-func NewPostPortalKeyPinRequest(server string, id Id, body PostPortalKeyPinJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := runtime.JSONMarshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewPostPortalKeyPinRequestWithBody(server, id, "application/json", bodyReader)
-}
-
-// NewPostPortalKeyPinRequestWithBody constructs an http.Request for the PostPortalKeyPin method, with any body, and a specified content type
-func NewPostPortalKeyPinRequestWithBody(server string, id Id, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/machines/" + pathParam0 + "/portal-key-pins"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewCreateReductionRequest calls the generic CreateReduction builder with application/json body
 func NewCreateReductionRequest(server string, id Id, body CreateReductionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -10026,8 +9903,9 @@ type ClientWithResponsesInterface interface {
 	//   `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 	//   an administrator, or a `joinSecret` of a LAB join token.
 	// - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-	//   `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-	//   in total. The enrollment lives 10 minutes.
+	//   `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+	//   `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+	//   the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10041,8 +9919,9 @@ type ClientWithResponsesInterface interface {
 	//   `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 	//   an administrator, or a `joinSecret` of a LAB join token.
 	// - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-	//   `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-	//   in total. The enrollment lives 10 minutes.
+	//   `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+	//   `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+	//   the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10055,6 +9934,7 @@ type ClientWithResponsesInterface interface {
 	// chains, a join token: its own signers), each with its name and chain root, the chain
 	// fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 	// kind needs an administrator approver. The approval re-verifies everything.
+	// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10489,30 +10369,6 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /machines/{id}/policy/history (the `GetMachinePolicyHistory` operationId).
 	GetMachinePolicyHistoryWithResponse(ctx context.Context, id Id, params *GetMachinePolicyHistoryParams, reqEditors ...RequestEditorFn) (*GetMachinePolicyHistoryResponse, error)
 
-	// PostPortalKeyPinWithBodyWithResponse Pin the Portal stream keys a machine accepts. Owner or administrator.
-	//
-	// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-	// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-	// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-	// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-	PostPortalKeyPinWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostPortalKeyPinResponse, error)
-
-	// PostPortalKeyPinWithResponse Pin the Portal stream keys a machine accepts. Owner or administrator.
-	//
-	// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-	// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-	// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-	// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-	PostPortalKeyPinWithResponse(ctx context.Context, id Id, body PostPortalKeyPinJSONRequestBody, reqEditors ...RequestEditorFn) (*PostPortalKeyPinResponse, error)
-
 	// CreateReductionWithBodyWithResponse Reduce access on a machine. No signature needed. Owner, signer, or administrator of a lab machine. Audited.
 	//
 	// A reduction only takes access away. It is kept as an overlay on the daemon until a policy
@@ -10821,8 +10677,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10833,8 +10691,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and the caller's
 	// grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-	// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-	// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+	// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+	// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+	// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+	// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11870,6 +11730,11 @@ func (r CreateEnrollmentResponse) ContentType() string {
 	return ""
 }
 
+// PreviewEnrollmentResponse429Headers the declared response headers of an HTTP 429 response for PreviewEnrollment
+type PreviewEnrollmentResponse429Headers struct {
+	RetryAfter int
+}
+
 type PreviewEnrollmentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11911,8 +11776,12 @@ type PreviewEnrollmentResponse struct {
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *Unprocessable
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *PreviewEnrollmentResponse429Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -11969,6 +11838,11 @@ func (r PreviewEnrollmentResponse) GetApplicationproblemJSON404() *NotFound {
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
 func (r PreviewEnrollmentResponse) GetApplicationproblemJSON422() *Unprocessable {
 	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r PreviewEnrollmentResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -14495,96 +14369,6 @@ func (r GetMachinePolicyHistoryResponse) ContentType() string {
 	return ""
 }
 
-type PostPortalKeyPinResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON202 the response for an HTTP 202 `application/json` response
-	JSON202 *PortalKeyPinAccepted
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *BadRequest
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Unauthorized
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Forbidden
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *NotFound
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Conflict
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Unprocessable
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Error
-}
-
-// GetJSON202 returns the response for an HTTP 202 `application/json` response
-func (r PostPortalKeyPinResponse) GetJSON202() *PortalKeyPinAccepted {
-	return r.JSON202
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r PostPortalKeyPinResponse) GetApplicationproblemJSON400() *BadRequest {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r PostPortalKeyPinResponse) GetApplicationproblemJSON401() *Unauthorized {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r PostPortalKeyPinResponse) GetApplicationproblemJSON403() *Forbidden {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r PostPortalKeyPinResponse) GetApplicationproblemJSON404() *NotFound {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r PostPortalKeyPinResponse) GetApplicationproblemJSON409() *Conflict {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r PostPortalKeyPinResponse) GetApplicationproblemJSON422() *Unprocessable {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r PostPortalKeyPinResponse) GetApplicationproblemJSONDefault() *Error {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r PostPortalKeyPinResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r PostPortalKeyPinResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r PostPortalKeyPinResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r PostPortalKeyPinResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type CreateReductionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -15452,6 +15236,11 @@ func (r CancelAccessRequestResponse) ContentType() string {
 	return ""
 }
 
+// DenyAccessRequestResponse429Headers the declared response headers of an HTTP 429 response for DenyAccessRequest
+type DenyAccessRequestResponse429Headers struct {
+	RetryAfter int
+}
+
 type DenyAccessRequestResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -15467,8 +15256,14 @@ type DenyAccessRequestResponse struct {
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Error
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *DenyAccessRequestResponse429Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -15499,6 +15294,16 @@ func (r DenyAccessRequestResponse) GetApplicationproblemJSON404() *NotFound {
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
 func (r DenyAccessRequestResponse) GetApplicationproblemJSON409() *Conflict {
 	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r DenyAccessRequestResponse) GetApplicationproblemJSON413() *Error {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r DenyAccessRequestResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -16754,8 +16559,9 @@ func (c *ClientWithResponses) GetPendingDeviceLinkWithResponse(ctx context.Conte
 //     `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 //     an administrator, or a `joinSecret` of a LAB join token.
 //   - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-//     `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-//     in total. The enrollment lives 10 minutes.
+//     `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+//     `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+//     the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -16775,8 +16581,9 @@ func (c *ClientWithResponses) CreateEnrollmentWithBodyWithResponse(ctx context.C
 //     `machineId`. The CLI builds the genesis document for that ID before approval. LAB kind needs
 //     an administrator, or a `joinSecret` of a LAB join token.
 //   - Without a token (method A, the device code on the machine): needs `noiseKey`. Returns
-//     `userCode`, `verificationUri` and `pollSecret`. Limits: 10 per minute per IP and 100 per hour
-//     in total. The enrollment lives 10 minutes.
+//     `userCode` (10 characters shown as `XXXXX-XXXXX`, about 49.5 bits), `verificationUri` and
+//     `pollSecret`. Limits: 10 per minute per IP and 60 per hour per IPv4 /24 or IPv6 /48, checked before
+//     the body (at most 16 KiB) is read. The enrollment lives 10 minutes.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -16795,6 +16602,7 @@ func (c *ClientWithResponses) CreateEnrollmentWithResponse(ctx context.Context, 
 // chains, a join token: its own signers), each with its name and chain root, the chain
 // fingerprint and its six words, and an unsigned genesis draft (`payload`, `challenge`). A LAB
 // kind needs an administrator approver. The approval re-verifies everything.
+// At most 10 lookups per minute per user (429). Separators and case in the code are ignored.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -17499,42 +17307,6 @@ func (c *ClientWithResponses) GetMachinePolicyHistoryWithResponse(ctx context.Co
 	return ParseGetMachinePolicyHistoryResponse(rsp)
 }
 
-// PostPortalKeyPinWithBodyWithResponse Pin the Portal stream keys a machine accepts. Owner or administrator.
-//
-// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-func (c *ClientWithResponses) PostPortalKeyPinWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostPortalKeyPinResponse, error) {
-	rsp, err := c.PostPortalKeyPinWithBody(ctx, id, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePostPortalKeyPinResponse(rsp)
-}
-
-// PostPortalKeyPinWithResponse Pin the Portal stream keys a machine accepts. Owner or administrator.
-//
-// The body is a signed `hsulab.portal-key-pin/1` envelope whose payload is
-// `{type, kids: ["sha256:<hex>", ...] (1 to 16 unique), issuedAt}`. It is verified against the machine's
-// current signers and stored as the newest pin. An `issuedAt` older than the stored pin is a rollback
-// (409 `portal_key_pin_rollback`). Connect never produces the signature.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /machines/{id}/portal-key-pins (the `PostPortalKeyPin` operationId).
-func (c *ClientWithResponses) PostPortalKeyPinWithResponse(ctx context.Context, id Id, body PostPortalKeyPinJSONRequestBody, reqEditors ...RequestEditorFn) (*PostPortalKeyPinResponse, error) {
-	rsp, err := c.PostPortalKeyPin(ctx, id, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParsePostPortalKeyPinResponse(rsp)
-}
-
 // CreateReductionWithBodyWithResponse Reduce access on a machine. No signature needed. Owner, signer, or administrator of a lab machine. Audited.
 //
 // A reduction only takes access away. It is kept as an overlay on the daemon until a policy
@@ -18029,8 +17801,10 @@ func (c *ClientWithResponses) GetSshCaPublicKeyWithResponse(ctx context.Context,
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18047,8 +17821,10 @@ func (c *ClientWithResponses) CreateSshCertificateWithBodyWithResponse(ctx conte
 //
 // Principals are the local accounts allowed by the machine's signed policy and the caller's
 // grant. The key ID is `userId:grantId:deviceKeyId`. The server refuses when the machine has
-// Portal-certificate login disabled. `deviceKeyId` is the row ID of an active device key of the caller, or of
-// a live terminal key of the caller for this machine (PROTOCOL.md 12.8).
+// Portal-certificate login disabled. `deviceKeyId` is required: the row ID of an active CLI or Passkey
+// device key of the caller, or of a live terminal key of the caller for this machine (PROTOCOL.md 12.8). The
+// certificate is bound to that key: hsulabd accepts it only through a tunnel that key opened (12.22). Without
+// it the answer is 422 `device_key_required`; a MACHINE key gets 403 `machine_key_no_ssh`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18942,6 +18718,13 @@ func ParsePreviewEnrollmentResponse(rsp *http.Response) (*PreviewEnrollmentRespo
 		}
 		response.ApplicationproblemJSON422 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -18949,6 +18732,19 @@ func ParsePreviewEnrollmentResponse(rsp *http.Response) (*PreviewEnrollmentRespo
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers PreviewEnrollmentResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil
@@ -20942,81 +20738,6 @@ func ParseGetMachinePolicyHistoryResponse(rsp *http.Response) (*GetMachinePolicy
 	return response, nil
 }
 
-// ParsePostPortalKeyPinResponse parses an HTTP response from a PostPortalKeyPinWithResponse call
-func ParsePostPortalKeyPinResponse(rsp *http.Response) (*PostPortalKeyPinResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &PostPortalKeyPinResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
-		var dest PortalKeyPinAccepted
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON202 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest BadRequest
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFound
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Conflict
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Unprocessable
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Error
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseCreateReductionResponse parses an HTTP response from a CreateReductionWithResponse call
 func ParseCreateReductionResponse(rsp *http.Response) (*CreateReductionResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -21769,6 +21490,20 @@ func ParseDenyAccessRequestResponse(rsp *http.Response) (*DenyAccessRequestRespo
 		}
 		response.ApplicationproblemJSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -21776,6 +21511,19 @@ func ParseDenyAccessRequestResponse(rsp *http.Response) (*DenyAccessRequestRespo
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers DenyAccessRequestResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil

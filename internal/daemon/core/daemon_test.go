@@ -130,7 +130,7 @@ func TestControlLoopHelloAckCommandPing(t *testing.T) {
 	plain := func() *controlv1.Envelope {
 		t.Helper()
 		for {
-			if env := recv(); env.GetHello() == nil && env.GetMetrics() == nil && env.GetInventory() == nil && env.GetSshdStatus() == nil && env.GetDirectoryStatus() == nil {
+			if env := recv(); env.GetHello() == nil && env.GetMetrics() == nil && env.GetInventory() == nil && env.GetSshdStatus() == nil {
 				return env
 			}
 		}

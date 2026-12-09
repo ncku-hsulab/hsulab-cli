@@ -28,7 +28,7 @@ func TestEveryReportKindHasItsFrame(t *testing.T) {
 	for _, msg := range []proto.Message{
 		&controlv1.Hello{}, &controlv1.Inventory{}, &controlv1.Metrics{}, &controlv1.RouteState{}, &controlv1.CommandResult{},
 		&controlv1.PolicyResult{}, &controlv1.LocalAccounts{}, &controlv1.AccountRemovalResult{}, &controlv1.AccountCreateResult{},
-		&controlv1.DirectoryStatus{}, &controlv1.SshdStatus{},
+		&controlv1.SshdStatus{},
 	} {
 		if reportEnvelope(msg) == nil {
 			t.Errorf("%T has no report frame", msg)

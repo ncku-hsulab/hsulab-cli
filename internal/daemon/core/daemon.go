@@ -150,8 +150,10 @@ type Daemon struct {
 	// directoryWatch to fetch them again.
 	keysFetchedAt time.Time
 	keysWanted    chan struct{}
-	// dirStatus is the last DirectoryStatus sent to the relay; it is sent again only when it changes (under mu).
-	dirStatus directoryStatus
+	// catchingUp is true from Welcome until the relay's catch-up ends (MachineSettings); caughtReductions collects
+	// the reductions it replays meanwhile. Only the session's read loop uses them.
+	catchingUp       bool
+	caughtReductions []policystore.Reduction
 	// sessionSend sends on the current relay session's control stream; nil while disconnected.
 	sessionSend func(*controlv1.Envelope)
 }
@@ -322,17 +324,9 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	out := make(chan *controlv1.Envelope, 64)
 	writeErr := make(chan error, 1)
 	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case env := <-out:
-				if err := WriteFrame(ctrl, env); err != nil {
-					writeErr <- err
-					cancel()
-					return
-				}
-			}
+		if err := writeControl(ctx, ctrl, out); err != nil {
+			writeErr <- err
+			cancel()
 		}
 	}()
 	send := func(env *controlv1.Envelope) {
@@ -377,6 +371,8 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	if err := policy.CheckClockSkew(d.deps.Now(), welcome.RelayTime.AsTime()); err != nil {
 		return ErrClockSkew
 	}
+	// The relay's catch-up follows Welcome; it ends with MachineSettings. Only the read loop below touches these.
+	d.catchingUp, d.caughtReductions = true, nil
 	d.setStatus(func(s *Status) { s.Connected, s.Transport, s.Problem = true, string(sess.Kind()), "" })
 	d.setSessionSend(send)
 	defer d.setSessionSend(nil)
@@ -559,6 +555,13 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 				Version: version, Ok: false, ErrorCode: code,
 			})
 		} else {
+			// A version the relay delivers live was accepted by Connect after every reduction held, which Connect
+			// therefore cleared (acceptance order, PROTOCOL.md 12.20). During the catch-up the replayed set decides.
+			if !d.catchingUp {
+				if err := d.deps.Policy.ClearReductions(); err != nil {
+					d.deps.Log.Warn("reductions not cleared", "error", err.Error())
+				}
+			}
 			version, _ := d.deps.Policy.Version()
 			d.deps.Log.Info("policy accepted", "version", version)
 			d.recheckStreams() // Hook: open streams are checked against the new policy.
@@ -595,12 +598,17 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 		}
 	case *controlv1.Envelope_Reduction:
 		// Owner reductions (PROTOCOL 12.1 U1-U4) join the overlay the policy store enforces, so a
-		// reduced SSH or Portal-certificate login closes at once. Replayed on every Welcome.
-		items := []policystore.Reduction{{
+		// reduced SSH or Portal-certificate login closes at once. The relay replays the ones in force after every
+		// Welcome; that set replaces the overlay when the catch-up ends (MachineSettings).
+		r := policystore.Reduction{
 			Seq: b.Reduction.GetSeq(), Kind: b.Reduction.GetKind(), Target: b.Reduction.GetTarget(),
 			ServerTime: b.Reduction.GetServerTime().AsTime(),
-		}}
-		if _, err := d.deps.Policy.ApplyReductions(items); err != nil {
+		}
+		if d.catchingUp {
+			d.caughtReductions = append(d.caughtReductions, r)
+			break
+		}
+		if _, err := d.deps.Policy.ApplyReductions([]policystore.Reduction{r}); err != nil {
 			d.deps.Log.Warn("reduction refused", "kind", b.Reduction.GetKind())
 		} else {
 			d.recheckStreams() // Hook: open streams are checked against the new overlay.
@@ -614,10 +622,17 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 			Account: c.GetAccount(), ExpiresAt: c.GetExpiresAt().AsTime(),
 		}
 		go d.confirmAccount(ctx, send, req)
-	case *controlv1.Envelope_PortalKeyPin:
-		// The Portal keys are the set the Portal origin serves now (refreshPortalKeys); a pin has nothing to add, so
-		// the message is ignored.
 	case *controlv1.Envelope_MachineSettings:
+		// The relay sends MachineSettings last in its catch-up, after the reductions in force: the overlay becomes
+		// exactly that set, so a reduction Connect cleared meanwhile is lifted (PROTOCOL.md 12.20).
+		if d.catchingUp {
+			d.catchingUp = false
+			if err := d.deps.Policy.ReplaceReductions(d.caughtReductions); err != nil {
+				d.deps.Log.Warn("reductions refused", "error", err.Error())
+			}
+			d.caughtReductions = nil
+			d.recheckStreams()
+		}
 		// The owner's autoUpdate choice from Connect (PATCH /machines/{id}/settings). The updater reads
 		// the same store on every check, so the change applies at the next check and persists.
 		auto := b.MachineSettings.GetAutoUpdate()

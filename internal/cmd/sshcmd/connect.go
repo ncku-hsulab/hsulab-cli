@@ -178,7 +178,7 @@ func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey, devic
 	if err != nil {
 		return Certificate{}, err
 	}
-	res, err := api.CreateSshCertificateWithResponse(ctx, connectapi.SshCertificateRequest{MachineId: id, PublicKey: strings.TrimSpace(publicKey), DeviceKeyId: &device})
+	res, err := api.CreateSshCertificateWithResponse(ctx, connectapi.SshCertificateRequest{MachineId: id, PublicKey: strings.TrimSpace(publicKey), DeviceKeyId: device})
 	if err != nil {
 		return Certificate{}, err
 	}

@@ -147,8 +147,8 @@ type Store struct {
 	users   map[string]struct{}
 	removed bool
 	revSeq  uint64
-	// reductions is the overlay on top of the signed policy. It only grows until a signed version
-	// issued after a reduction clears it; redSeq makes replays of old reductions harmless.
+	// reductions is the overlay on top of the signed policy: the reductions the relay holds in force (ReplaceReductions
+	// after each Welcome, ApplyReductions live, ClearReductions when a live version supersedes them).
 	reductions []Reduction
 	redSeq     uint64
 	dir        Directory
@@ -360,14 +360,6 @@ func (s *Store) Accept(envelopeBytes []byte, now time.Time) (policy.MachinePolic
 	s.state = next
 	s.doc = &doc
 	s.env = canonical
-	// A version signed after a reduction supersedes it: it was issued with the reduction in view.
-	kept := s.reductions[:0]
-	for _, r := range s.reductions {
-		if !doc.IssuedAt.After(r.ServerTime) {
-			kept = append(kept, r)
-		}
-	}
-	s.reductions = kept
 	if err := s.saveLocked(); err != nil {
 		return policy.MachinePolicy{}, fmt.Errorf("persist policy: %w", err)
 	}
@@ -463,7 +455,7 @@ func (s *Store) ApplyRevocations(items []Revocation) (uint64, error) {
 }
 
 // ApplyReductions adds reductions from the relay feed. Sequence numbers at or below the last applied
-// one are ignored, so the overlay only grows. It returns the highest sequence applied.
+// one are ignored. It returns the highest sequence applied.
 func (s *Store) ApplyReductions(items []Reduction) (uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -471,16 +463,52 @@ func (s *Store) ApplyReductions(items []Reduction) (uint64, error) {
 		if r.Seq <= s.redSeq {
 			continue
 		}
-		if !reductionKinds[r.Kind] {
-			return s.redSeq, fmt.Errorf("unknown reduction kind %q", r.Kind)
-		}
-		if err := checkReductionTarget(r); err != nil {
+		if err := checkReduction(r); err != nil {
 			return s.redSeq, err
 		}
 		s.reductions = append(s.reductions, r)
 		s.redSeq = r.Seq
 	}
 	return s.redSeq, s.saveLocked()
+}
+
+// ReplaceReductions makes the overlay exactly items: the reductions the relay holds in force, which it replays after
+// every Welcome (PROTOCOL.md 12.20). A reduction Connect cleared is not among them, so it is lifted here too.
+func (s *Store) ReplaceReductions(items []Reduction) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := make([]Reduction, 0, len(items))
+	for _, r := range items {
+		if err := checkReduction(r); err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(next, func(o Reduction) bool { return o.Seq == r.Seq }) {
+			next = append(next, r)
+		}
+		s.redSeq = max(s.redSeq, r.Seq)
+	}
+	s.reductions = next
+	return s.saveLocked()
+}
+
+// ClearReductions lifts every reduction held: a policy version the relay delivers live was accepted after all of them,
+// and Connect clears the reductions accepted before a version (PROTOCOL.md 12.20, S1: acceptance order).
+func (s *Store) ClearReductions() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.reductions) == 0 {
+		return nil
+	}
+	s.reductions = nil
+	return s.saveLocked()
+}
+
+// checkReduction checks a reduction's kind and target shape.
+func checkReduction(r Reduction) error {
+	if !reductionKinds[r.Kind] {
+		return fmt.Errorf("unknown reduction kind %q", r.Kind)
+	}
+	return checkReductionTarget(r)
 }
 
 // reduced reports whether an active reduction of kind covers target ("" matches any target of
