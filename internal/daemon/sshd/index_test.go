@@ -3,6 +3,7 @@ package sshd
 import (
 	"bytes"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -126,6 +127,11 @@ func TestDecideIsDeterministic(t *testing.T) {
 }
 
 func TestRunPrincipalsPrintsOnlyAllowedAccounts(t *testing.T) {
+	// The helper runs only where sshd runs it (Unix). Its liveness check for the tunnel table relies on
+	// signal 0, which Windows does not support, so the table would always read as stale there.
+	if runtime.GOOS == "windows" {
+		t.Skip("the principals helper does not run on Windows")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "ssh_principals.json")
 	if _, err := WriteIndex(path, testIndex(true)); err != nil {
