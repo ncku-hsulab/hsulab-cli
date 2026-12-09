@@ -538,8 +538,8 @@ func (k *KeySet) saveLocked() error {
 }
 
 // Cache keeps the latest verified snapshot for CacheTTL, counted from its issuedAt. It implements
-// policystore.Directory. With a path it also keeps the watermark (the highest accepted generation and its
-// issuedAt) on disk.
+// policystore.Directory. With a path it also keeps, on disk, the watermark (the highest accepted generation and its
+// issuedAt), the accepted administrator roster chain, and the device-key revocation positions it has resolved.
 type Cache struct {
 	mu   sync.Mutex
 	now  func() time.Time
@@ -549,13 +549,15 @@ type Cache struct {
 	at   time.Time
 	have bool
 	mark watermark
-	// roster is the pinned genesis (empty: legacy administrators); good is the last roster state accepted.
+	// roster is the pinned genesis and verifier (empty genesis: legacy administrators). good is the last roster state
+	// accepted, and chain is the envelope chain that proves it (versions 1..good.Version).
 	roster rosterConfig
 	good   *policy.RosterState
-	// relayEnvs is the roster chain the relay sent; revokedAt is the roster-version revocation of signing keys it
-	// reported (rosterRevokedAt). Both are verified with the snapshot's copy, never trusted alone.
+	chain  []policy.Envelope
+	// relayEnvs is the roster chain the relay sent. It is verified with the snapshot's copy, never trusted alone.
 	relayEnvs []policy.Envelope
-	revokedAt map[string]uint64
+	// revs holds, per device key, the lowest revocation position any verified input has established. Only lowered.
+	revs map[string]policy.RevokedKey
 }
 
 // watermark is the highest snapshot accepted. The accepted administrator roster is kept beside it (Cache.good).
@@ -565,12 +567,17 @@ type watermark struct {
 	set        bool
 }
 
-// watermarkFile is the directory state on disk: the snapshot watermark and, once a roster is accepted, the full
-// accepted roster state, so a restart needs no replay from genesis.
+// watermarkFile is the directory state on disk, kept root-only. Once a roster is accepted, its full chain is stored, so
+// a restart replays it from the pinned genesis before any source is read. Revocations are the lowest positions.
 type watermarkFile struct {
 	Generation uint64      `json:"generation"`
 	IssuedAt   string      `json:"issuedAt"`
 	Roster     *rosterFile `json:"roster,omitempty"`
+	// RosterChain is the accepted roster chain, version 1 first. A file written before it existed has only Roster,
+	// which is then the base the chain is extended from.
+	RosterChain []policy.Envelope `json:"rosterChain,omitempty"`
+	// Revocations maps each revoked device key to its lowest verified position (policy.RevokedKey).
+	Revocations map[string]policy.RevokedKey `json:"revocations,omitempty"`
 }
 
 // rosterFile is the persisted policy.RosterState: the accepted version, its envelope hash (policy.RosterHash), the
@@ -587,11 +594,11 @@ func NewCache(now func() time.Time) *Cache {
 	if now == nil {
 		now = time.Now
 	}
-	return &Cache{now: now}
+	return &Cache{now: now, revs: map[string]policy.RevokedKey{}}
 }
 
-// OpenCache returns a cache whose watermark is kept at path. A missing file is an empty watermark; a file that
-// does not decode is an error, so the daemon fails closed on directory decisions.
+// OpenCache returns a cache whose state is kept at path. A missing file is an empty state; a file that does not decode
+// is an error, so the daemon fails closed on directory decisions.
 func OpenCache(path string, now func() time.Time) (*Cache, error) {
 	c := NewCache(now)
 	c.path = path
@@ -611,11 +618,22 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 		return nil, fmt.Errorf("directory: decode %s: issuedAt: %w", path, err)
 	}
 	c.mark = watermark{generation: f.Generation, issued: issued, set: true}
-	if r := f.Roster; r != nil {
+	switch {
+	case len(f.RosterChain) > 0:
+		// The chain is the authority; SetAdminRoster replays it from the pinned genesis.
+		c.chain = f.RosterChain
+	case f.Roster != nil:
+		r := f.Roster
 		if r.Version == 0 || r.Hash == "" || r.IssuedAt.IsZero() {
 			return nil, fmt.Errorf("directory: decode %s: roster state is incomplete", path)
 		}
 		c.good = &policy.RosterState{Version: r.Version, Hash: r.Hash, Admins: r.Admins, IssuedAt: r.IssuedAt}
+	}
+	for id, at := range f.Revocations {
+		if at.ChainSeq < 1 || at.HeadHash == "" {
+			return nil, fmt.Errorf("directory: decode %s: revocation of %s has no position", path, id)
+		}
+		c.revs[id] = at
 	}
 	return c, nil
 }
@@ -645,21 +663,21 @@ func (c *Cache) Put(s Snapshot) error {
 	}
 	// The administrator roster is checked in the same snapshot; a refusal keeps the last good state and does not
 	// refuse the snapshot itself (roles and names still come from it).
-	held := c.good
+	held, chain := c.good, c.chain
 	if c.rosterOn() {
-		if good := c.evaluateRosterLocked(s.AdminRoster, now); good != nil {
-			held = good
+		if good, goodChain := c.evaluateRosterLocked(s.AdminRoster); good != nil {
+			held, chain = good, goodChain
 		}
 	}
 	next := watermark{generation: s.Generation, issued: issued, set: true}
 	if c.path != "" {
-		if err := saveWatermark(c.path, next, held); err != nil {
+		if err := c.saveLocked(next, held, chain, c.revs); err != nil {
 			return err
 		}
 	}
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
-	c.good = held
+	c.good, c.chain = held, chain
 	return nil
 }
 
@@ -680,23 +698,105 @@ func (c *Cache) Fresh() bool {
 	return c.have && c.now().Sub(c.at) <= CacheTTL
 }
 
-func saveWatermark(path string, w watermark, roster *policy.RosterState) error {
+// ResolveRevocations resolves the device-access revocations of one relay batch. signed are the batch's
+// hsulab.key-revocation/1 envelopes and unsigned its positions without a document. userPins are the chains the
+// machine policy pins, for the self path. The current roster and every position persisted earlier are fed back as
+// inputs, so a position can only be lowered: a later batch cannot raise one, and a restarted daemon keeps them. The
+// returned set is the result; callers apply its ChainRevoked positions to the policy store. A persistence failure is
+// returned, and the positions stay as they were.
+func (c *Cache) ResolveRevocations(signed []policy.Envelope, unsigned []policy.UnsignedRevocation, userPins []policy.SignerChain) (policy.RevocationSet, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var roster policy.RosterState
+	if c.good != nil {
+		roster = *c.good
+	}
+	fed := make([]policy.UnsignedRevocation, 0, len(c.revs)+len(unsigned))
+	for id, at := range c.revs {
+		fed = append(fed, policy.UnsignedRevocation{KeyID: id, ChainSeq: at.ChainSeq, HeadHash: at.HeadHash})
+	}
+	fed = append(fed, unsigned...)
+	set := c.roster.verifier.ResolveRevocations(roster, userPins, signed, fed)
+	revs := make(map[string]policy.RevokedKey, len(c.revs))
+	for id, at := range c.revs {
+		revs[id] = at
+	}
+	for id, at := range set.ChainRevoked() {
+		if cur, ok := revs[id]; !ok || lowerPosition(at, cur) {
+			revs[id] = at
+		}
+	}
+	if c.path != "" {
+		if err := c.saveLocked(c.mark, c.good, c.chain, revs); err != nil {
+			return set, err
+		}
+	}
+	c.revs = revs
+	return set, nil
+}
+
+// lowerPosition reports whether a is an earlier revocation position than b (the shorter chain, then the smaller head,
+// as policystore applies them).
+func lowerPosition(a, b policy.RevokedKey) bool {
+	return a.ChainSeq < b.ChainSeq || (a.ChainSeq == b.ChainSeq && a.HeadHash < b.HeadHash)
+}
+
+// saveLocked writes the whole directory state to the watermark file. The caller holds c.mu.
+func (c *Cache) saveLocked(w watermark, roster *policy.RosterState, chain []policy.Envelope, revs map[string]policy.RevokedKey) error {
 	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}
 	if roster != nil {
 		f.Roster = &rosterFile{Version: roster.Version, Hash: roster.Hash, IssuedAt: roster.IssuedAt, Admins: roster.Admins}
+		f.RosterChain = chain
+	}
+	if len(revs) > 0 {
+		f.Revocations = revs
 	}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}
+	return writeFileAtomic(c.path, data)
+}
+
+// writeFileAtomic replaces path with data through a synced temporary file, so a crash leaves the old or the new state,
+// never a partial one. The file stays root-only (0600).
+func writeFileAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	if err := writeSynced(tmp, data); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	if dir, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
+	return nil
+}
+
+// writeSynced writes data to path as a new root-only file and syncs it before returning. A close error is reported.
+func writeSynced(path string, data []byte) (err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
+	if err = f.Chmod(0o600); err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // UserDisabled reports whether the latest verified snapshot lists userID as not ACTIVE. Unlike Member it does not need

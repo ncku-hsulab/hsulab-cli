@@ -184,9 +184,9 @@ func (f terminalFixture) bySession(t *testing.T, k browserKey, session softSessi
 	return policy.RequesterProof{Links: f.links, Delegation: &delegation, Terminal: &env}
 }
 
-func (f terminalFixture) revoke(t *testing.T, seq uint64, keyID string) {
+func (f terminalFixture) revoke(t *testing.T, keyID string) {
 	t.Helper()
-	if _, err := f.st.ApplyRevocations([]Revocation{{Seq: seq, Kind: "device_key", SubjectID: keyID}}); err != nil {
+	if err := f.st.ApplyDeviceKeyRevocations(map[string]policy.RevokedKey{keyID: {}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -311,7 +311,7 @@ func TestTerminalRequesterRevocations(t *testing.T) {
 				t.Fatal(err)
 			}
 			id := map[string]string{"terminal": k.pin.ID, "signer": session.pin.ID, "delegation": f.passkey.pin.ID}[which]
-			f.revoke(t, 1, id)
+			f.revoke(t, id)
 			if _, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err == nil {
 				t.Fatal("new stream allowed after the revocation")
 			}
@@ -327,7 +327,7 @@ func TestTerminalRequesterRevocations(t *testing.T) {
 	if _, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err != nil {
 		t.Fatal(err)
 	}
-	f.revoke(t, 1, f.passkey.pin.ID)
+	f.revoke(t, f.passkey.pin.ID)
 	if _, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err == nil {
 		t.Fatal("terminal key of a revoked Passkey accepted")
 	}

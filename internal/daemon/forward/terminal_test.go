@@ -25,8 +25,6 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
-
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
 // Browser terminal streams on the target (PROTOCOL.md 12.8): a v2 requester proof opens SSH only, the relay's
@@ -305,7 +303,7 @@ func TestTerminalStreamLifetime(t *testing.T) {
 			term := newFxTerminal(t, w.owner, now)
 			conn, m := open(t, w, term, &fakeClock{now: now})
 			id := map[string]string{"terminal": term.keyID, "passkey": term.passkey.ID}[which]
-			if _, err := w.targetStore.ApplyRevocations([]policystore.Revocation{{Seq: 1, Kind: "device_key", SubjectID: id}}); err != nil {
+			if err := w.targetStore.ApplyDeviceKeyRevocations(map[string]policy.RevokedKey{id: {}}); err != nil {
 				t.Fatal(err)
 			}
 			m.Recheck()

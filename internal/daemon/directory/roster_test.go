@@ -57,7 +57,7 @@ func vectorCase(t *testing.T, name string) rosterVector {
 
 const (
 	genesisCase = "accepted: the genesis alone"
-	changedCase = "accepted: the genesis, an administrator added, then another removed"
+	changedCase = "accepted: an administrator added, then another removed"
 	invalidCase = "rejected: version 3 directly after the genesis"
 )
 
@@ -95,7 +95,7 @@ func rosterCache(t *testing.T, genesis, path string) (*Cache, *bytes.Buffer) {
 		}
 	}
 	var buf bytes.Buffer
-	c.SetAdminRoster(genesis, rosterVerifier, nil, slog.New(slog.NewTextHandler(&buf, nil)))
+	c.SetAdminRoster(genesis, rosterVerifier, slog.New(slog.NewTextHandler(&buf, nil)))
 	return c, &buf
 }
 
@@ -485,16 +485,5 @@ func TestRosterInvalidRelayCopyIgnored(t *testing.T) {
 	added := next.Expect.Admins[1]
 	if !c.IsAdmin(added.UserID, added.RootKeyID) {
 		t.Fatalf("valid snapshot roster lost to an invalid relay copy; log: %s", buf.String())
-	}
-}
-
-// A signing key keeps the earliest roster version it was reported revoked at.
-func TestRosterRevokedAtKeepsEarliest(t *testing.T) {
-	c, _ := rosterCache(t, "", "")
-	c.SetRosterRevokedAt("sha256:key", 5)
-	c.SetRosterRevokedAt("sha256:key", 3)
-	c.SetRosterRevokedAt("sha256:key", 7)
-	if got := c.revokedAt["sha256:key"]; got != 3 {
-		t.Fatalf("revokedAt = %d, want 3", got)
 	}
 }

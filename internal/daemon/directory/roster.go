@@ -17,7 +17,7 @@ const AdminRosterGenesis = ""
 
 // Stable reason codes for an admin roster that is not used. They are logged, never shown to peers.
 const (
-	// ReasonRosterRollback: the snapshot's roster is shorter than the highest accepted one, or differs at that version.
+	// ReasonRosterRollback: the copy's roster is shorter than the highest accepted one, or differs at that version.
 	ReasonRosterRollback = "roster_rollback"
 	// ReasonRosterInvalid: the roster does not verify from the pinned genesis. The last good state stays in force.
 	ReasonRosterInvalid = "roster_invalid"
@@ -25,24 +25,36 @@ const (
 	ReasonRosterMissing = "roster_missing"
 )
 
-// rosterConfig is the pinned genesis and the inputs needed to verify the roster in each snapshot.
+// rosterConfig is the pinned genesis and the verifier the roster and the device-access revocations are checked with.
 type rosterConfig struct {
 	genesis  string
 	verifier policy.Verifier
-	revoked  func() map[string]policy.RevokedKey
 	log      *slog.Logger
 }
 
 // SetAdminRoster turns on the signed administrator roster for genesis (a hash, usually AdminRosterGenesis). It must be
-// called before snapshots arrive. revoked returns the revoked device keys this daemon knows (checked by the verifier),
-// and log receives the stable refusal reasons. An empty genesis leaves the legacy rule in force.
-func (c *Cache) SetAdminRoster(genesis string, v policy.Verifier, revoked func() map[string]policy.RevokedKey, log *slog.Logger) {
+// called before snapshots arrive. v verifies the roster and the revocations, and log receives the stable refusal
+// reasons. An empty genesis leaves the legacy rule in force.
+//
+// A roster chain persisted by an earlier run is replayed from the pinned genesis here, before any source is read. If it
+// no longer verifies, it is dropped and logged; the next valid copy from a source then starts from the genesis again.
+func (c *Cache) SetAdminRoster(genesis string, v policy.Verifier, log *slog.Logger) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if log == nil {
 		log = slog.Default()
 	}
-	c.roster = rosterConfig{genesis: genesis, verifier: v, revoked: revoked, log: log}
+	c.roster = rosterConfig{genesis: genesis, verifier: v, log: log}
+	if genesis == "" || len(c.chain) == 0 {
+		return
+	}
+	state, err := v.ResolveRoster(genesis, c.chain)
+	if err != nil {
+		log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err), "source", "persisted")
+		c.good, c.chain = nil, nil
+		return
+	}
+	c.good = &state
 }
 
 // rosterOn reports whether administrators come from the signed roster.
@@ -67,22 +79,8 @@ func (c *Cache) SetRelayRoster(versions [][]byte) error {
 	return nil
 }
 
-// SetRosterRevokedAt records that signing key keyID was revoked at roster version version (a device_key revocation
-// from the relay, rosterRevokedAt). A key keeps the earliest version it was reported revoked at.
-func (c *Cache) SetRosterRevokedAt(keyID string, version uint64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.revokedAt == nil {
-		c.revokedAt = map[string]uint64{}
-	}
-	if at, ok := c.revokedAt[keyID]; !ok || version < at {
-		c.revokedAt[keyID] = version
-	}
-	c.reevaluateRosterLocked()
-}
-
-// reevaluateRosterLocked checks the held roster again after the relay's copy or a revocation changed. When the result
-// advances, it is held and persisted. The caller holds c.mu.
+// reevaluateRosterLocked checks the held roster again after the relay's copy changed. When the result advances, it is
+// held and persisted. The caller holds c.mu.
 func (c *Cache) reevaluateRosterLocked() {
 	if !c.rosterOn() {
 		return
@@ -91,57 +89,53 @@ func (c *Cache) reevaluateRosterLocked() {
 	if c.have {
 		snap = c.snap.AdminRoster
 	}
-	good := c.evaluateRosterLocked(snap, c.now())
+	good, chain := c.evaluateRosterLocked(snap)
 	if good == nil || (c.good != nil && good.Version == c.good.Version && good.Hash == c.good.Hash) {
 		return
 	}
-	if c.path != "" && c.mark.set {
-		if err := saveWatermark(c.path, c.mark, good); err != nil {
+	if c.path != "" {
+		if err := c.saveLocked(c.mark, good, chain, c.revs); err != nil {
 			c.roster.log.Warn("admin roster not persisted", "error", err.Error())
 			return
 		}
 	}
-	c.good = good
+	c.good, c.chain = good, chain
 }
 
-// evaluateRosterLocked returns the roster state the available copies establish, or nil when none of them is accepted
-// (the reason is logged and the held state stays in force). The copies are the snapshot's and the relay's; each is
-// verified on its own and the one reaching the highest version wins.
-func (c *Cache) evaluateRosterLocked(snap []policy.Envelope, now time.Time) *policy.RosterState {
-	log := c.roster.log
-	relay, revokedAt := c.relayEnvs, c.revokedAt
-	var revoked map[string]policy.RevokedKey
-	if c.roster.revoked != nil {
-		revoked = c.roster.revoked()
-	}
+// evaluateRosterLocked returns the roster state the available copies establish and the chain that proves it, or nil
+// when none of them is accepted (the reason is logged and the held state stays in force). The copies are the
+// snapshot's and the relay's; each is verified on its own and the one reaching the highest version wins.
+func (c *Cache) evaluateRosterLocked(snap []policy.Envelope) (*policy.RosterState, []policy.Envelope) {
+	relay := c.relayEnvs
 	if len(snap) == 0 && len(relay) == 0 {
 		if c.good == nil {
-			log.Warn("admin roster refused", "reason", ReasonRosterMissing)
+			c.roster.log.Warn("admin roster refused", "reason", ReasonRosterMissing)
 		} else {
-			log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster removed from every copy")
+			c.roster.log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster removed from every copy")
 		}
-		return nil
+		return nil, nil
 	}
 	var best *policy.RosterState
+	var chain []policy.Envelope
 	for _, envs := range [][]policy.Envelope{snap, relay} {
 		if len(envs) == 0 {
 			continue
 		}
-		if state := c.checkChainLocked(envs, revoked, revokedAt, now); state != nil && (best == nil || state.Version > best.Version) {
-			best = state
+		if state := c.checkChainLocked(envs); state != nil && (best == nil || state.Version > best.Version) {
+			best, chain = state, envs[:state.Version]
 		}
 	}
-	return best
+	return best, chain
 }
 
 // checkChainLocked verifies one copy of the roster. With no state held it replays from the pinned genesis. With a state
 // held it checks only the versions after it: the envelope at the held version must still hash to the held hash, so a
 // shorter or forked copy is refused. It logs the refusal and returns nil.
-func (c *Cache) checkChainLocked(envs []policy.Envelope, revoked map[string]policy.RevokedKey, revokedAt map[string]uint64, now time.Time) *policy.RosterState {
+func (c *Cache) checkChainLocked(envs []policy.Envelope) *policy.RosterState {
 	log := c.roster.log
 	v := c.roster.verifier
 	if c.good == nil {
-		state, err := v.VerifyRosterChain(c.roster.genesis, envs, revoked, revokedAt, now)
+		state, err := v.ResolveRoster(c.roster.genesis, envs)
 		if err != nil {
 			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
 			return nil
@@ -160,7 +154,7 @@ func (c *Cache) checkChainLocked(envs []policy.Envelope, revoked map[string]poli
 	}
 	state := *held
 	for _, env := range envs[held.Version:] {
-		if state, err = v.AcceptRoster(state, env, revoked, revokedAt, now); err != nil {
+		if state, err = v.AcceptRoster(state, env); err != nil {
 			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
 			return nil
 		}
@@ -185,8 +179,9 @@ func (c *Cache) freshLocked() bool {
 
 // IsAdmin is the one administrator rule (policystore uses it for requesters, lab signers and the principals index).
 // With the roster in force, userID is an administrator only when the last good roster names the chain rootKeyID of
-// that user, and in the same fresh snapshot the user is ACTIVE, not automation, and still holds rootKeyID as a Passkey. Without a roster, the legacy
-// rule applies: the directory flag, for an ACTIVE user, with rootKeyID bound as one of their Passkeys.
+// that user, and in the same fresh snapshot the user is ACTIVE, not automation, and still holds rootKeyID as a Passkey.
+// Without a roster, the legacy rule applies: the directory flag, for an ACTIVE user, with rootKeyID bound as one of
+// their Passkeys.
 func (c *Cache) IsAdmin(userID, rootKeyID string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -206,7 +201,8 @@ func (c *Cache) IsAdmin(userID, rootKeyID string) bool {
 
 // AdminChains lists the administrators of a fresh snapshot with the chain each one must log in through, and when the
 // list stops being fresh. With the roster in force the chains are the last good roster's, restricted to users who are
-// ACTIVE, not automation, and still holding the chain root as a Passkey in this snapshot. Without a roster the chain root is empty, as the legacy rule does not pin one.
+// ACTIVE, not automation, and still holding the chain root as a Passkey in this snapshot. Without a roster the chain
+// root is empty, as the legacy rule does not pin one.
 func (c *Cache) AdminChains() ([]policy.SignerChain, time.Time, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -87,7 +87,9 @@ type Revocation struct {
 	Kind      string // grant | device_key | user_disabled | machine_removed
 	GrantID   string
 	SubjectID string
-	// RevokedAtChainSeq is set for device_key items: the chain length at revocation.
+	// RevokedAtChainSeq is the chain length at revocation of a device_key item. ApplyRevocations ignores it: a relay
+	// position is not trusted, so device-key positions are applied only from ApplyDeviceKeyRevocations, after the
+	// directory has verified them.
 	RevokedAtChainSeq uint64
 	// RevokedAtHeadHash is the canonical chain head at that length (control.proto Revocation field 6). A proof
 	// that carries a link signed by the key must replay through this head (protocol v0.2.0).
@@ -458,10 +460,8 @@ func (s *Store) ApplyRevocations(items []Revocation) (uint64, error) {
 		case "grant":
 			s.state = s.state.WithRevocation(item.GrantID)
 		case "device_key":
-			s.revKeys[item.SubjectID] = struct{}{}
-			s.state = s.state.WithDeviceKeyRevocation(item.SubjectID, policy.RevokedKey{
-				ChainSeq: item.RevokedAtChainSeq, HeadHash: item.RevokedAtHeadHash,
-			})
+			// The position is applied by ApplyDeviceKeyRevocations once the directory has verified it. The
+			// sequence number still advances here, so the relay does not resend the item.
 		case "user_disabled":
 			s.users[item.SubjectID] = struct{}{}
 		case "machine_removed":
@@ -941,16 +941,39 @@ func (s *Store) IsAdmin(userID, rootKeyID string) bool {
 	return adminRule(dir, userID, rootKeyID)
 }
 
-// RevokedKeyPositions returns a copy of the revoked device keys and their revocation positions, for the admin
-// roster check (the roster is refused for a key revoked at that position).
-func (s *Store) RevokedKeyPositions() map[string]policy.RevokedKey {
+// ApplyDeviceKeyRevocations records device-key revocation positions the directory has resolved
+// (policy.Verifier.ResolveRevocations: signed documents, or unsigned positions it persisted). A key keeps the lower
+// position: an input can lower a recorded position but never raise it. It saves the state when a position changed.
+func (s *Store) ApplyDeviceKeyRevocations(positions map[string]policy.RevokedKey) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make(map[string]policy.RevokedKey, len(s.state.RevokedKeys))
-	for k, v := range s.state.RevokedKeys {
-		out[k] = v
+	changed := false
+	for id, at := range positions {
+		if cur, ok := s.state.RevokedKeys[id]; ok && !lowerPosition(at, cur) {
+			continue
+		}
+		s.revKeys[id] = struct{}{}
+		s.state = s.state.WithDeviceKeyRevocation(id, at)
+		changed = true
 	}
-	return out
+	if !changed {
+		return nil
+	}
+	return s.saveLocked()
+}
+
+// lowerPosition reports whether a is an earlier revocation position than b: the shorter chain, or on a tie the smaller
+// head. It matches the minimum rule of policy.ResolveRevocations.
+func lowerPosition(a, b policy.RevokedKey) bool {
+	return a.ChainSeq < b.ChainSeq || (a.ChainSeq == b.ChainSeq && a.HeadHash < b.HeadHash)
+}
+
+// PinnedSigners returns the chains pinned by the verified machine policy. They are the user chains the device-access
+// self path of a key revocation is checked against (policy.Verifier.VerifyKeyRevocation).
+func (s *Store) PinnedSigners() []policy.SignerChain {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.state.Signers)
 }
 
 // IsLab reports whether the verified policy is a lab machine's. A lab machine belongs to the lab: its

@@ -9,6 +9,7 @@ import (
 	crand "crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -489,6 +490,55 @@ func (d *Daemon) pings(ctx context.Context, send func(*controlv1.Envelope), pong
 	}
 }
 
+// applyRevocations applies one relay revocation batch and returns the sequence the policy store reached. Device-key
+// positions are never taken from the relay's position fields. A key revocation document is verified by the directory
+// (against the current roster and the user's pinned chains) and a position with no document is taken as served; both
+// are persisted and can only lower a position. The directory resolves them first, so a failure leaves the sequence
+// unacknowledged and the relay resends the batch. The other kinds go to the policy store by sequence.
+func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) {
+	items := make([]policystore.Revocation, 0, len(batch.Items))
+	var signed []policy.Envelope
+	var unsigned []policy.UnsignedRevocation
+	for _, it := range batch.Items {
+		items = append(items, policystore.Revocation{
+			Seq: it.Seq, Kind: it.Kind, GrantID: it.GrantId, SubjectID: it.SubjectId,
+			RevokedAtChainSeq: it.RevokedAtChainSeq,
+			RevokedAtHeadHash: it.RevokedAtHeadHash,
+		})
+		if it.Kind != "device_key" {
+			continue
+		}
+		if len(it.KeyRevocation) == 0 {
+			unsigned = append(unsigned, policy.UnsignedRevocation{
+				KeyID: it.SubjectId, ChainSeq: it.RevokedAtChainSeq, HeadHash: it.RevokedAtHeadHash,
+			})
+			continue
+		}
+		var env policy.Envelope
+		if err := json.Unmarshal(it.KeyRevocation, &env); err != nil {
+			d.deps.Log.Warn("key revocation not counted", "source", policy.SourceSigned, "code", policy.CodeRevocationInvalid)
+			continue
+		}
+		signed = append(signed, env)
+	}
+	if len(signed) > 0 || len(unsigned) > 0 {
+		if d.deps.Directory == nil {
+			return 0, errors.New("device-key revocations need the directory")
+		}
+		set, err := d.deps.Directory.ResolveRevocations(signed, unsigned, d.deps.Policy.PinnedSigners())
+		if err != nil {
+			return 0, err
+		}
+		for _, r := range set.Rejected() {
+			d.deps.Log.Warn("key revocation not counted", "source", r.Source, "code", r.Code)
+		}
+		if err := d.deps.Policy.ApplyDeviceKeyRevocations(set.ChainRevoked()); err != nil {
+			return 0, err
+		}
+	}
+	return d.deps.Policy.ApplyRevocations(items)
+}
+
 // handle applies one relay message. It returns done when the session must end.
 func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(*controlv1.Envelope), pong chan struct{}) (bool, error) {
 	switch b := env.Body.(type) {
@@ -523,25 +573,9 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 			}}})
 		}
 	case *controlv1.Envelope_Revocations:
-		items := make([]policystore.Revocation, 0, len(b.Revocations.Items))
-		for _, it := range b.Revocations.Items {
-			items = append(items, policystore.Revocation{
-				Seq: it.Seq, Kind: it.Kind, GrantID: it.GrantId, SubjectID: it.SubjectId,
-				RevokedAtChainSeq: it.RevokedAtChainSeq,
-				RevokedAtHeadHash: it.RevokedAtHeadHash,
-			})
-		}
-		seq, err := d.deps.Policy.ApplyRevocations(items)
+		seq, err := d.applyRevocations(b.Revocations)
 		if err != nil {
 			return false, err
-		}
-		// A revoked signing key stops signing administrator roster versions from its roster_version on (rosterRevokedAt).
-		if d.deps.Directory != nil {
-			for _, it := range b.Revocations.Items {
-				if it.Kind == "device_key" {
-					d.deps.Directory.SetRosterRevokedAt(it.SubjectId, it.RosterVersion)
-				}
-			}
 		}
 		d.recheckStreams() // Hook: a revoked grant closes its open splices at once.
 		send(&controlv1.Envelope{Body: &controlv1.Envelope_Ack{Ack: &controlv1.Ack{Seq: seq}}})
