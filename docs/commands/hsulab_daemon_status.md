@@ -6,7 +6,7 @@ Show whether hsulabd is running and connected
 
 Shows whether hsulabd runs and is connected, the administrator roster version, and when Portal's
 directory was last refreshed. A directory older than ten minutes is marked stale. --output json includes
-rosterVersion, rosterState (verified, legacy or invalid) and directoryRefreshedAt.
+rosterVersion, rosterState (verified, legacy, invalid or conflict) and directoryRefreshedAt.
 
 ```
 hsulab daemon status [flags]

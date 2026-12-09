@@ -51,6 +51,14 @@ func TestStatusNamesLegacyAndInvalidRosters(t *testing.T) {
 	}
 }
 
+// Copies that disagree are named as a conflict, not as an unverified roster, so the operator knows to look at the fork.
+func TestStatusNamesRosterConflict(t *testing.T) {
+	conflict := statusRows(t, localapi.Status{RosterState: directory.RosterConflict, RosterVersion: 3}, statusNow)
+	if got := conflict["名單版本"]; got != "名單有衝突" {
+		t.Fatalf("conflict 名單版本 = %q, want 名單有衝突", got)
+	}
+}
+
 // Older than ten minutes the refresh reads as stale; exactly ten minutes is still fresh.
 func TestStatusMarksStaleDirectory(t *testing.T) {
 	stale := statusRows(t, localapi.Status{

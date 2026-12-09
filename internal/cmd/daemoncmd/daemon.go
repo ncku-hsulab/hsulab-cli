@@ -184,7 +184,7 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Show whether hsulabd is running and connected",
 		Long: `Shows whether hsulabd runs and is connected, the administrator roster version, and when Portal's
 directory was last refreshed. A directory older than ten minutes is marked stale. --output json includes
-rosterVersion, rosterState (verified, legacy or invalid) and directoryRefreshedAt.`,
+rosterVersion, rosterState (verified, legacy, invalid or conflict) and directoryRefreshedAt.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			h, err := hostFor()
@@ -225,6 +225,8 @@ func rosterText(st localapi.Status) string {
 		return msg.T("roster_legacy")
 	case directory.RosterInvalid:
 		return msg.T("roster_invalid")
+	case directory.RosterConflict:
+		return msg.T("roster_conflict")
 	}
 	return msg.T("roster_unknown")
 }

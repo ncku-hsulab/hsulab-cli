@@ -58,7 +58,9 @@ func vectorCase(t *testing.T, name string) rosterVector {
 const (
 	genesisCase = "accepted: the genesis alone"
 	changedCase = "accepted: three administrators, two distinct users sign version 3"
-	invalidCase = "rejected: version 3 directly after the genesis"
+	// revokedPasskeyCase is valid from the genesis too; its version 2 differs from changedCase's version 2.
+	revokedPasskeyCase = "accepted: version 2 revokes a passkey, and version 3 signed by two users carries the entry on"
+	invalidCase        = "rejected: version 3 directly after the genesis"
 )
 
 // rosterVerifier is the production verifier for portal.hsulab.net (run.go's Verifier).
@@ -222,8 +224,9 @@ func TestRosterForkAtWatermarkRefused(t *testing.T) {
 	if c.IsAdmin(next.Expect.Admins[0].UserID, next.Expect.Admins[0].RootKeyID) {
 		t.Fatal("a roster that forks from the accepted version was used")
 	}
-	if !strings.Contains(buf.String(), ReasonRosterRollback) {
-		t.Fatalf("log %q lacks %s", buf.String(), ReasonRosterRollback)
+	// The forged version 1 is not the genesis-rooted one, and the copy verifies from the genesis: an equivocation.
+	if !strings.Contains(buf.String(), ReasonRosterConflict) {
+		t.Fatalf("log %q lacks %s", buf.String(), ReasonRosterConflict)
 	}
 }
 
@@ -511,5 +514,174 @@ func TestRosterInfoReportsState(t *testing.T) {
 	}
 	if want, err := policy.RosterHash(v.Envelopes[v.Expect.Version-1]); err != nil || got.Hash != want {
 		t.Fatalf("hash %q (err %v), want %q", got.Hash, err, want)
+	}
+}
+
+// forkChains returns two valid chains that share the genesis and disagree from version 2 on: the changed case's chain,
+// and the chain whose version 2 revokes a passkey. Each verifies from the genesis on its own.
+func forkChains(t *testing.T) (rosterVector, rosterVector) {
+	t.Helper()
+	return vectorCase(t, changedCase), vectorCase(t, revokedPasskeyCase)
+}
+
+// equivocation counts the conflict log lines.
+func equivocation(buf *bytes.Buffer) int {
+	return strings.Count(buf.String(), ReasonRosterConflict)
+}
+
+// A snapshot that holds a version whose rival (another valid version of the same number) arrives later is a conflict:
+// the held state stays in force, and the conflict is logged once.
+func TestRosterSameVersionForkIsConflictAndHeldKept(t *testing.T) {
+	a, b := forkChains(t)
+	users := rosterUsers(a.Expect.Admins)
+	c, buf := rosterCache(t, a.GenesisHash, "")
+	if err := c.Put(rosterSnapshot(1, a.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Put(rosterSnapshot(2, b.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RosterInfo(); got.State != RosterConflict || got.Version != a.Expect.Version || got.Hash != a.Expect.HeadHash {
+		t.Fatalf("roster info %+v, want conflict keeping version %d", got, a.Expect.Version)
+	}
+	held := a.Expect.Admins[1]
+	if !c.IsAdmin(held.UserID, held.RootKeyID) {
+		t.Fatal("the held administrators were dropped by a fork")
+	}
+	if err := c.Put(rosterSnapshot(3, b.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if n := equivocation(buf); n != 1 {
+		t.Fatalf("conflict logged %d times, want once; log %s", n, buf.String())
+	}
+}
+
+// A relay copy that forks from the held roster is a conflict too, and the conflict clears when the relay agrees again.
+func TestRosterRelayForkIsConflictUntilCopiesAgree(t *testing.T) {
+	a, b := forkChains(t)
+	users := rosterUsers(a.Expect.Admins)
+	c, _ := rosterCache(t, a.GenesisHash, "")
+	if err := c.Put(rosterSnapshot(1, a.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetRelayRoster(relayVersions(t, b.Envelopes)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RosterInfo(); got.State != RosterConflict {
+		t.Fatalf("relay fork left the state %+v, want conflict", got)
+	}
+	held := a.Expect.Admins[1]
+	if !c.IsAdmin(held.UserID, held.RootKeyID) {
+		t.Fatal("a relay fork advanced or dropped the held roster")
+	}
+	if err := c.SetRelayRoster(relayVersions(t, a.Envelopes)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RosterInfo(); got.State != RosterVerified || got.Version != a.Expect.Version {
+		t.Fatalf("agreeing copies left the state %+v, want verified version %d", got, a.Expect.Version)
+	}
+}
+
+// The snapshot's chain and the relay's chain, both valid and neither held yet, that disagree at the same version: nothing
+// is accepted.
+func TestRosterSnapshotAndRelayDisagreeIsConflict(t *testing.T) {
+	a, b := forkChains(t)
+	var buf bytes.Buffer
+	c := NewCache(clock)
+	if err := c.SetRelayRoster(relayVersions(t, b.Envelopes)); err != nil {
+		t.Fatal(err)
+	}
+	c.SetAdminRoster(a.GenesisHash, rosterVerifier, slog.New(slog.NewTextHandler(&buf, nil)))
+	users := rosterUsers(a.Expect.Admins)
+	if err := c.Put(rosterSnapshot(1, a.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RosterInfo(); got.State != RosterConflict || got.Version != 0 {
+		t.Fatalf("roster info %+v, want conflict with nothing held", got)
+	}
+	held := a.Expect.Admins[1]
+	if c.IsAdmin(held.UserID, held.RootKeyID) {
+		t.Fatal("administrator granted while the copies disagree")
+	}
+	if n := equivocation(&buf); n != 1 {
+		t.Fatalf("conflict logged %d times, want once; log %s", n, buf.String())
+	}
+}
+
+// A longer valid chain must extend the persisted chain. One that replaces a held version is a conflict, at that version.
+func TestRosterLongerForkDoesNotExtendPersisted(t *testing.T) {
+	a, b := forkChains(t)
+	users := rosterUsers(a.Expect.Admins)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	c, _ := rosterCache(t, a.GenesisHash, path)
+	if err := c.Put(rosterSnapshot(1, a.Envelopes[:2], users)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Put(rosterSnapshot(2, b.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RosterInfo(); got.State != RosterConflict || got.Version != 2 {
+		t.Fatalf("roster info %+v, want conflict at persisted version 2", got)
+	}
+	if c.conflict == nil || c.conflict.Version != 2 {
+		t.Fatalf("conflict %+v, want version 2", c.conflict)
+	}
+	if f := readWatermark(t, path); f.Roster == nil || f.Roster.Version != 2 {
+		t.Fatalf("persisted roster %+v, want the held version 2", f.Roster)
+	}
+}
+
+// A shorter valid fork that disagrees with the held chain is a conflict too; a shorter prefix of it is only a rollback.
+func TestRosterShorterForkIsConflictAndPrefixIsRollback(t *testing.T) {
+	a, b := forkChains(t)
+	users := rosterUsers(a.Expect.Admins)
+	c, buf := rosterCache(t, a.GenesisHash, "")
+	if err := c.Put(rosterSnapshot(1, a.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Put(rosterSnapshot(2, a.Envelopes[:2], users)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RosterInfo(); got.State != RosterVerified || got.Version != 3 {
+		t.Fatalf("a prefix of the held chain changed the state to %+v", got)
+	}
+	if !strings.Contains(buf.String(), ReasonRosterRollback) || equivocation(buf) != 0 {
+		t.Fatalf("log %q: a prefix must be a rollback, not a conflict", buf.String())
+	}
+	if err := c.Put(rosterSnapshot(3, b.Envelopes[:2], users)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RosterInfo(); got.State != RosterConflict || c.conflict == nil || c.conflict.Version != 2 {
+		t.Fatalf("shorter fork: roster info %+v conflict %+v, want conflict at version 2", got, c.conflict)
+	}
+}
+
+// With a genesis pinned and no verified roster, the directory's administrator flag grants nothing: not IsAdmin, not the
+// administrator chains, not the principals index (Admins) and not Member. This holds for a snapshot with no roster and
+// for one whose roster does not verify.
+func TestPinnedGenesisGrantsNoAdminFromFlag(t *testing.T) {
+	a := vectorCase(t, changedCase)
+	invalid := vectorCase(t, invalidCase)
+	admin := a.Expect.Admins[1]
+	users := rosterUsers(a.Expect.Admins)
+	for name, envs := range map[string][]policy.Envelope{"no roster": nil, "invalid roster": invalid.Envelopes} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := rosterCache(t, a.GenesisHash, "")
+			if err := c.Put(rosterSnapshot(1, envs, users)); err != nil {
+				t.Fatal(err)
+			}
+			if c.IsAdmin(admin.UserID, admin.RootKeyID) {
+				t.Fatal("IsAdmin granted from the directory flag")
+			}
+			if chains, _, ok := c.AdminChains(); !ok || len(chains) != 0 {
+				t.Fatalf("administrator chains %+v (ok %v), want none", chains, ok)
+			}
+			if ids, _, ok := c.Admins(); !ok || len(ids) != 0 {
+				t.Fatalf("principals index admins %v (ok %v), want none", ids, ok)
+			}
+			if _, flag, ok := c.Member(admin.UserID); !ok || flag {
+				t.Fatalf("Member reports admin %v (ok %v), want no admin", flag, ok)
+			}
+		})
 	}
 }

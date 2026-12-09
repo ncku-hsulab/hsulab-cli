@@ -32,6 +32,7 @@ var msg = i18n.Register("daemon", i18n.Catalog{
 	"roster_version":        {En: "version %d", Zh: "第 %d 版"},
 	"roster_legacy":         {En: "not in use", Zh: "尚未啟用"},
 	"roster_invalid":        {En: "can't be verified", Zh: "無法驗證"},
+	"roster_conflict":       {En: "conflicting copies", Zh: "名單有衝突"},
 	"roster_unknown":        {En: "unknown", Zh: "未知"},
 	"not_received":          {En: "not received yet", Zh: "尚未收到"},
 	"ago_just_now":          {En: "just now", Zh: "剛剛"},

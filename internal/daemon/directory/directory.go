@@ -575,6 +575,11 @@ type Cache struct {
 	// floor is the highest accepted roster version and its hash. With no good state (a persisted chain that no longer
 	// verifies), a source must supply a chain that reaches it before any roster is accepted again (roster.go).
 	floor *rosterFloor
+	// conflict is the fork the roster copies disagree on, nil when they agree. It is recomputed from the copies whenever
+	// they change, so it is not persisted; while it is set, good stays in force and nothing advances (roster.go).
+	conflict *rosterConflict
+	// conflictLogged records the conflicts already logged, so each is logged once.
+	conflictLogged map[string]bool
 	// snapSigned are the verified-candidate documents of the held snapshot (see SnapshotRevocation).
 	snapSigned []policy.Envelope
 	// revs holds, per device key, the lowest position any verified document established. Only lowered.
@@ -719,9 +724,12 @@ func (c *Cache) Put(s Snapshot) error {
 	}
 	// The administrator roster is checked in the same snapshot; a refusal keeps the last good state and does not
 	// refuse the snapshot itself (roles and names still come from it).
-	held, chain := c.good, c.chain
+	held, chain, conflict := c.good, c.chain, c.conflict
 	if c.rosterOn() {
-		if good, goodChain := c.evaluateRosterLocked(s.AdminRoster); good != nil {
+		var good *policy.RosterState
+		var goodChain []policy.Envelope
+		good, goodChain, conflict = c.evaluateRosterLocked(s.AdminRoster)
+		if good != nil {
 			held, chain = good, goodChain
 		}
 	}
@@ -735,7 +743,7 @@ func (c *Cache) Put(s Snapshot) error {
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
 	c.received = c.now()
-	c.good, c.chain, c.floor = held, chain, floor
+	c.good, c.chain, c.floor, c.conflict = held, chain, floor, conflict
 	var unsigned []SnapshotRevocation
 	c.snapSigned, unsigned = snapshotRevocations(s.Revocations)
 	for _, u := range unsigned {

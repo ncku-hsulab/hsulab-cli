@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -23,6 +25,9 @@ const (
 	ReasonRosterInvalid = "roster_invalid"
 	// ReasonRosterMissing: a genesis is pinned, but no roster has ever been accepted, so there are no administrators.
 	ReasonRosterMissing = "roster_missing"
+	// ReasonRosterConflict: two valid roster chains disagree at a version (an equivocation). Nothing is advanced: the
+	// state held stays in force until the copies agree again. Logged once per version and hash set.
+	ReasonRosterConflict = "roster_conflict"
 )
 
 // rosterConfig is the pinned genesis and the verifier the roster and the device-access revocations are checked with.
@@ -69,10 +74,12 @@ const (
 	RosterLegacy = "legacy"
 	// RosterInvalid: the roster is pinned, but no version has been accepted, so there are no roster administrators.
 	RosterInvalid = "invalid"
+	// RosterConflict: the roster copies disagree (see rosterConflict). The state held, if any, stays in force.
+	RosterConflict = "conflict"
 )
 
-// RosterInfo is the administrator roster state. Version and Hash are the accepted version and its envelope hash; both
-// are zero unless State is RosterVerified.
+// RosterInfo is the administrator roster state. Version and Hash are the held version and its envelope hash, the state
+// kept in force; both are zero when no version is held (RosterInvalid, and RosterConflict without one).
 type RosterInfo struct {
 	State   string
 	Version uint64
@@ -85,6 +92,13 @@ func (c *Cache) RosterInfo() RosterInfo {
 	defer c.mu.Unlock()
 	if !c.rosterOn() {
 		return RosterInfo{State: RosterLegacy}
+	}
+	if c.conflict != nil {
+		info := RosterInfo{State: RosterConflict}
+		if c.good != nil {
+			info.Version, info.Hash = c.good.Version, c.good.Hash
+		}
+		return info
 	}
 	if c.good == nil {
 		return RosterInfo{State: RosterInvalid}
@@ -121,7 +135,8 @@ func (c *Cache) reevaluateRosterLocked() {
 	if c.have {
 		snap = c.snap.AdminRoster
 	}
-	good, chain := c.evaluateRosterLocked(snap)
+	good, chain, conflict := c.evaluateRosterLocked(snap)
+	c.conflict = conflict
 	if good == nil || (c.good != nil && good.Version == c.good.Version && good.Hash == c.good.Hash) {
 		return
 	}
@@ -135,10 +150,25 @@ func (c *Cache) reevaluateRosterLocked() {
 	c.good, c.chain, c.floor = good, chain, floor
 }
 
-// evaluateRosterLocked returns the roster state the available copies establish and the chain that proves it, or nil
-// when none of them is accepted (the reason is logged and the held state stays in force). The copies are the
-// snapshot's and the relay's; each is verified on its own and the one reaching the highest version wins.
-func (c *Cache) evaluateRosterLocked(snap []policy.Envelope) (*policy.RosterState, []policy.Envelope) {
+// rosterConflict is a fork the roster copies disagree on. Version is where the valid chains diverge, and Hashes are the
+// distinct envelope hashes found there, sorted.
+type rosterConflict struct {
+	Version uint64
+	Hashes  []string
+}
+
+// newRosterConflict returns the conflict at version with the distinct sorted hashes.
+func newRosterConflict(version uint64, hashes ...string) *rosterConflict {
+	h := slices.Clone(hashes)
+	slices.Sort(h)
+	return &rosterConflict{Version: version, Hashes: slices.Compact(h)}
+}
+
+// evaluateRosterLocked returns the roster state the available copies establish, the chain that proves it, and the
+// conflict between them. The copies are the snapshot's and the relay's; each is checked on its own, and the one reaching
+// the highest version wins. Two valid chains that disagree at a version they both hold are an equivocation (a conflict):
+// then nothing is advanced, and the caller keeps the state it holds. The caller holds c.mu.
+func (c *Cache) evaluateRosterLocked(snap []policy.Envelope) (*policy.RosterState, []policy.Envelope, *rosterConflict) {
 	relay := c.relayEnvs
 	if len(snap) == 0 && len(relay) == 0 {
 		if c.good == nil {
@@ -146,64 +176,157 @@ func (c *Cache) evaluateRosterLocked(snap []policy.Envelope) (*policy.RosterStat
 		} else {
 			c.roster.log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster removed from every copy")
 		}
-		return nil, nil
+		return nil, nil, nil
 	}
-	var best *policy.RosterState
-	var chain []policy.Envelope
+	type accepted struct {
+		state *policy.RosterState
+		chain []policy.Envelope
+	}
+	var acc []accepted
+	var conflicts []*rosterConflict
 	for _, envs := range [][]policy.Envelope{snap, relay} {
 		if len(envs) == 0 {
 			continue
 		}
-		if state := c.checkChainLocked(envs); state != nil && (best == nil || state.Version > best.Version) {
-			best, chain = state, envs[:state.Version]
+		state, conflict := c.checkChainLocked(envs)
+		if conflict != nil {
+			conflicts = append(conflicts, conflict)
+			continue
+		}
+		if state != nil {
+			acc = append(acc, accepted{state: state, chain: envs[:state.Version]})
 		}
 	}
-	return best, chain
+	// Both accepted copies were checked against the held state, so they agree up to it. They must also agree at the lower
+	// of their heads; the hash links then carry the agreement down to the genesis.
+	if len(acc) == 2 {
+		lo := min(acc[0].state.Version, acc[1].state.Version)
+		// Each chain was verified above, so its envelopes hash.
+		a, _ := policy.RosterHash(acc[0].chain[lo-1])
+		b, _ := policy.RosterHash(acc[1].chain[lo-1])
+		if a != b {
+			conflicts = append(conflicts, newRosterConflict(lo, a, b))
+		}
+	}
+	if len(conflicts) > 0 {
+		for _, conflict := range conflicts {
+			c.logConflictLocked(conflict)
+		}
+		return nil, nil, conflicts[0]
+	}
+	var best *accepted
+	for i := range acc {
+		if best == nil || acc[i].state.Version > best.state.Version {
+			best = &acc[i]
+		}
+	}
+	if best == nil {
+		return nil, nil, nil
+	}
+	return best.state, best.chain, nil
 }
 
-// checkChainLocked verifies one copy of the roster. With no state held it replays from the pinned genesis, and when a
-// floor is held (a roster was accepted before, but its persisted chain no longer verifies) the copy must reach the floor
-// with the same hash first. With a state held it checks only the versions after it: the envelope at the held version must
-// still hash to the held hash, so a shorter or forked copy is refused. It logs the refusal and returns nil.
-func (c *Cache) checkChainLocked(envs []policy.Envelope) *policy.RosterState {
+// logConflictLocked logs a conflict as an ERROR, once per version and hash set. The caller holds c.mu.
+func (c *Cache) logConflictLocked(conflict *rosterConflict) {
+	hashes := strings.Join(conflict.Hashes, ",")
+	key := fmt.Sprintf("%d|%s", conflict.Version, hashes)
+	if c.conflictLogged[key] {
+		return
+	}
+	if c.conflictLogged == nil {
+		c.conflictLogged = map[string]bool{}
+	}
+	c.conflictLogged[key] = true
+	c.roster.log.Error("admin roster conflict", "reason", ReasonRosterConflict, "version", conflict.Version, "hashes", hashes)
+}
+
+// checkChainLocked verifies one copy of the roster against the state held. With no state held it replays from the pinned
+// genesis, and when a floor is held (a roster was accepted before, but its persisted chain no longer verifies) the copy
+// must reach the floor with the same hash first. With a state held, a copy that is a prefix of the held chain is a
+// rollback, a copy that extends it is checked only from the held version on, and a copy that disagrees with the held
+// chain is a fork: it is verified from the genesis on its own, and a valid fork is a conflict. It returns the state the
+// copy establishes, or the conflict it shows, or neither after logging the refusal. The caller holds c.mu.
+func (c *Cache) checkChainLocked(envs []policy.Envelope) (*policy.RosterState, *rosterConflict) {
 	log := c.roster.log
 	v := c.roster.verifier
 	if c.good == nil {
 		if f := c.floor; f != nil {
 			if uint64(len(envs)) < f.Version {
 				log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster shorter than the highest accepted")
-				return nil
+				return nil, nil
 			}
-			if at, err := policy.RosterHash(envs[f.Version-1]); err != nil || at != f.Hash {
-				log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster differs at the highest accepted version")
-				return nil
+			at, err := policy.RosterHash(envs[f.Version-1])
+			if err != nil {
+				log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
+				return nil, nil
+			}
+			if at != f.Hash {
+				return nil, c.divergeLocked(envs, f.Version, f.Hash)
 			}
 		}
 		state, err := v.ResolveRoster(c.roster.genesis, envs)
 		if err != nil {
 			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
-			return nil
+			return nil, nil
 		}
-		return &state
+		return &state, nil
 	}
 	held := c.good
-	if uint64(len(envs)) < held.Version {
+	n := uint64(len(envs))
+	if n < held.Version {
+		at, err := policy.RosterHash(envs[n-1])
+		if err != nil {
+			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
+			return nil, nil
+		}
+		if known, ok := c.heldHashLocked(n); ok && known != at {
+			return nil, c.divergeLocked(envs, n, known)
+		}
 		log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster shorter than the highest accepted")
-		return nil
+		return nil, nil
 	}
 	at, err := policy.RosterHash(envs[held.Version-1])
-	if err != nil || at != held.Hash {
-		log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster differs at the highest accepted version")
-		return nil
+	if err != nil {
+		log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
+		return nil, nil
+	}
+	if at != held.Hash {
+		return nil, c.divergeLocked(envs, held.Version, held.Hash)
 	}
 	state := *held
 	for _, env := range envs[held.Version:] {
 		if state, err = v.AcceptRoster(state, env); err != nil {
 			log.Warn("admin roster refused", "reason", ReasonRosterInvalid, "detail", policy.CodeOf(err))
-			return nil
+			return nil, nil
 		}
 	}
-	return &state
+	return &state, nil
+}
+
+// heldHashLocked returns the envelope hash of the held chain at version n, when that chain is held in full. The caller
+// holds c.mu.
+func (c *Cache) heldHashLocked(n uint64) (string, bool) {
+	if n == 0 || uint64(len(c.chain)) < n {
+		return "", false
+	}
+	h, err := policy.RosterHash(c.chain[n-1])
+	if err != nil {
+		return "", false
+	}
+	return h, true
+}
+
+// divergeLocked handles a copy whose envelope at version d is not the accepted one (heldHash). A copy that verifies from
+// the genesis on its own is an equivocation: its hash and the accepted one are the conflict. A copy that does not verify
+// is refused as a rollback. The caller holds c.mu.
+func (c *Cache) divergeLocked(envs []policy.Envelope, d uint64, heldHash string) *rosterConflict {
+	if _, err := c.roster.verifier.ResolveRoster(c.roster.genesis, envs); err != nil {
+		c.roster.log.Warn("admin roster refused", "reason", ReasonRosterRollback, "detail", "roster differs at the highest accepted version")
+		return nil
+	}
+	// The copy verified from the genesis, so its envelopes hash.
+	at, _ := policy.RosterHash(envs[d-1])
+	return newRosterConflict(d, heldHash, at)
 }
 
 // revokedLocked reports whether a verified revocation (or a conflict) covers the device key keyID at any chain length. A
