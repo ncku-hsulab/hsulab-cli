@@ -723,6 +723,9 @@ type usernames interface {
 }
 
 func (s *Store) loginAccounts(doc *policy.MachinePolicy, userID, rootKeyID string, sameName bool) []string {
+	if !s.chainRootAllowedLocked(userID, rootKeyID) {
+		return nil
+	}
 	if mapped := policy.MappedSSHAccounts(*doc, userID, rootKeyID); len(mapped) > 0 || !sameName {
 		return mapped
 	}
@@ -882,6 +885,20 @@ type adminChainLister interface {
 // adminRuler is the optional part of a Directory that decides administrator status for one chain (directory.Cache).
 type adminRuler interface {
 	IsAdmin(userID, rootKeyID string) bool
+}
+
+// chainRooter is the optional part of a Directory that knows each user's current chain root (the snapshot's
+// chainRoots, directory.Cache.ChainRootAllowed). A chain whose root is not the current one grants nothing.
+type chainRooter interface {
+	ChainRootAllowed(userID, rootKeyID string) bool
+}
+
+// chainRootAllowedLocked reports whether the chain userID / rootKeyID may grant anything now. The caller holds s.mu.
+func (s *Store) chainRootAllowedLocked(userID, rootKeyID string) bool {
+	if c, ok := s.dir.(chainRooter); ok {
+		return c.ChainRootAllowed(userID, rootKeyID)
+	}
+	return true
 }
 
 // adminRule is the one administrator rule. A Directory that knows the rule answers it. Otherwise (test doubles and
@@ -1187,6 +1204,11 @@ func (s *Store) Refresh(req Requester) Requester {
 // the root is one of the user's Passkeys in the directory: a chain that names a user ID with any other root (a
 // self-made chain, for example) gets no roles and no administrator status.
 func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
+	// A chain whose root the directory no longer lists for the user (a reset) proves no identity: it has no owner,
+	// role, administrator or grant rights, and a live stream from it is closed by the recheck.
+	if !s.chainRootAllowedLocked(userID, root) {
+		return Requester{DeviceKeyID: deviceKeyID}
+	}
 	owner := false
 	for _, sc := range s.state.Signers {
 		if sc.UserID == userID && sc.RootKeyID == root {
@@ -1274,7 +1296,7 @@ func (s *Store) anchorTargetLocked(g policy.MachinePolicy) error {
 	lab := g.Kind == KindLabMachine
 	for _, sc := range g.Signers {
 		if sc.UserID == g.OwnerUserID {
-			if ids, fresh := s.dir.PasskeyKeyIDs(sc.UserID); fresh && slices.Contains(ids, sc.RootKeyID) {
+			if ids, fresh := s.dir.PasskeyKeyIDs(sc.UserID); fresh && slices.Contains(ids, sc.RootKeyID) && s.chainRootAllowedLocked(sc.UserID, sc.RootKeyID) {
 				return nil
 			}
 		}

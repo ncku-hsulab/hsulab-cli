@@ -243,7 +243,7 @@ func (c *Cache) IsAdmin(userID, rootKeyID string) bool {
 		return false
 	}
 	u := c.userLocked(userID)
-	if u == nil || u.Status != "ACTIVE" {
+	if u == nil || u.Status != "ACTIVE" || !c.chainRootAllowedLocked(userID, rootKeyID) {
 		return false
 	}
 	if c.rosterOn() {
@@ -268,7 +268,7 @@ func (c *Cache) AdminChains() ([]policy.SignerChain, time.Time, bool) {
 		if c.good != nil {
 			for _, sc := range c.good.Admins {
 				u := c.userLocked(sc.UserID)
-				if u != nil && u.Status == "ACTIVE" && !u.Automation && containsString(u.PasskeyKeyIDs, sc.RootKeyID) && !c.revokedLocked(sc.RootKeyID) {
+				if u != nil && u.Status == "ACTIVE" && !u.Automation && containsString(u.PasskeyKeyIDs, sc.RootKeyID) && !c.revokedLocked(sc.RootKeyID) && c.chainRootAllowedLocked(sc.UserID, sc.RootKeyID) {
 					out = append(out, sc)
 				}
 			}

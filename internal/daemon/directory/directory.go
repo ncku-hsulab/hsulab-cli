@@ -84,6 +84,17 @@ type Snapshot struct {
 	// Revocations are Portal's device-key revocations (see SnapshotRevocation). The body is signed, so a relay cannot
 	// drop them.
 	Revocations []SnapshotRevocation `json:"revocations,omitempty"`
+	// ChainRoots is each user's current chain root as Portal holds it (Connect's per-user counter in Generation). A
+	// chain whose root is not the listed one grants nothing (ChainRootAllowed). An absent list or entry changes nothing.
+	ChainRoots []ChainRoot `json:"chainRoots,omitempty"`
+}
+
+// ChainRoot is one user's current chain root in the snapshot: the Passkey key ID the person's device chains must
+// start from.
+type ChainRoot struct {
+	UserID     string `json:"userId"`
+	RootKeyID  string `json:"rootKeyId"`
+	Generation uint64 `json:"generation"`
 }
 
 // Issued returns the snapshot's issuedAt. A snapshot without one is refused.
@@ -888,7 +899,30 @@ func (c *Cache) PasskeyBound(userID, rootKeyID string) bool {
 		return false
 	}
 	ids, fresh := c.PasskeyKeyIDs(userID)
-	return fresh && slices.Contains(ids, rootKeyID)
+	return fresh && slices.Contains(ids, rootKeyID) && c.ChainRootAllowed(userID, rootKeyID)
+}
+
+// ChainRootAllowed reports whether a chain of userID whose root is rootKeyID may grant anything, by the latest
+// verified snapshot (its chainRoots). When the snapshot names a root for the user, only that root is allowed: a
+// reset that replaced the root leaves the old chain with nothing. When it names none, the answer is yes (the rule
+// before the list existed). Without any snapshot it is yes too; the other checks then fail closed.
+func (c *Cache) ChainRootAllowed(userID, rootKeyID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.chainRootAllowedLocked(userID, rootKeyID)
+}
+
+// chainRootAllowedLocked is ChainRootAllowed for a caller that holds c.mu.
+func (c *Cache) chainRootAllowedLocked(userID, rootKeyID string) bool {
+	if !c.have {
+		return true
+	}
+	for _, cr := range c.snap.ChainRoots {
+		if cr.UserID == userID {
+			return cr.RootKeyID == rootKeyID
+		}
+	}
+	return true
 }
 
 // Username returns the Portal username of an active user from a fresh snapshot. ok is false when the
