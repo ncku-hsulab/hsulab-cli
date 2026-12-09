@@ -136,6 +136,52 @@ type persisted struct {
 	ReductionsClearedBelow uint64 `json:"reductionsClearedBelow,omitempty"`
 }
 
+// upgradeRevokedKeys rewrites a state file written before the one revocation table (v0.1.27 and earlier) into the
+// current layout. Those files hold revokedDeviceKeys as a list of key IDs and their positions in a separate
+// revokedDeviceKeySeq map, whose values are a RevokedKey or, before protocol v0.2.0, a bare chain length. Each listed
+// key keeps the position the old daemon held for it (an empty one when it had none), so no revocation is lost across
+// the update. Any other file is returned unchanged.
+func upgradeRevokedKeys(data []byte) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil, err
+	}
+	list := bytes.TrimSpace(fields["revokedDeviceKeys"])
+	if len(list) == 0 || list[0] != '[' {
+		return data, nil
+	}
+	var ids []string
+	if err := json.Unmarshal(list, &ids); err != nil {
+		return nil, fmt.Errorf("revokedDeviceKeys: %w", err)
+	}
+	var positions map[string]json.RawMessage
+	if raw, ok := fields["revokedDeviceKeySeq"]; ok {
+		if err := json.Unmarshal(raw, &positions); err != nil {
+			return nil, fmt.Errorf("revokedDeviceKeySeq: %w", err)
+		}
+	}
+	keys := make(map[string]policy.RevokedKey, len(ids))
+	for _, id := range ids {
+		var at policy.RevokedKey
+		if raw, ok := positions[id]; ok {
+			var seq uint64
+			if err := json.Unmarshal(raw, &seq); err == nil {
+				at = policy.RevokedKey{ChainSeq: seq}
+			} else if err := json.Unmarshal(raw, &at); err != nil {
+				return nil, fmt.Errorf("revoked key %s: %w", id, err)
+			}
+		}
+		keys[id] = at
+	}
+	table, err := json.Marshal(keys)
+	if err != nil {
+		return nil, err
+	}
+	fields["revokedDeviceKeys"] = table
+	delete(fields, "revokedDeviceKeySeq")
+	return json.Marshal(fields)
+}
+
 // Store is safe for concurrent use.
 type Store struct {
 	path     string
@@ -175,6 +221,10 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 	}
 	if err != nil {
 		return nil, err
+	}
+	data, err = upgradeRevokedKeys(data)
+	if err != nil {
+		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
 	var p persisted
 	if err := json.Unmarshal(data, &p); err != nil {
