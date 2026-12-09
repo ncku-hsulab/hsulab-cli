@@ -293,7 +293,7 @@ func (d *Daemon) connectOnce(ctx context.Context) error {
 		return err
 	}
 	r := d.deps.Settings.Get().Relay
-	target := transport.Target{Host: r.Host, QUICAddr: r.QUICAddr, TCPAddr: r.TCPAddr, WSURL: r.WSURL}
+	target := transport.Target{Host: r.Host, QUICAddr: r.QUICAddr, TCPAddr: r.TCPAddr, WSURL: r.WSURL, TunnelURL: r.TunnelURL}
 	sess, err := d.deps.Dialer.Dial(ctx, target, transport.DialOptions{TLSConfig: tlsConfig})
 	if err != nil {
 		var verify *tls.CertificateVerificationError
@@ -743,7 +743,8 @@ func transportEnum(k transport.Kind) controlv1.Transport {
 		return controlv1.Transport_TRANSPORT_QUIC
 	case transport.KindTCP:
 		return controlv1.Transport_TRANSPORT_TCP
-	case transport.KindWS:
+	case transport.KindWS, transport.KindWSTunnel:
+		// The tunnel is a WebSocket; the relay labels it ws-tunnel from the session itself.
 		return controlv1.Transport_TRANSPORT_WS
 	}
 	return controlv1.Transport_TRANSPORT_UNSPECIFIED

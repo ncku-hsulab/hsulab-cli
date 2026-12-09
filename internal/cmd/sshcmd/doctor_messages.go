@@ -38,8 +38,16 @@ var dmsg = i18n.Register("sshdoctor", i18n.Catalog{
 		En: "The certificate presented for %s didn't verify. A proxy that inspects TLS can't pass the client certificate on; use a network without TLS inspection",
 		Zh: "%s 出示的憑證驗證失敗。會檢查 TLS 的代理無法轉送用戶端憑證；請改用沒有 TLS 檢查的網路",
 	},
-	"dr_tls_alert":      {En: "The TLS handshake was refused", Zh: "TLS 交握被拒絕"},
-	"dr_client_cert":    {En: "The relay didn't accept this computer's device key. Run: hsulab connect ssh setup", Zh: "中繼站不接受這台電腦的裝置金鑰。請執行：hsulab connect ssh setup"},
+	"dr_tls_alert":   {En: "The TLS handshake was refused", Zh: "TLS 交握被拒絕"},
+	"dr_client_cert": {En: "The relay didn't accept this computer's device key. Run: hsulab connect ssh setup", Zh: "中繼站不接受這台電腦的裝置金鑰。請執行：hsulab connect ssh setup"},
+	"dr_inner_tls": {
+		En: "Inside the tunnel the relay failed the pinned check or refused this device. Update hsulab; if it persists, something is posing as the relay",
+		Zh: "通道內的中繼站沒有通過釘選檢查，或拒絕了這台裝置。請更新 hsulab；仍失敗就表示有東西冒充中繼站",
+	},
+	"dr_tunnel_untrusted": {
+		En: "This computer doesn't trust the certificate of %s. Behind a TLS-inspecting proxy, add the proxy's CA to the system store",
+		Zh: "這台電腦不信任 %s 的憑證。若在會檢查 TLS 的代理後面，請把代理的 CA 加入系統憑證庫",
+	},
 	"dr_alpn":           {En: "Something answered TLS that isn't the HsuLab relay", Zh: "回應 TLS 的不是 HsuLab 中繼站"},
 	"dr_relay_hello":    {En: "The relay didn't admit this computer's session", Zh: "中繼站沒有接受這台電腦的連線"},
 	"dr_failed":         {En: "Failed; see detail", Zh: "失敗；請看 detail"},

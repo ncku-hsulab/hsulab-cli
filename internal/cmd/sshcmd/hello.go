@@ -79,7 +79,7 @@ func transportKind(k transport.Kind) controlv1.Transport {
 		return controlv1.Transport_TRANSPORT_QUIC
 	case transport.KindTCP:
 		return controlv1.Transport_TRANSPORT_TCP
-	case transport.KindWS:
+	case transport.KindWS, transport.KindWSTunnel:
 		return controlv1.Transport_TRANSPORT_WS
 	}
 	return controlv1.Transport_TRANSPORT_UNSPECIFIED

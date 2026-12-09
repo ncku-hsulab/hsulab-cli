@@ -137,6 +137,12 @@ only policies signed by the owner's device chain, which is rooted in the owner's
 Everything goes through `hsulab connect`: `connect machine …` (your machines and what they publish), `connect service
 list|mount|unmount` (services published to you, mounted here), `connect ssh …` and `connect doctor`.
 
+The relay is reached over QUIC, TLS on TCP 443 or a WebSocket, whichever connects first. Behind an egress proxy that
+inspects TLS (cloud sandboxes, some company gateways) those fail, and a fourth transport, the WebSocket tunnel to
+`connect.hsulab.net`, carries the relay's own TLS inside a WebSocket the proxy may decrypt. The relay's certificate
+inside is checked only against a CA built into hsulab, so the proxy sees the destination, timing and volume, never
+the content. `HTTPS_PROXY` is honoured; the proxy's CA must be in the system store.
+
 ```sh
 hsulab connect machine add                          # guided: this computer, another over SSH, or by code
 hsulab connect machine add --ssh user@host --name gpu1

@@ -541,3 +541,73 @@ func TestMachineArg(t *testing.T) {
 		t.Errorf("no argument = %q, %v", got, err)
 	}
 }
+
+// tunnelRelay is doctorRelay with the WebSocket tunnel.
+func tunnelRelay() transport.Target {
+	r := doctorRelay
+	r.TunnelURL = "wss://x.relay.test/v1/tunnel"
+	return r
+}
+
+// Behind a TLS-inspecting proxy (the Codex cloud's Envoy): DNS fails for QUIC and TCP, the plain WebSocket gets the
+// proxy's 503 because the client certificate cannot pass, and the tunnel reaches the relay. The tunnel is its own
+// transport in the report.
+func TestDoctorTunnelWorksBehindAnInspectingProxy(t *testing.T) {
+	d := &fakeDialer{errs: map[transport.Kind]error{
+		transport.KindWS: fmt.Errorf("%w: ws: failed to WebSocket dial: expected handshake response status code 101 but got 503", transport.ErrNoTransport),
+	}}
+	e := doctorTestEnv(t, d)
+	e.Relay = tunnelRelay()
+	e.doctor.lookup = func(context.Context, string) ([]string, error) {
+		return nil, &net.DNSError{Err: "connect: network is unreachable", Name: "relay.test"}
+	}
+	e.doctor.proxy = func(*url.URL) (*url.URL, error) { return url.Parse("http://127.0.0.1:44349") }
+	rep := Doctor(context.Background(), e, "")
+
+	if s := stage(t, rep, "ws", StageWSUpgrade); s.Code != "http_503" {
+		t.Errorf("ws = %+v", s)
+	}
+	for _, name := range []string{StageTLS, StageWSUpgrade, StageRelayHello} {
+		if s := stage(t, rep, "ws-tunnel", name); s.Code != CodeOK {
+			t.Errorf("ws-tunnel %s = %+v", name, s)
+		}
+	}
+	if s := stage(t, rep, "ws-tunnel", StageDNS); s.Code != CodeSkipped || !strings.Contains(s.Hint, "127.0.0.1:44349") {
+		t.Errorf("ws-tunnel dns = %+v", s)
+	}
+	if rep.Result != CodeOK {
+		t.Fatalf("result = %q", rep.Result)
+	}
+	if !slices.Contains(d.forced, transport.KindWSTunnel) {
+		t.Fatalf("forced = %v", d.forced)
+	}
+}
+
+// A failed pinned check inside the tunnel is its own code after the upgrade, never a reason to trust another root.
+func TestDoctorTunnelInnerPinFailure(t *testing.T) {
+	d := &fakeDialer{errs: map[transport.Kind]error{
+		transport.KindWSTunnel: fmt.Errorf("%w: ws-tunnel: tunnel: inner tls: %w", transport.ErrNoTransport, &tls.CertificateVerificationError{Err: errors.New("x509: certificate signed by unknown authority")}),
+	}}
+	e := doctorTestEnv(t, d)
+	e.Relay = tunnelRelay()
+	rep := Doctor(context.Background(), e, "")
+	s := stage(t, rep, "ws-tunnel", StageWSUpgrade)
+	if s.Code != "inner_tls_untrusted" || !strings.Contains(s.Hint, "posing as the relay") && !strings.Contains(s.Hint, "冒充") {
+		t.Fatalf("ws-tunnel upgrade = %+v", s)
+	}
+	if outer := stage(t, rep, "ws-tunnel", StageTLS); outer.Code != CodeOK {
+		t.Fatalf("the outer TLS is not the failing stage: %+v", outer)
+	}
+}
+
+// Without a tunnel URL the tunnel is listed and skipped, so the report keeps its shape.
+func TestDoctorTunnelWithoutURLIsSkipped(t *testing.T) {
+	d := &fakeDialer{}
+	rep := Doctor(context.Background(), doctorTestEnv(t, d), "")
+	if s := stage(t, rep, "ws-tunnel", StageDNS); s.Code != CodeSkipped {
+		t.Fatalf("ws-tunnel = %+v", s)
+	}
+	if slices.Contains(d.forced, transport.KindWSTunnel) {
+		t.Fatal("the tunnel was dialed without a URL")
+	}
+}

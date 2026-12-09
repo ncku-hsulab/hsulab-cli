@@ -320,7 +320,7 @@ func productionEnv(f *cmdutil.Factory) (Env, error) {
 		Remote:       connectRemote{f: f},
 		Device:       productionDevice(f),
 		Dialer:       &transport.Client{},
-		Relay:        transport.Target{Host: r.Host, QUICAddr: r.QUICAddr, TCPAddr: r.TCPAddr, WSURL: r.WSURL},
+		Relay:        transport.Target{Host: r.Host, QUICAddr: r.QUICAddr, TCPAddr: r.TCPAddr, WSURL: r.WSURL, TunnelURL: r.TunnelURL},
 		Now:          time.Now,
 		Stdin:        os.Stdin,
 		Stdout:       os.Stdout,
