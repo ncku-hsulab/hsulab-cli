@@ -1,7 +1,8 @@
 #!/bin/sh
 # The one CI entry point (`mise run ci`). .github/workflows/ci.yml runs exactly this on Linux, macOS and Windows;
 # run it locally before every push. Static checks (format, lint, cross-platform vet, generated-file drift, install
-# scripts) run on Linux and macOS hosts; every host runs the race tests.
+# scripts) and the real-sshd login test (tools/realsshd.sh, in containers) run on Linux and macOS hosts; every host
+# runs the race tests.
 set -eu
 
 host=$(go env GOHOSTOS)
@@ -47,6 +48,18 @@ fi
 if command -v pwsh >/dev/null 2>&1; then
 	step "install.ps1 parses"
 	pwsh -NoProfile -Command '$e = $null; [System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$e) | Out-Null; if ($e) { $e | Format-List; exit 1 }'
+fi
+
+if [ "$host" != windows ]; then
+	step "real sshd login through the tunnel binding (containers)"
+	if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+		sh tools/realsshd.sh
+	elif [ "${CI:-}" = true ] && [ "$host" = linux ]; then
+		echo "docker is missing: the real-sshd test cannot run" >&2
+		exit 1
+	else
+		echo "docker not available; skipped (CI runs it on Linux)"
+	fi
 fi
 
 step "tests (race)"

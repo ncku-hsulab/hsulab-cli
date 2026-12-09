@@ -138,6 +138,9 @@ hsulab machine add --no-service --name ci1 --yes
 
 - **Portal-certificate logins are bound to a device.** A certificate's key ID names the device key it was issued
   to, and sshd accepts it only through a tunnel that device opened, on the machine whose policy holds the grant.
+  sshd drops the principals helper's output, so the helper sends each answer to the system log: on the machine,
+  `journalctl -t hsulabd-principals` shows every allowed or refused certificate login with its reason code
+  (`no_tunnel`, `tunnel_root_mismatch`, …), login name, certificate key ID and connection endpoint.
 
 - **Enrollment-time MachineProof is not refreshed.** A machine's MachineProof is the device-link chain captured when it
   was enrolled. Revoking the device key that enrolled the machine breaks that machine's daemon-originated forwards

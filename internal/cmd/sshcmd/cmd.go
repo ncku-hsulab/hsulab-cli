@@ -243,7 +243,7 @@ person's own keys. It prints nothing: the proxy explains a missing certificate.`
 // newPrincipalsCmd is the hidden helper sshd runs as nobody (AuthorizedPrincipalsCommand).
 func newPrincipalsCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:    "principals <user> <keyID> [clientAddr clientPort serverAddr serverPort]",
+		Use:    "principals <user> <keyID> [endpoint...]",
 		Short:  "Answer sshd's principals query from the verified policy index and the live tunnels",
 		Hidden: true,
 		Args:   cobra.MinimumNArgs(2),

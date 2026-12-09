@@ -70,7 +70,7 @@ func NewMode(o Options) *Mode {
 }
 
 // DropIn is the sshd drop-in. The paths are the production locations sshd reads, whatever the
-// test root is. %C is sshd's connection endpoint (client address and port, server address and port):
+// test root is. %C is the connection's two endpoints (OpenSSH passes sshd's own first, see ParseEndpoint):
 // the principals helper uses it to find the hsulabd tunnel that carried the login (H3). An sshd that
 // ignores %C leaves the helper without an endpoint, so it refuses every certificate login.
 func DropIn() []byte {

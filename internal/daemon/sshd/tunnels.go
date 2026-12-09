@@ -214,15 +214,17 @@ func ReadTunnels(path string) (TunnelFile, error) {
 	return f, nil
 }
 
-// FindTunnel returns the live tunnel whose sshd endpoints are client and server, or the reason it
-// has none. The table must belong to a running hsulabd process.
-func FindTunnel(f TunnelFile, client, server netip.AddrPort) (TunnelEntry, string) {
+// FindTunnel returns the live tunnel that is the connection with endpoints a and b, or the reason it has none. The
+// table must belong to a running hsulabd process. The two endpoints may come in either order (see ParseEndpoint): an
+// entry matches when one is its client and the other its server. That is unambiguous: the entry's client is the local
+// endpoint of hsulabd's own open connection to sshd, so no sshd connection can have it as its server endpoint.
+func FindTunnel(f TunnelFile, a, b netip.AddrPort) (TunnelEntry, string) {
 	if !processAlive(f.PID, f.PIDStart) {
 		return TunnelEntry{}, ReasonTunnelStale
 	}
-	client, server = normalize(client), normalize(server)
+	a, b = normalize(a), normalize(b)
 	for _, e := range f.Tunnels {
-		if e.Client == client && e.Server == server {
+		if (e.Client == a && e.Server == b) || (e.Client == b && e.Server == a) {
 			return e, ""
 		}
 	}
@@ -239,16 +241,19 @@ func processAlive(pid int, start int64) bool {
 	return err == nil && cur == start
 }
 
-// ParseEndpoint reads sshd's %C value: client address, client port, server address, server port.
-// sshd may pass the four words as one argument or as several, so they are joined and split again.
-func ParseEndpoint(words []string) (client, server netip.AddrPort, ok bool) {
+// ParseEndpoint reads sshd's %C value: the two endpoints of the connection, each an address and a port. sshd_config(5)
+// documents the client endpoint first, but OpenSSH expands %C for AuthorizedPrincipalsCommand with sshd's own
+// (local) endpoint first and the client second (seen on OpenSSH 9.6p1 and 10.5p1, Debian and Ubuntu builds), so the
+// order is not relied on: FindTunnel matches either. sshd may pass the four words as one argument or as several, so
+// they are joined and split again.
+func ParseEndpoint(words []string) (a, b netip.AddrPort, ok bool) {
 	f := strings.Fields(strings.Join(words, " "))
 	if len(f) != 4 {
 		return netip.AddrPort{}, netip.AddrPort{}, false
 	}
-	c, okC := parseAddrPort(f[0], f[1])
-	s, okS := parseAddrPort(f[2], f[3])
-	return c, s, okC && okS
+	a, okA := parseAddrPort(f[0], f[1])
+	b, okB := parseAddrPort(f[2], f[3])
+	return a, b, okA && okB
 }
 
 func parseAddrPort(addr, port string) (netip.AddrPort, bool) {
