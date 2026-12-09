@@ -105,7 +105,7 @@ func explain(stderr io.Writer, err error) error {
 	if stderr != nil {
 		_, _ = fmt.Fprintln(stderr, "hsulab: "+output.Sanitize(e.Error(), true)+codeSuffix(stderr, e.Code))
 		if e.Err != nil {
-			debugf("hsulab ssh: %v", e.Err)
+			debugf("hsulab connect ssh: %v", e.Err)
 		}
 	}
 	return clierr.Silent(e.Exit)

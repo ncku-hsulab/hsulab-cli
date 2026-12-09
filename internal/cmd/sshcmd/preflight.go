@@ -98,6 +98,11 @@ func (p Preflight) Run(ctx context.Context, host, login string) (rep MachineRepo
 		add(resolveFailure(name, err))
 		return rep, Machine{}
 	}
+	// Every login names its account (PROTOCOL.md 12.28). Without one from ssh, the person's default login is checked.
+	if accounts := m.LoginAccounts(); login == "" && len(accounts) > 0 {
+		login = accounts[0]
+		rep.Login = login
+	}
 	// A Portal certificate works only through a tunnel of the device it is bound to, and hsulabd's machine key gets
 	// no grants: with a device key this computer opens its own tunnel. hsulabd carries the logins of a computer that
 	// has none (the person's own keys, on machines they own or administer).
@@ -125,7 +130,7 @@ func (p Preflight) Run(ctx context.Context, host, login string) (rep MachineRepo
 	default:
 		add(p.hostKeys(ctx, host, m, self))
 	}
-	cert := p.certificate(ctx, host, m)
+	cert := p.certificate(ctx, host, login, m)
 	add(cert.check)
 	rep.Accounts = cert.accounts
 	if c, ok := p.account(host, m, self, login, cert); ok {
@@ -162,7 +167,7 @@ func resolveFailure(name string, err error) Check {
 	case isRateLimited(err):
 		c.State, c.Code, c.Message = StateWarn, "rate_limited", msg.T("pf_rate_limited")
 	default:
-		debugf("hsulab ssh: machine %s: %v", name, err)
+		debugf("hsulab connect ssh: machine %s: %v", name, err)
 		c.State, c.Code, c.Message = StateWarn, "connect_unreachable", msg.T("pf_connect_unreachable")
 	}
 	return c
@@ -244,7 +249,7 @@ func (p Preflight) hostKeys(ctx context.Context, host string, m Machine, self bo
 	case isRateLimited(err):
 		c.Code, c.Message = "rate_limited", msg.T("pf_rate_limited")
 	default:
-		debugf("hsulab ssh: host keys of %s: %v", m.Name, err)
+		debugf("hsulab connect ssh: host keys of %s: %v", m.Name, err)
 		c.Code, c.Message = "connect_unreachable", msg.T("pf_connect_unreachable")
 		if code != "" {
 			c.Code = code
@@ -321,15 +326,17 @@ type certResult struct {
 	accounts []string
 }
 
-// certificate gets (with Fix) or reads the Portal certificate for host.
-func (p Preflight) certificate(ctx context.Context, host string, m Machine) certResult {
+// certificate gets (with Fix) or reads the Portal certificate for host and login.
+func (p Preflight) certificate(ctx context.Context, host, login string, m Machine) certResult {
 	now := p.Now()
 	var res CertResult
 	var err error
-	stored := p.Keys.StoredCert(host, now)
+	stored := p.Keys.StoredCert(host, login, now)
 	switch {
+	case login == "":
+		res = CertResult{Outcome: OutcomeNotOffered, Code: "no_principals"}
 	case p.Fix:
-		res, err = EnsureFor(ctx, p.Remote, p.Keys, m, host, now)
+		res, err = EnsureFor(ctx, p.Remote, p.Keys, m, host, login, now)
 	case stored != nil:
 		res = CertResult{Outcome: OutcomeKept, Principals: stored.ValidPrincipals, ValidBefore: validBefore(stored)}
 	case !m.PortalCertOn():
@@ -342,7 +349,7 @@ func (p Preflight) certificate(ctx context.Context, host string, m Machine) cert
 	c := Check{Name: "certificate"}
 	switch {
 	case err != nil:
-		debugf("hsulab ssh: certificate for %s: %v", host, err)
+		debugf("hsulab connect ssh: certificate for %s: %v", host, err)
 		c.State, c.Code, c.Message = StateWarn, "connect_unreachable", msg.T("pf_connect_unreachable")
 	case res.Usable():
 		c.State = StateOK
@@ -361,6 +368,9 @@ func (p Preflight) certificate(ctx context.Context, host string, m Machine) cert
 		c.State, c.Code, c.Message = StateFail, res.Code, msg.T("pf_no_account_owner", m.Name, machinePage(p.PortalOrigin, m.Name, "ssh"))
 	case res.Code == "no_principals":
 		c.State, c.Code, c.Message = StateFail, res.Code, msg.T("pf_no_account", m.Name)
+	case res.Code == codeAccountNotGranted:
+		// The account check below explains it.
+		c.State, c.Code, c.Message = StateWarn, res.Code, msg.T("pf_cert_refused", m.Name)
 	case res.Code == "certificate_missing":
 		c.State, c.Code, c.Message = StateWarn, res.Code, msg.T("pf_cert_missing")
 	default:
@@ -385,16 +395,19 @@ func (p Preflight) account(host string, m Machine, self bool, login string, cert
 		return c, true
 	}
 	// Without a usable certificate, Connect's sshLogin says what a certificate would allow.
-	if !cert.usable && m.Login != nil && len(m.Login.Accounts) > 0 && !slices.Contains(m.Login.Accounts, login) {
+	if accounts := m.LoginAccounts(); cert.check.Code == codeAccountNotGranted && len(accounts) == 0 {
+		c.State, c.Code, c.Message = StateFail, "account_not_allowed", msg.T("pf_account_not_granted", m.Name, login)
+		return c, true
+	}
+	if accounts := m.LoginAccounts(); !cert.usable && len(accounts) > 0 && (!slices.Contains(accounts, login) || cert.check.Code == codeAccountNotGranted) {
 		c.State, c.Code = StateFail, "account_not_allowed"
-		c.Message = msg.T("pf_wrong_account", login, m.Name, strings.Join(m.Login.Accounts, ", "), m.Login.Accounts[0]+"@"+host)
+		c.Message = msg.T("pf_wrong_account", login, m.Name, strings.Join(accounts, ", "), accounts[0]+"@"+host)
 		return c, true
 	}
 	// An account the signed policy names for this person (an administrator's root on a lab machine) is
 	// theirs even when the machine reports it as a system account: the system rule only stops same-name and
 	// mapped logins from landing on one by accident.
-	granted := (cert.usable && slices.Contains(cert.accounts, login)) ||
-		(m.Login != nil && slices.Contains(m.Login.Accounts, login))
+	granted := (cert.usable && slices.Contains(cert.accounts, login)) || slices.Contains(m.LoginAccounts(), login)
 	// The machine's own report: the account is missing there, or is a system account it never logs in to.
 	if a, ok := m.Sshd.account(login); ok && !self && (!a.System || !granted) {
 		page := machinePage(p.PortalOrigin, m.Name, "ssh")
@@ -411,6 +424,9 @@ func (p Preflight) account(host string, m Machine, self bool, login string, cert
 	}
 	return c, true
 }
+
+// codeAccountNotGranted is Connect's refusal of a certificate for the one account asked for (PROTOCOL.md 12.28).
+const codeAccountNotGranted = "ssh_account_not_granted"
 
 // pinned reports whether the managed known_hosts already has keys for host.
 func pinned(knownHosts, host string) bool {

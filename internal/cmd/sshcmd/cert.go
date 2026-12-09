@@ -10,10 +10,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 // RenewBefore is how long before expiry a certificate is renewed. Certificates last one hour (PROTOCOL.md 12.1c).
@@ -36,10 +39,10 @@ func (k Keys) CertPath() string { return filepath.Join(k.Dir, "id_ed25519-cert.p
 // CertDir holds one certificate per machine: each carries that machine's grant and accounts.
 func (k Keys) CertDir() string { return filepath.Join(k.Dir, "certs") }
 
-// CertPathFor is the certificate for one SSH host. The managed block names it with ssh's %h token,
-// so the file name is the host name as ssh sees it.
-func (k Keys) CertPathFor(host string) string {
-	return filepath.Join(k.CertDir(), host+"-cert.pub")
+// CertPathFor is the certificate for one SSH host and login. The managed block names it with ssh's %h and %r
+// tokens, so the file name is the host and login as ssh sees them.
+func (k Keys) CertPathFor(host, account string) string {
+	return filepath.Join(k.CertDir(), host+"-"+account+"-cert.pub")
 }
 
 // Load reads the stored private key. ok is false when there is none yet.
@@ -102,8 +105,13 @@ func validBefore(c *ssh.Certificate) time.Time {
 
 // StoredCert returns the parsed certificate for host when it exists, belongs to the stored key and to this
 // device (its key ID ends in Device), and is valid at now; otherwise nil.
-func (k Keys) StoredCert(host string, now time.Time) *ssh.Certificate {
-	data, err := os.ReadFile(k.CertPathFor(host))
+func (k Keys) StoredCert(host, account string, now time.Time) *ssh.Certificate {
+	return k.storedCertAt(k.CertPathFor(host, account), account, now)
+}
+
+// storedCertAt is StoredCert for one file. A certificate stored for an account must carry exactly that login.
+func (k Keys) storedCertAt(path, account string, now time.Time) *ssh.Certificate {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
@@ -113,6 +121,9 @@ func (k Keys) StoredCert(host string, now time.Time) *ssh.Certificate {
 	}
 	cert, ok := pub.(*ssh.Certificate)
 	if !ok || !now.Before(validBefore(cert)) || k.Device == "" || !strings.HasSuffix(cert.KeyId, ":"+k.Device) {
+		return nil
+	}
+	if account == "" || !slices.Equal(cert.ValidPrincipals, []string{account}) {
 		return nil
 	}
 	priv, have, err := k.Load()
@@ -155,24 +166,24 @@ const codeDeviceNotReady = "device_not_ready"
 
 // Ensure gets or renews the certificate for host. It resolves the machine first; EnsureFor takes one
 // already resolved.
-func Ensure(ctx context.Context, r Remote, keys Keys, host string, now time.Time) (CertResult, error) {
+func Ensure(ctx context.Context, r Remote, keys Keys, host, account string, now time.Time) (CertResult, error) {
 	name, ok := MachineName(host)
 	if !ok {
 		return CertResult{Outcome: OutcomeNotOffered}, nil
 	}
-	if res, ok := keptCert(keys, host, now); ok {
+	if res, ok := keptCert(keys, host, account, now); ok {
 		return res, nil
 	}
 	m, err := r.Resolve(ctx, name)
 	if err != nil {
 		return refusedCert(err)
 	}
-	return EnsureFor(ctx, r, keys, m, host, now)
+	return EnsureFor(ctx, r, keys, m, host, account, now)
 }
 
 // keptCert returns the stored certificate when it stays valid past the renewal margin.
-func keptCert(keys Keys, host string, now time.Time) (CertResult, bool) {
-	c := keys.StoredCert(host, now)
+func keptCert(keys Keys, host, account string, now time.Time) (CertResult, bool) {
+	c := keys.StoredCert(host, account, now)
 	if c == nil || !validBefore(c).After(now.Add(RenewBefore)) {
 		return CertResult{}, false
 	}
@@ -193,8 +204,14 @@ func refusedCert(err error) (CertResult, error) {
 // EnsureFor gets or renews the certificate for host on the resolved machine m. When Connect does not
 // issue one (certificates off, no account mapped to the person, no SSH access), nothing is written and
 // the result says why. The key is created when a certificate is issued and none exists yet.
-func EnsureFor(ctx context.Context, r Remote, keys Keys, m Machine, host string, now time.Time) (CertResult, error) {
-	if res, ok := keptCert(keys, host, now); ok {
+//
+// account is the login ssh asks for (%r). With it, the certificate carries that one login, from the first source that
+// allows it (owner, a share, the administrators), and is stored under host and account (PROTOCOL.md 12.28).
+func EnsureFor(ctx context.Context, r Remote, keys Keys, m Machine, host, account string, now time.Time) (CertResult, error) {
+	if !policy.ValidAccount(account) {
+		return CertResult{Outcome: OutcomeNotOffered, Code: "account_invalid"}, nil
+	}
+	if res, ok := keptCert(keys, host, account, now); ok {
 		return res, nil
 	}
 	// The signed policy says whether Portal-certificate login is on; with it off there is nothing to ask.
@@ -219,7 +236,7 @@ func EnsureFor(ctx context.Context, r Remote, keys Keys, m Machine, host string,
 	if err != nil {
 		return CertResult{}, err
 	}
-	cert, err := r.SignCert(ctx, m.ID, string(ssh.MarshalAuthorizedKey(pub)), keys.Device)
+	cert, err := r.SignCert(ctx, m.ID, string(ssh.MarshalAuthorizedKey(pub)), keys.Device, account)
 	if err != nil {
 		return refusedCert(err)
 	}
@@ -228,12 +245,22 @@ func EnsureFor(ctx context.Context, r Remote, keys Keys, m Machine, host string,
 			return CertResult{}, err
 		}
 	}
-	if err := WriteFileAtomic(keys.CertPathFor(host), []byte(strings.TrimSpace(cert.Line)+"\n"), 0o644); err != nil {
+	if err := WriteFileAtomic(keys.CertPathFor(host, account), []byte(strings.TrimSpace(cert.Line)+"\n"), 0o644); err != nil {
 		return CertResult{}, err
 	}
 	res := CertResult{Outcome: OutcomeIssued, Principals: cert.Principals, ValidBefore: cert.ValidBefore}
-	if c := keys.StoredCert(host, now); c != nil {
+	if c := keys.StoredCert(host, account, now); c != nil {
 		res.Principals, res.ValidBefore = c.ValidPrincipals, validBefore(c)
 	}
 	return res, nil
+}
+
+// CertSource is the source a Connect certificate was issued from: the middle of its key ID
+// (userId:source:deviceKeyId), "owner", "admin" or a grant ID. Empty for another format.
+func CertSource(keyID string) string {
+	parts := strings.SplitN(keyID, ":", 3)
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+	return parts[1]
 }

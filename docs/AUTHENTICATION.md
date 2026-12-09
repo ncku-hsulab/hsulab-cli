@@ -106,7 +106,7 @@ which only the automation account may use, as root:
 ```sh
 export HSULAB_CONFIG_DIR=/hsulab HSULAB_AUTOMATION_KEY=/secrets/robot.pem HSULAB_AUTOMATION_USER=robot
 hsulab daemon run &              # add --portal ORIGIN for a non-production Portal
-hsulab machine add --no-service --name ci1 --yes
+hsulab connect machine add --no-service --name ci1 --yes
 ```
 
 ## Accepted risks
@@ -119,7 +119,7 @@ hsulab machine add --no-service --name ci1 --yes
 
   Everything else is refused, even on the owner's own machines: any other port (`ownerAnyPort`), SSH,
   administrator access and, on a lab machine, owner access. Root on one machine therefore cannot pivot
-  to its owner's other machines beyond their declared services. `hsulab ssh` and `hsulab connect port`
+  to its owner's other machines beyond their declared services. `hsulab connect ssh` and `hsulab connect port`
   use the person's device key through their own tunnel; on a computer without one, hsulabd refuses
   `connect port` with `machine_key_not_owner` and the CLI says to run `hsulab auth login`. This narrows
   the owner-level MACHINE link accepted on 2026-12-02.

@@ -29,8 +29,9 @@ const SSHPort = clientstream.SSHPort
 // the reduction overlay, and it names the local sshd port. A nil gate refuses every SSH stream.
 type SSHGate interface {
 	// Allow decides whether req may open an SSH tunnel under grantID ("owner", "admin" or a grant
-	// ID). An error refuses the stream; it never carries peer-supplied text.
-	Allow(now time.Time, req policystore.Requester, grantID string) error
+	// ID), bound to account (StreamHeader.ssh_account, required). An error refuses the stream; it never
+	// carries peer-supplied text.
+	Allow(now time.Time, req policystore.Requester, grantID, account string) error
 	// Port is the local sshd port the tunnel is spliced to.
 	Port() int
 }
@@ -39,7 +40,7 @@ type SSHGate interface {
 // receives hsulabd's local endpoint toward sshd (client), the endpoint dialed (server) and the requester
 // the tunnel was verified for; Close forgets that client endpoint.
 type SSHTunnelTable interface {
-	Open(client, server netip.AddrPort, req policystore.Requester, grantID string) error
+	Open(client, server netip.AddrPort, req policystore.Requester, grantID, account string) error
 	Close(client netip.AddrPort)
 }
 
@@ -48,11 +49,12 @@ var errSSHDisabled = errors.New("ssh_disabled")
 
 // OpenSSHStream opens a KIND_SSH stream on sess toward machineID, proves the requester with self
 // (chain proof and Noise key) and returns the Noise connection to the machine's sshd. It is the
-// client half of the SSH path: the daemon uses it through ConnectSSH, and `hsulab ssh proxy` uses
+// client half of the SSH path: the daemon uses it through ConnectSSH, and `hsulab connect ssh proxy` uses
 // it directly when no daemon runs. grantID is "owner" for the owner's own machines, or the grant
-// ID named in the access view. targetNoise is the machine's pinned X25519 key.
-func OpenSSHStream(ctx context.Context, sess transport.Session, self Self, machineID, grantID string, targetNoise []byte) (*noise.Conn, error) {
-	return openStream(ctx, sess, self, clientstream.NewSSHHeader(self.UserID, self.DeviceKeyID, machineID, grantID), targetNoise)
+// ID named in the access view. account binds the tunnel to one login (PROTOCOL.md 12.28); send it only to a relay
+// whose Welcome says it carries it, else empty. targetNoise is the machine's pinned X25519 key.
+func OpenSSHStream(ctx context.Context, sess transport.Session, self Self, machineID, grantID, account string, targetNoise []byte) (*noise.Conn, error) {
+	return openStream(ctx, sess, self, clientstream.NewSSHHeader(self.UserID, self.DeviceKeyID, machineID, grantID, account), targetNoise)
 }
 
 // openStream opens a stream on sess with hdr, proves the requester with self (chain proof and Noise key) and
@@ -104,9 +106,42 @@ func OpenPortStream(ctx context.Context, sess transport.Session, self Self, mach
 	return openStream(ctx, sess, self, hdr, targetNoise)
 }
 
+// OpenServiceStream opens a FORWARD stream to a published service of machineID under grantID (PROTOCOL.md 8.7). An
+// administrator uses grantID "admin" on a machine whose signed policy lets administrators reach its services
+// (adminsAllowed.tunnel, PROTOCOL.md 12.28); the target checks that, and that the service is published at port.
+func OpenServiceStream(ctx context.Context, sess transport.Session, self Self, machineID, grantID, service string, port int, targetNoise []byte) (*noise.Conn, error) {
+	if port < 1 || port > 65535 {
+		return nil, fmt.Errorf("port %d is out of range", port)
+	}
+	hdr := &controlv1.StreamHeader{
+		Kind:            controlv1.StreamHeader_KIND_FORWARD,
+		Service:         service,
+		Port:            uint32(port),
+		GrantId:         grantID,
+		Requester:       &controlv1.Requester{UserId: self.UserID, DeviceKeyId: self.DeviceKeyID},
+		TargetMachineId: machineID,
+	}
+	return openStream(ctx, sess, self, hdr, targetNoise)
+}
+
+// ServeService carries every connection accepted on ln to the published service (OpenServiceStream), as ServePort.
+func ServeService(ctx context.Context, sess transport.Session, self Self, machineID, grantID, service string, port int, targetNoise []byte, ln net.Listener, refused func(error)) error {
+	return serveListener(ctx, ln, refused, func(ctx context.Context) (*noise.Conn, error) {
+		return OpenServiceStream(ctx, sess, self, machineID, grantID, service, port, targetNoise)
+	})
+}
+
 // ServePort carries every connection accepted on ln to port on machineID over sess (OpenPortStream), until ctx
 // ends or ln fails. It closes ln when ctx ends. A connection the target refuses is closed and reported to refused.
 func ServePort(ctx context.Context, sess transport.Session, self Self, machineID string, port int, targetNoise []byte, ln net.Listener, refused func(error)) error {
+	return serveListener(ctx, ln, refused, func(ctx context.Context) (*noise.Conn, error) {
+		return OpenPortStream(ctx, sess, self, machineID, port, targetNoise)
+	})
+}
+
+// serveListener opens one stream with open for every connection accepted on ln and splices the two, until ctx ends
+// or ln fails. It closes ln when ctx ends.
+func serveListener(ctx context.Context, ln net.Listener, refused func(error), open func(context.Context) (*noise.Conn, error)) error {
 	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
 	defer stop()
 	for {
@@ -120,7 +155,7 @@ func ServePort(ctx context.Context, sess transport.Session, self Self, machineID
 		go func() {
 			defer func() { _ = local.Close() }()
 			setup, cancel := context.WithTimeout(ctx, setupTimeout)
-			conn, err := OpenPortStream(setup, sess, self, machineID, port, targetNoise)
+			conn, err := open(setup)
 			cancel()
 			if err != nil {
 				if refused != nil {
@@ -134,9 +169,9 @@ func ServePort(ctx context.Context, sess transport.Session, self Self, machineID
 }
 
 // ConnectSSH implements localapi.ConnectBackend: it opens an SSH tunnel to the named machine from
-// the access view and returns the connection for the local `hsulab ssh proxy` to splice. The
+// the access view and returns the connection for the local `hsulab connect ssh proxy` to splice. The
 // daemon's own identity (owner and machine link) is the requester.
-func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteCloser, error) {
+func (m *Manager) ConnectSSH(ctx context.Context, machine, account string) (io.ReadWriteCloser, error) {
 	mc, ok := m.machineByName(machine)
 	if !ok {
 		return nil, &sshRefused{code: "machine_unknown"}
@@ -148,7 +183,7 @@ func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteC
 	}
 	ctx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
-	conn, err := OpenSSHStream(ctx, sess, self, mc.ID, mc.GrantID, mc.NoiseKey)
+	conn, err := OpenSSHStream(ctx, sess, self, mc.ID, mc.GrantID, account, mc.NoiseKey)
 	if err != nil {
 		return nil, &sshRefused{code: "tunnel_refused", err: err}
 	}
@@ -157,7 +192,7 @@ func (m *Manager) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteC
 	return &trackedSSH{ReadWriteCloser: conn, m: m, cs: cs}, nil
 }
 
-// clientSSH is an SSH tunnel this daemon opened for `hsulab ssh proxy`. When the access view stops granting
+// clientSSH is an SSH tunnel this daemon opened for `hsulab connect ssh proxy`. When the access view stops granting
 // that machine under the same grant and key, the tunnel is closed at once, so the proxy ends with it.
 type clientSSH struct {
 	machineID string
@@ -202,7 +237,7 @@ func (m *Manager) untrackClientSSH(cs *clientSSH) {
 }
 
 // dropStaleClientSSH closes the client tunnels the new access view no longer grants: the machine is gone, or
-// its grant or pinned Noise key changed. This is the pushed reduction the `hsulab ssh proxy` waits for.
+// its grant or pinned Noise key changed. This is the pushed reduction the `hsulab connect ssh proxy` waits for.
 func (m *Manager) dropStaleClientSSH(machines []Machine) {
 	keep := make(map[string]Machine, len(machines))
 	for _, mc := range machines {
@@ -264,7 +299,7 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 		_ = st.Close()
 		return
 	}
-	grantID := hdr.GetGrantId()
+	grantID, account := hdr.GetGrantId(), hdr.GetSshAccount()
 	var (
 		requester policystore.Requester
 		terminal  *policy.TerminalKey
@@ -292,7 +327,7 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 		if claimed == nil || req.DeviceKeyID != claimed.GetDeviceKeyId() || req.UserID != claimed.GetUserId() {
 			return errors.New("requester does not match the chain proof")
 		}
-		if err := m.cfg.SSH.Allow(now, req, grantID); err != nil {
+		if err := m.cfg.SSH.Allow(now, req, grantID, account); err != nil {
 			return err
 		}
 		requester, terminal = req, key
@@ -313,14 +348,14 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 		_ = conn.Close()
 		return
 	}
-	release, err := m.openTunnel(local, sshAddr, requester, grantID)
+	release, err := m.openTunnel(local, sshAddr, requester, grantID, account)
 	if err != nil {
 		m.cfg.Log.Info("ssh refused", "reason", "tunnel_not_recorded")
 		_ = local.Close()
 		_ = conn.Close()
 		return
 	}
-	target := policystore.Target{GrantID: grantID}
+	target := policystore.Target{GrantID: grantID, Account: account}
 	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH, terminal: terminal, release: release}
 	if terminal == nil {
 		sp.links = proof.Links
@@ -350,7 +385,7 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 // openTunnel records an SSH tunnel in the tunnel table and returns the release that forgets it. The
 // sshd connection must be TCP: its local endpoint is what sshd reports as the client. Without a table
 // (none configured) there is nothing to record and nothing to release.
-func (m *Manager) openTunnel(local net.Conn, sshAddr string, req policystore.Requester, grantID string) (func(), error) {
+func (m *Manager) openTunnel(local net.Conn, sshAddr string, req policystore.Requester, grantID, account string) (func(), error) {
 	if m.cfg.SSHTunnels == nil {
 		return nil, nil
 	}
@@ -367,7 +402,7 @@ func (m *Manager) openTunnel(local net.Conn, sshAddr string, req policystore.Req
 		return nil, errors.New("forward: sshd connection has no port")
 	}
 	clientEP := netip.AddrPortFrom(client.Unmap(), uint16(tcp.Port))
-	if err := m.cfg.SSHTunnels.Open(clientEP, server, req, grantID); err != nil {
+	if err := m.cfg.SSHTunnels.Open(clientEP, server, req, grantID, account); err != nil {
 		m.cfg.SSHTunnels.Close(clientEP)
 		return nil, err
 	}
@@ -386,5 +421,5 @@ func (m *Manager) recheckSSH(now time.Time, sp *splice, req policystore.Requeste
 			return errors.New(policy.CodeOf(err))
 		}
 	}
-	return m.cfg.SSH.Allow(now, req, sp.target.GrantID)
+	return m.cfg.SSH.Allow(now, req, sp.target.GrantID, sp.target.Account)
 }

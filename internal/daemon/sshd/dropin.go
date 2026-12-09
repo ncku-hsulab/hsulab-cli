@@ -82,13 +82,27 @@ AuthorizedPrincipalsCommandUser nobody
 }
 
 // HelperScript is the root-owned principals command. It runs the hsulab binary's hidden
-// `ssh principals` subcommand with the login name, the certificate key ID and sshd's %C words.
+// `connect ssh principals` subcommand with the login name, the certificate key ID and sshd's %C words.
 // Every argument is passed on unchanged, so the subcommand sees a missing %C as a refusal.
 func HelperScript(binary string) []byte {
 	return []byte(`#!/bin/sh
 # Managed by hsulabd. sshd runs this as nobody with the login name, the certificate key ID and the connection endpoint.
-exec ` + binary + ` ssh principals "$@"
+exec ` + binary + ` connect ssh principals "$@"
 `)
+}
+
+// RefreshHelper rewrites an existing principals helper for this binary. hsulabd calls it at start, before anything
+// else: a helper written by an earlier release names a command this binary may no longer have, and sshd would refuse
+// every certificate login until the first reconcile. A missing helper is left missing (the mode is off).
+func (m *Mode) RefreshHelper() (bool, error) {
+	path := m.o.Paths.Helper()
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	return writeIfChanged(path, HelperScript(m.o.Binary), 0o755)
 }
 
 // Reconcile applies the signed policy: it turns Portal-certificate login on (or refreshes it) when

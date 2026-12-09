@@ -108,7 +108,7 @@ func TestPromptAccountCreationAcceptsOnlyYes(t *testing.T) {
 		if err != nil || got != want {
 			t.Fatalf("answer %q = %v %v, want %v", in, got, err, want)
 		}
-		if !strings.Contains(tty.out.String(), "useradd") || !strings.Contains(tty.out.String(), "hsulab machine accounts remove gpu1 alice") {
+		if !strings.Contains(tty.out.String(), "useradd") || !strings.Contains(tty.out.String(), "hsulab connect machine accounts remove gpu1 alice") {
 			t.Fatalf("prompt does not explain the operations: %q", tty.out.String())
 		}
 	}

@@ -31,7 +31,7 @@ func newRecordingTunnels() *recordingTunnels {
 	return &recordingTunnels{live: map[netip.AddrPort]recordedTunnel{}}
 }
 
-func (r *recordingTunnels) Open(client, server netip.AddrPort, req policystore.Requester, grantID string) error {
+func (r *recordingTunnels) Open(client, server netip.AddrPort, req policystore.Requester, grantID, _ string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.failOpen {
@@ -139,7 +139,7 @@ func openEchoTunnel(t *testing.T, ctx context.Context, w fxWorld, gate SSHGate, 
 	if err := clientMgr.SetAccess(ctx, []Machine{{ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, GrantID: fxGrantID}}); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := clientMgr.ConnectSSH(ctx, "gpu1")
+	conn, err := clientMgr.ConnectSSH(ctx, "gpu1", "alice")
 	if err != nil {
 		t.Fatalf("ConnectSSH: %v", err)
 	}
@@ -228,7 +228,7 @@ func TestSSHTunnelRefusedWhenNotRecorded(t *testing.T) {
 	if err := clientMgr.SetAccess(ctx, []Machine{{ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, GrantID: fxGrantID}}); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := clientMgr.ConnectSSH(ctx, "gpu1")
+	conn, err := clientMgr.ConnectSSH(ctx, "gpu1", "alice")
 	if err == nil {
 		defer func() { _ = conn.Close() }()
 		_, _ = conn.Write([]byte("x"))

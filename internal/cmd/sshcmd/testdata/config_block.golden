@@ -1,10 +1,10 @@
 # BEGIN hsulab (managed)
 Host *.ssh.hsulab.internal
-  ProxyCommand hsulab ssh proxy %h %p %r
+  ProxyCommand hsulab connect ssh proxy %h %p %r
   UserKnownHostsFile /home/alice/.config/hsulab/ssh/known_hosts
   StrictHostKeyChecking yes
-Match host *.ssh.hsulab.internal exec "hsulab ssh cert --ensure %h"
-  CertificateFile /home/alice/.config/hsulab/ssh/certs/%h-cert.pub
+Match host *.ssh.hsulab.internal exec "hsulab connect ssh cert --ensure %h %r"
+  CertificateFile /home/alice/.config/hsulab/ssh/certs/%h-%r-cert.pub
   IdentityFile /home/alice/.config/hsulab/ssh/id_ed25519
   IdentitiesOnly yes
 Match all

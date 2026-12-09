@@ -12,7 +12,7 @@ import (
 )
 
 // The local API wraps each accepted connection (peerConn). A half-close through that wrapper must reach
-// the client as EOF: `hsulab ssh proxy` exits on EOF, and ssh exits with it (a revoked session is cut
+// the client as EOF: `hsulab connect ssh proxy` exits on EOF, and ssh exits with it (a revoked session is cut
 // within the 2 s budget only if the EOF arrives).
 func TestPeerConnHalfCloseReachesTheClient(t *testing.T) {
 	// Unix socket paths are short; keep them in a short temporary directory (see startServer).

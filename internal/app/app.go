@@ -20,6 +20,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/root"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
@@ -32,6 +33,12 @@ import (
 func Run(ctx context.Context, args []string) int {
 	defer i18n.PrepareConsole()()
 	f := NewFactory()
+	// An ssh config written by an earlier release names commands that are gone; bring it up to date on every run.
+	home, _ := os.UserHomeDir()
+	_, _ = sshcmd.MigrateConfig(home)
+	if sshcmd.OldCommand(args, home, f.IOStreams.ErrOut) {
+		return int(clierr.ExitError)
+	}
 	cmd := root.New(f)
 	cmd.SetArgs(args)
 	cmd.SetIn(f.IOStreams.In)
@@ -132,7 +139,7 @@ func startUpdateNotice(ctx context.Context, f *cmdutil.Factory, args []string) f
 	if !build.IsRelease() || !f.IOStreams.IsStderrTTY() || len(args) > 0 && (args[0] == "update" || args[0] == "__complete") {
 		return none
 	}
-	// ssh runs `hsulab ssh proxy` and `hsulab ssh cert` on the connection's path: they must end at once,
+	// ssh runs `hsulab connect ssh proxy` and `hsulab connect ssh cert` on the connection's path: they must end at once,
 	// so they never wait for the notice.
 	if len(args) > 1 && args[0] == "ssh" && (args[1] == "proxy" || args[1] == "cert") {
 		return none

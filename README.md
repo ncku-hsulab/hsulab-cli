@@ -31,7 +31,7 @@ works as well.
 
 Run `hsulab` as yourself, never as `sudo hsulab`: sudo searches only its own `secure_path`, which does
 not include `~/.local/bin`, so it answers "command not found". Commands that need root, such as
-`hsulab machine add` and `hsulab machine reset-lock`, ask sudo themselves for that one step.
+`hsulab connect machine add` and `hsulab connect machine reset-lock`, ask sudo themselves for that one step.
 
 Update in place with `hsulab update`. Updates are verified (see [Releases](docs/RELEASING.md)).
 The CLI never updates itself; interactive terminals show a notice at most once a day. The machine
@@ -134,14 +134,17 @@ Connect reaches machines that have no public address. `hsulabd` runs on each mac
 systemd or a Windows service), keeps one connection to the relay and makes the final access decision: it applies
 only policies signed by the owner's device chain, which is rooted in the owner's Passkeys.
 
+Everything goes through `hsulab connect`: `connect machine …` (your machines and what they publish), `connect service
+list|mount|unmount` (services published to you, mounted here), `connect ssh …` and `connect doctor`.
+
 ```sh
-hsulab machine add                          # guided: this computer, another over SSH, or by code
-hsulab machine add --ssh user@host --name gpu1
-hsulab machine add --code                   # on the machine: a code and six words to approve elsewhere
-hsulab machine list
-hsulab machine show gpu1
-hsulab machine requests                     # review, approve or deny access requests
-hsulab machine handover gpu1 --to lab       # hand a machine to the lab (or --to <username>)
+hsulab connect machine add                          # guided: this computer, another over SSH, or by code
+hsulab connect machine add --ssh user@host --name gpu1
+hsulab connect machine add --code                   # on the machine: a code and six words to approve elsewhere
+hsulab connect machine list
+hsulab connect machine show gpu1
+hsulab connect machine requests                     # review, approve or deny access requests
+hsulab connect machine handover gpu1 --to lab       # hand a machine to the lab (or --to <username>)
 ```
 
 The first time a computer manages machines it is **authorized** once (`hsulab device link`): you approve its device
@@ -151,11 +154,29 @@ signs a change that a browser without a Passkey asked for, after you compare its
 Reach machines and services:
 
 ```sh
-hsulab connect list                         # what you can reach
+hsulab connect machine list                 # machines you can reach, SSH-only ones too
+hsulab connect service list                 # published services you can mount
+hsulab connect service mount jupyter.gpu1   # mount one on this computer
 hsulab connect status                       # what is mounted here (e.g. jupyter.gpu1.hsulab.internal)
 hsulab connect port gpu1 5432 --for 2h      # owner: one port of your machine, through your own tunnel
-hsulab ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
+hsulab connect ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
+hsulab connect ssh status gpu1              # what still stops a login to gpu1 (only gpu1 is checked)
+hsulab connect doctor gpu1                  # read-only: where the relay, tunnel or sshd path stops
 ```
+
+Let Portal administrators in (owner; each is a signed version, off until turned on, no expiry):
+
+```sh
+hsulab connect machine admins gpu1                       # SSH, accounts, root and services for administrators
+hsulab connect machine admins ssh gpu1 --accounts alice  # administrators may log in as alice (--off: none)
+hsulab connect machine admins root gpu1 on               # also as root, when gpu1's sshd allows root
+hsulab connect machine admins forward gpu1 on            # and reach its published services
+hsulab connect service forward jupyter.gpu1 --as-admin   # administrator: reach one, until Ctrl-C
+```
+
+Administrators log in with a fresh Passkey, and every login is in the machine's activity log with its account.
+Turning a control off ends exactly the sessions it allowed. Every SSH tunnel names the account it logs in as, so
+the CLI and hsulabd must both be this release or later (rerun `hsulab connect ssh setup` once).
 
 - Forwards and SSH are end to end (Noise) between this computer and the machine; the relay carries ciphertext.
 - SSH uses the machine's own sshd with a one-hour certificate bound to this computer's device key. sshd accepts it

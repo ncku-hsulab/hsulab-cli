@@ -58,11 +58,12 @@ func TestSignCertSendsDeviceKeyID(t *testing.T) {
 	})
 	env := cmdtest.New(t, portal, nil)
 
-	cert, err := connectRemote{f: env.Factory}.SignCert(context.Background(), machineID, "ssh-ed25519 AAAA", policy.KeyIDFor(pub))
+	// A login names its account, so the certificate carries that one login (PROTOCOL.md 12.28).
+	cert, err := (connectRemote{f: env.Factory}).SignCert(context.Background(), machineID, "ssh-ed25519 AAAA", policy.KeyIDFor(pub), "root")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if body["deviceKeyId"] != rowID || cert.Line == "" {
+	if body["deviceKeyId"] != rowID || body["account"] != "root" || cert.Line == "" {
 		t.Fatalf("request %v, certificate %+v", body, cert)
 	}
 }

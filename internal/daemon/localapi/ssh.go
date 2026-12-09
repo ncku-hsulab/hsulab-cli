@@ -14,6 +14,8 @@ import (
 // the connection carries raw bytes in both directions, the SSH protocol to the machine's sshd.
 type SSHProxyRequest struct {
 	Machine string `json:"machine"`
+	// Account is the login the tunnel is bound to (PROTOCOL.md 12.28).
+	Account string `json:"account"`
 }
 
 // sshProxyStatus is the status line written before the raw stream starts.
@@ -27,11 +29,11 @@ func serveSSHProxy(w http.ResponseWriter, r *http.Request, b ConnectBackend) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	if req.Machine == "" {
-		writeProblem(w, http.StatusBadRequest, "bad_request", "machine is required")
+	if req.Machine == "" || req.Account == "" {
+		writeProblem(w, http.StatusBadRequest, "bad_request", "machine and account are required")
 		return
 	}
-	stream, err := b.ConnectSSH(r.Context(), req.Machine)
+	stream, err := b.ConnectSSH(r.Context(), req.Machine, req.Account)
 	if err != nil {
 		code, msg := "tunnel_failed", "the SSH tunnel could not be opened"
 		if c, ok := err.(interface{ Code() string }); ok {
@@ -87,15 +89,15 @@ func closeWrite(v any) {
 	}
 }
 
-// DialSSHProxy asks the daemon listening at endpoint for an SSH tunnel to machine. On success it
+// DialSSHProxy asks the daemon listening at endpoint for an SSH tunnel to machine, bound to account. On success it
 // returns the connection (raw bytes to and from the machine's sshd) and the reader that holds any
 // bytes already received. A refusal is returned as a *Problem. A dial error means no daemon runs.
-func DialSSHProxy(ctx context.Context, endpoint, machine string) (net.Conn, *bufio.Reader, error) {
+func DialSSHProxy(ctx context.Context, endpoint, machine, account string) (net.Conn, *bufio.Reader, error) {
 	conn, err := dialer(endpoint)(ctx, "", "")
 	if err != nil {
 		return nil, nil, err
 	}
-	body, err := json.Marshal(SSHProxyRequest{Machine: machine})
+	body, err := json.Marshal(SSHProxyRequest{Machine: machine, Account: account})
 	if err != nil {
 		_ = conn.Close()
 		return nil, nil, err

@@ -201,7 +201,7 @@ type Manager struct {
 
 	spMu    sync.Mutex
 	splices map[*splice]struct{}
-	// clientTunnels holds the SSH tunnels this daemon opened for `hsulab ssh proxy` (guarded by spMu).
+	// clientTunnels holds the SSH tunnels this daemon opened for `hsulab connect ssh proxy` (guarded by spMu).
 	clientTunnels map[*clientSSH]struct{}
 	active        atomic.Int64
 	// preauth holds a slot for each stream before its handshake ends (H1); localForwards one per carried
@@ -319,7 +319,7 @@ func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
 	return m.Reconcile(ctx)
 }
 
-// SetService turns one mount on or off (`hsulab connect on|off <svc>.<machine>`). key is
+// SetService turns one mount on or off (`hsulab connect service mount|unmount <svc>.<machine>`). key is
 // "<machineId>/<service>", or "<machineId>/*" for an any-port mount.
 func (m *Manager) SetService(ctx context.Context, key string, enabled bool) error {
 	if err := m.state.Update(func(st *State) {
@@ -333,7 +333,7 @@ func (m *Manager) SetService(ctx context.Context, key string, enabled bool) erro
 	return m.Reconcile(ctx)
 }
 
-// SetLocalPort records the local listening port of a persistent mount (`hsulab connect on <svc>
+// SetLocalPort records the local listening port of a persistent mount (`hsulab connect service mount <svc>
 // --port <p>`); SetService then reconciles. The service's own port stays the forward target. Port 0
 // removes the override.
 func (m *Manager) SetLocalPort(key string, port int) error {
@@ -614,7 +614,7 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 
 // listenProblem names why a mount could not listen. A port that a local wildcard listener (0.0.0.0 or
 // [::]) already holds is reported as port_in_use_by_local_wildcard: Linux refuses a loopback alias on
-// that port while the wildcard exists, and `hsulab connect on <svc> --port <p>` moves the mount.
+// that port while the wildcard exists, and `hsulab connect service mount <svc> --port <p>` moves the mount.
 func listenProblem(port int, err error) string {
 	if errors.Is(err, syscall.EADDRINUSE) && wildcardListening(port) {
 		return "port_in_use_by_local_wildcard"

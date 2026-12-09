@@ -16,7 +16,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 )
 
-// ProxyDeps are what `hsulab ssh proxy` needs. The daemon path needs only Endpoint; the direct
+// ProxyDeps are what `hsulab connect ssh proxy` needs. The daemon path needs only Endpoint; the direct
 // path also needs the Remote, the device identity and the relay.
 type ProxyDeps struct {
 	Endpoint string
@@ -68,9 +68,12 @@ func Proxy(ctx context.Context, d ProxyDeps, host, port, account string) error {
 	case RouteLocal:
 		return d.toLocalSSHD(ctx)
 	case RouteDirect:
-		return d.direct(ctx, m)
+		return d.direct(ctx, m, host, account)
 	}
-	conn, br, err := localapi.DialSSHProxy(ctx, d.Endpoint, name)
+	if account == "" {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "login_required", Message: msg.T("login_required", name)}
+	}
+	conn, br, err := localapi.DialSSHProxy(ctx, d.Endpoint, name, account)
 	if err == nil {
 		defer func() { _ = conn.Close() }()
 		return d.spliceTunnel(ctx, m, br, conn, func() { closeWriteOf(conn) }, func() { _ = conn.Close() })
@@ -83,7 +86,7 @@ func Proxy(ctx context.Context, d ProxyDeps, host, port, account string) error {
 	if m.ID == "" {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
 	}
-	return d.direct(ctx, m)
+	return d.direct(ctx, m, host, account)
 }
 
 // prepare runs the preflight: it pins the verified host keys, gets or renews the certificate, and
@@ -187,12 +190,27 @@ func (d ProxyDeps) ensureAccount(ctx context.Context, m Machine, account string)
 	return requestAccountCreation(ctx, d.Stderr, remote, d.PortalOrigin, m, account)
 }
 
-// direct opens the tunnel without the daemon.
-func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
+// direct opens the tunnel without the daemon, bound to the login account (PROTOCOL.md 12.28): an administrator's
+// root login ends exactly when root is closed. With a certificate for host and account on disk, the tunnel names the
+// source the certificate was issued from.
+func (d ProxyDeps) direct(ctx context.Context, m Machine, host, account string) error {
 	if d.Remote == nil || d.Device == nil || d.Dialer == nil {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
 	}
-	if m.GrantID == "" {
+	if account == "" {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "login_required", Message: msg.T("login_required", m.Name)}
+	}
+	grantID := m.GrantID
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	if c := d.Keys.StoredCert(host, account, now()); c != nil {
+		if g := CertSource(c.KeyId); g != "" {
+			grantID = g
+		}
+	}
+	if grantID == "" {
 		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "grant_unknown", Message: msg.T("no_access", m.Name)}
 	}
 	sess, self, err := d.dialDirect(ctx)
@@ -200,9 +218,9 @@ func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
 		return err
 	}
 	defer func() { _ = sess.Close() }()
-	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, m.NoiseKey)
+	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, grantID, account, m.NoiseKey)
 	if err != nil {
-		debugf("hsulab ssh proxy: direct tunnel: %v", err)
+		debugf("hsulab connect ssh proxy: direct tunnel: %v", err)
 		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "tunnel_refused", Message: msg.T("tunnel_refused", m.Name), Err: err}
 	}
 	defer func() { _ = conn.Close() }()
@@ -236,7 +254,7 @@ func (d ProxyDeps) dialDirect(ctx context.Context) (transport.Session, forward.S
 	}
 	if err := relayHello(ctx, sess); err != nil {
 		_ = sess.Close()
-		debugf("hsulab ssh proxy: relay hello: %v", err)
+		debugf("hsulab connect ssh proxy: relay hello: %v", err)
 		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_refused"), Err: err}
 	}
 	return sess, forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}, nil

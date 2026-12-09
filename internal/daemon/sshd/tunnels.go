@@ -36,6 +36,8 @@ const (
 	ReasonTunnelGrantMismatch  = "tunnel_grant_mismatch"
 	ReasonTunnelRootMismatch   = "tunnel_root_mismatch"
 	ReasonTunnelDeviceMismatch = "tunnel_device_mismatch"
+	// ReasonTunnelAccountMismatch means the login name is not the account the tunnel was opened for (PROTOCOL.md 12.28).
+	ReasonTunnelAccountMismatch = "tunnel_account_mismatch"
 )
 
 // TunnelFile is the table hsulabd publishes for the principals helper. It is a snapshot of the tunnels
@@ -63,7 +65,10 @@ type TunnelEntry struct {
 	GrantID     string         `json:"grantId"`
 	RootKeyID   string         `json:"rootKeyId,omitempty"`
 	DeviceKeyID string         `json:"deviceKeyId,omitempty"`
-	Opened      time.Time      `json:"opened"`
+	// Account is the login the tunnel is bound to (StreamHeader.ssh_account, PROTOCOL.md 12.28): the principals helper
+	// accepts no other login name on it. Every tunnel has one.
+	Account string    `json:"account"`
+	Opened  time.Time `json:"opened"`
 }
 
 // TunnelTable records the SSH tunnels that forward opens toward sshd and closes when they end. It
@@ -130,13 +135,16 @@ func (t *TunnelTable) SetActive(on bool) error {
 // Open records a tunnel. client is hsulabd's local endpoint toward sshd and server the endpoint it
 // dialed. A failed write refuses the tunnel: the caller must not splice it. The entry is kept in
 // memory either way, so Close always removes it.
-func (t *TunnelTable) Open(client, server netip.AddrPort, req policystore.Requester, grantID string) error {
+func (t *TunnelTable) Open(client, server netip.AddrPort, req policystore.Requester, grantID, account string) error {
+	if account == "" {
+		return errors.New("sshd: a tunnel needs its login account")
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	client = normalize(client)
 	t.open[client] = TunnelEntry{
 		Client: client, Server: normalize(server), UserID: req.UserID, GrantID: grantID,
-		RootKeyID: req.RootKeyID, DeviceKeyID: req.DeviceKeyID, Opened: t.now().UTC(),
+		RootKeyID: req.RootKeyID, DeviceKeyID: req.DeviceKeyID, Account: account, Opened: t.now().UTC(),
 	}
 	if !t.active {
 		return nil

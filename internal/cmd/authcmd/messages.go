@@ -16,7 +16,7 @@ var msg = i18n.Register("authcmd", i18n.Catalog{
 	"loopback_hint":            {En: "Sign in with a code instead: hsulab auth login --device", Zh: "改用代碼登入：hsulab auth login --device"},
 	"save_credentials":         {En: "save sign-in", Zh: "儲存登入資料"},
 	"portal_rejects_login":     {En: "Signed in, but the Portal doesn't accept the new credentials: %w", Zh: "已登入，但 Portal 不接受新的登入資料: %w"},
-	"chain_later":              {En: "Note: you're signed in, but this computer isn't authorized for your Connect machines yet (%v). hsulab machine add or hsulab device link finishes step 2.", Zh: "注意：已登入，但這台電腦還沒授權管理你的 Connect 機器（%v）。之後執行 hsulab machine add 或 hsulab device link 會完成第 2 步。"},
+	"chain_later":              {En: "Note: you're signed in, but this computer isn't authorized for your Connect machines yet (%v). hsulab connect machine add or hsulab device link finishes step 2.", Zh: "注意：已登入，但這台電腦還沒授權管理你的 Connect 機器（%v）。之後執行 hsulab connect machine add 或 hsulab device link 會完成第 2 步。"},
 	"portal_unreachable":       {En: "Couldn't reach the Portal to check your sign-in. Check the network and try again", Zh: "無法在時限內連到 Portal 確認登入狀態，請檢查網路後再試"},
 	"not_signed_in_opening":    {En: "Not signed in. Opening the browser to sign in.", Zh: "尚未登入，正在開啟瀏覽器登入。"},
 	"not_signed_in_automation": {En: "Not signed in. Signing in with the automation key.", Zh: "尚未登入，正在用自動化金鑰登入。"},

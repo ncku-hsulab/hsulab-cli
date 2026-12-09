@@ -77,7 +77,7 @@ func TestResetLockSignFailureIsReported(t *testing.T) {
 	}
 }
 
-// Started with `sudo hsulab machine reset-lock`: the command runs as the person and the root helper signs, with
+// Started with `sudo hsulab connect machine reset-lock`: the command runs as the person and the root helper signs, with
 // no second sudo and no direct root run in the person's process.
 func TestResetLockSignUsesTheRootHelper(t *testing.T) {
 	stubEuid(t, 1000)
@@ -121,7 +121,7 @@ func TestRootHelperAllowsTheResetLockStep(t *testing.T) {
 	if !allowedHelperArgs([]string{"daemon", "reset-lock-sign"}) {
 		t.Fatal("reset-lock-sign must be allowed")
 	}
-	for _, args := range [][]string{{"daemon", "reset-lock-sign", "--x"}, {"machine", "reset-lock"}, {"sh", "-c", "id"}} {
+	for _, args := range [][]string{{"daemon", "reset-lock-sign", "--x"}, {"connect", "machine", "reset-lock"}, {"sh", "-c", "id"}} {
 		if allowedHelperArgs(args) {
 			t.Fatalf("%v must be refused", args)
 		}

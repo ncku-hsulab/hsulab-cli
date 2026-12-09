@@ -7,12 +7,12 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 		En: "hsulab: the account %q doesn't exist on %s, and your access maps to it.\n" +
 			"Creating it runs fixed operations on that machine: useradd (the account and its home\n" +
 			"folder) and the group changes the account map lists. Undo later with:\n" +
-			"  hsulab machine accounts remove %s %s\n" +
+			"  hsulab connect machine accounts remove %s %s\n" +
 			"Create the account? [y/N] ",
 		Zh: "hsulab：%q 帳號不在 %s 上，而你的存取權對應到它。\n" +
 			"建立時會在那台機器執行固定操作：useradd（建立帳號與家目錄）\n" +
 			"以及帳號對應表列出的群組變更。之後可以這樣復原：\n" +
-			"  hsulab machine accounts remove %s %s\n" +
+			"  hsulab connect machine accounts remove %s %s\n" +
 			"要建立這個帳號嗎？[y/N] ",
 	},
 	"account_declined":       {En: "Account %q wasn't created on %s", Zh: "%q 帳號沒有在 %s 建立"},
@@ -22,7 +22,7 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"use_ensure":             {En: "Use --ensure", Zh: "請加上 --ensure"},
 	"port_22":                {En: "HsuLab machines serve SSH on port 22", Zh: "HsuLab 機器的 SSH 在 22 埠"},
 	"bad_host":               {En: "The host must be <machine>.ssh.hsulab.internal", Zh: "主機必須是 <機器>.ssh.hsulab.internal"},
-	"host_keys_not_updated":  {En: "hsulab ssh: host keys not updated: %v", Zh: "hsulab ssh：主機金鑰沒有更新：%v"},
+	"host_keys_not_updated":  {En: "hsulab connect ssh: host keys not updated: %v", Zh: "hsulab connect ssh：主機金鑰沒有更新：%v"},
 	"daemon_offline":         {En: "hsulabd on this computer isn't connected to HsuLab Connect. Check: hsulab daemon status", Zh: "這台電腦的 hsulabd 沒有連上 HsuLab Connect。請檢查：hsulab daemon status"},
 	"daemon_machine_unknown": {En: "hsulabd on this computer doesn't know %s yet. Run: hsulab connect sync", Zh: "這台電腦的 hsulabd 還不知道 %s。請執行：hsulab connect sync"},
 	"daemon_unavailable":     {En: "hsulabd isn't running and no direct path is set up", Zh: "hsulabd 沒有在執行，也沒有設定直連路徑"},
@@ -31,17 +31,21 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"relay_refused":          {En: "The HsuLab relay didn't admit this computer", Zh: "HsuLab 中繼站拒絕了這台電腦"},
 	"port_owner_only":        {En: "Any-port access is only for the machine's owner", Zh: "只有機器擁有者可以開放任意連接埠"},
 	"tunnel_refused":         {En: "The tunnel to %s was refused", Zh: "到 %s 的通道被拒絕"},
+	"login_required":         {En: "Name the account to log in to %s as (ssh account@machine)", Zh: "請指定登入 %s 的帳號（ssh 帳號@機器）"},
 	"f_config":               {En: "SSH config", Zh: "SSH 設定"},
 	"f_key":                  {En: "Key", Zh: "金鑰"},
 	"block_present":          {En: "set up", Zh: "已設定"},
-	"block_absent":           {En: "not set up; run hsulab ssh setup", Zh: "尚未設定，請執行 hsulab ssh setup"},
+	"block_outdated":         {En: "out of date; run hsulab connect ssh setup", Zh: "已過期，請執行 hsulab connect ssh setup"},
+	"old_command_migrated":   {En: "hsulab: SSH config updated to the new hsulab connect commands; connect again", Zh: "hsulab：SSH 設定已改用新版 hsulab connect 指令，請再連一次"},
+	"old_command_setup":      {En: "hsulab: run hsulab connect ssh setup", Zh: "hsulab：請執行 hsulab connect ssh setup"},
+	"block_absent":           {En: "not set up; run hsulab connect ssh setup", Zh: "尚未設定，請執行 hsulab connect ssh setup"},
 	"key_present":            {En: "present", Zh: "已建立"},
 	"key_absent":             {En: "not created yet", Zh: "尚未建立"},
 	"ready":                  {En: "ready: ssh %s", Zh: "可以連線：ssh %s"},
 
 	// Preflight: one line each, what is wrong and what to do, and where.
 	"pf_signed_out":             {En: "You're not signed in to HsuLab. Run: hsulab auth login", Zh: "尚未登入 HsuLab。請執行：hsulab auth login"},
-	"pf_no_machine":             {En: "No machine named %s is shared with you. See your machines: hsulab machine list", Zh: "沒有名為 %s 且分享給你的機器。查看你的機器：hsulab machine list"},
+	"pf_no_machine":             {En: "No machine named %s is shared with you. See your machines: hsulab connect machine list", Zh: "沒有名為 %s 且分享給你的機器。查看你的機器：hsulab connect machine list"},
 	"pf_rate_limited":           {En: "HsuLab Connect is busy; try again in a minute", Zh: "HsuLab Connect 忙碌中，請過一分鐘再試"},
 	"pf_connect_unreachable":    {En: "Can't reach HsuLab Connect; check this computer's network", Zh: "無法連到 HsuLab Connect，請檢查這台電腦的網路"},
 	"pf_disabled":               {En: "%s is disabled by a HsuLab administrator", Zh: "%s 已被 HsuLab 管理員停用"},
@@ -65,6 +69,10 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"pf_cert_missing":           {En: "No HsuLab certificate yet; ssh gets one when it connects", Zh: "還沒有 HsuLab 憑證，ssh 連線時會自動取得"},
 	"pf_cert_refused":           {En: "HsuLab Connect didn't issue a certificate for %s", Zh: "HsuLab Connect 沒有發出 %s 的憑證"},
 	"pf_login_as":               {En: "logs in as %s", Zh: "以 %s 登入"},
+	"admin_forward_off":         {En: "%s's owner hasn't let administrators reach its services", Zh: "%s 的擁有者沒有允許管理員連到已發布服務"},
+	"service_not_published":     {En: "%s is not a service %s publishes", Zh: "%s 不是 %s 發布的服務"},
+	"service_not_tcp":           {En: "%s is not a TCP service", Zh: "%s 不是 TCP 服務"},
+	"pf_account_not_granted":    {En: "%s doesn't let you log in as %s", Zh: "%s 不允許你用 %s 登入"},
 	"pf_wrong_account":          {En: "ssh asks for %s, but %s lets you in as %s. Use: ssh %s", Zh: "ssh 用 %s 登入，但 %s 只允許你用 %s。請改用：ssh %s"},
 	"pf_account_missing_here":   {En: "There's no account %s on this computer. Log in as one that exists: ssh <account>@<host>", Zh: "這台電腦沒有 %s 帳號。請用存在的帳號：ssh <帳號>@<主機>"},
 	"pf_sshd_stopped":           {En: "sshd isn't running on %s. On it, run: sudo systemctl enable --now ssh (sshd on Fedora and RHEL)", Zh: "%s 的 sshd 沒有在執行。請在那台執行：sudo systemctl enable --now ssh（Fedora、RHEL 為 sshd）"},
@@ -75,7 +83,8 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"pf_account_system_owner":   {En: "%s is a system account on %s, so it can't be your login. Map another account under 帳號對應: %s", Zh: "%s 是 %s 上的系統帳號，不能作為登入帳號。請在「帳號對應」改用其他帳號：%s"},
 	"pf_account_system":         {En: "%s is a system account on %s, so it can't be your login. Ask its owner to map another account for you", Zh: "%s 是 %s 上的系統帳號，不能作為登入帳號，請找擁有者改對應其他帳號"},
 	"pf_sshd_no_answer":         {En: "The tunnel to %s opened, but its sshd didn't answer", Zh: "到 %s 的通道已建立，但那台的 sshd 沒有回應"},
-	"pf_device_not_ready":       {En: "This computer can't open HsuLab tunnels yet. Run: hsulab ssh setup", Zh: "這台電腦還不能建立 HsuLab 通道。請執行：hsulab ssh setup"},
+	"pf_device_not_ready":       {En: "This computer can't open HsuLab tunnels yet. Run: hsulab connect ssh setup", Zh: "這台電腦還不能建立 HsuLab 通道。請執行：hsulab connect ssh setup"},
 	"pf_daemon_refused":         {En: "hsulabd couldn't open the tunnel to %s", Zh: "hsulabd 無法建立到 %s 的通道"},
+	"bad_machine_arg":           {En: "%q isn't a machine name", Zh: "%q 不是機器名稱"},
 	"host_keys_unsigned":        {En: "Connect didn't return this machine's signed host keys", Zh: "Connect 沒有回傳這台機器已簽署的主機金鑰"},
 })

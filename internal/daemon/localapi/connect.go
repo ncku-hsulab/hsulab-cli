@@ -17,7 +17,7 @@ type ConnectBackend interface {
 	ConnectClosePort(ctx context.Context, req ConnectPort) error
 	// ConnectSSH opens an SSH tunnel to a machine of the access view and returns the spliced
 	// connection (POST /v1/ssh/proxy). The result is a raw byte stream to the machine's sshd.
-	ConnectSSH(ctx context.Context, machine string) (io.ReadWriteCloser, error)
+	ConnectSSH(ctx context.Context, machine, account string) (io.ReadWriteCloser, error)
 	// ConnectTrust pins a machine's changed Noise key after the person confirmed it (POST /v1/connect/trust).
 	ConnectTrust(ctx context.Context, req ConnectTrust) error
 }
@@ -49,7 +49,7 @@ type ConnectMount struct {
 	Port      int    `json:"port"`
 	Name      string `json:"name"`
 	Address   string `json:"address,omitempty"`
-	// LocalPort is the port the mount listens on here when it differs from Port (`connect on --port`).
+	// LocalPort is the port the mount listens on here when it differs from Port (`connect service mount --port`).
 	LocalPort int    `json:"localPort,omitempty"`
 	Enabled   bool   `json:"enabled"`
 	Listening bool   `json:"listening"`

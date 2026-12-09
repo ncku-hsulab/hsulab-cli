@@ -39,7 +39,7 @@ func TestRunPrincipalsAcceptsSSHDEndpointOrder(t *testing.T) {
 	if _, err := WriteIndex(index, testIndex(true)); err != nil {
 		t.Fatal(err)
 	}
-	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", RootKeyID: testRoot, DeviceKeyID: tunnelDev})
+	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", Account: "alice", RootKeyID: testRoot, DeviceKeyID: tunnelDev})
 	key := tunnelUser + ":g-active:" + tunnelDev
 	for _, words := range [][]string{sshdWords, clientWords} {
 		var out, errOut bytes.Buffer

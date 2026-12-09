@@ -117,10 +117,27 @@ func TestProxyWithoutDaemonNeedsADeviceIdentity(t *testing.T) {
 		Endpoint: e.Endpoint, Remote: r, Stdin: e.Stdin, Stdout: e.Stdout,
 		Device: noDevice, Dialer: &transport.Client{}, Now: time.Now, Keys: e.Keys(), KnownHosts: e.KnownHosts(),
 	}
-	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
+	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "alice")
 	var ce *clierr.Error
 	if !errors.Is(err, errNoDeviceInTest) || !errors.As(err, &ce) || ce.Code != "device_not_ready" {
 		t.Fatalf("direct path = %v, want device_not_ready", err)
+	}
+}
+
+// TestProxyNeedsTheLogin: every tunnel is bound to the account it logs in as (PROTOCOL.md 12.28), so a proxy without
+// one (ssh always passes %r) opens nothing.
+func TestProxyNeedsTheLogin(t *testing.T) {
+	e := testEnv(t)
+	m, doc := reachable(t)
+	r := &fakeRemote{machine: m, hostKeys: doc}
+	d := ProxyDeps{
+		Endpoint: e.Endpoint, Remote: r, Stdin: e.Stdin, Stdout: e.Stdout,
+		Device: noDevice, Dialer: &transport.Client{}, Now: time.Now, Keys: e.Keys(), KnownHosts: e.KnownHosts(),
+	}
+	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || ce.Code != "login_required" {
+		t.Fatalf("proxy without a login = %v, want login_required", err)
 	}
 }
 
@@ -135,7 +152,7 @@ func TestProxyWithoutGrantIsForbidden(t *testing.T) {
 		PortalOrigin: "https://portal.example",
 	}
 	var ce *clierr.Error
-	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
+	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "alice")
 	if !errors.As(err, &ce) || ce.Code != "ssh_not_granted" || !strings.Contains(ce.Message, "https://portal.example/connect/m/gpu1") {
 		t.Fatalf("no grant = %v", err)
 	}
@@ -154,7 +171,7 @@ func TestProxyRecordsOnlyVerifiedHostKeys(t *testing.T) {
 			Endpoint: e.Endpoint, Remote: r, Device: noDevice, Dialer: &transport.Client{},
 			Now: time.Now, Stdin: e.Stdin, Stdout: e.Stdout, Stderr: stderr, KnownHosts: known, Keys: e.Keys(),
 		}
-		err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
+		err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "alice")
 		return stderr.String(), err
 	}
 

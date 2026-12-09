@@ -16,7 +16,7 @@ import (
 
 // relayHello makes a CLI session admissible to the relay (PROTOCOL.md 8.3). The relay takes the first
 // stream a carrier opens as the control stream and needs Hello on it before any data stream; a CLI that
-// tunnels without a daemon (`hsulab ssh proxy` with no hsulabd) must send it too. The relay then answers
+// tunnels without a daemon (`hsulab connect ssh proxy` with no hsulabd) must send it too. The relay then answers
 // Welcome, and pings on the control stream are answered until the session ends.
 func relayHello(ctx context.Context, sess transport.Session) error {
 	ctrl, err := sess.OpenStream(ctx)

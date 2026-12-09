@@ -28,7 +28,7 @@ var msg = i18n.Register("devicecmd", i18n.Catalog{
 	"approve_summary_passkey":  {En: "Passkey: %q\nSix words: %s\nChain position: %d", Zh: "Passkey: %q\n六個字: %s\n鏈上位置: %d"},
 	"approve_question_passkey": {En: "Let the passkey %q sign for your devices?", Zh: "要讓 Passkey %q 也能為你的裝置簽署嗎？"},
 	"link_continue_browser":    {En: "Continue in the browser that just signed you in; it opens the approval page for this computer. If it didn't, open:\n\n  %s\n\nWaiting for approval… (Ctrl-C to cancel)", Zh: "請在剛才登入的瀏覽器繼續，它會開啟這台電腦的核准頁面。如果沒有，請打開：\n\n  %s\n\n等待核准中…（按 Ctrl-C 取消）"},
-	"reset_summary":            {En: "Resetting makes this computer the only one that signs. Everything that signed before stops, grants that\ndepend on them end, and your machines need \"hsulab machine reset-lock\" once (run it as yourself; it asks for sudo).", Zh: "重設後只有這台電腦能簽署。先前能簽署的裝置都會停止，依附它們的授權會結束，你的機器需要各執行一次 \"hsulab machine reset-lock\"（不用加 sudo，需要時會自己要求）。"},
+	"reset_summary":            {En: "Resetting makes this computer the only one that signs. Everything that signed before stops, grants that\ndepend on them end, and your machines need \"hsulab connect machine reset-lock\" once (run it as yourself; it asks for sudo).", Zh: "重設後只有這台電腦能簽署。先前能簽署的裝置都會停止，依附它們的授權會結束，你的機器需要各執行一次 \"hsulab connect machine reset-lock\"（不用加 sudo，需要時會自己要求）。"},
 	"reset_question":           {En: "Reset signing?", Zh: "要重設簽署嗎？"},
 	"reset_relogin":            {En: "A reset needs a sign-in from the last 5 minutes. Signing in again.", Zh: "重設需要 5 分鐘內的登入。正在重新登入一次。"},
 	"reset_done":               {En: "Reset signing; this computer signs now.", Zh: "已重設簽署，現在由這台電腦簽署。"},

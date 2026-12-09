@@ -67,9 +67,9 @@ func (a *API) ConnectClosePort(ctx context.Context, req localapi.ConnectPort) er
 }
 
 // ConnectSSH implements localapi.ConnectBackend. Hook: SSH tunnels are opened by the forward manager.
-func (a *API) ConnectSSH(ctx context.Context, machine string) (io.ReadWriteCloser, error) {
+func (a *API) ConnectSSH(ctx context.Context, machine, account string) (io.ReadWriteCloser, error) {
 	if a.Connect == nil {
 		return nil, errConnectUnavailable
 	}
-	return a.Connect.ConnectSSH(ctx, machine)
+	return a.Connect.ConnectSSH(ctx, machine, account)
 }

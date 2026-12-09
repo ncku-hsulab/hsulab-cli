@@ -84,7 +84,7 @@ Without it the hostname is random, a "<word>-<8 hex>" label such as heron-0c41f7
 only the display name shown in the Portal and the app directory, never the URL.
 
 How the gateway reaches the service (--via):
-  auto (default)      HsuLab Connect when this computer is an enrolled machine (hsulab machine
+  auto (default)      HsuLab Connect when this computer is an enrolled machine (hsulab connect machine
                       add) and --host is not given, otherwise a direct connection
   connect             through this computer's hsulabd and the Connect relay: works behind NAT
                       and for services bound to 127.0.0.1. The CLI signs the port as a public

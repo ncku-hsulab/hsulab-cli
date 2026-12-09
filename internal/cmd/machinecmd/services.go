@@ -42,10 +42,10 @@ Each change signs the machine's next policy version with this computer's device 
 dashboard does. It works on the machine itself and on any other computer you authorized; the
 machine accepts it only from an approved device. <machine> may be left out on an enrolled
 machine to mean this one.`,
-		Example: `  hsulab machine service list gpu1
-  hsulab machine service add gpu1 --name web --port 8000 --public-route
-  hsulab machine service update gpu1 --name web --public-route=false
-  hsulab machine service remove gpu1 --name web`,
+		Example: `  hsulab connect machine service list gpu1
+  hsulab connect machine service add gpu1 --name web --port 8000 --public-route
+  hsulab connect machine service update gpu1 --name web --public-route=false
+  hsulab connect machine service remove gpu1 --name web`,
 	}
 	cmd.AddCommand(newServiceListCmd(f), newServiceAddCmd(f), newServiceUpdateCmd(f), newServiceRemoveCmd(f))
 	return cmd

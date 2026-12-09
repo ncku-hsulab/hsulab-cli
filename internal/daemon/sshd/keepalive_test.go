@@ -21,7 +21,7 @@ func ownerLogin(t *testing.T, idx Index, w world, now time.Time) bool {
 		return false
 	}
 	key := e.UserID + ":owner:sha256:dev"
-	carrier := Carrier{Entry: TunnelEntry{UserID: e.UserID, GrantID: e.GrantID, RootKeyID: e.RootKeyID, DeviceKeyID: "sha256:dev"}}
+	carrier := Carrier{Entry: TunnelEntry{UserID: e.UserID, GrantID: e.GrantID, Account: "alice", RootKeyID: e.RootKeyID, DeviceKeyID: "sha256:dev"}}
 	accounts, _ := Decide(idx, key, e.Accounts[0], now, carrier)
 	return len(accounts) > 0
 }

@@ -25,7 +25,7 @@ func runCodeEnrollment(ctx context.Context, f *cmdutil.Factory, req addRequest) 
 	streams := f.IOStreams
 	if runtime.GOOS == "windows" {
 		if !daemoncmd.Elevated() {
-			return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("windows_needs_admin"), Hint: msg.T("windows_admin_hint", "hsulab machine add --code")}
+			return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_elevated", Message: msg.T("windows_needs_admin"), Hint: msg.T("windows_admin_hint", "hsulab connect machine add --code")}
 		}
 	} else if os.Geteuid() != 0 {
 		return rerunCodeAsRoot(ctx, streams, req)
@@ -97,7 +97,7 @@ func rerunCodeAsRoot(ctx context.Context, streams *iostreams.IOStreams, req addR
 	if err != nil {
 		return err
 	}
-	args := []string{"machine", "add", "--code"}
+	args := []string{"connect", "machine", "add", "--code"}
 	if req.name != "" {
 		args = append(args, "--name", req.name)
 	}

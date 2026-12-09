@@ -64,7 +64,7 @@ func TestPreflightReadyMachineGetsKeysAndCertificate(t *testing.T) {
 	if c := checkNamed(rep, "host_keys"); c.State != StateFixed || !pinned(pf.KnownHosts, gpu1) {
 		t.Fatalf("host keys = %+v", c)
 	}
-	if c := checkNamed(rep, "certificate"); c.State != StateFixed || pf.Keys.StoredCert(gpu1, time.Now()) == nil {
+	if c := checkNamed(rep, "certificate"); c.State != StateFixed || pf.Keys.StoredCert(gpu1, "alice", time.Now()) == nil {
 		t.Fatalf("certificate = %+v", c)
 	}
 	// The second run changes nothing.
@@ -84,7 +84,7 @@ func TestPreflightExplainsWhatToDo(t *testing.T) {
 		phrase string
 	}{
 		{"not signed in", func(_ *Machine, r *fakeRemote) { r.resolveErr = clierr.ErrNotLoggedIn }, Local{}, "machine", "not_logged_in", "hsulab auth login"},
-		{"unknown machine", func(_ *Machine, r *fakeRemote) { r.resolveErr = &Refusal{Status: 404, Code: "not_found"} }, Local{}, "machine", "not_found", "hsulab machine list"},
+		{"unknown machine", func(_ *Machine, r *fakeRemote) { r.resolveErr = &Refusal{Status: 404, Code: "not_found"} }, Local{}, "machine", "not_found", "hsulab connect machine list"},
 		{"no ssh access", func(m *Machine, _ *fakeRemote) { m.CanSSH, m.Mine = false, false }, Local{}, "access", "ssh_not_granted", portal + "/connect/m/gpu1"},
 		{"ssh off, owner", func(m *Machine, _ *fakeRemote) { m.SSHEnabled = false }, Local{}, "access", "ssh_disabled", portal + "/connect/m/gpu1/ssh"},
 		{"ssh reduced", func(m *Machine, _ *fakeRemote) { m.Reductions = []string{"disable_ssh"} }, Local{}, "access", "ssh_disabled", "透過 Connect 使用 SSH"},
@@ -170,7 +170,8 @@ func TestPreflightPortalCertOffIsAWarning(t *testing.T) {
 func TestPreflightWrongAccount(t *testing.T) {
 	m, doc := reachable(t)
 	m.PortalCert = true
-	r := &fakeRemote{machine: m, hostKeys: doc}
+	m.Login = &SSHLogin{Accounts: []string{"alice"}}
+	r := &fakeRemote{machine: m, hostKeys: doc, allowed: []string{"alice"}}
 	rep, _ := preflightFor(t, r, Local{}, true).Run(context.Background(), gpu1, "bob")
 	c := checkNamed(rep, "account")
 	if c.State != StateFail || !strings.Contains(c.Message, "ssh alice@"+gpu1) {
@@ -183,11 +184,11 @@ func TestPreflightHostKeysFailureWithPinnedKeysIsAWarning(t *testing.T) {
 	m, doc := reachable(t)
 	r := &fakeRemote{machine: m, hostKeys: doc}
 	pf := preflightFor(t, r, Local{}, true)
-	if rep, _ := pf.Run(context.Background(), gpu1, ""); !rep.Ready {
+	if rep, _ := pf.Run(context.Background(), gpu1, "alice"); !rep.Ready {
 		t.Fatalf("first run = %+v", rep)
 	}
 	r.hostKeys = nil
-	rep, _ := pf.Run(context.Background(), gpu1, "")
+	rep, _ := pf.Run(context.Background(), gpu1, "alice")
 	if c := checkNamed(rep, "host_keys"); c.State != StateWarn || !rep.Ready {
 		t.Fatalf("host keys = %+v", c)
 	}
@@ -209,7 +210,7 @@ func TestPreflightRoutes(t *testing.T) {
 	} {
 		pf := preflightFor(t, r, tc.local, false)
 		pf.Keys.Device = tc.device
-		rep, _ := pf.Run(context.Background(), gpu1, "")
+		rep, _ := pf.Run(context.Background(), gpu1, "alice")
 		if rep.Route != tc.want {
 			t.Errorf("local %+v device %q: route %q, want %q", tc.local, tc.device, rep.Route, tc.want)
 		}
@@ -217,7 +218,7 @@ func TestPreflightRoutes(t *testing.T) {
 	// This computer being offline for Connect does not stop a login to itself.
 	m.Online = false
 	r.machine = m
-	rep, _ := preflightFor(t, r, Local{MachineID: machineID, DaemonUp: true, SSHD: sshdUp}, false).Run(context.Background(), gpu1, "")
+	rep, _ := preflightFor(t, r, Local{MachineID: machineID, DaemonUp: true, SSHD: sshdUp}, false).Run(context.Background(), gpu1, "alice")
 	if !rep.Ready {
 		t.Fatalf("self while offline = %+v", rep)
 	}

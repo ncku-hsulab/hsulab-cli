@@ -1,4 +1,4 @@
-// Package machinecmd implements `hsulab machine`: enrolling machines with hsulabd (over SSH or
+// Package machinecmd implements `hsulab connect machine`: enrolling machines with hsulabd (over SSH or
 // with a device code), listing and removing them through HsuLab Connect, and join tokens.
 package machinecmd
 

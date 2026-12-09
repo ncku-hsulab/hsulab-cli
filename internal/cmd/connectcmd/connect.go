@@ -23,6 +23,7 @@ import (
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/machinecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
@@ -39,25 +40,57 @@ const (
 	maxPortMinutes     = 24 * 60
 )
 
-// NewCmd returns `hsulab connect`.
+// NewCmd returns `hsulab connect`, the one entry for HsuLab Connect: machines, services, SSH and the doctor.
 func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "connect",
 		Short: "Reach HsuLab machines through local forwards (HsuLab Connect)",
-		Long: `Machines and services you can reach are mounted on this computer under names such as
-jupyter.gpu1.hsulab.internal. hsulabd must be running. Each service keeps its loopback address,
-so the same port works for every service.
+		Long: `HsuLab Connect in one place: machines, the services they publish, SSH, and a read-only doctor.
 
-  hsulab connect list                 what you can reach (from HsuLab Connect)
-  hsulab connect status               what is mounted here and whether it listens
-  hsulab connect off jupyter.gpu1     stop mounting one service on this computer
-  hsulab connect on  jupyter.gpu1     mount it again
-  hsulab connect port gpu1 5432       owner: open any port of gpu1 here for a while
-  hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect
-  hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key`,
+Machines:
+  hsulab connect machine list                     machines you own or that are shared with you, SSH-only ones too
+  hsulab connect machine show gpu1
+  hsulab connect machine add                      enroll this computer (PERSONAL by default)
+  hsulab connect machine requests                 review access requests
+  hsulab connect machine service list gpu1        what gpu1 publishes; add, update and remove sign its policy
+
+Services you can use, mounted on this computer as <service>.<machine>.hsulab.internal (hsulabd must run):
+  hsulab connect service list [gpu1]              published services you can use
+  hsulab connect service mount jupyter.gpu1       mount one here
+  hsulab connect service unmount jupyter.gpu1     stop mounting it here
+  hsulab connect status                           what is mounted here and whether it listens
+
+SSH and diagnosis:
+  hsulab connect ssh status [gpu1]                what still stops an SSH login
+  hsulab connect ssh setup [gpu1]                 set up SSH on this computer
+  hsulab connect doctor [gpu1]                    read-only: where the relay, the tunnel or sshd stops
+
+More:
+  hsulab connect port gpu1 5432                   owner: open any port of gpu1 here for a while
+  hsulab connect sync                             manual refresh: ask hsulabd to re-read HsuLab Connect
+  hsulab connect trust gpu1                       after you reinstalled gpu1: trust its new encryption key`,
 	}
-	cmd.AddCommand(newListCmd(f), newStatusCmd(f), newToggleCmd(f, true), newToggleCmd(f, false),
-		newPortCmd(f), newSyncCmd(f), newTrustCmd(f))
+	cmd.AddCommand(newStatusCmd(f), newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f),
+		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f))
+	return cmd
+}
+
+// newServiceCmd returns `connect service`: the published services this person can use, and their mounts on this
+// computer. It never changes what a machine publishes; that is `connect machine service`.
+func newServiceCmd(f *cmdutil.Factory) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "service",
+		Short: "Published services you can use, and their mounts on this computer",
+		Long: `Lists the services machines publish to you and mounts them on this computer. Mounting changes only
+your mounts (on this computer and your mount preference in HsuLab Connect), never what the machine
+publishes; that is hsulab connect machine service.`,
+		Example: `  hsulab connect service list
+  hsulab connect service list gpu1
+  hsulab connect service mount jupyter.gpu1 --port 18888
+  hsulab connect service unmount jupyter.gpu1
+  hsulab connect service forward jupyter.gpu1 --as-admin`,
+	}
+	cmd.AddCommand(newServiceListCmd(f), newToggleCmd(f, true), newToggleCmd(f, false), newServiceForwardCmd(f))
 	return cmd
 }
 
@@ -141,8 +174,11 @@ func (a access) machineByName(name string) (accessMachine, bool) {
 
 // daemon returns the local API client. A missing daemon is a clear, stable error.
 func daemon() *localapi.Client {
-	return localapi.NewClient(localapi.Endpoint)
+	return newDaemon()
 }
+
+// newDaemon builds the local API client; tests point it at a fake hsulabd.
+var newDaemon = func() *localapi.Client { return localapi.NewClient(localapi.Endpoint) }
 
 // daemonInstallHint says how to start hsulabd on this platform.
 func daemonInstallHint() string {
@@ -192,41 +228,65 @@ func newSyncCmd(f *cmdutil.Factory) *cobra.Command {
 	}
 }
 
-func newListCmd(f *cmdutil.Factory) *cobra.Command {
+func newServiceListCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List machines and services you can reach",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			a, err := readAccess(cmd.Context(), f)
-			if err != nil {
-				return err
-			}
-			type row struct {
-				Name    string `json:"name"`
-				Machine string `json:"machine"`
-				Service string `json:"service,omitempty"`
-				Port    int    `json:"port"`
-				Owner   bool   `json:"owner"`
-			}
-			rows := []row{}
-			for _, m := range a.machines {
-				for _, s := range m.services {
-					rows = append(rows, row{Name: s.name + "." + m.name + "." + suffix, Machine: m.name, Service: s.name, Port: s.port, Owner: m.owner})
+		Use:   "list [machine]",
+		Short: "List the published services you can use",
+		Long: `Lists the services you can mount, from every machine or from one. Machines you reach only with SSH
+publish nothing here; see hsulab connect machine list and hsulab connect ssh status.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			machine := ""
+			if len(args) == 1 {
+				machine = args[0]
+				if !names.ValidLabel(machine) {
+					return clierr.UsageError("%s", msg.T("bad_machine_name"))
 				}
 			}
-			printer, err := f.Printer()
-			if err != nil {
-				return err
-			}
-			return printer.Print(rows, func(t *output.Table) {
-				t.Header("NAME", "PORT", "OWNER")
-				for _, r := range rows {
-					t.Row(r.Name, strconv.Itoa(r.Port), yesNo(r.Owner))
-				}
-			})
+			return listServices(cmd, f, machine)
 		},
 	}
+}
+
+// listServices prints the services the person can mount, from every machine or only from machine. An empty list
+// stays [] in JSON; on a terminal stderr says where SSH-only machines are.
+func listServices(cmd *cobra.Command, f *cmdutil.Factory, machine string) error {
+	a, err := readAccess(cmd.Context(), f)
+	if err != nil {
+		return err
+	}
+	type row struct {
+		Name    string `json:"name"`
+		Machine string `json:"machine"`
+		Service string `json:"service,omitempty"`
+		Port    int    `json:"port"`
+		Owner   bool   `json:"owner"`
+	}
+	rows := []row{}
+	for _, m := range a.machines {
+		if machine != "" && m.name != machine {
+			continue
+		}
+		for _, s := range m.services {
+			rows = append(rows, row{Name: s.name + "." + m.name + "." + suffix, Machine: m.name, Service: s.name, Port: s.port, Owner: m.owner})
+		}
+	}
+	printer, err := f.Printer()
+	if err != nil {
+		return err
+	}
+	if err := printer.Print(rows, func(t *output.Table) {
+		t.Header("NAME", "PORT", "OWNER")
+		for _, r := range rows {
+			t.Row(r.Name, strconv.Itoa(r.Port), yesNo(r.Owner))
+		}
+	}); err != nil {
+		return err
+	}
+	if len(rows) == 0 && f.IOStreams.IsStderrTTY() {
+		fmt.Fprintln(f.IOStreams.ErrOut, msg.T("no_services_hint"))
+	}
+	return nil
 }
 
 func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
@@ -305,11 +365,11 @@ someone is impersonating it. Run this only when you reinstalled or reset that ma
 	return cmd
 }
 
-// newToggleCmd builds `connect on|off <service>.<machine>`.
+// newToggleCmd builds `connect service mount|unmount <service>.<machine>`.
 func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
-	use, short := "off <service>.<machine>", "Stop mounting one service on this computer"
+	use, short := "unmount <service>.<machine>", "Stop mounting a service on this computer"
 	if enable {
-		use, short = "on <service>.<machine>", "Mount a service on this computer again"
+		use, short = "mount <service>.<machine>", "Mount a published service on this computer"
 	}
 	var localPort int
 	cmd := &cobra.Command{
@@ -354,9 +414,9 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			state := "off"
+			state := "unmounted"
 			if enable {
-				state = "on"
+				state = "mounted"
 			}
 			return printer.Print(map[string]string{"name": args[0], "state": state}, func(t *output.Table) {
 				t.Field("name", args[0])

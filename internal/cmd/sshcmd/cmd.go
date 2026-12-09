@@ -1,4 +1,4 @@
-// Package sshcmd implements `hsulab ssh`: the ProxyCommand that carries SSH through HsuLab Connect,
+// Package sshcmd implements `hsulab connect ssh`: the ProxyCommand that carries SSH through HsuLab Connect,
 // the managed block in ~/.ssh/config, known_hosts from machine-key-signed host keys, and the
 // short-lived Portal certificates (design section 4.6).
 package sshcmd
@@ -22,6 +22,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sshd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
 
 // Env is everything the commands use. Tests build one with fakes; production uses productionEnv.
@@ -53,6 +54,9 @@ type Env struct {
 	LoginFor func(host string) string
 	// DialLocalSSHD connects to this computer's sshd, for a login to the machine itself.
 	DialLocalSSHD func(ctx context.Context) (net.Conn, error)
+
+	// doctor is the network the doctor probes; the zero value is the real one.
+	doctor doctorNet
 }
 
 // blockCommand is the command the managed block runs.
@@ -96,8 +100,8 @@ func (e Env) preflight(ctx context.Context, fix bool) Preflight {
 	}
 }
 
-// NewCmd returns `hsulab ssh`.
-func NewCmd(f *cmdutil.Factory) *cobra.Command {
+// NewConnectCmd returns `hsulab connect ssh`.
+func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ssh",
 		Short: "SSH to HsuLab machines through HsuLab Connect",
@@ -108,9 +112,9 @@ you are on goes to its own sshd. Host keys come from the machine's signed host-k
 there is no trust-on-first-use prompt. Logins use a 1-hour HsuLab certificate that ssh gets and
 renews by itself.
 
-  hsulab ssh setup       set up this computer and check every machine you can reach
-  hsulab ssh status      show what is set up here and what each machine still needs
-  hsulab ssh uninstall   remove the managed block and the files it uses
+  hsulab connect ssh setup [machine]    set up this computer and check every machine you can reach (or only one)
+  hsulab connect ssh status [machine]   what is set up here and what each machine (or one) still needs
+  hsulab connect ssh uninstall          remove the managed block and the files it uses
 
 On Windows, set remote.SSH.useLocalServer to false in VS Code for HsuLab hosts.`,
 	}
@@ -139,19 +143,28 @@ func newProxyCmd(f *cmdutil.Factory) *cobra.Command {
 
 func newSetupCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "setup",
+		Use:   "setup [machine]",
 		Short: "Set up SSH on this computer and check every machine you can reach",
 		Long: `Writes the managed block to ~/.ssh/config (idempotent; the rest of the file keeps its meaning),
 creates this computer's SSH key, signs you in when needed, and checks every machine you can reach:
 online, SSH on, your access, its signed host keys, your 1-hour certificate and the account you log
-in as. It fixes what it can and says what to do for the rest.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+in as. It fixes what it can and says what to do for the rest.
+
+With a machine, only that machine is checked and fixed: no other machine is listed, asked for a
+certificate or contacted.`,
+		Example: `  hsulab connect ssh setup
+  hsulab connect ssh setup gpu1`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			machine, err := machineArg(args)
+			if err != nil {
+				return err
+			}
 			env, err := productionEnv(f)
 			if err != nil {
 				return err
 			}
-			rep, err := Setup(cmd.Context(), env)
+			rep, err := setup(cmd.Context(), env, machine)
 			if err != nil {
 				return err
 			}
@@ -162,21 +175,45 @@ in as. It fixes what it can and says what to do for the rest.`,
 
 func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
+		Use:   "status [machine]",
 		Short: "Show the SSH setup on this computer and what each machine still needs",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Long: `Reports the managed block, the key and certificates on this computer and, for every machine you can
+reach with SSH, what still stops a login. It changes nothing. With a machine, only that machine is
+checked.`,
+		Example: `  hsulab connect ssh status
+  hsulab connect ssh status gpu1`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			machine, err := machineArg(args)
+			if err != nil {
+				return err
+			}
 			env, err := productionEnv(f)
 			if err != nil {
 				return err
 			}
-			rep, err := Status(cmd.Context(), env)
+			rep, err := status(cmd.Context(), env, machine)
 			if err != nil {
 				return err
 			}
 			return printReport(f, rep)
 		},
 	}
+}
+
+// machineArg reads the optional machine argument: a machine name, or its host <machine>.ssh.hsulab.internal.
+func machineArg(args []string) (string, error) {
+	if len(args) == 0 {
+		return "", nil
+	}
+	name := args[0]
+	if m, ok := MachineName(name); ok {
+		name = m
+	}
+	if !names.ValidLabel(name) {
+		return "", clierr.UsageError("%s", msg.T("bad_machine_arg", args[0]))
+	}
+	return name, nil
 }
 
 func newUninstallCmd(f *cmdutil.Factory) *cobra.Command {
@@ -205,13 +242,13 @@ const probeEnv = "HSULAB_SSH_PROBE"
 func newCertCmd(f *cmdutil.Factory) *cobra.Command {
 	var ensure bool
 	cmd := &cobra.Command{
-		Use:   "cert <host>",
+		Use:   "cert <host> <login>",
 		Short: "Get or renew the SSH certificate for a machine (run by ssh)",
 		Long: `ssh runs this from the managed block's Match exec line on every connection. It exits 0 when a
-valid certificate for the host is on disk, so ssh uses it, and 1 otherwise, so ssh uses the
-person's own keys. It prints nothing: the proxy explains a missing certificate.`,
+valid certificate for the host (and login, ssh's %r) is on disk, so ssh uses it, and 1 otherwise, so
+ssh uses the person's own keys. It prints nothing: the proxy explains a missing certificate.`,
 		Hidden: true,
-		Args:   cobra.ExactArgs(1),
+		Args:   cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !ensure {
 				return &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: msg.T("use_ensure")}
@@ -221,14 +258,14 @@ person's own keys. It prints nothing: the proxy explains a missing certificate.`
 			}
 			env, err := productionEnv(f)
 			if err != nil {
-				debugf("hsulab ssh cert: %v", err)
+				debugf("hsulab connect ssh cert: %v", err)
 				return clierr.Silent(clierr.ExitError)
 			}
-			res, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], env.Now())
+			res, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], args[1], env.Now())
 			if err != nil {
-				debugf("hsulab ssh cert: %v", err)
+				debugf("hsulab connect ssh cert: %v", err)
 			} else if !res.Usable() {
-				debugf("hsulab ssh cert: no certificate (%s %s)", res.Outcome, res.Code)
+				debugf("hsulab connect ssh cert: no certificate (%s %s)", res.Outcome, res.Code)
 			}
 			if err != nil || !res.Usable() {
 				return clierr.Silent(clierr.ExitError)

@@ -57,6 +57,7 @@ func reportEnvelope(msg proto.Message) *controlv1.Envelope {
 func sshdReport(st *controlv1.SshdStatus) *controlv1.SshdStatus {
 	out := &controlv1.SshdStatus{
 		Listening: st.GetListening(), HostKeys: st.GetHostKeys(), LoginAccountsReported: st.GetLoginAccountsReported(),
+		RootLogin: st.GetRootLogin(),
 	}
 	for _, a := range st.GetAccounts() {
 		if a == nil || a.GetUsername() == "" {

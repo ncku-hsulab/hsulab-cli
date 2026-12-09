@@ -2,7 +2,7 @@ package sshd
 
 import (
 	"errors"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -57,7 +57,11 @@ func (g Gate) Port() int {
 }
 
 // Allow implements forward.SSHGate. The returned error is a stable reason code, never peer text.
-func (g Gate) Allow(now time.Time, req policystore.Requester, grantID string) error {
+//
+// account is the login the tunnel is bound to (StreamHeader.ssh_account, PROTOCOL.md 12.28), and every tunnel has
+// one. A tunnel is allowed exactly while its grant lets the requester log in as that account, so taking one account
+// away (root, or a grantee's account) ends the tunnels bound to it and no other.
+func (g Gate) Allow(now time.Time, req policystore.Requester, grantID, account string) error {
 	doc, err := g.Policy.Policy()
 	if err != nil {
 		return errors.New("no_policy")
@@ -65,45 +69,52 @@ func (g Gate) Allow(now time.Time, req policystore.Requester, grantID string) er
 	if !doc.SSH.Enabled {
 		return errors.New("ssh_disabled")
 	}
+	if account == "" {
+		return errors.New("account_required")
+	}
+	if !policy.ValidAccount(account) {
+		return errors.New("account_invalid")
+	}
 	switch grantID {
 	case policystore.GrantOwner:
-		return decide(g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID}), "not_owner")
-	case policystore.GrantAdmin:
-		for _, acc := range doc.AdminsAllowed.SSHAccounts {
-			if d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: acc}); d.Allowed {
-				return nil
-			}
-		}
-		return errors.New("not_admin")
+		return decide(g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: account}), "not_owner")
 	case "":
 		return errors.New("grant_required")
 	}
+	accounts, fallback := g.candidates(doc, grantID)
+	if len(accounts) == 0 {
+		return errors.New(fallback)
+	}
+	if !slices.Contains(accounts, account) {
+		return errors.New("account_not_allowed")
+	}
+	d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: account})
+	if !d.Allowed && grantID == policystore.GrantAdmin {
+		// Administrators are told only that they are not let in (the old refusal), never why.
+		return errors.New(fallback)
+	}
+	return decide(d, fallback)
+}
+
+// candidates are the accounts a grant names before the requester and the overlay are checked: the administrators'
+// accounts for "admin"; the grant's accounts, or for a grant that names none the grantee's login accounts (account
+// map, else the same-name default). fallback is the refusal when the requester gets none of them.
+func (g Gate) candidates(doc policy.MachinePolicy, grantID string) (accounts []string, fallback string) {
+	if grantID == policystore.GrantAdmin {
+		return doc.AdminsAllowed.SSHAccounts, "not_admin"
+	}
 	grant, ok := findGrant(doc, grantID)
 	if !ok {
-		return errors.New("no_grant")
+		return nil, "no_grant"
 	}
-	// A grant that names no accounts uses the grantee's login accounts (account map, else same-name default).
-	accounts := grant.SSHAccounts
+	accounts = grant.SSHAccounts
 	if len(accounts) == 0 && grant.Grantee.Type == "user" {
 		accounts = g.Policy.LoginAccounts(grant.Grantee.ID, grant.Grantee.ChainRootKeyID, true)
 	}
 	if len(accounts) == 0 {
-		return errors.New("no_account")
+		return nil, "no_account"
 	}
-	// The policy names the reason: an overlay reduction wins, otherwise the grant itself is not live
-	// for this requester (revoked, expired, bound to another device, or another person's).
-	reason := "no_grant"
-	for _, acc := range accounts {
-		d := g.Policy.Authorize(now, req, policystore.KindSSH, policystore.Target{GrantID: grantID, Account: acc})
-		if d.Allowed {
-			return nil
-		}
-		if strings.HasPrefix(d.Reason, "reduced:") {
-			return errors.New(d.Reason)
-		}
-		reason = d.Reason
-	}
-	return errors.New(reason)
+	return accounts, "no_grant"
 }
 
 // decide turns an overlay or grant decision into a refusal. A refusal carries the policy's stable

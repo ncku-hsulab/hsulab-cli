@@ -22,13 +22,19 @@ type fakeGate struct {
 	allow bool
 	asked []policystore.Requester
 	grant []string
+	// account records the bound account of each request.
+	account []string
 }
 
-func (g *fakeGate) Allow(_ time.Time, req policystore.Requester, grantID string) error {
+func (g *fakeGate) Allow(_ time.Time, req policystore.Requester, grantID, account string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.asked = append(g.asked, req)
 	g.grant = append(g.grant, grantID)
+	g.account = append(g.account, account)
+	if account == "" {
+		return errors.New("account_required")
+	}
 	if !g.allow {
 		return errors.New("no_grant")
 	}
@@ -95,7 +101,7 @@ func TestSSHTunnelThroughNoiseWithProof(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conn, err := clientMgr.ConnectSSH(ctx, "gpu1")
+	conn, err := clientMgr.ConnectSSH(ctx, "gpu1", "alice")
 	if err != nil {
 		t.Fatalf("ConnectSSH: %v", err)
 	}
@@ -132,7 +138,7 @@ func TestSSHTunnelRefusedBeforeAnyByte(t *testing.T) {
 	if err := clientMgr.SetAccess(ctx, []Machine{{ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, GrantID: fxGrantID}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := clientMgr.ConnectSSH(ctx, "gpu1"); err == nil {
+	if _, err := clientMgr.ConnectSSH(ctx, "gpu1", "alice"); err == nil {
 		t.Fatal("tunnel opened without an allowing gate")
 	}
 	if len(dialed) != 0 {
@@ -148,10 +154,10 @@ func TestSSHWithoutGateOrWithoutAccessRefused(t *testing.T) {
 	if err := clientMgr.SetAccess(ctx, []Machine{{ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, GrantID: fxGrantID}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := clientMgr.ConnectSSH(ctx, "gpu1"); err == nil {
+	if _, err := clientMgr.ConnectSSH(ctx, "gpu1", "alice"); err == nil {
 		t.Fatal("tunnel opened to a target with no SSH gate")
 	}
-	if _, err := clientMgr.ConnectSSH(ctx, "nowhere"); err == nil {
+	if _, err := clientMgr.ConnectSSH(ctx, "nowhere", "alice"); err == nil {
 		t.Fatal("tunnel opened to a machine that is not in the access view")
 	}
 }
@@ -165,7 +171,7 @@ func TestSSHTunnelClosesOnRevocation(t *testing.T) {
 	if err := clientMgr.SetAccess(ctx, []Machine{{ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, GrantID: fxGrantID}}); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := clientMgr.ConnectSSH(ctx, "gpu1")
+	conn, err := clientMgr.ConnectSSH(ctx, "gpu1", "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +203,7 @@ func TestOpenSSHStreamDirect(t *testing.T) {
 	_ = targetMgr
 	cs, ts := sessionPair()
 	go targetMgr.Serve(ctx, ts)
-	conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, w.target.Public)
+	conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, "alice", w.target.Public)
 	if err != nil {
 		t.Fatalf("OpenSSHStream: %v", err)
 	}
@@ -214,11 +220,11 @@ func TestOpenSSHStreamDirect(t *testing.T) {
 	// A requester with no chain proof is refused before any stream opens.
 	bare := w.deviceSelf()
 	bare.Proof = nil
-	if _, err := OpenSSHStream(ctx, cs, bare, fxMachineID, fxGrantID, w.target.Public); err == nil {
+	if _, err := OpenSSHStream(ctx, cs, bare, fxMachineID, fxGrantID, "alice", w.target.Public); err == nil {
 		t.Fatal("OpenSSHStream sent a requester without a proof")
 	}
 	// And a machine key the caller does not pin is refused by the handshake.
-	if _, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, nil); err == nil {
+	if _, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, "alice", nil); err == nil {
 		t.Fatal("OpenSSHStream without the machine's Noise key")
 	}
 }
@@ -248,4 +254,64 @@ func setDeadline(c io.ReadWriteCloser, t time.Time) error {
 		return d.SetDeadline(t)
 	}
 	return nil
+}
+
+// echoText writes b and reads it back, so the tunnel is known to be open.
+func echoText(t *testing.T, conn io.ReadWriteCloser, b string) {
+	t.Helper()
+	if _, err := conn.Write([]byte(b)); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(b))
+	_ = setDeadline(conn, time.Now().Add(5*time.Second))
+	if _, err := io.ReadFull(conn, got); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSSHTunnelCarriesItsAccount (PROTOCOL.md 12.28): the account a client binds reaches the target's gate, and a
+// recheck asks about that account only.
+func TestSSHTunnelCarriesItsAccount(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, sshGrant)
+	gate := &fakeGate{allow: true}
+	targetMgr := mustSSHTarget(t, ctx, w, gate)
+	cs, ts := sessionPair()
+	go targetMgr.Serve(ctx, ts)
+	conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, "admin", "alice", w.target.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	echoText(t, conn, "bound")
+	gate.mu.Lock()
+	seen := append([]string(nil), gate.account...)
+	gate.mu.Unlock()
+	if len(seen) != 1 || seen[0] != "alice" {
+		t.Fatalf("gate saw accounts %v", seen)
+	}
+	targetMgr.Recheck()
+	echoText(t, conn, "still")
+	gate.mu.Lock()
+	seen = append([]string(nil), gate.account...)
+	gate.mu.Unlock()
+	if seen[len(seen)-1] != "alice" {
+		t.Fatalf("recheck asked about %q", seen[len(seen)-1])
+	}
+}
+
+// TestSSHTunnelWithoutAccountRefused: every tunnel names the account it logs in as (PROTOCOL.md 12.28); a stream
+// without one is refused before any byte reaches sshd.
+func TestSSHTunnelWithoutAccountRefused(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, sshGrant)
+	targetMgr := mustSSHTarget(t, ctx, w, &fakeGate{allow: true})
+	cs, ts := sessionPair()
+	go targetMgr.Serve(ctx, ts)
+	if conn, err := OpenSSHStream(ctx, cs, w.deviceSelf(), fxMachineID, fxGrantID, "", w.target.Public); err == nil {
+		_ = conn.Close()
+		t.Fatal("tunnel without an account opened")
+	}
 }

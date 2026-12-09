@@ -20,18 +20,27 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
-// NewCmd returns `hsulab machine`.
-func NewCmd(f *cmdutil.Factory) *cobra.Command {
+// NewConnectCmd returns `hsulab connect machine`. A machine is a computer or server enrolled with HsuLab Connect;
+// its hsulabd holds the machine key, and Connect stores only the public key and the signed policy.
+func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "machine",
-		Short: "Enroll and manage machines running hsulabd (HsuLab Connect)",
-		Long: `A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon
-holds the machine key; Connect stores only the public key and the signed policy.
+		Short: "Enroll and manage machines running hsulabd",
+		Long: `A machine is a computer or server enrolled with HsuLab Connect. Its hsulabd daemon holds the machine
+key; Connect stores only the public key and the signed policy.
 
-Add this computer with ` + "`hsulab machine add`" + ` (it asks for sudo when needed), or enroll a remote
-machine over SSH with ` + "`hsulab machine add --ssh user@host`" + `. The name is derived when --name is omitted.`,
+  hsulab connect machine list                    machines you own or that are shared with you, SSH-only ones too
+  hsulab connect machine show gpu1
+  hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB; asks for sudo)
+  hsulab connect machine add --ssh user@host     enroll a remote machine over SSH
+  hsulab connect machine requests                review access requests
+  hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
+  hsulab connect machine admins gpu1             what Portal administrators may do on gpu1 (SSH, root, services)
+
+` + "`connect machine service`" + ` changes what the machine publishes and signs its policy. Mounting a published
+service on this computer is ` + "`hsulab connect service mount`" + `.`,
 	}
-	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newAdminsCmd(f), newHandoverCmd(f))
+	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newConnectAdminsCmd(f), newHandoverCmd(f))
 	return cmd
 }
 

@@ -11,6 +11,7 @@
 # set, the principals index and the tunnel table. The new daemon must then start on those files, report the same
 # revocation sequence and policy version to the relay, keep running without errors, keep the enrollment and keep the
 # owner in the principals index. Nothing reaches production: the relay and Portal are local, and updates are off.
+# The new daemon also rewrites the principals helper for its own command line.
 set -eu
 
 prev=${1:?usage: daemonsmoke.sh <previous release tag>}
@@ -100,6 +101,9 @@ JSON
 		fail "the new daemon lost revocations in its policy file" /tmp/new.log
 	jq -e --arg acc hsulab-test ".enabled == true and ([.entries[] | select(.grantId == \"owner\") | .accounts[]] | index(\$acc) != null)" /etc/hsulab/ssh_principals.json >/dev/null ||
 		{ cat /etc/hsulab/ssh_principals.json; fail "the new daemon did not keep the owner in the principals index" /tmp/new.log; }
+	# The principals helper names this version of the command, rewritten at start (tools/realsshd.sh logs in through one).
+	grep -q " connect ssh principals " /usr/local/libexec/hsulabd-principals ||
+		{ cat /usr/local/libexec/hsulabd-principals; fail "the new daemon kept the previous principals helper" /tmp/new.log; }
 	kill -TERM "$pid"; wait "$pid" || true
 	echo "daemon update smoke test OK"
 '

@@ -33,7 +33,10 @@ type refusedErr struct{}
 func (refusedErr) Error() string { return "tunnel refused" }
 func (refusedErr) Code() string  { return "tunnel_refused" }
 
-func (b *sshBackend) ConnectSSH(_ context.Context, machine string) (io.ReadWriteCloser, error) {
+func (b *sshBackend) ConnectSSH(_ context.Context, machine, account string) (io.ReadWriteCloser, error) {
+	if account == "" {
+		return nil, refusedErr{}
+	}
 	if machine != "gpu1" {
 		return nil, refusedErr{}
 	}
@@ -59,7 +62,7 @@ func TestSSHProxyTakeoverEchoesAndKeepsBufferedBytes(t *testing.T) {
 	sock := startSSHServer(t, b)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	conn, br, err := DialSSHProxy(ctx, sock, "gpu1")
+	conn, br, err := DialSSHProxy(ctx, sock, "gpu1", "alice")
 	if err != nil {
 		t.Fatalf("DialSSHProxy: %v", err)
 	}
@@ -82,7 +85,7 @@ func TestSSHProxyRefusalIsAProblemWithTheCode(t *testing.T) {
 	sock := startSSHServer(t, &sshBackend{})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, _, err := DialSSHProxy(ctx, sock, "gone")
+	_, _, err := DialSSHProxy(ctx, sock, "gone", "alice")
 	var p *Problem
 	if !errors.As(err, &p) || p.Code != "tunnel_refused" {
 		t.Fatalf("refusal = %v", err)
@@ -92,7 +95,7 @@ func TestSSHProxyRefusalIsAProblemWithTheCode(t *testing.T) {
 func TestSSHProxyWithoutDaemonIsADialError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, _, err := DialSSHProxy(ctx, filepath.Join(t.TempDir(), "missing.sock"), "gpu1")
+	_, _, err := DialSSHProxy(ctx, filepath.Join(t.TempDir(), "missing.sock"), "gpu1", "alice")
 	var p *Problem
 	if err == nil || errors.As(err, &p) {
 		t.Fatalf("missing daemon error = %v, want a dial error", err)

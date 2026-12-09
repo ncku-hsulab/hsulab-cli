@@ -62,7 +62,7 @@ func aliceRequester() policystore.Requester {
 // disabled mode leaves no file behind. Close removes the entry from the file.
 func TestTunnelTablePublishesOnlyWhileActive(t *testing.T) {
 	tt, path := newTestTable(t)
-	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active"); err != nil {
+	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	if fileExists(path) {
@@ -88,7 +88,7 @@ func TestTunnelTablePublishesOnlyWhileActive(t *testing.T) {
 // A tunnel opened before the mode is turned on is published by the activation itself.
 func TestTunnelTablePublishesOpenTunnelsOnActivation(t *testing.T) {
 	tt, path := newTestTable(t)
-	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active"); err != nil {
+	if err := tt.Open(clientEP, serverEP, aliceRequester(), "g-active", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.SetActive(true); err != nil {
@@ -105,7 +105,7 @@ func TestTunnelTableResetClearsStaleFile(t *testing.T) {
 	if err := tt.Reset(); err != nil || fileExists(path) {
 		t.Fatalf("reset with no file: err=%v exists=%v", err, fileExists(path))
 	}
-	writeTestTunnels(t, path, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active"})
+	writeTestTunnels(t, path, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", Account: "alice"})
 	if err := tt.Reset(); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestDecideRequiresTheCarryingTunnel(t *testing.T) {
 	idx := testIndex(true)
 	key := tunnelUser + ":g-active:" + tunnelDev
 	tunnel := func(mod func(*TunnelEntry)) Carrier {
-		e := TunnelEntry{UserID: tunnelUser, GrantID: "g-active", RootKeyID: testRoot, DeviceKeyID: tunnelDev}
+		e := TunnelEntry{UserID: tunnelUser, GrantID: "g-active", Account: "alice", RootKeyID: testRoot, DeviceKeyID: tunnelDev}
 		if mod != nil {
 			mod(&e)
 		}
@@ -223,23 +223,23 @@ func TestDecideOwnerAndAdminTunnels(t *testing.T) {
 	ownerKey := tunnelUser + ":" + policystore.GrantOwner + ":" + tunnelDev
 	adminKey := adminID + ":" + policystore.GrantAdmin + ":" + tunnelDev
 
-	owner := Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantOwner, RootKeyID: testRoot, DeviceKeyID: tunnelDev}}
+	owner := Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantOwner, Account: "alice", RootKeyID: testRoot, DeviceKeyID: tunnelDev}}
 	if _, code := Decide(idx, ownerKey, "alice", now, owner); code != ReasonActive {
 		t.Fatalf("owner through the owner's tunnel: %s", code)
 	}
-	if _, code := Decide(idx, ownerKey, "alice", now, Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantOwner, RootKeyID: "sha256:other"}}); code != ReasonTunnelRootMismatch {
+	if _, code := Decide(idx, ownerKey, "alice", now, Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantOwner, Account: "alice", RootKeyID: "sha256:other"}}); code != ReasonTunnelRootMismatch {
 		t.Fatalf("owner through another chain: %s", code)
 	}
-	if _, code := Decide(idx, ownerKey, "alice", now, Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantAdmin}}); code != ReasonTunnelGrantMismatch {
+	if _, code := Decide(idx, ownerKey, "alice", now, Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantAdmin, Account: "alice"}}); code != ReasonTunnelGrantMismatch {
 		t.Fatalf("owner certificate on an admin tunnel: %s", code)
 	}
 
-	admin := Carrier{Entry: TunnelEntry{UserID: adminID, GrantID: policystore.GrantAdmin, RootKeyID: "sha256:admin-chain", DeviceKeyID: tunnelDev}}
+	admin := Carrier{Entry: TunnelEntry{UserID: adminID, GrantID: policystore.GrantAdmin, Account: "root", RootKeyID: "sha256:admin-chain", DeviceKeyID: tunnelDev}}
 	if got, code := Decide(idx, adminKey, "root", now, admin); code != ReasonActive || len(got) != 1 {
 		t.Fatalf("admin through the admin's tunnel: %v %s", got, code)
 	}
 	// Another administrator's tunnel cannot carry this administrator's certificate.
-	other := Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantAdmin}}
+	other := Carrier{Entry: TunnelEntry{UserID: tunnelUser, GrantID: policystore.GrantAdmin, Account: "alice"}}
 	if _, code := Decide(idx, adminKey, "root", now, other); code != ReasonTunnelUserMismatch {
 		t.Fatalf("admin certificate on another administrator's tunnel: %s", code)
 	}
@@ -256,7 +256,7 @@ func TestRunPrincipalsNeedsTheCarryingTunnel(t *testing.T) {
 	if _, err := WriteIndex(index, testIndex(true)); err != nil {
 		t.Fatal(err)
 	}
-	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", RootKeyID: testRoot, DeviceKeyID: tunnelDev})
+	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", Account: "alice", RootKeyID: testRoot, DeviceKeyID: tunnelDev})
 	key := tunnelUser + ":g-active:" + tunnelDev
 
 	run := func(path string, endpoint []string) (string, string) {
@@ -278,7 +278,7 @@ func TestRunPrincipalsNeedsTheCarryingTunnel(t *testing.T) {
 	if out, errOut := run(filepath.Join(dir, "absent.json"), clientWords); out != "" || errOut != "hsulabd-principals: "+ReasonTunnelsUnavailable {
 		t.Fatalf("no table: out=%q err=%q", out, errOut)
 	}
-	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", RootKeyID: testRoot, DeviceKeyID: tunnelDev})
+	writeTestTunnels(t, tunnels, TunnelEntry{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", Account: "alice", RootKeyID: testRoot, DeviceKeyID: tunnelDev})
 	stale := TunnelFile{Version: TunnelsVersion, PID: deadPID, Tunnels: []TunnelEntry{{Client: clientEP, Server: serverEP, UserID: tunnelUser, GrantID: "g-active", RootKeyID: testRoot, DeviceKeyID: tunnelDev}}}
 	data, _ := json.Marshal(stale)
 	if err := os.WriteFile(tunnels, data, 0o644); err != nil {
@@ -360,7 +360,7 @@ func TestDecideAdminTunnelRoot(t *testing.T) {
 		{GrantID: policystore.GrantAdmin, UserID: adminID, RootKeyID: adminRoot, Accounts: []string{"root"}},
 	}}
 	admin := func(root string) Carrier {
-		return Carrier{Entry: TunnelEntry{UserID: adminID, GrantID: policystore.GrantAdmin, RootKeyID: root, DeviceKeyID: tunnelDev}}
+		return Carrier{Entry: TunnelEntry{UserID: adminID, GrantID: policystore.GrantAdmin, Account: "root", RootKeyID: root, DeviceKeyID: tunnelDev}}
 	}
 	if got, code := Decide(pinned, key, "root", now, admin(adminRoot)); code != ReasonActive || len(got) != 1 {
 		t.Fatalf("administrator through the listed root: %v %s", got, code)
@@ -381,7 +381,7 @@ func TestTunnelCloseRetriesOnce(t *testing.T) {
 	if err := tab.SetActive(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active"); err != nil {
+	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	real := tab.publish
@@ -416,7 +416,7 @@ func TestTunnelCloseRemovesTableWhenWritesKeepFailing(t *testing.T) {
 	if err := tab.SetActive(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active"); err != nil {
+	if err := tab.Open(clientEP, serverEP, policystore.Requester{UserID: tunnelUser, RootKeyID: "sha256:root"}, "g-active", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	tab.publish = func(string, []byte) (bool, error) { return false, errors.New("injected write failure") }

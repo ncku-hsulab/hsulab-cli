@@ -246,7 +246,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			return nil //nolint:nilerr // the context ended; a clean stop is the result
 		}
 		if d.deps.Settings.Get().MachineID == "" {
-			// Not enrolled yet: wait for `hsulab machine add` to pin the genesis policy.
+			// Not enrolled yet: wait for `hsulab connect machine add` to pin the genesis policy.
 			if !d.deps.Sleep(ctx, 5*time.Second) {
 				return nil
 			}

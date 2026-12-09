@@ -62,8 +62,13 @@ type machineExtras struct {
 			} `json:"accountMap"`
 		} `json:"ssh"`
 	} `json:"policy"`
-	SSHLogin *SSHLogin   `json:"sshLogin"`
-	Sshd     *SshdStatus `json:"sshd"`
+	SSHLogin  *SSHLogin          `json:"sshLogin"`
+	SSHLogins []LoginSource      `json:"sshLogins"`
+	Services  []PublishedService `json:"services"`
+	Admin     *struct {
+		Forward bool `json:"forward"`
+	} `json:"adminAccess"`
+	Sshd *SshdStatus `json:"sshd"`
 }
 
 // sharedServerOn reads ssh.sharedServer: an object with enabled, or a bare boolean.
@@ -165,7 +170,7 @@ func (r connectRemote) HostKeys(ctx context.Context, machineID string) ([]byte, 
 }
 
 // SignCert implements Remote.
-func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey, deviceKeyID string) (Certificate, error) {
+func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey, deviceKeyID, account string) (Certificate, error) {
 	api, err := r.client()
 	if err != nil {
 		return Certificate{}, err
@@ -178,7 +183,8 @@ func (r connectRemote) SignCert(ctx context.Context, machineID, publicKey, devic
 	if err != nil {
 		return Certificate{}, err
 	}
-	res, err := api.CreateSshCertificateWithResponse(ctx, connectapi.SshCertificateRequest{MachineId: id, PublicKey: strings.TrimSpace(publicKey), DeviceKeyId: device})
+	body := connectapi.SshCertificateRequest{MachineId: id, PublicKey: strings.TrimSpace(publicKey), DeviceKeyId: device, Account: account}
+	res, err := api.CreateSshCertificateWithResponse(ctx, body)
 	if err != nil {
 		return Certificate{}, err
 	}
@@ -428,9 +434,15 @@ func (m *Machine) applyExtras(mine bool, extra machineExtras) {
 		}
 	}
 	// A Connect with sshLogin knows the same-name default; its answer replaces the guess above.
-	m.Login, m.Sshd = extra.SSHLogin, extra.Sshd
+	m.Login, m.Logins, m.Sshd, m.Services = extra.SSHLogin, extra.SSHLogins, extra.Sshd, extra.Services
+	m.AdminForward = extra.Admin != nil && extra.Admin.Forward
 	if m.Login != nil {
 		m.NoPrincipals = len(m.Login.Accounts) == 0
+	}
+	if len(m.Logins) > 0 {
+		// Administrators of a personal machine log in through their own source (PROTOCOL.md 12.28).
+		m.NoPrincipals = len(m.LoginAccounts()) == 0
+		m.CanSSH = m.CanSSH || !m.NoPrincipals
 	}
 	if raw, err := policy.DecodeBase64URL(extra.MachineKey); err == nil && len(raw) == ed25519.PublicKeySize {
 		m.MachineKey = ed25519.PublicKey(raw)

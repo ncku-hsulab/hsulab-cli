@@ -53,7 +53,7 @@ func (c *peerConn) peerInfo() Peer {
 
 // CloseWrite half-closes the connection so the client reads EOF. Embedding net.Conn hides the
 // underlying CloseWrite, so without this the half-close of an SSH splice was silently skipped and
-// `hsulab ssh proxy` (and ssh) waited for a close that never came.
+// `hsulab connect ssh proxy` (and ssh) waited for a close that never came.
 func (c *peerConn) CloseWrite() error {
 	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
 		return cw.CloseWrite()

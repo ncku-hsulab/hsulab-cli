@@ -235,7 +235,7 @@ func TestHandoverToUserWaitsForAcceptance(t *testing.T) {
 	if len(p.proposed) != 1 || !strings.Contains(p.proposed[0], `"previousOwner":"remove"`) || !strings.Contains(p.proposed[0], `"username":"ada"`) {
 		t.Fatalf("proposal body: %v", p.proposed)
 	}
-	if !strings.Contains(env.Out.String(), `"next": "`) || !strings.Contains(env.Out.String(), "hsulab machine handover accept "+hvChangeID) {
+	if !strings.Contains(env.Out.String(), `"next": "`) || !strings.Contains(env.Out.String(), "hsulab connect machine handover accept "+hvChangeID) {
 		t.Fatalf("next step missing:\n%s", env.Out)
 	}
 }

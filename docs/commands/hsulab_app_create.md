@@ -55,40 +55,40 @@ hsulab app create --kind bookmark|sso|hosted [flags]
 ### Options
 
 ```
-      --access string                 存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only) (default "sso")
-      --allow strings                 source IP or CIDR allowed to connect (repeatable; default anywhere)
-      --auth-method string            sso oidc: client_secret_basic, client_secret_post or none (default "client_secret_basic")
-      --category string               類別: the app directory category (bookmark, sso: required)
-      --connect-mode string           hosted --via connect: auto (自動), direct (直連) or relay (經中繼) (default "auto")
-      --description string            short description
-      --directory-role strings        roles that see it in the app directory (with --listed)
-      --encrypted[=true|false]        sso saml: encrypt assertions
-      --externals[=true|false]        also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and `hsulab route guests`)
-  -h, --help[=true|false]             help for create
-      --ingress string                where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net) (default "wan")
-      --insecure[=true|false]         hosted --via direct: accept an invalid upstream TLS certificate
-      --kind string                   bookmark, sso or hosted (required)
-      --listed[=true|false]           顯示在應用目錄: show it in the app directory
-      --machine hsulab machine list   hosted --via connect: machine name or ID (see hsulab machine list)
-      --metadata string               sso saml: SP metadata XML, @file or - for stdin
-      --name string                   display name (required)
-      --name-id string                sso saml: NameID subject, username or email (default "subject")
-      --no-pkce[=true|false]          sso oidc: do not require PKCE
-      --post-logout-uri strings       sso oidc: exact post-logout URL (repeatable)
-      --protocol string               sso: oidc or saml; hosted --via direct: http (default) or https
-      --redirect-uri strings          sso oidc: exact callback URL (repeatable)
-      --role strings                  who may use it (repeatable): sso: who may sign in; bookmark: who sees it; hosted: with --access roles
-      --rule stringArray              path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)
-      --scope strings                 sso oidc: allowed scopes (default [openid,profile,email,roles])
-      --service string                hosted --via connect: the service name the machine declares
-      --signing-alg string            sso oidc: ES256 or RS256 (default "ES256")
-      --slug string                   URL-safe identifier (bookmark, sso: required)
-      --subdomain string              hosted: hostname label (default: --slug)
-      --token-header string           header that carries access tokens for token rules (default Authorization)
-      --upstream string               hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc
-      --url string                    where it lives (bookmark, sso: required)
-      --via string                    hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)
-      --zone string                   hosted: member (<name>.<prefix>.apps.hsulab.net under your personal prefix, owned by you; the default for everyone, administrators included), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net, always wan); lab and infra are for administrators (default "member")
+      --access string                         存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only) (default "sso")
+      --allow strings                         source IP or CIDR allowed to connect (repeatable; default anywhere)
+      --auth-method string                    sso oidc: client_secret_basic, client_secret_post or none (default "client_secret_basic")
+      --category string                       類別: the app directory category (bookmark, sso: required)
+      --connect-mode string                   hosted --via connect: auto (自動), direct (直連) or relay (經中繼) (default "auto")
+      --description string                    short description
+      --directory-role strings                roles that see it in the app directory (with --listed)
+      --encrypted[=true|false]                sso saml: encrypt assertions
+      --externals[=true|false]                also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and `hsulab route guests`)
+  -h, --help[=true|false]                     help for create
+      --ingress string                        where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net) (default "wan")
+      --insecure[=true|false]                 hosted --via direct: accept an invalid upstream TLS certificate
+      --kind string                           bookmark, sso or hosted (required)
+      --listed[=true|false]                   顯示在應用目錄: show it in the app directory
+      --machine hsulab connect machine list   hosted --via connect: machine name or ID (see hsulab connect machine list)
+      --metadata string                       sso saml: SP metadata XML, @file or - for stdin
+      --name string                           display name (required)
+      --name-id string                        sso saml: NameID subject, username or email (default "subject")
+      --no-pkce[=true|false]                  sso oidc: do not require PKCE
+      --post-logout-uri strings               sso oidc: exact post-logout URL (repeatable)
+      --protocol string                       sso: oidc or saml; hosted --via direct: http (default) or https
+      --redirect-uri strings                  sso oidc: exact callback URL (repeatable)
+      --role strings                          who may use it (repeatable): sso: who may sign in; bookmark: who sees it; hosted: with --access roles
+      --rule stringArray                      path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)
+      --scope strings                         sso oidc: allowed scopes (default [openid,profile,email,roles])
+      --service string                        hosted --via connect: the service name the machine declares
+      --signing-alg string                    sso oidc: ES256 or RS256 (default "ES256")
+      --slug string                           URL-safe identifier (bookmark, sso: required)
+      --subdomain string                      hosted: hostname label (default: --slug)
+      --token-header string                   header that carries access tokens for token rules (default Authorization)
+      --upstream string                       hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc
+      --url string                            where it lives (bookmark, sso: required)
+      --via string                            hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)
+      --zone string                           hosted: member (<name>.<prefix>.apps.hsulab.net under your personal prefix, owned by you; the default for everyone, administrators included), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net, always wan); lab and infra are for administrators (default "member")
 ```
 
 ### Options inherited from parent commands

@@ -6,7 +6,7 @@ Install hsulabd as a system service and start it
 
 Copies this hsulab binary to the system location, creates the daemon's state directory,
 records you as the owner, and registers the service so it starts at boot. Nothing is enrolled
-until you run `hsulab machine add`.
+until you run `hsulab connect machine add`.
 
 ```
 hsulab daemon install [flags]
