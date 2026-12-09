@@ -1211,6 +1211,21 @@ func (e CreatePendingDeviceLinkJSONBodyKind) Valid() bool {
 	}
 }
 
+// Defines values for RevocationPreview200JSONResponseBodyDocumentsDocumentType.
+const (
+	HsulabKeyRevocation1 RevocationPreview200JSONResponseBodyDocumentsDocumentType = "hsulab.key-revocation/1"
+)
+
+// Valid indicates whether the value is a known member of the RevocationPreview200JSONResponseBodyDocumentsDocumentType enum.
+func (e RevocationPreview200JSONResponseBodyDocumentsDocumentType) Valid() bool {
+	switch e {
+	case HsulabKeyRevocation1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListPendingDeviceLinks200JSONResponseBodyItemsKind.
 const (
 	ListPendingDeviceLinks200JSONResponseBodyItemsKindCLI     ListPendingDeviceLinks200JSONResponseBodyItemsKind = "CLI"
@@ -2312,6 +2327,13 @@ type JoinToken struct {
 // JoinTokenKind defines model for JoinToken.Kind.
 type JoinTokenKind string
 
+// KeyRevocationEnvelope Canonical JSON of a signed hsulab.key-revocation/1 envelope. payload is the base64url JCS document {type, userId, keyId, revokedAtChainSeq, revokedAtHeadHash, rosterVersion, issuedAt}. Exactly one signature. chains carries the user's chain proof.
+type KeyRevocationEnvelope struct {
+	Chains     *[]map[string]any `json:"chains,omitempty"`
+	Payload    string            `json:"payload"`
+	Signatures []map[string]any  `json:"signatures"`
+}
+
 // Machine defines model for Machine.
 type Machine struct {
 	Arch *string `json:"arch"`
@@ -2900,13 +2922,16 @@ type ResetChainRequest struct {
 	Root *Envelope `json:"root,omitempty"`
 }
 
-// RevokeDeviceKeyRequest defines model for RevokeDeviceKeyRequest.
+// RevokeDeviceKeyRequest Every revoked key needs its own signed hsulab.key-revocation/1 document (protocol v0.9). Get the plan and the templates from GET revoke-preview with the same options, sign each template with another live key of this chain (self path) or with a roster administrator's Passkey (admin path), set issuedAt to the signing time (accepted within 2 minutes), and attach the preview's chains. A revocation without documents is refused (422 revocation_documents_required).
 type RevokeDeviceKeyRequest struct {
 	// AlsoRemoveApproved Also revoke the devices this key approved, transitively.
 	AlsoRemoveApproved *bool `json:"alsoRemoveApproved,omitempty"`
 
 	// AlsoRevokeGrants Also revoke the still-valid grants these keys introduced.
 	AlsoRevokeGrants *bool `json:"alsoRevokeGrants,omitempty"`
+
+	// Documents One signed document per key the revocation revokes (the preview's documents, as signed). All share the preview's position.
+	Documents []KeyRevocationEnvelope `json:"documents"`
 
 	// Lost Recorded on the audit and feed items. Changes no access by itself.
 	Lost *bool `json:"lost,omitempty"`
@@ -3204,6 +3229,14 @@ type LinkPendingDeviceKeyJSONBody struct {
 		PublicKey string `json:"publicKey"`
 	} `json:"passkeyRoot,omitempty"`
 }
+
+// RevocationPreviewParams defines parameters for RevocationPreview.
+type RevocationPreviewParams struct {
+	AlsoRemoveApproved *bool `form:"alsoRemoveApproved,omitempty" json:"alsoRemoveApproved,omitempty"`
+}
+
+// RevocationPreview200JSONResponseBodyDocumentsDocumentType defines model for RevocationPreview200JSONResponseBody.Documents.Document.Type.
+type RevocationPreview200JSONResponseBodyDocumentsDocumentType string
 
 // ListPendingDeviceLinks200JSONResponseBodyItemsKind defines model for ListPendingDeviceLinks200JSONResponseBody.Items.Kind.
 type ListPendingDeviceLinks200JSONResponseBodyItemsKind string
@@ -4043,24 +4076,24 @@ type ClientInterface interface {
 	// Corresponds with GET /device-keys/{id}/grants (the `DeviceKeyGrants` operationId).
 	DeviceKeyGrants(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RevokeDeviceKeyWithBody Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+	// RevokeDeviceKeyWithBody Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /device-keys/{id}/revoke (the `RevokeDeviceKey` operationId).
 	RevokeDeviceKeyWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RevokeDeviceKey Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+	// RevokeDeviceKey Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /device-keys/{id}/revoke (the `RevokeDeviceKey` operationId).
 	RevokeDeviceKey(ctx context.Context, id Id, body RevokeDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// RevocationPreview What revoking this key would also affect: devices it approved (transitively) and the still-valid grants it and they introduced.
+	// RevocationPreview What revoking this key would also affect (devices it approved transitively, the still-valid grants it and they introduced), and the documents to sign: the position, the templates (documents), and the chain proof (chains) to attach. Pass alsoRemoveApproved=true to match the revoke options.
 	//
 	// Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
-	RevocationPreview(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+	RevocationPreview(ctx context.Context, id Id, params *RevocationPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPendingDeviceLinks The caller's open device-link requests, newest first (at most 20).
 	//
@@ -5237,7 +5270,7 @@ func (c *Client) DeviceKeyGrants(ctx context.Context, id Id, reqEditors ...Reque
 	return c.Client.Do(req)
 }
 
-// RevokeDeviceKeyWithBody Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+// RevokeDeviceKeyWithBody Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5254,7 +5287,7 @@ func (c *Client) RevokeDeviceKeyWithBody(ctx context.Context, id Id, contentType
 	return c.Client.Do(req)
 }
 
-// RevokeDeviceKey Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+// RevokeDeviceKey Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5271,11 +5304,11 @@ func (c *Client) RevokeDeviceKey(ctx context.Context, id Id, body RevokeDeviceKe
 	return c.Client.Do(req)
 }
 
-// RevocationPreview What revoking this key would also affect: devices it approved (transitively) and the still-valid grants it and they introduced.
+// RevocationPreview What revoking this key would also affect (devices it approved transitively, the still-valid grants it and they introduced), and the documents to sign: the position, the templates (documents), and the chain proof (chains) to attach. Pass alsoRemoveApproved=true to match the revoke options.
 //
 // Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
-func (c *Client) RevocationPreview(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRevocationPreviewRequest(c.Server, id)
+func (c *Client) RevocationPreview(ctx context.Context, id Id, params *RevocationPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevocationPreviewRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -7391,7 +7424,7 @@ func NewRevokeDeviceKeyRequestWithBody(server string, id Id, contentType string,
 }
 
 // NewRevocationPreviewRequest constructs an http.Request for the RevocationPreview method
-func NewRevocationPreviewRequest(server string, id Id) (*http.Request, error) {
+func NewRevocationPreviewRequest(server string, id Id, params *RevocationPreviewParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -7414,6 +7447,33 @@ func NewRevocationPreviewRequest(server string, id Id) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.AlsoRemoveApproved != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "alsoRemoveApproved", *params.AlsoRemoveApproved, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -10300,26 +10360,26 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /device-keys/{id}/grants (the `DeviceKeyGrants` operationId).
 	DeviceKeyGrantsWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*DeviceKeyGrantsResponse, error)
 
-	// RevokeDeviceKeyWithBodyWithResponse Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+	// RevokeDeviceKeyWithBodyWithResponse Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /device-keys/{id}/revoke (the `RevokeDeviceKey` operationId).
 	RevokeDeviceKeyWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeDeviceKeyResponse, error)
 
-	// RevokeDeviceKeyWithResponse Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+	// RevokeDeviceKeyWithResponse Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /device-keys/{id}/revoke (the `RevokeDeviceKey` operationId).
 	RevokeDeviceKeyWithResponse(ctx context.Context, id Id, body RevokeDeviceKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeDeviceKeyResponse, error)
 
-	// RevocationPreviewWithResponse What revoking this key would also affect: devices it approved (transitively) and the still-valid grants it and they introduced.
+	// RevocationPreviewWithResponse What revoking this key would also affect (devices it approved transitively, the still-valid grants it and they introduced), and the documents to sign: the position, the templates (documents), and the chain proof (chains) to attach. Pass alsoRemoveApproved=true to match the revoke options.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
-	RevocationPreviewWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*RevocationPreviewResponse, error)
+	RevocationPreviewWithResponse(ctx context.Context, id Id, params *RevocationPreviewParams, reqEditors ...RequestEditorFn) (*RevocationPreviewResponse, error)
 
 	// ListPendingDeviceLinksWithResponse The caller's open device-link requests, newest first (at most 20).
 	//
@@ -11971,6 +12031,8 @@ type RevokeDeviceKeyResponse struct {
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *Conflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Unprocessable
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Error
 }
@@ -12001,6 +12063,11 @@ func (r RevokeDeviceKeyResponse) GetApplicationproblemJSON404() *NotFound {
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
 func (r RevokeDeviceKeyResponse) GetApplicationproblemJSON409() *Conflict {
 	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RevokeDeviceKeyResponse) GetApplicationproblemJSON422() *Unprocessable {
+	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -12043,13 +12110,40 @@ type RevocationPreviewResponse struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		ApprovedDevices []DeviceKey `json:"approvedDevices"`
-		Grants          []struct {
+
+		// Chains The chain proof every document's envelope carries (one ChainProof: the user's links).
+		Chains []map[string]any `json:"chains"`
+
+		// Documents One template per revoked key. Set issuedAt to the signing time and sign the canonical JCS payload.
+		Documents []struct {
+			// Document hsulab.key-revocation/1 payload (unsigned).
+			Document struct {
+				IssuedAt          time.Time                                                 `json:"issuedAt"`
+				KeyId             string                                                    `json:"keyId"`
+				RevokedAtChainSeq int                                                       `json:"revokedAtChainSeq"`
+				RevokedAtHeadHash string                                                    `json:"revokedAtHeadHash"`
+				RosterVersion     int                                                       `json:"rosterVersion"`
+				Type              RevocationPreview200JSONResponseBodyDocumentsDocumentType `json:"type"`
+				UserId            openapi_types.UUID                                        `json:"userId"`
+			} `json:"document"`
+			KeyId string `json:"keyId"`
+		} `json:"documents"`
+		Grants []struct {
 			ExpiresAt         *time.Time         `json:"expiresAt"`
 			Id                openapi_types.UUID `json:"id"`
 			IntroducedByKeyId string             `json:"introducedByKeyId"`
 			MachineId         openapi_types.UUID `json:"machineId"`
 		} `json:"grants"`
 		KeyId string `json:"keyId"`
+
+		// RevokedAtChainSeq The chain length the documents must name.
+		RevokedAtChainSeq int `json:"revokedAtChainSeq"`
+
+		// RevokedAtHeadHash The chain head at revokedAtChainSeq.
+		RevokedAtHeadHash string `json:"revokedAtHeadHash"`
+
+		// RosterVersion The current administrator roster version (admin-path documents must name it; 0 is treated as 1).
+		RosterVersion int `json:"rosterVersion"`
 	}
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
@@ -12062,13 +12156,40 @@ type RevocationPreviewResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r RevocationPreviewResponse) GetJSON200() *struct {
 	ApprovedDevices []DeviceKey `json:"approvedDevices"`
-	Grants          []struct {
+
+	// Chains The chain proof every document's envelope carries (one ChainProof: the user's links).
+	Chains []map[string]any `json:"chains"`
+
+	// Documents One template per revoked key. Set issuedAt to the signing time and sign the canonical JCS payload.
+	Documents []struct {
+		// Document hsulab.key-revocation/1 payload (unsigned).
+		Document struct {
+			IssuedAt          time.Time                                                 `json:"issuedAt"`
+			KeyId             string                                                    `json:"keyId"`
+			RevokedAtChainSeq int                                                       `json:"revokedAtChainSeq"`
+			RevokedAtHeadHash string                                                    `json:"revokedAtHeadHash"`
+			RosterVersion     int                                                       `json:"rosterVersion"`
+			Type              RevocationPreview200JSONResponseBodyDocumentsDocumentType `json:"type"`
+			UserId            openapi_types.UUID                                        `json:"userId"`
+		} `json:"document"`
+		KeyId string `json:"keyId"`
+	} `json:"documents"`
+	Grants []struct {
 		ExpiresAt         *time.Time         `json:"expiresAt"`
 		Id                openapi_types.UUID `json:"id"`
 		IntroducedByKeyId string             `json:"introducedByKeyId"`
 		MachineId         openapi_types.UUID `json:"machineId"`
 	} `json:"grants"`
 	KeyId string `json:"keyId"`
+
+	// RevokedAtChainSeq The chain length the documents must name.
+	RevokedAtChainSeq int `json:"revokedAtChainSeq"`
+
+	// RevokedAtHeadHash The chain head at revokedAtChainSeq.
+	RevokedAtHeadHash string `json:"revokedAtHeadHash"`
+
+	// RosterVersion The current administrator roster version (admin-path documents must name it; 0 is treated as 1).
+	RosterVersion int `json:"rosterVersion"`
 } {
 	return r.JSON200
 }
@@ -17252,7 +17373,7 @@ func (c *ClientWithResponses) DeviceKeyGrantsWithResponse(ctx context.Context, i
 	return ParseDeviceKeyGrantsResponse(rsp)
 }
 
-// RevokeDeviceKeyWithBodyWithResponse Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+// RevokeDeviceKeyWithBodyWithResponse Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17265,7 +17386,7 @@ func (c *ClientWithResponses) RevokeDeviceKeyWithBodyWithResponse(ctx context.Co
 	return ParseRevokeDeviceKeyResponse(rsp)
 }
 
-// RevokeDeviceKeyWithResponse Revoke a chain entry. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid.
+// RevokeDeviceKeyWithResponse Revoke a chain entry with its signed documents. Reduces access; grants bound to it are revoked too. The key stops signing and adding links from its revokedAtChainSeq; earlier links and policies stay valid. Refusals (422): revocation_documents_required (no documents), revocation_document_invalid (fails VerifyKeyRevocation), revocation_document_unexpected (a key this revocation does not revoke), revocation_document_duplicate, revocation_documents_incomplete (a revoked key has no document), revocation_position_mismatch (not the chain's current position), issued_at_not_recent (issuedAt outside 2 minutes). 409 device_key_revoked when the key is already revoked.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17278,13 +17399,13 @@ func (c *ClientWithResponses) RevokeDeviceKeyWithResponse(ctx context.Context, i
 	return ParseRevokeDeviceKeyResponse(rsp)
 }
 
-// RevocationPreviewWithResponse What revoking this key would also affect: devices it approved (transitively) and the still-valid grants it and they introduced.
+// RevocationPreviewWithResponse What revoking this key would also affect (devices it approved transitively, the still-valid grants it and they introduced), and the documents to sign: the position, the templates (documents), and the chain proof (chains) to attach. Pass alsoRemoveApproved=true to match the revoke options.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /device-keys/{id}/revoke-preview (the `RevocationPreview` operationId).
-func (c *ClientWithResponses) RevocationPreviewWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*RevocationPreviewResponse, error) {
-	rsp, err := c.RevocationPreview(ctx, id, reqEditors...)
+func (c *ClientWithResponses) RevocationPreviewWithResponse(ctx context.Context, id Id, params *RevocationPreviewParams, reqEditors ...RequestEditorFn) (*RevocationPreviewResponse, error) {
+	rsp, err := c.RevocationPreview(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -19330,6 +19451,13 @@ func ParseRevokeDeviceKeyResponse(rsp *http.Response) (*RevokeDeviceKeyResponse,
 		}
 		response.ApplicationproblemJSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -19359,13 +19487,40 @@ func ParseRevocationPreviewResponse(rsp *http.Response) (*RevocationPreviewRespo
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			ApprovedDevices []DeviceKey `json:"approvedDevices"`
-			Grants          []struct {
+
+			// Chains The chain proof every document's envelope carries (one ChainProof: the user's links).
+			Chains []map[string]any `json:"chains"`
+
+			// Documents One template per revoked key. Set issuedAt to the signing time and sign the canonical JCS payload.
+			Documents []struct {
+				// Document hsulab.key-revocation/1 payload (unsigned).
+				Document struct {
+					IssuedAt          time.Time                                                 `json:"issuedAt"`
+					KeyId             string                                                    `json:"keyId"`
+					RevokedAtChainSeq int                                                       `json:"revokedAtChainSeq"`
+					RevokedAtHeadHash string                                                    `json:"revokedAtHeadHash"`
+					RosterVersion     int                                                       `json:"rosterVersion"`
+					Type              RevocationPreview200JSONResponseBodyDocumentsDocumentType `json:"type"`
+					UserId            openapi_types.UUID                                        `json:"userId"`
+				} `json:"document"`
+				KeyId string `json:"keyId"`
+			} `json:"documents"`
+			Grants []struct {
 				ExpiresAt         *time.Time         `json:"expiresAt"`
 				Id                openapi_types.UUID `json:"id"`
 				IntroducedByKeyId string             `json:"introducedByKeyId"`
 				MachineId         openapi_types.UUID `json:"machineId"`
 			} `json:"grants"`
 			KeyId string `json:"keyId"`
+
+			// RevokedAtChainSeq The chain length the documents must name.
+			RevokedAtChainSeq int `json:"revokedAtChainSeq"`
+
+			// RevokedAtHeadHash The chain head at revokedAtChainSeq.
+			RevokedAtHeadHash string `json:"revokedAtHeadHash"`
+
+			// RosterVersion The current administrator roster version (admin-path documents must name it; 0 is treated as 1).
+			RosterVersion int `json:"rosterVersion"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
