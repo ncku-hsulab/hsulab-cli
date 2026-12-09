@@ -98,6 +98,9 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if err != nil {
 		return err
 	}
+	// Administrators come from the signed roster once the release pins its genesis (directory.AdminRosterGenesis);
+	// until then the directory flag applies. The verifier is the one the policy store uses.
+	dirCache.SetAdminRoster(directory.AdminRosterGenesis, verifier, store.RevokedKeyPositions, log)
 	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath(), time.Now)
 	if err != nil {
 		return err

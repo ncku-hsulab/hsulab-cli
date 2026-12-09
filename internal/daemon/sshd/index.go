@@ -54,8 +54,9 @@ type IndexEntry struct {
 	// DeviceKeyID binds the entry to one device key ("sha256:..."). Empty means any device of the
 	// grantee's chain, as permanent shares allow.
 	DeviceKeyID string `json:"deviceKeyId,omitempty"`
-	// RootKeyID is the chain root the entry's login must come through: the grantee's chain root for a
-	// user grant, the signer's root for the owner. Empty for administrators, whose chains are not pinned.
+	// RootKeyID is the chain root the entry's login must come through: the grantee's chain root for a user grant,
+	// the signer's root for the owner, the administrator's root from the signed roster. Empty for an administrator
+	// when no roster is in force (the legacy rule pins no root).
 	RootKeyID string   `json:"rootKeyId,omitempty"`
 	Accounts  []string `json:"accounts"`
 	// ValidBefore is the grant's expiry (RFC 3339, UTC). Empty means no expiry.
@@ -93,7 +94,7 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
 	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
 	for _, s := range doc.Signers {
-		if p.IsLab() && !slices.Contains(admins, s.UserID) {
+		if p.IsLab() && !p.IsAdmin(s.UserID, s.RootKeyID) {
 			continue
 		}
 		accounts := p.LoginAccounts(s.UserID, s.RootKeyID, sameName)
@@ -107,14 +108,14 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// list comes from the verified directory and the entry expires with it, so a removed administrator loses
 	// certificate logins at the next directory refresh, and at the latest when the snapshot goes stale.
 	if len(doc.AdminsAllowed.SSHAccounts) > 0 && !adminsUntil.IsZero() {
-		for _, id := range admins {
-			req := policystore.Requester{UserID: id, Admin: true}
+		for _, a := range admins {
+			req := policystore.Requester{UserID: a.UserID, RootKeyID: a.RootKeyID, Admin: true}
 			allowed := allowedAccounts(p, now, req, policystore.GrantAdmin, doc.AdminsAllowed.SSHAccounts)
 			if len(allowed) == 0 {
 				continue
 			}
 			idx.Entries = append(idx.Entries, IndexEntry{
-				GrantID: policystore.GrantAdmin, UserID: id, Accounts: allowed,
+				GrantID: policystore.GrantAdmin, UserID: a.UserID, RootKeyID: a.RootKeyID, Accounts: allowed,
 				ValidBefore: adminsUntil.UTC().Format(time.RFC3339),
 			})
 		}
@@ -240,7 +241,9 @@ func tunnelRefusal(e IndexEntry, c Carrier) string {
 	if c.Entry.GrantID != e.GrantID {
 		return ReasonTunnelGrantMismatch
 	}
-	if e.GrantID != policystore.GrantAdmin && c.Entry.RootKeyID != e.RootKeyID {
+	// An administrator entry pins its chain root when the signed roster is in force; without a roster it has none,
+	// and only the user and grant are checked.
+	if (e.GrantID != policystore.GrantAdmin || e.RootKeyID != "") && c.Entry.RootKeyID != e.RootKeyID {
 		return ReasonTunnelRootMismatch
 	}
 	return ""

@@ -347,3 +347,30 @@ func TestReconcilePublishesAndDisableRemovesTunnelTable(t *testing.T) {
 		t.Fatal("disable left the tunnel table or index behind")
 	}
 }
+
+// With the signed roster in force an administrator's index entry pins its chain root, so the tunnel must come through
+// that root. A legacy administrator entry (no root) keeps the user and grant check only.
+func TestDecideAdminTunnelRootFromRoster(t *testing.T) {
+	now := time.Now()
+	const adminID = "6c9d4d0e-2b6f-4d55-9b7a-3d1e2f4a5b6c"
+	const adminRoot = "sha256:admin-roster-root"
+	key := adminID + ":" + policystore.GrantAdmin + ":" + tunnelDev
+	pinned := Index{Version: IndexVersion, Enabled: true, Entries: []IndexEntry{
+		{GrantID: policystore.GrantAdmin, UserID: adminID, RootKeyID: adminRoot, Accounts: []string{"root"}},
+	}}
+	admin := func(root string) Carrier {
+		return Carrier{Entry: TunnelEntry{UserID: adminID, GrantID: policystore.GrantAdmin, RootKeyID: root}}
+	}
+	if got, code := Decide(pinned, key, "root", now, admin(adminRoot)); code != ReasonActive || len(got) != 1 {
+		t.Fatalf("administrator through the rostered root: %v %s", got, code)
+	}
+	if _, code := Decide(pinned, key, "root", now, admin("sha256:another-chain")); code != ReasonTunnelRootMismatch {
+		t.Fatalf("administrator through another chain of the same user: %s", code)
+	}
+	legacy := Index{Version: IndexVersion, Enabled: true, Entries: []IndexEntry{
+		{GrantID: policystore.GrantAdmin, UserID: adminID, Accounts: []string{"root"}},
+	}}
+	if got, code := Decide(legacy, key, "root", now, admin("sha256:any")); code != ReasonActive || len(got) != 1 {
+		t.Fatalf("legacy administrator entry refused: %v %s", got, code)
+	}
+}

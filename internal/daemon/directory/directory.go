@@ -78,6 +78,9 @@ type Snapshot struct {
 	IssuedAt   string `json:"issuedAt"`
 	Users      []User `json:"users"`
 	Roles      []Role `json:"roles"`
+	// AdminRoster is Portal's signed administrator roster, every version ascending (hsulab.admin-roster/1). It is
+	// empty before the genesis exists. It is used only when AdminRosterGenesis is pinned (roster.go).
+	AdminRoster []policy.Envelope `json:"adminRoster"`
 }
 
 // Issued returns the snapshot's issuedAt. A snapshot without one is refused.
@@ -98,10 +101,13 @@ func (s Snapshot) Issued() (time.Time, error) {
 type User struct {
 	ID string `json:"id"`
 	// Username is the Portal username, the same-name SSH default (policy.DefaultSSHAccount).
-	Username string   `json:"username"`
-	Status   string   `json:"status"`
-	Admin    bool     `json:"admin"`
-	Roles    []string `json:"roles"`
+	Username string `json:"username"`
+	Status   string `json:"status"`
+	Admin    bool   `json:"admin"`
+	// Automation marks an automation test account (P1 users[].automation). Such an account is never an administrator
+	// under the signed roster.
+	Automation bool     `json:"automation"`
+	Roles      []string `json:"roles"`
 	// PasskeyKeyIDs are the signing-capable Passkey key IDs (`sha256:` + hex) of this user (PROTOCOL.md 12.1a, P1).
 	// A chain root counts as this person's only when it is one of them. A missing field is an empty list.
 	PasskeyKeyIDs []string `json:"passkeyKeyIds"`
@@ -543,18 +549,29 @@ type Cache struct {
 	at   time.Time
 	have bool
 	mark watermark
+	// roster is the pinned genesis (empty: legacy administrators); good is the last roster state accepted.
+	roster rosterConfig
+	good   *policy.RosterState
 }
 
-// watermark is the highest snapshot accepted.
+// watermark is the highest snapshot accepted, and the highest administrator roster version accepted.
 type watermark struct {
 	generation uint64
 	issued     time.Time
 	set        bool
+	roster     rosterMark
 }
 
 type watermarkFile struct {
-	Generation uint64 `json:"generation"`
-	IssuedAt   string `json:"issuedAt"`
+	Generation uint64          `json:"generation"`
+	IssuedAt   string          `json:"issuedAt"`
+	Roster     *rosterMarkFile `json:"roster,omitempty"`
+}
+
+// rosterMarkFile is the persisted highest roster version: the version and its envelope hash (policy.RosterHash).
+type rosterMarkFile struct {
+	Version uint64 `json:"version"`
+	Hash    string `json:"hash"`
 }
 
 // NewCache returns an empty cache without persistence; now is the clock (nil uses time.Now).
@@ -586,6 +603,12 @@ func OpenCache(path string, now func() time.Time) (*Cache, error) {
 		return nil, fmt.Errorf("directory: decode %s: issuedAt: %w", path, err)
 	}
 	c.mark = watermark{generation: f.Generation, issued: issued, set: true}
+	if f.Roster != nil {
+		if f.Roster.Version == 0 || f.Roster.Hash == "" {
+			return nil, fmt.Errorf("directory: decode %s: roster mark is empty", path)
+		}
+		c.mark.roster = rosterMark{version: f.Roster.Version, hash: f.Roster.Hash, set: true}
+	}
 	return c, nil
 }
 
@@ -612,7 +635,17 @@ func (c *Cache) Put(s Snapshot) error {
 			return ErrSnapshotOlder
 		}
 	}
-	next := watermark{generation: s.Generation, issued: issued, set: true}
+	// The administrator roster is checked in the same snapshot; a refusal keeps the last good state and does not
+	// refuse the snapshot itself (roles and names still come from it).
+	var good *policy.RosterState
+	var rosterNext rosterMark
+	if c.rosterOn() {
+		good, rosterNext, _ = c.evaluateRosterLocked(s.AdminRoster, now)
+	}
+	next := watermark{generation: s.Generation, issued: issued, set: true, roster: c.mark.roster}
+	if rosterNext.set {
+		next.roster = rosterNext
+	}
 	if c.path != "" {
 		if err := saveWatermark(c.path, next); err != nil {
 			return err
@@ -620,6 +653,9 @@ func (c *Cache) Put(s Snapshot) error {
 	}
 	c.mark = next
 	c.snap, c.at, c.have = s, issued, true
+	if good != nil {
+		c.good = good
+	}
 	return nil
 }
 
@@ -641,7 +677,11 @@ func (c *Cache) Fresh() bool {
 }
 
 func saveWatermark(path string, w watermark) error {
-	data, err := json.MarshalIndent(watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}, "", "  ")
+	f := watermarkFile{Generation: w.generation, IssuedAt: w.issued.UTC().Format(time.RFC3339Nano)}
+	if w.roster.set {
+		f.Roster = &rosterMarkFile{Version: w.roster.version, Hash: w.roster.hash}
+	}
+	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -670,26 +710,21 @@ func (c *Cache) Member(userID string) (roles []string, admin bool, ok bool) {
 		if u.Status != "ACTIVE" {
 			return nil, false, false
 		}
-		// Admin means admin && status ACTIVE (the status check above).
-		return append([]string(nil), u.Roles...), u.Admin, true
+		// Admin means admin && status ACTIVE (the status check above). With the roster in force the flag is not the
+		// rule: IsAdmin binds the chain root and the roster, so this reports false.
+		return append([]string(nil), u.Roles...), !c.rosterOn() && u.Admin, true
 	}
 	return nil, false, false
 }
 
-// Admins returns the IDs of the active administrators in a fresh snapshot and when that snapshot stops
-// being fresh. ok is false without a fresh snapshot, so administrator access fails closed.
+// Admins returns the IDs of the administrators of a fresh snapshot (AdminChains) and when that list stops being
+// fresh. ok is false without a fresh snapshot, so administrator access fails closed.
 func (c *Cache) Admins() (ids []string, freshUntil time.Time, ok bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.have || c.now().Sub(c.at) > CacheTTL {
-		return nil, time.Time{}, false
+	chains, until, ok := c.AdminChains()
+	for _, sc := range chains {
+		ids = append(ids, sc.UserID)
 	}
-	for _, u := range c.snap.Users {
-		if u.Admin && u.Status == "ACTIVE" {
-			ids = append(ids, u.ID)
-		}
-	}
-	return ids, c.at.Add(CacheTTL), true
+	return ids, until, ok
 }
 
 // PasskeyKeyIDs returns the signing Passkey key IDs of an ACTIVE user from a fresh snapshot. fresh is false when

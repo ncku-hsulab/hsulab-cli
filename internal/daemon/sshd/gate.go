@@ -22,9 +22,11 @@ type Policy interface {
 	// LoginAccounts lists the accounts one user chain logs in as: the account map, else (sameName) the
 	// same-name default (policystore.Store.LoginAccounts).
 	LoginAccounts(userID, rootKeyID string, sameName bool) []string
-	// Admins lists the current administrators from a fresh verified directory and when that list expires
-	// (policystore.Store.Admins). Empty without a fresh directory.
-	Admins() ([]string, time.Time)
+	// Admins lists the current administrators, each with the chain it logs in through, from a fresh verified
+	// directory, and when that list expires (policystore.Store.Admins). Empty without a fresh directory.
+	Admins() ([]policy.SignerChain, time.Time)
+	// IsAdmin is the one administrator rule for a chain (policystore.Store.IsAdmin).
+	IsAdmin(userID, rootKeyID string) bool
 	// IsLab reports a lab machine, whose signers hold owner rights only while they are administrators.
 	IsLab() bool
 	// DirectoryFreshUntil says when the verified directory snapshot stops being fresh (policystore.Store). User-grant

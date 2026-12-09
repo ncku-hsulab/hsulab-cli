@@ -37,7 +37,11 @@ func (f *flipPolicy) LoginAccounts(userID, rootKeyID string, sameName bool) []st
 
 func (f *flipPolicy) RevokedDeviceKeys() []string { return f.inner.RevokedDeviceKeys() }
 
-func (f *flipPolicy) Admins() ([]string, time.Time) { return f.inner.Admins() }
+func (f *flipPolicy) Admins() ([]policy.SignerChain, time.Time) { return f.inner.Admins() }
+
+func (f *flipPolicy) IsAdmin(userID, rootKeyID string) bool {
+	return f.inner.IsAdmin(userID, rootKeyID)
+}
 
 func (f *flipPolicy) IsLab() bool { return f.inner.IsLab() }
 

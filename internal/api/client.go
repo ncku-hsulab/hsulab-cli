@@ -187,7 +187,13 @@ func (c *Client) decodeError(_ Request, res *Response) error {
 		e.Exit = clierr.ExitNotFound
 	case http.StatusConflict, http.StatusPreconditionFailed:
 		e.Exit = clierr.ExitConflict
-		if code != "hostname_exists" && code != "duplicate_slug" {
+		switch code {
+		case "hostname_exists", "duplicate_slug":
+		case "admin_roster_required":
+			// Administrator rights come from the signed roster; the CLI cannot write it, so it says where to change them.
+			e.Message = msg.T("admin_roster_required")
+			e.Hint = msg.T("hint_admin_roster", strings.TrimRight(c.BaseURL, "/")+"/admin/users")
+		default:
 			e.Hint = msg.T("hint_conflict")
 		}
 	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType:

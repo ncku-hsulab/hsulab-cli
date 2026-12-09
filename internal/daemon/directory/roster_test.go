@@ -1,0 +1,347 @@
+package directory
+
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+)
+
+// The roster fixtures are a subset of hsulab-connect-protocol's admin-roster vectors (testdata/vectors/admin-roster.json,
+// v0.7.0), in testdata/admin-roster-vectors.json. Their signatures verify at vectorNow with the production RP ID.
+var vectorNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+const vectorUser = "7f000000-0000-4000-8000-000000000001"
+
+type rosterVector struct {
+	Name        string            `json:"name"`
+	GenesisHash string            `json:"genesisHash"`
+	Envelopes   []policy.Envelope `json:"envelopes"`
+	Expect      struct {
+		Accept   bool                 `json:"accept"`
+		Reject   string               `json:"reject"`
+		Version  uint64               `json:"version"`
+		HeadHash string               `json:"headHash"`
+		Admins   []policy.SignerChain `json:"admins"`
+	} `json:"expect"`
+}
+
+// vectorCase returns the fixture case with that name.
+func vectorCase(t *testing.T, name string) rosterVector {
+	t.Helper()
+	var file struct {
+		Cases []rosterVector `json:"cases"`
+	}
+	data, err := os.ReadFile(filepath.Join("testdata", "admin-roster-vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range file.Cases {
+		if c.Name == name {
+			return c
+		}
+	}
+	t.Fatalf("no vector %q", name)
+	return rosterVector{}
+}
+
+const (
+	genesisCase = "accepted: the genesis alone"
+	changedCase = "accepted: the genesis, an administrator added, then another removed"
+	invalidCase = "rejected: version 3 directly after the genesis"
+)
+
+// rosterVerifier is the production verifier for portal.hsulab.net (run.go's Verifier).
+var rosterVerifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}
+
+// rosterUsers lists the administrators of a roster as ACTIVE accounts, plus one ordinary member.
+func rosterUsers(admins []policy.SignerChain) []User {
+	var users []User
+	for _, a := range admins {
+		users = append(users, User{ID: a.UserID, Username: "admin", Status: "ACTIVE", Admin: true, PasskeyKeyIDs: []string{a.RootKeyID}})
+	}
+	return append(users, User{ID: vectorUser, Username: "member", Status: "ACTIVE", PasskeyKeyIDs: []string{"sha256:member"}})
+}
+
+// rosterSnapshot is a snapshot at vectorNow carrying roster envs and users.
+func rosterSnapshot(gen uint64, envs []policy.Envelope, users []User) Snapshot {
+	return Snapshot{Format: 1, Generation: gen, IssuedAt: vectorNow.Format(time.RFC3339Nano), Users: users, AdminRoster: envs}
+}
+
+func clock() time.Time { return vectorNow }
+
+// rosterCache returns a cache with the roster pinned to genesis, persisted at path when path is not empty, and the
+// log lines it writes.
+func rosterCache(t *testing.T, genesis, path string) (*Cache, *bytes.Buffer) {
+	t.Helper()
+	var c *Cache
+	var err error
+	if path == "" {
+		c = NewCache(clock)
+	} else {
+		c, err = OpenCache(path, clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	c.SetAdminRoster(genesis, rosterVerifier, nil, slog.New(slog.NewTextHandler(&buf, nil)))
+	return c, &buf
+}
+
+func TestRosterGenesisGivesAdministrators(t *testing.T) {
+	v := vectorCase(t, genesisCase)
+	c, _ := rosterCache(t, v.GenesisHash, "")
+	if err := c.Put(rosterSnapshot(1, v.Envelopes, rosterUsers(v.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	chains, _, ok := c.AdminChains()
+	if !ok || !slices.Equal(chains, v.Expect.Admins) {
+		t.Fatalf("admins %+v (ok %v), want %+v", chains, ok, v.Expect.Admins)
+	}
+	a := v.Expect.Admins[0]
+	if !c.IsAdmin(a.UserID, a.RootKeyID) {
+		t.Fatal("roster administrator refused through its own chain")
+	}
+	if c.IsAdmin(a.UserID, "sha256:someone-elses-root") {
+		t.Fatal("administrator accepted through a chain root the roster does not name")
+	}
+	if c.IsAdmin(vectorUser, "sha256:member") {
+		t.Fatal("ordinary member became an administrator")
+	}
+	if _, admin, _ := c.Member(a.UserID); admin {
+		t.Fatal("the directory flag still grants administrator status with a roster in force")
+	}
+}
+
+// An administrator the newer roster removes loses the rule; one it adds gains it.
+func TestRosterChangeAddsAndRemovesAdministrators(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	c, _ := rosterCache(t, g.GenesisHash, "")
+	if err := c.Put(rosterSnapshot(1, g.Envelopes, rosterUsers(append(g.Expect.Admins, next.Expect.Admins...)))); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Put(rosterSnapshot(2, next.Envelopes, rosterUsers(append(g.Expect.Admins, next.Expect.Admins...)))); err != nil {
+		t.Fatal(err)
+	}
+	chains, _, _ := c.AdminChains()
+	if !slices.Equal(chains, next.Expect.Admins) {
+		t.Fatalf("admins after the change %+v, want %+v", chains, next.Expect.Admins)
+	}
+	removed := g.Expect.Admins[1]
+	if c.IsAdmin(removed.UserID, removed.RootKeyID) {
+		t.Fatal("administrator removed by the roster still has the rule")
+	}
+	added := next.Expect.Admins[1]
+	if !c.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatal("administrator added by the roster is refused")
+	}
+}
+
+// An administrator needs an ACTIVE, non-automation account in the same fresh snapshot.
+func TestRosterAdministratorMustBeActiveAndNotAutomation(t *testing.T) {
+	v := vectorCase(t, genesisCase)
+	a := v.Expect.Admins[0]
+	for name, mod := range map[string]func(*User){
+		"disabled":   func(u *User) { u.Status = "DISABLED" },
+		"automation": func(u *User) { u.Automation = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := rosterCache(t, v.GenesisHash, "")
+			users := rosterUsers(v.Expect.Admins)
+			for i := range users {
+				if users[i].ID == a.UserID {
+					mod(&users[i])
+				}
+			}
+			if err := c.Put(rosterSnapshot(1, v.Envelopes, users)); err != nil {
+				t.Fatal(err)
+			}
+			if c.IsAdmin(a.UserID, a.RootKeyID) {
+				t.Fatalf("%s administrator kept the rule", name)
+			}
+		})
+	}
+}
+
+// The highest roster accepted is kept on disk. A later snapshot whose roster is shorter is refused for
+// administrator purposes, and the last good state stays in force.
+func TestRosterRollbackRefusedAndLastGoodKept(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	c, buf := rosterCache(t, g.GenesisHash, path)
+	users := rosterUsers(append(append([]policy.SignerChain{}, g.Expect.Admins...), next.Expect.Admins...))
+	if err := c.Put(rosterSnapshot(1, g.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Put(rosterSnapshot(2, next.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	// Replay the genesis-only roster in a newer snapshot: shorter than the accepted version 3.
+	if err := c.Put(rosterSnapshot(3, g.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	// The roster rollback is refused, so the version-3 administrators keep the rule.
+	added := next.Expect.Admins[1]
+	if !c.IsAdmin(added.UserID, added.RootKeyID) {
+		t.Fatal("rollback to an older roster removed the last good administrators")
+	}
+	if !strings.Contains(buf.String(), ReasonRosterRollback) {
+		t.Fatalf("log %q lacks %s", buf.String(), ReasonRosterRollback)
+	}
+	f := readWatermark(t, path)
+	if f.Roster == nil || f.Roster.Version != 3 {
+		t.Fatalf("watermark roster = %+v, want version 3", f.Roster)
+	}
+}
+
+// A roster whose envelope at the highest accepted version hashes differently is a rollback too, even when it is as long.
+func TestRosterForkAtWatermarkRefused(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	// A watermark that recorded version 1 under a different hash (a different roster).
+	writeWatermark(t, path, watermarkFile{
+		Generation: 1, IssuedAt: vectorNow.Add(-time.Minute).Format(time.RFC3339Nano),
+		Roster: &rosterMarkFile{Version: 1, Hash: "forged-hash"},
+	})
+	c, buf := rosterCache(t, g.GenesisHash, path)
+	users := rosterUsers(next.Expect.Admins)
+	if err := c.Put(rosterSnapshot(2, next.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if c.IsAdmin(next.Expect.Admins[0].UserID, next.Expect.Admins[0].RootKeyID) {
+		t.Fatal("a roster that forks from the accepted version was used")
+	}
+	if !strings.Contains(buf.String(), ReasonRosterRollback) {
+		t.Fatalf("log %q lacks %s", buf.String(), ReasonRosterRollback)
+	}
+}
+
+// A roster that fails to verify keeps the last good state. The snapshot itself still counts for names and roles.
+func TestRosterInvalidKeepsLastGood(t *testing.T) {
+	g, bad := vectorCase(t, genesisCase), vectorCase(t, invalidCase)
+	c, buf := rosterCache(t, g.GenesisHash, "")
+	users := rosterUsers(g.Expect.Admins)
+	if err := c.Put(rosterSnapshot(1, g.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Put(rosterSnapshot(2, bad.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	a := g.Expect.Admins[0]
+	if !c.IsAdmin(a.UserID, a.RootKeyID) {
+		t.Fatal("an invalid roster replaced the last good administrators")
+	}
+	if !strings.Contains(buf.String(), ReasonRosterInvalid) {
+		t.Fatalf("log %q lacks %s", buf.String(), ReasonRosterInvalid)
+	}
+	if name, ok := c.Username(a.UserID); !ok || name == "" {
+		t.Fatal("the snapshot stopped serving account names")
+	}
+}
+
+// With a genesis pinned and no roster ever accepted, there are no administrators, and the reason is logged.
+func TestRosterMissingFailsClosed(t *testing.T) {
+	g := vectorCase(t, genesisCase)
+	c, buf := rosterCache(t, g.GenesisHash, "")
+	users := rosterUsers(g.Expect.Admins)
+	// The directory flag is set for these accounts, but with a roster in force it grants nothing.
+	if err := c.Put(rosterSnapshot(1, nil, users)); err != nil {
+		t.Fatal(err)
+	}
+	if chains, _, ok := c.AdminChains(); !ok || len(chains) != 0 {
+		t.Fatalf("admins without any roster: %+v (ok %v)", chains, ok)
+	}
+	a := g.Expect.Admins[0]
+	if c.IsAdmin(a.UserID, a.RootKeyID) {
+		t.Fatal("administrator granted with no roster accepted")
+	}
+	if !strings.Contains(buf.String(), ReasonRosterMissing) {
+		t.Fatalf("log %q lacks %s", buf.String(), ReasonRosterMissing)
+	}
+}
+
+// The accepted version and its hash survive a restart (the watermark file), so a restarted daemon still refuses a
+// shorter roster.
+func TestRosterWatermarkPersistsAcrossRestart(t *testing.T) {
+	g, next := vectorCase(t, genesisCase), vectorCase(t, changedCase)
+	path := filepath.Join(t.TempDir(), "directory.json")
+	c, _ := rosterCache(t, g.GenesisHash, path)
+	if err := c.Put(rosterSnapshot(1, next.Envelopes, rosterUsers(next.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	f := readWatermark(t, path)
+	if f.Roster == nil || f.Roster.Version != 3 || f.Roster.Hash != next.Expect.HeadHash {
+		t.Fatalf("watermark roster = %+v, want version 3 hash %s", f.Roster, next.Expect.HeadHash)
+	}
+	restarted, _ := rosterCache(t, g.GenesisHash, path)
+	if err := restarted.Put(rosterSnapshot(2, g.Envelopes, rosterUsers(g.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	// Without the restart record the shorter roster would have been taken; the old administrator must not return.
+	removed := g.Expect.Admins[1]
+	if restarted.IsAdmin(removed.UserID, removed.RootKeyID) {
+		t.Fatal("restart lost the highest accepted roster")
+	}
+}
+
+// With no genesis pinned, the legacy rule applies unchanged: the directory flag for an ACTIVE user through a bound
+// Passkey, and a roster in the snapshot is ignored.
+func TestEmptyGenesisKeepsLegacyRule(t *testing.T) {
+	v := vectorCase(t, genesisCase)
+	c, _ := rosterCache(t, "", "")
+	users := []User{
+		{ID: "11111111-1111-4111-8111-111111111111", Status: "ACTIVE", Admin: true, PasskeyKeyIDs: []string{"sha256:bound"}},
+		{ID: "22222222-2222-4222-8222-222222222222", Status: "ACTIVE", Admin: true, PasskeyKeyIDs: []string{"sha256:bound"}},
+	}
+	if err := c.Put(rosterSnapshot(1, v.Envelopes, users)); err != nil {
+		t.Fatal(err)
+	}
+	if !c.IsAdmin("11111111-1111-4111-8111-111111111111", "sha256:bound") {
+		t.Fatal("legacy administrator refused through a bound Passkey")
+	}
+	if c.IsAdmin("11111111-1111-4111-8111-111111111111", "sha256:unbound") {
+		t.Fatal("legacy administrator accepted through an unbound root")
+	}
+	chains, _, ok := c.AdminChains()
+	if !ok || len(chains) != 2 || chains[0].RootKeyID != "" {
+		t.Fatalf("legacy chains = %+v (ok %v)", chains, ok)
+	}
+	if _, admin, ok := c.Member("11111111-1111-4111-8111-111111111111"); !ok || !admin {
+		t.Fatal("legacy Member lost the directory flag")
+	}
+}
+
+func readWatermark(t *testing.T, path string) watermarkFile {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f watermarkFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func writeWatermark(t *testing.T, path string, f watermarkFile) {
+	t.Helper()
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

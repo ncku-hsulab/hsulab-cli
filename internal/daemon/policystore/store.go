@@ -847,17 +847,53 @@ type Directory interface {
 // KindLabMachine is the machine-policy kind of a lab machine.
 const KindLabMachine = "LAB"
 
-// adminLister is the optional part of a Directory that lists administrators (directory.Cache).
+// adminLister is the optional part of a Directory that lists administrator IDs (the legacy directory).
 type adminLister interface {
 	Admins() (ids []string, freshUntil time.Time, ok bool)
 }
 
-// Admins returns the current administrators from a fresh directory snapshot and when that answer expires.
-// It is empty without a fresh snapshot. The principals index lists them for the "admin" pseudo-grant.
-func (s *Store) Admins() ([]string, time.Time) {
+// adminChainLister is the optional part of a Directory that lists each administrator with the chain it must log in
+// through (directory.Cache, which knows the signed roster).
+type adminChainLister interface {
+	AdminChains() (chains []policy.SignerChain, freshUntil time.Time, ok bool)
+}
+
+// adminRuler is the optional part of a Directory that decides administrator status for one chain (directory.Cache).
+type adminRuler interface {
+	IsAdmin(userID, rootKeyID string) bool
+}
+
+// adminRule is the one administrator rule. A Directory that knows the rule answers it. Otherwise (test doubles and
+// older directories) an administrator is an ID the directory lists, through a Passkey the chain root is bound to.
+func adminRule(dir Directory, userID, rootKeyID string) bool {
+	if r, ok := dir.(adminRuler); ok {
+		return r.IsAdmin(userID, rootKeyID)
+	}
+	if !dir.PasskeyBound(userID, rootKeyID) {
+		return false
+	}
+	if al, ok := dir.(adminLister); ok {
+		ids, _, fresh := al.Admins()
+		return fresh && slices.Contains(ids, userID)
+	}
+	_, admin, ok := dir.Member(userID)
+	return ok && admin
+}
+
+// Admins returns the current administrators, each with the chain it must log in through, from a fresh directory
+// snapshot, and when that answer expires. It is empty without a fresh snapshot. The principals index lists them for
+// the "admin" pseudo-grant. Without a signed roster the chains carry no root.
+func (s *Store) Admins() ([]policy.SignerChain, time.Time) {
 	s.mu.Lock()
 	dir := s.dir
 	s.mu.Unlock()
+	if ac, ok := dir.(adminChainLister); ok {
+		chains, until, ok := ac.AdminChains()
+		if !ok {
+			return nil, time.Time{}
+		}
+		return chains, until
+	}
 	al, ok := dir.(adminLister)
 	if !ok {
 		return nil, time.Time{}
@@ -866,7 +902,34 @@ func (s *Store) Admins() ([]string, time.Time) {
 	if !ok {
 		return nil, time.Time{}
 	}
-	return ids, until
+	chains := make([]policy.SignerChain, 0, len(ids))
+	for _, id := range ids {
+		chains = append(chains, policy.SignerChain{UserID: id})
+	}
+	return chains, until
+}
+
+// IsAdmin reports whether the chain userID / rootKeyID is an administrator now (the rule of adminRule).
+func (s *Store) IsAdmin(userID, rootKeyID string) bool {
+	s.mu.Lock()
+	dir := s.dir
+	s.mu.Unlock()
+	if dir == nil {
+		return false
+	}
+	return adminRule(dir, userID, rootKeyID)
+}
+
+// RevokedKeyPositions returns a copy of the revoked device keys and their revocation positions, for the admin
+// roster check (the roster is refused for a key revoked at that position).
+func (s *Store) RevokedKeyPositions() map[string]policy.RevokedKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]policy.RevokedKey, len(s.state.RevokedKeys))
+	for k, v := range s.state.RevokedKeys {
+		out[k] = v
+	}
+	return out
 }
 
 // IsLab reports whether the verified policy is a lab machine's. A lab machine belongs to the lab: its
@@ -1060,9 +1123,13 @@ func (s *Store) requesterLocked(userID, deviceKeyID, root string) Requester {
 	}
 	req := Requester{UserID: userID, DeviceKeyID: deviceKeyID, RootKeyID: root, Owner: owner}
 	if s.dir != nil && s.dir.PasskeyBound(req.UserID, root) {
-		if roles, admin, ok := s.dir.Member(req.UserID); ok {
-			req.Roles, req.Admin = roles, admin
+		if roles, _, ok := s.dir.Member(req.UserID); ok {
+			req.Roles = roles
 		}
+	}
+	// Administrator status is the one rule (adminRule): with the signed roster it binds the chain root.
+	if s.dir != nil {
+		req.Admin = adminRule(s.dir, req.UserID, root)
 	}
 	// A lab machine has no personal owner: a pinned signer keeps owner rights only while Portal's
 	// verified directory still lists them as an administrator (fails closed without a fresh snapshot).
@@ -1127,23 +1194,15 @@ func (s *Store) anchorTargetLocked(g policy.MachinePolicy) error {
 	if _, fresh := s.dir.PasskeyKeyIDs(g.OwnerUserID); !fresh {
 		return ErrTargetDirectoryStale
 	}
-	candidates := []string{g.OwnerUserID}
-	if g.Kind == KindLabMachine {
-		al, ok := s.dir.(adminLister)
-		if !ok {
-			return ErrTargetDirectoryStale
-		}
-		admins, _, fresh := al.Admins()
-		if !fresh {
-			return ErrTargetDirectoryStale
-		}
-		candidates = append(candidates, admins...)
-	}
+	// The owner's passkey lookup above is fresh, so the same snapshot answers the administrator rule below.
+	lab := g.Kind == KindLabMachine
 	for _, sc := range g.Signers {
-		if !slices.Contains(candidates, sc.UserID) {
-			continue
+		if sc.UserID == g.OwnerUserID {
+			if ids, fresh := s.dir.PasskeyKeyIDs(sc.UserID); fresh && slices.Contains(ids, sc.RootKeyID) {
+				return nil
+			}
 		}
-		if ids, fresh := s.dir.PasskeyKeyIDs(sc.UserID); fresh && slices.Contains(ids, sc.RootKeyID) {
+		if lab && adminRule(s.dir, sc.UserID, sc.RootKeyID) {
 			return nil
 		}
 	}
