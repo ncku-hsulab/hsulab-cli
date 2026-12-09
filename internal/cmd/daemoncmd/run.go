@@ -124,6 +124,8 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// No directory snapshot within the first window after start is logged once (role grants stay closed until one arrives).
+	go core.WarnNoSnapshot(ctx, dirCache, log, core.FirstSnapshotWindow, nil)
 	restart := func() {
 		log.Info("restart requested")
 		cancel()
@@ -251,6 +253,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		RestartFn: restart,
 		Settings:  settings,
 		Connect:   fwd,
+		Directory: dirCache,
 	}
 	go func() {
 		if err := localapi.Serve(ctx, ln, api); err != nil {

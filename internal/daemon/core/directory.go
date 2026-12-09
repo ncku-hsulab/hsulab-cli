@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
@@ -14,6 +15,30 @@ import (
 // snapshot expires after directory.CacheTTL (5 min) counted from its issuedAt, so a check every 30 s
 // asks for a fresh proof in time and never more than once per check.
 const directoryCheckInterval = 30 * time.Second
+
+// FirstSnapshotWindow is how long after start the daemon waits for its first directory snapshot before it logs a
+// warning. Without one, role grants and admin status stay closed (directory.Cache is empty).
+const FirstSnapshotWindow = 10 * time.Minute
+
+// snapshotClock is the part of the directory cache the start check reads.
+type snapshotClock interface {
+	LastRefresh() (time.Time, bool)
+}
+
+// WarnNoSnapshot waits window and logs a warning when the directory has accepted no snapshot by then. It returns at
+// once when ctx ends first. wait is the timer (nil uses the real clock); tests pass a fake one.
+func WarnNoSnapshot(ctx context.Context, dir snapshotClock, log *slog.Logger, window time.Duration, wait func(context.Context, time.Duration) bool) {
+	if wait == nil {
+		wait = sleepCtx
+	}
+	if !wait(ctx, window) {
+		return
+	}
+	if _, ok := dir.LastRefresh(); ok {
+		return
+	}
+	log.Warn("no directory snapshot received since start", "window", window.String())
+}
 
 // portalKeysInterval is how often the Portal stream keys are refetched from the Portal origin, even when
 // no proof asks for them (PROTOCOL.md 12.1c, H2).

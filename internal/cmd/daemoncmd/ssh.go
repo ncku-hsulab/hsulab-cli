@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
@@ -22,28 +22,57 @@ import (
 )
 
 // sshStreams is the stream hook the daemon runs: the forward manager, plus the Portal-certificate
-// mode reconciled whenever the policy, revocations or reductions change (Recheck runs after each).
+// mode reconciled whenever the policy, revocations, reductions or the directory change (Recheck runs after each).
 // Recheck runs on the relay control loop, so the reconcile (CA fetch, sshd -t, reload) runs in the
-// background, one at a time; a change that arrives meanwhile is picked up by the next Recheck.
+// background. Requests that arrive while a reconcile runs are not dropped: the reconcile runs again afterwards,
+// so the principals index always reflects the newest policy and directory state.
 type sshStreams struct {
 	*forward.Manager
 	reconcile func()
-	busy      *atomic.Bool
+	gate      *reconcileGate
 }
 
 func newSSHStreams(m *forward.Manager, reconcile func()) sshStreams {
-	return sshStreams{Manager: m, reconcile: reconcile, busy: &atomic.Bool{}}
+	return sshStreams{Manager: m, reconcile: reconcile, gate: &reconcileGate{}}
 }
 
 // Recheck implements core.Streams.
 func (s sshStreams) Recheck() {
 	s.Manager.Recheck()
-	if s.busy.CompareAndSwap(false, true) {
-		go func() {
-			defer s.busy.Store(false)
-			s.reconcile()
-		}()
+	s.gate.request(s.reconcile)
+}
+
+// reconcileGate runs one reconcile at a time in the background. A request made while one runs marks it pending, and
+// the runner goes round again once the current run ends; it never runs two reconciles at once.
+type reconcileGate struct {
+	mu      sync.Mutex
+	running bool
+	pending bool
+}
+
+// request starts run in the background, or marks a pending run when one is already running.
+func (g *reconcileGate) request(run func()) {
+	g.mu.Lock()
+	if g.running {
+		g.pending = true
+		g.mu.Unlock()
+		return
 	}
+	g.running = true
+	g.mu.Unlock()
+	go func() {
+		for {
+			run()
+			g.mu.Lock()
+			if !g.pending {
+				g.running = false
+				g.mu.Unlock()
+				return
+			}
+			g.pending = false
+			g.mu.Unlock()
+		}
+	}()
 }
 
 var _ core.Streams = sshStreams{}

@@ -487,3 +487,29 @@ func TestRosterInvalidRelayCopyIgnored(t *testing.T) {
 		t.Fatalf("valid snapshot roster lost to an invalid relay copy; log: %s", buf.String())
 	}
 }
+
+// RosterInfo reports legacy without a genesis, invalid while a pinned roster has nothing accepted, and the accepted
+// version and hash once a roster is in force.
+func TestRosterInfoReportsState(t *testing.T) {
+	legacy, _ := rosterCache(t, "", "")
+	if got := legacy.RosterInfo(); got.State != RosterLegacy || got.Version != 0 {
+		t.Fatalf("legacy cache reported %+v", got)
+	}
+
+	v := vectorCase(t, genesisCase)
+	c, _ := rosterCache(t, v.GenesisHash, "")
+	if got := c.RosterInfo(); got.State != RosterInvalid {
+		t.Fatalf("pinned cache with no roster reported %+v, want invalid", got)
+	}
+
+	if err := c.Put(rosterSnapshot(1, v.Envelopes, rosterUsers(v.Expect.Admins))); err != nil {
+		t.Fatal(err)
+	}
+	got := c.RosterInfo()
+	if got.State != RosterVerified || got.Version != v.Expect.Version {
+		t.Fatalf("accepted roster reported %+v, want verified version %d", got, v.Expect.Version)
+	}
+	if want, err := policy.RosterHash(v.Envelopes[v.Expect.Version-1]); err != nil || got.Hash != want {
+		t.Fatalf("hash %q (err %v), want %q", got.Hash, err, want)
+	}
+}

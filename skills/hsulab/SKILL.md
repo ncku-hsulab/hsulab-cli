@@ -554,7 +554,10 @@ with the binary's full path.
   complete for them, and ask before any step that changes the owner.
 - `hsulab machine join-token --count N --expires 1h` creates a token for bulk lab enrollment. It
   is shown once; hand it to the person, do not store it.
-- `hsulab daemon status` shows whether the daemon runs. `hsulab daemon install` and
+- `hsulab daemon status` shows whether the daemon runs, the administrator roster version (名單版本:
+  第 N 版, 尚未啟用 when no roster is pinned, 無法驗證 when it cannot be verified) and when Portal's directory
+  was last refreshed (最後更新). A refresh older than ten minutes is marked stale; the JSON output has
+  `rosterVersion`, `rosterState` and `directoryRefreshedAt`. `hsulab daemon install` and
   `hsulab daemon uninstall` change the system service and need administrator rights; run them
   only when the person asks, and let them confirm.
 

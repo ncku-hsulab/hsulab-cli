@@ -61,6 +61,37 @@ func (c *Cache) SetAdminRoster(genesis string, v policy.Verifier, log *slog.Logg
 // rosterOn reports whether administrators come from the signed roster.
 func (c *Cache) rosterOn() bool { return c.roster.genesis != "" }
 
+// Roster states reported by Cache.RosterInfo.
+const (
+	// RosterVerified: the roster is pinned and an accepted version is in force.
+	RosterVerified = "verified"
+	// RosterLegacy: no genesis is pinned, so the directory flag decides administrators.
+	RosterLegacy = "legacy"
+	// RosterInvalid: the roster is pinned, but no version has been accepted, so there are no roster administrators.
+	RosterInvalid = "invalid"
+)
+
+// RosterInfo is the administrator roster state. Version and Hash are the accepted version and its envelope hash; both
+// are zero unless State is RosterVerified.
+type RosterInfo struct {
+	State   string
+	Version uint64
+	Hash    string
+}
+
+// RosterInfo reports the roster state the cache holds now.
+func (c *Cache) RosterInfo() RosterInfo {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.rosterOn() {
+		return RosterInfo{State: RosterLegacy}
+	}
+	if c.good == nil {
+		return RosterInfo{State: RosterInvalid}
+	}
+	return RosterInfo{State: RosterVerified, Version: c.good.Version, Hash: c.good.Hash}
+}
+
 // SetRelayRoster records the administrator roster chain the relay sent (AdminRoster on each Welcome and each new
 // version): every version's envelope JSON, ascending from the genesis. The chain is not trusted as sent: it is verified
 // like the snapshot's copy, and the longest chain that verifies wins.
