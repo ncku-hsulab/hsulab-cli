@@ -31,10 +31,11 @@ const (
 	// ReasonTunnelStale means the table belongs to an hsulabd process that is no longer running.
 	ReasonTunnelStale = "tunnel_stale"
 	// ReasonNoTunnel means the login did not come through a hsulabd tunnel (direct or LAN connection).
-	ReasonNoTunnel            = "no_tunnel"
-	ReasonTunnelUserMismatch  = "tunnel_user_mismatch"
-	ReasonTunnelGrantMismatch = "tunnel_grant_mismatch"
-	ReasonTunnelRootMismatch  = "tunnel_root_mismatch"
+	ReasonNoTunnel             = "no_tunnel"
+	ReasonTunnelUserMismatch   = "tunnel_user_mismatch"
+	ReasonTunnelGrantMismatch  = "tunnel_grant_mismatch"
+	ReasonTunnelRootMismatch   = "tunnel_root_mismatch"
+	ReasonTunnelDeviceMismatch = "tunnel_device_mismatch"
 )
 
 // TunnelFile is the table hsulabd publishes for the principals helper. It is a snapshot of the tunnels
@@ -186,6 +187,9 @@ func (t *TunnelTable) writeLocked() error {
 		return err
 	}
 	data = append(data, '\n')
+	// 0644 on purpose: sshd runs the principals helper as an unprivileged user (AuthorizedPrincipalsCommandUser), which
+	// must read the table. The entries hold only opaque IDs (user, grant, key IDs) and endpoints, no secret, and only
+	// hsulabd (root) writes the file. A group-restricted mode would need a dedicated group created at install; none exists.
 	_, err = t.publish(t.path, data, 0o644)
 	return err
 }
