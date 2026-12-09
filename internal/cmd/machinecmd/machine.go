@@ -35,6 +35,29 @@ machine over SSH with ` + "`hsulab machine add --ssh user@host`" + `. The name i
 	return cmd
 }
 
+// NewConnectCmd returns `hsulab connect machine`: the machine commands under the unified `hsulab connect`
+// entry. Each subcommand is built by the same constructor as under `hsulab machine`, so flags, JSON and exit
+// codes are the same; `hsulab machine` stays as it is. Commands that change what a remote machine publishes
+// (`service add|update|remove`) sign its policy exactly as `hsulab machine service` does.
+func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "machine",
+		Short: "Machines: list, show, add, access requests and the services they publish",
+		Long: `The machine commands of HsuLab Connect, the same as ` + "`hsulab machine`" + `:
+
+  hsulab connect machine list                    machines you own or that are shared with you, SSH-only ones too
+  hsulab connect machine show gpu1
+  hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB)
+  hsulab connect machine requests                review access requests
+  hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
+
+` + "`connect machine service`" + ` changes what the remote machine publishes and signs its policy. Mounting a published
+service on this computer is ` + "`hsulab connect service mount`" + `.`,
+	}
+	cmd.AddCommand(newListCmd(f), newShowCmd(f), newAddCmd(f), newRequestsCmd(f), newServiceCmd(f))
+	return cmd
+}
+
 func newListCmd(f *cmdutil.Factory) *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{

@@ -122,6 +122,23 @@ On Windows, set remote.SSH.useLocalServer to false in VS Code for HsuLab hosts.`
 	return cmd
 }
 
+// NewConnectCmd returns `hsulab connect ssh`: `hsulab ssh status` and `hsulab ssh setup` under the unified
+// `hsulab connect` entry, built by the same constructors. The managed SSH config keeps naming `hsulab ssh proxy`.
+func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "ssh",
+		Short: "SSH setup and checks, as hsulab ssh",
+		Long: `The same as ` + "`hsulab ssh status`" + ` and ` + "`hsulab ssh setup`" + `. With a machine, only that machine is checked:
+
+  hsulab connect ssh status [machine]   what still stops a login (changes nothing)
+  hsulab connect ssh setup [machine]    set up this computer and fix what it can
+
+The rest of the SSH commands (uninstall, and the proxy ssh runs) stay under ` + "`hsulab ssh`" + `.`,
+	}
+	cmd.AddCommand(newStatusCmd(f), newSetupCmd(f))
+	return cmd
+}
+
 func newProxyCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "proxy <host> <port> [account]",

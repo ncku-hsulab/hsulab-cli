@@ -134,6 +134,11 @@ Connect reaches machines that have no public address. `hsulabd` runs on each mac
 systemd or a Windows service), keeps one connection to the relay and makes the final access decision: it applies
 only policies signed by the owner's device chain, which is rooted in the owner's Passkeys.
 
+`hsulab connect` is the one entry: `connect machine …` (the same as `hsulab machine …`), `connect service
+list|mount|unmount` (services published to you, mounted here; the same as `connect list|on|off`), `connect ssh
+status|setup [machine]` (the same as `hsulab ssh …`) and `connect doctor`. The older commands keep their flags, JSON
+and exit codes.
+
 ```sh
 hsulab machine add                          # guided: this computer, another over SSH, or by code
 hsulab machine add --ssh user@host --name gpu1
@@ -151,11 +156,13 @@ signs a change that a browser without a Passkey asked for, after you compare its
 Reach machines and services:
 
 ```sh
-hsulab connect list                         # what you can reach
+hsulab connect machine list                 # machines you can reach, SSH-only ones too
+hsulab connect service list                 # published services you can mount (= connect list)
+hsulab connect service mount jupyter.gpu1   # mount one on this computer (= connect on)
 hsulab connect status                       # what is mounted here (e.g. jupyter.gpu1.hsulab.internal)
 hsulab connect port gpu1 5432 --for 2h      # owner: one port of your machine, through your own tunnel
 hsulab ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
-hsulab ssh status gpu1                      # what still stops a login to gpu1 (only gpu1 is checked)
+hsulab connect ssh status gpu1              # what still stops a login to gpu1 (only gpu1 is checked)
 hsulab connect doctor gpu1                  # read-only: where the relay, tunnel or sshd path stops
 ```
 

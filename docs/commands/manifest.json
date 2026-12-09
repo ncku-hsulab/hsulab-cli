@@ -1335,6 +1335,230 @@
       "operations": []
     },
     {
+      "path": "hsulab connect machine",
+      "use": "machine",
+      "short": "Machines: list, show, add, access requests and the services they publish",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine add",
+      "use": "add",
+      "short": "Enroll this computer or a remote machine with HsuLab Connect",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "code",
+          "usage": "enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)",
+          "default": "false"
+        },
+        {
+          "name": "join-secret",
+          "usage": "LAB only: the secret of a signed join token (its administrator signers approve the machine)",
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "usage": "PERSONAL or LAB",
+          "default": "PERSONAL"
+        },
+        {
+          "name": "name",
+          "usage": "machine name, a DNS label such as gpu1; derived when omitted",
+          "default": ""
+        },
+        {
+          "name": "ssh",
+          "usage": "enroll over SSH: user@host (run from your computer)",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine list",
+      "use": "list",
+      "short": "List machines you own or that are shared with you",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "all",
+          "usage": "administrators: every machine, read-only",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine requests",
+      "use": "requests",
+      "short": "Review, approve or deny access requests to your machines",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine requests approve",
+      "use": "approve \u003crequest-id\u003e",
+      "short": "Approve an access request: review the grant, then sign and upload the policy",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "approve without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine requests deny",
+      "use": "deny \u003crequest-id\u003e",
+      "short": "Deny an access request",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "deny without asking",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine requests list",
+      "use": "list",
+      "short": "List access requests you can decide (or, with --outgoing, the ones you made)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "outgoing",
+          "usage": "list the requests you made instead",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine service",
+      "use": "service",
+      "short": "List and change the services a machine publishes",
+      "aliases": [
+        "services"
+      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine service add",
+      "use": "add [machine] --name \u003cname\u003e --port \u003cport\u003e",
+      "short": "Publish a service on a machine",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "name",
+          "usage": "service name: lowercase letters, digits and hyphens, at most 40 characters",
+          "default": ""
+        },
+        {
+          "name": "port",
+          "usage": "port on the machine",
+          "default": "0"
+        },
+        {
+          "name": "protocol",
+          "usage": "http, tcp or udp",
+          "default": "http"
+        },
+        {
+          "name": "public-route",
+          "usage": "let a public app route send web traffic to it (hsulab service, app create --via connect)",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine service list",
+      "use": "list [machine]",
+      "short": "List a machine's services",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine service remove",
+      "use": "remove [machine] --name \u003cname\u003e",
+      "short": "Stop publishing a service",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "name",
+          "usage": "service name",
+          "default": ""
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine service update",
+      "use": "update [machine] --name \u003cname\u003e [--port] [--protocol] [--public-route]",
+      "short": "Change a service's port, protocol or public-route setting",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "name",
+          "usage": "service name: lowercase letters, digits and hyphens, at most 40 characters",
+          "default": ""
+        },
+        {
+          "name": "port",
+          "usage": "port on the machine",
+          "default": "0"
+        },
+        {
+          "name": "protocol",
+          "usage": "http, tcp or udp",
+          "default": "http"
+        },
+        {
+          "name": "public-route",
+          "usage": "let a public app route send web traffic to it (hsulab service, app create --via connect)",
+          "default": "false"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask before stopping app routes that use the service",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine show",
+      "use": "show \u003cmachine\u003e",
+      "short": "Show a machine's hardware, services and grants",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
       "path": "hsulab connect off",
       "use": "off \u003cservice\u003e.\u003cmachine\u003e",
       "short": "Stop mounting one service on this computer",
@@ -1378,6 +1602,68 @@
           "default": "0"
         }
       ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect service",
+      "use": "service",
+      "short": "Published services you can use, and their mounts on this computer",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect service list",
+      "use": "list [machine]",
+      "short": "List the published services you can use",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect service mount",
+      "use": "mount \u003cservice\u003e.\u003cmachine\u003e",
+      "short": "Mount a published service on this computer (the same as connect on)",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "port",
+          "usage": "listen on this local port instead of the service's port (for example when a local program already uses it)",
+          "default": "0"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect service unmount",
+      "use": "unmount \u003cservice\u003e.\u003cmachine\u003e",
+      "short": "Stop mounting a service on this computer (the same as connect off)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect ssh",
+      "use": "ssh",
+      "short": "SSH setup and checks, as hsulab ssh",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect ssh setup",
+      "use": "setup [machine]",
+      "short": "Set up SSH on this computer and check every machine you can reach",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect ssh status",
+      "use": "status [machine]",
+      "short": "Show the SSH setup on this computer and what each machine still needs",
+      "aliases": [],
+      "flags": [],
       "operations": []
     },
     {

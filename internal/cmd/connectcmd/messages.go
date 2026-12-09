@@ -21,5 +21,9 @@ var msg = i18n.Register("connectcmd", i18n.Catalog{
 	"port_open_daemon":        {En: "%s:%d is open for %d minutes", Zh: "%s:%d 已開放 %d 分鐘"},
 	"local_port_in_use":       {En: "Can't listen on %s; choose another with --local-port", Zh: "無法在 %s 監聽，請用 --local-port 換一個"},
 	"port_refused":            {En: "%s refused port %d. Its policy must allow any-port access for its owner", Zh: "%s 拒絕了連接埠 %d。機器政策必須允許擁有者使用任意連接埠"},
-	"for_at_most_24h":         {En: "--for is at most 24h", Zh: "--for 最多 24h"},
+	"no_services_hint": {
+		En: "No published services. For machines or SSH use: hsulab connect machine list / hsulab connect ssh status",
+		Zh: "沒有已發布的服務；查設備或 SSH 請用 connect machine list／connect ssh status",
+	},
+	"for_at_most_24h": {En: "--for is at most 24h", Zh: "--for 最多 24h"},
 })

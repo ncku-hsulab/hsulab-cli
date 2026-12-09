@@ -16,8 +16,10 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/machinecmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
@@ -198,5 +200,167 @@ func TestCompatOldCommandsKeepV0129Output(t *testing.T) {
 			(&fakeDaemon{}).start(t)
 			golden(t, tc.golden, result(env, tc.build, tc.args...))
 		})
+	}
+}
+
+// The grouped `hsulab connect` commands are the old commands under new names: same JSON, same exit codes. Each
+// is compared with the v0.1.29 golden file of the command it replaces.
+var aliasCases = []struct {
+	golden string
+	args   []string
+	empty  bool
+}{
+	{"connect_list.txt", []string{"service", "list"}, false},
+	{"connect_list_empty.txt", []string{"service", "list"}, true},
+	{"connect_on.txt", []string{"service", "mount", "jupyter.gpu1", "--port", "18888"}, false},
+	{"connect_off.txt", []string{"service", "unmount", "jupyter.gpu1"}, false},
+	{"connect_on_unknown.txt", []string{"service", "mount", "jupyter.nope"}, false},
+	{"connect_on_bad_form.txt", []string{"service", "mount", "jupyter"}, false},
+	{"machine_list.txt", []string{"machine", "list"}, false},
+	{"machine_show.txt", []string{"machine", "show", "lab-ssh"}, false},
+	{"machine_show_unknown.txt", []string{"machine", "show", "nope"}, false},
+	{"machine_service_list.txt", []string{"machine", "service", "list", "gpu1"}, false},
+	{"machine_service_list_none.txt", []string{"machine", "service", "list", "lab-ssh"}, false},
+}
+
+func TestCompatConnectAliasesMatchTheOldCommands(t *testing.T) {
+	for _, tc := range aliasCases {
+		t.Run(strings.Join(tc.args, "_"), func(t *testing.T) {
+			env := compatEnv(t, &fakeConnect{empty: tc.empty})
+			d := &fakeDaemon{}
+			d.start(t)
+			golden(t, tc.golden, result(env, NewCmd, tc.args...))
+		})
+	}
+}
+
+// mount and unmount do what on and off do: the same daemon toggle and the same mount preference in Connect.
+func TestServiceMountIsConnectOn(t *testing.T) {
+	run := func(args ...string) ([]localapi.ConnectServiceToggle, []string) {
+		c := &fakeConnect{}
+		env := compatEnv(t, c)
+		d := &fakeDaemon{}
+		d.start(t)
+		if err := env.Run(NewCmd, args...); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return d.toggles, c.mounts
+	}
+	for _, pair := range [][2][]string{
+		{{"on", "jupyter.gpu1", "--port", "18888"}, {"service", "mount", "jupyter.gpu1", "--port", "18888"}},
+		{{"off", "jupyter.gpu1"}, {"service", "unmount", "jupyter.gpu1"}},
+	} {
+		oldToggles, oldMounts := run(pair[0]...)
+		newToggles, newMounts := run(pair[1]...)
+		if fmt.Sprint(oldToggles) != fmt.Sprint(newToggles) || fmt.Sprint(oldMounts) != fmt.Sprint(newMounts) || len(newToggles) != 1 {
+			t.Fatalf("%v: %v %v, %v: %v %v", pair[0], oldToggles, oldMounts, pair[1], newToggles, newMounts)
+		}
+	}
+}
+
+// A machine reached only with SSH, publishing nothing, is listed by `connect machine list`, and `connect service
+// list` for it is an empty list, not an error.
+func TestSSHOnlyMachineWithoutServicesIsListed(t *testing.T) {
+	env := compatEnv(t, &fakeConnect{})
+	if err := env.Run(NewCmd, "machine", "list"); err != nil {
+		t.Fatal(err)
+	}
+	var machines []struct {
+		Name        string   `json:"name"`
+		Permissions []string `json:"permissions"`
+	}
+	if err := json.Unmarshal(env.Out.Bytes(), &machines); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, m := range machines {
+		found = found || (m.Name == "lab-ssh" && strings.Join(m.Permissions, ",") == "SSH")
+	}
+	if !found {
+		t.Fatalf("lab-ssh missing: %s", env.Out)
+	}
+	if err := env.Run(NewCmd, "service", "list", "lab-ssh"); err != nil || strings.TrimSpace(env.Out.String()) != "[]" {
+		t.Fatalf("service list lab-ssh = %q, %v", env.Out, err)
+	}
+}
+
+// An empty `connect list` stays [] on stdout; only a terminal gets the hint, on stderr.
+func TestEmptyListHintOnlyOnATerminal(t *testing.T) {
+	env := compatEnv(t, &fakeConnect{empty: true})
+	if err := env.Run(NewCmd, "list"); err != nil || strings.TrimSpace(env.Out.String()) != "[]" || env.ErrOut.Len() != 0 {
+		t.Fatalf("pipe: out %q err %q, %v", env.Out, env.ErrOut, err)
+	}
+	env.Factory.IOStreams.SetTTY(true)
+	if err := env.Run(NewCmd, "list"); err != nil || strings.TrimSpace(env.Out.String()) != "[]" {
+		t.Fatalf("terminal: out %q, %v", env.Out, err)
+	}
+	if hint := env.ErrOut.String(); !strings.Contains(hint, "connect machine list") || !strings.Contains(hint, "connect ssh status") {
+		t.Fatalf("hint = %q", hint)
+	}
+}
+
+// The grouped commands have the flags of the commands they stand for, so old scripts' flags work under both names.
+func TestAliasesKeepTheOldFlags(t *testing.T) {
+	f := &cmdutil.Factory{}
+	connect := NewCmd(f)
+	machine := machinecmd.NewCmd(f)
+	find := func(root *cobra.Command, path ...string) *cobra.Command {
+		c, _, err := root.Find(path)
+		if err != nil || c == root {
+			t.Fatalf("%v: %v", path, err)
+		}
+		return c
+	}
+	flags := func(c *cobra.Command) string {
+		var out []string
+		c.Flags().VisitAll(func(fl *pflag.Flag) { out = append(out, fl.Name+"="+fl.DefValue) })
+		return strings.Join(out, " ")
+	}
+	for _, pair := range [][2]*cobra.Command{
+		{find(connect, "machine", "list"), find(machine, "list")},
+		{find(connect, "machine", "show"), find(machine, "show")},
+		{find(connect, "machine", "add"), find(machine, "add")},
+		{find(connect, "machine", "requests"), find(machine, "requests")},
+		{find(connect, "machine", "service", "add"), find(machine, "service", "add")},
+		{find(connect, "machine", "service", "update"), find(machine, "service", "update")},
+		{find(connect, "machine", "service", "remove"), find(machine, "service", "remove")},
+		{find(connect, "service", "mount"), find(connect, "on")},
+		{find(connect, "service", "unmount"), find(connect, "off")},
+		{find(connect, "ssh", "status"), find(sshcmd.NewCmd(f), "status")},
+		{find(connect, "ssh", "setup"), find(sshcmd.NewCmd(f), "setup")},
+	} {
+		if flags(pair[0]) != flags(pair[1]) {
+			t.Errorf("%s: %s, %s: %s", pair[0].CommandPath(), flags(pair[0]), pair[1].CommandPath(), flags(pair[1]))
+		}
+	}
+	if c := find(connect, "machine", "add"); c.Flags().Lookup("kind").DefValue != "PERSONAL" {
+		t.Fatal("connect machine add must default to PERSONAL")
+	}
+}
+
+// Shell completion offers the grouped commands next to the old ones.
+func TestCompletionOffersTheGroupedCommands(t *testing.T) {
+	complete := func(args ...string) string {
+		root := &cobra.Command{Use: "hsulab"}
+		root.AddCommand(NewCmd(&cmdutil.Factory{}))
+		var out strings.Builder
+		root.SetOut(&out)
+		root.SetArgs(append([]string{cobra.ShellCompRequestCmd}, args...))
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	got := complete("connect", "")
+	for _, want := range []string{"machine\t", "service\t", "ssh\t", "doctor\t", "list\t", "on\t", "off\t"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("connect completion lacks %q:\n%s", want, got)
+		}
+	}
+	if got := complete("connect", "service", ""); !strings.Contains(got, "mount\t") || !strings.Contains(got, "unmount\t") {
+		t.Errorf("service completion:\n%s", got)
+	}
+	if got := complete("connect", "machine", "service", ""); !strings.Contains(got, "update\t") {
+		t.Errorf("machine service completion:\n%s", got)
 	}
 }

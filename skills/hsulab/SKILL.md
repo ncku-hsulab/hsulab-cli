@@ -463,6 +463,23 @@ the web Portal (成員 → 總覽 → 刪除成員).
 
 ## Machines (HsuLab Connect)
 
+`hsulab connect` is the one entry for Connect. Its grouped commands share the implementation, flags,
+JSON and exit codes of the older ones, which keep working:
+
+| Grouped command | Same as |
+|---|---|
+| `hsulab connect machine list\|show\|add\|requests` | `hsulab machine list\|show\|add\|requests` |
+| `hsulab connect machine service list\|add\|update\|remove` | `hsulab machine service …` (changes what the remote machine publishes; signs its policy) |
+| `hsulab connect service list [machine]` | `hsulab connect list` (published services you can use; the same rows) |
+| `hsulab connect service mount\|unmount <service>.<machine>` | `hsulab connect on\|off` (your mounts only) |
+| `hsulab connect ssh status\|setup [machine]` | `hsulab ssh status\|setup [machine]` |
+
+Never mix the two service groups: `connect service mount` changes only the person's mounts, while
+`connect machine service` changes the machine's signed policy and needs the owner's approved device.
+`connect machine list` lists machines reached only with SSH too; `connect list` and `connect service
+list` show published services only, so `[]` there does not mean "no machines" (on a terminal the
+command says so on stderr; the JSON stays `[]`).
+
 A machine runs `hsulabd`, the daemon that keeps the machine's key and connects it to HsuLab
 Connect. Machines are enrolled by a person, not by you.
 
@@ -566,11 +583,13 @@ with the binary's full path.
 `jupyter.gpu1.hsulab.internal`. It needs the daemon running and a signed-in CLI. hsulabd uses the
 machine's own key, which reaches declared services only (yours and those shared with you).
 
-- `hsulab connect list` shows the machines and services you can reach.
+- `hsulab connect list` (or `hsulab connect service list [machine]`) shows the published services you
+  can reach; a machine you reach only with SSH is not in it (see `hsulab connect machine list`).
 - `hsulab connect status` shows what is mounted, whether it listens, and any problem.
 - `hsulab connect sync` asks the daemon to request the current access view from HsuLab Connect
   (AccessViewRequest). It needs a connected daemon and reports `relay_not_connected` otherwise.
-- `hsulab connect off <service>.<machine>` and `hsulab connect on <service>.<machine>` set the
+- `hsulab connect off <service>.<machine>` and `hsulab connect on <service>.<machine>` (also
+  `hsulab connect service unmount|mount <service>.<machine>`) set the
   person's mount preference in HsuLab Connect, on every device, and also apply it on this computer.
   If Connect has no preference setting yet, only this computer changes and the command says so. Ask
   the person before you change a mount.
