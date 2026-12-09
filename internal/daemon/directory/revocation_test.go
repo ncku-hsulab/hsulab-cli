@@ -16,12 +16,16 @@ import (
 // admin-roster vectors, with the user chain they are verified against.
 
 type revocationVectors struct {
-	GenesisHash     string                       `json:"genesisHash"`
-	GenesisEnvelope policy.Envelope              `json:"genesisEnvelope"`
-	UserPins        []policy.SignerChain         `json:"userPins"`
-	SelfRevocation  policy.Envelope              `json:"selfRevocation"`
-	TwoDocuments    []policy.Envelope            `json:"twoDocuments"`
-	Expect          map[string]policy.RevokedKey `json:"twoDocumentsExpect"`
+	GenesisHash     string               `json:"genesisHash"`
+	GenesisEnvelope policy.Envelope      `json:"genesisEnvelope"`
+	RosterChain     []policy.Envelope    `json:"rosterChain"`
+	UserPins        []policy.SignerChain `json:"userPins"`
+	SelfRevocation  policy.Envelope      `json:"selfRevocation"`
+	HigherDocument  policy.Envelope      `json:"higherDocument"`
+	// EarlierVersionDocument is an administrator revocation that names roster version 2 while version 3 is current.
+	EarlierVersionDocument policy.Envelope              `json:"earlierVersionDocument"`
+	TwoDocuments           []policy.Envelope            `json:"twoDocuments"`
+	Expect                 map[string]policy.RevokedKey `json:"twoDocumentsExpect"`
 }
 
 func loadRevocationVectors(t *testing.T) revocationVectors {
@@ -50,8 +54,9 @@ func (v revocationVectors) revocationKey(t *testing.T) string {
 // slogTo returns a text logger writing to b.
 func slogTo(b *strings.Builder) *slog.Logger { return slog.New(slog.NewTextHandler(b, nil)) }
 
-// revocationCache returns a cache with the vectors' genesis roster in force, persisted at path when path is not empty.
-// Its verifier is the production one, so documents are checked the way the daemon checks them.
+// revocationCache returns a cache with the vectors' roster in force (every version, so the administrator path can name
+// any of them), persisted at path when path is not empty. Its verifier is the production one, so documents are checked
+// the way the daemon checks them.
 func revocationCache(t *testing.T, path string) (*Cache, *strings.Builder) {
 	t.Helper()
 	v := loadRevocationVectors(t)
@@ -64,11 +69,15 @@ func revocationCache(t *testing.T, path string) (*Cache, *strings.Builder) {
 	}
 	var log strings.Builder
 	c.SetAdminRoster(v.GenesisHash, rosterVerifier, slogTo(&log))
-	raw, err := json.Marshal(v.GenesisEnvelope)
-	if err != nil {
-		t.Fatal(err)
+	var versions [][]byte
+	for _, env := range v.RosterChain {
+		raw, err := json.Marshal(env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		versions = append(versions, raw)
 	}
-	if err := c.SetRelayRoster([][]byte{raw}); err != nil {
+	if err := c.SetRelayRoster(versions); err != nil {
 		t.Fatal(err)
 	}
 	return c, &log
@@ -97,7 +106,7 @@ func TestRevocationPositionNeverRaised(t *testing.T) {
 		t.Fatal(err)
 	}
 	low := v.Expect[key]
-	got, err := c.ResolveRevocations([]policy.Envelope{v.SelfRevocation}, v.UserPins)
+	got, err := c.ResolveRevocations([]policy.Envelope{v.HigherDocument}, v.UserPins)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +202,36 @@ func TestRevocationPositionsSurviveRestart(t *testing.T) {
 	}
 }
 
+// The administrator path checks a document against the administrators of the version it names. With the chain held, a
+// document naming an earlier version counts; with only the genesis held, the version is unknown and it does not.
+func TestRevocationNamingEarlierRosterVersionUsesHistory(t *testing.T) {
+	v := loadRevocationVectors(t)
+	c, _ := revocationCache(t, "")
+	got, err := c.ResolveRevocations([]policy.Envelope{v.EarlierVersionDocument}, v.UserPins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) == 0 {
+		t.Fatal("an administrator revocation of an earlier roster version was not counted with the chain held")
+	}
+	genesisOnly := NewCache(clock)
+	genesisOnly.SetAdminRoster(v.GenesisHash, rosterVerifier, slogTo(&strings.Builder{}))
+	raw, err := json.Marshal(v.RosterChain[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := genesisOnly.SetRelayRoster([][]byte{raw}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = genesisOnly.ResolveRevocations([]policy.Envelope{v.EarlierVersionDocument}, v.UserPins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("a document naming version 2 counted with only version 1 held: %+v", got)
+	}
+}
+
 // A persistence failure leaves the held positions as they were.
 func TestRevocationPersistFailureKeepsPositions(t *testing.T) {
 	v := loadRevocationVectors(t)
@@ -205,7 +244,7 @@ func TestRevocationPersistFailureKeepsPositions(t *testing.T) {
 	before := c.revs[key]
 	// A regular file where the state directory should be makes the atomic write fail.
 	c.path = filepath.Join(path, "blocked", "directory.json")
-	if _, err := c.ResolveRevocations([]policy.Envelope{v.SelfRevocation}, v.UserPins); err == nil {
+	if _, err := c.ResolveRevocations([]policy.Envelope{v.HigherDocument}, v.UserPins); err == nil {
 		t.Fatal("persistence failure was not reported")
 	}
 	if c.revs[key] != before {

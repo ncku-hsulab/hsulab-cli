@@ -85,6 +85,9 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if err != nil {
 		return err
 	}
+	// The verifier judges session-key delegation expiry and the high-risk window (protocol CheckHighRisk) by the daemon's
+	// clock, the same clock the daemon's own checks use (core.Daemon's Now defaults to time.Now).
+	verifier.Now = time.Now
 	denyOnFail := func(err error) error {
 		// Startup could not open state: refuse every certificate login before exiting (M-3).
 		if werr := sshd.WriteDenyAll(sshd.Paths{Root: h.Root}, settings.Get().MachineID); werr != nil {

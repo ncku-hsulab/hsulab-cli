@@ -580,6 +580,9 @@ type Cache struct {
 	conflict *rosterConflict
 	// conflictLogged records the conflicts already logged, so each is logged once.
 	conflictLogged map[string]bool
+	// history is the per-version state of the accepted chain (rosterHistoryLocked), valid for historyHead.
+	history     []policy.RosterState
+	historyHead string
 	// snapSigned are the verified-candidate documents of the held snapshot (see SnapshotRevocation).
 	snapSigned []policy.Envelope
 	// revs holds, per device key, the lowest position any verified document established. Only lowered.

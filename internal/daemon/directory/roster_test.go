@@ -15,7 +15,7 @@ import (
 )
 
 // The roster fixtures are a subset of hsulab-connect-protocol's admin-roster vectors (testdata/vectors/admin-roster.json,
-// v0.7.0), in testdata/admin-roster-vectors.json. Their signatures verify at vectorNow with the production RP ID.
+// v0.12.0), in testdata/admin-roster-vectors.json. Their signatures verify at vectorNow with the production RP ID.
 var vectorNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 
 const vectorUser = "7f000000-0000-4000-8000-000000000001"
@@ -64,7 +64,7 @@ const (
 )
 
 // rosterVerifier is the production verifier for portal.hsulab.net (run.go's Verifier).
-var rosterVerifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}}
+var rosterVerifier = policy.Verifier{RPID: "portal.hsulab.net", Origins: []string{"https://portal.hsulab.net"}, Now: clock}
 
 // rosterUsers lists the administrators of a roster as ACTIVE accounts, plus one ordinary member.
 func rosterUsers(admins []policy.SignerChain) []User {

@@ -59,6 +59,28 @@ func (c *Cache) noteUnsignedLocked(source, keyID string, seq uint64, head string
 	c.logger().Warn("revocation ignored: no signed document", "source", source, "keyId", keyID, "chainSeq", seq)
 }
 
+// rosterHistoryLocked returns the state of every version of the accepted roster chain, version 1 first. The admin path of a
+// revocation that names an earlier version is checked against its version's administrators, so this is what the verifier
+// needs beside the current state. The chain is replayed from the pinned genesis when the accepted head changes; with no
+// chain held (a state restored from an older file) the history is empty and only the current version is checked. The
+// caller holds c.mu.
+func (c *Cache) rosterHistoryLocked() []policy.RosterState {
+	if !c.rosterOn() || c.good == nil || len(c.chain) == 0 {
+		return nil
+	}
+	if c.history != nil && c.historyHead == c.good.Hash {
+		return c.history
+	}
+	h, err := c.roster.verifier.ResolveRosterHistory(c.roster.genesis, c.chain)
+	if err != nil {
+		c.logger().Warn("admin roster history not replayed", "error", err.Error())
+		c.history, c.historyHead = nil, ""
+		return nil
+	}
+	c.history, c.historyHead = h, c.good.Hash
+	return h
+}
+
 func (c *Cache) logger() *slog.Logger {
 	if c.roster.log != nil {
 		return c.roster.log
@@ -81,13 +103,14 @@ func (c *Cache) ResolveRevocations(signed []policy.Envelope, userPins []policy.S
 	if c.good != nil {
 		roster = *c.good
 	}
+	history := c.rosterHistoryLocked()
 	active := append(append([]policy.Envelope{}, c.snapSigned...), signed...)
 	fed := make([]policy.UnsignedRevocation, 0, len(c.revs))
 	for id, at := range c.revs {
 		fed = append(fed, policy.UnsignedRevocation{KeyID: id, ChainSeq: at.ChainSeq, HeadHash: at.HeadHash})
 	}
 	v := c.roster.verifier
-	set := v.ResolveRevocations(roster, userPins, active, fed)
+	set := v.ResolveRevocations(roster, history, userPins, active, fed)
 	for _, r := range set.Rejected() {
 		if r.Source == policy.SourceSigned {
 			c.logger().Warn("key revocation not counted", "code", r.Code)
@@ -110,7 +133,7 @@ func (c *Cache) ResolveRevocations(signed []policy.Envelope, userPins []policy.S
 		note(id, at)
 	}
 	for _, env := range active {
-		doc, err := v.VerifyKeyRevocation(env, roster, userPins)
+		doc, err := v.VerifyKeyRevocation(env, roster, history, userPins)
 		if err != nil {
 			continue
 		}
