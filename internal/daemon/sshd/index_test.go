@@ -90,7 +90,12 @@ func carrierFor(keyID, root string) Carrier {
 	if len(parts) < 2 {
 		return Carrier{Reason: ReasonNoTunnel}
 	}
-	return Carrier{Entry: TunnelEntry{UserID: parts[0], GrantID: parts[1], RootKeyID: root}}
+	// The tunnel carries the device key of the certificate (the third part), as hsulabd records it.
+	entry := TunnelEntry{UserID: parts[0], GrantID: parts[1], RootKeyID: root}
+	if len(parts) == 3 {
+		entry.DeviceKeyID = parts[2]
+	}
+	return Carrier{Entry: entry}
 }
 
 func TestDecideIsDeterministic(t *testing.T) {
@@ -191,5 +196,26 @@ func TestDecideTerminalKeyID(t *testing.T) {
 	idx.RevokedDeviceKeys = []string{terminal}
 	if _, code := Decide(idx, user+":g-active:"+terminal, "alice", now, carrierFor(user+":g-active:"+terminal, testRoot)); code != ReasonDeviceRevoked {
 		t.Fatalf("revoked terminal key: %s", code)
+	}
+}
+
+// A device-bound grant admits only the tunnel of its own device: a tunnel from another device of the same chain is
+// refused even when user, grant and root all match (L3).
+func TestDecideRefusesTunnelFromAnotherDevice(t *testing.T) {
+	const user = "11111111-1111-4111-8111-111111111111"
+	const dev, other = "sha256:aa", "sha256:bb"
+	idx := Index{
+		Version: IndexVersion, Enabled: true,
+		Entries: []IndexEntry{{GrantID: "g-active", UserID: user, DeviceKeyID: dev, RootKeyID: testRoot, Accounts: []string{"alice"}}},
+	}
+	keyID := user + ":g-active:" + dev
+	now := time.Now()
+	carrier := carrierFor(keyID, testRoot)
+	if accounts, code := Decide(idx, keyID, "alice", now, carrier); len(accounts) != 1 || code != ReasonActive {
+		t.Fatalf("own device refused: accounts=%v code=%s", accounts, code)
+	}
+	carrier.Entry.DeviceKeyID = other
+	if accounts, code := Decide(idx, keyID, "alice", now, carrier); accounts != nil || code != ReasonTunnelDeviceMismatch {
+		t.Fatalf("other device's tunnel: accounts=%v code=%s", accounts, code)
 	}
 }

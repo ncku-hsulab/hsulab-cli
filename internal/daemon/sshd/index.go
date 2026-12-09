@@ -249,6 +249,11 @@ func tunnelRefusal(e IndexEntry, c Carrier) string {
 	if (e.GrantID != policystore.GrantAdmin || e.RootKeyID != "") && c.Entry.RootKeyID != e.RootKeyID {
 		return ReasonTunnelRootMismatch
 	}
+	// An entry bound to one device key (a device grant) admits only the tunnel that device carried. An entry with no
+	// device key admits any device of the chain.
+	if e.DeviceKeyID != "" && c.Entry.DeviceKeyID != e.DeviceKeyID {
+		return ReasonTunnelDeviceMismatch
+	}
 	return ""
 }
 
