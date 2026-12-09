@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/clientstream"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
@@ -376,8 +375,8 @@ func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, p
 	return m.Reconcile(ctx)
 }
 
-// ErrMachineKeyNotOwner: any-port access is the owner's pseudo-grant, which targets refuse a machine key.
-var ErrMachineKeyNotOwner = errors.New("any-port access is the owner's own access, which targets refuse this daemon's machine key")
+// ErrMachineKeyNotOwner: any-port access needs the owner's device key; targets refuse it to a machine key.
+var ErrMachineKeyNotOwner = errors.New("any-port access needs a signed-in device; this daemon's machine key reaches declared services only")
 
 // ClosePort ends a temporary any-port mount.
 func (m *Manager) ClosePort(ctx context.Context, machineID string, port int) error {
@@ -503,9 +502,13 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		if disabled[d.key] {
 			continue
 		}
-		// This daemon opens streams with its machine key. Targets refuse it the owner's and administrators'
-		// pseudo-grants (a compromised machine must not act with its owner's powers elsewhere), so only grants mount.
-		if machineKey && (d.grantID == "" || d.grantID == policystore.GrantOwner || d.grantID == policystore.GrantAdmin) {
+		// This daemon opens streams with its machine key. Targets give it grants and the owner's declared services
+		// only (no any-port, no administrator access), so those do not mount.
+		if machineKey && d.grantID == policystore.GrantAdmin {
+			problems[d.key] = "machine_key_not_admin"
+			continue
+		}
+		if machineKey && d.grantID == "" {
 			problems[d.key] = "machine_key_not_owner"
 			continue
 		}
@@ -668,11 +671,6 @@ func (m *Manager) forwardConn(d mount, local net.Conn) {
 		m.cfg.Log.Info("forward refused: target key unknown", "machine", d.machineID)
 		return
 	}
-	stream, err := sess.OpenStream(ctx)
-	if err != nil {
-		m.cfg.Log.Info("forward failed: open stream", "error", err)
-		return
-	}
 	hdr := &controlv1.StreamHeader{
 		Kind:            controlv1.StreamHeader_KIND_FORWARD,
 		Service:         d.service,
@@ -681,23 +679,9 @@ func (m *Manager) forwardConn(d mount, local net.Conn) {
 		GrantId:         d.grantID,
 		TargetMachineId: d.machineID,
 	}
-	if err := clientstream.WriteHeader(stream, hdr); err != nil {
-		_ = stream.Close()
-		return
-	}
-	if err := clientstream.WriteRequesterProof(stream, policy.RequesterProof{Links: m.self().Proof}); err != nil {
-		_ = stream.Close()
-		return
-	}
-	prologue, err := clientstream.Prologue(hdr)
-	if err != nil {
-		_ = stream.Close()
-		return
-	}
-	conn, err := noise.Initiate(ctx, stream, m.self().Noise, target, prologue)
+	conn, err := openStream(ctx, sess, m.self(), hdr, target)
 	if err != nil {
 		m.cfg.Log.Info("forward refused by target", "mount", d.key, "error", err)
-		_ = stream.Close()
 		return
 	}
 	spliceDuplex(asDuplex(local), conn)

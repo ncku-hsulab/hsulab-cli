@@ -45,11 +45,11 @@ type Requester struct {
 	RootKeyID string
 	Roles     []string
 	Admin     bool
-	// Owner is true when the requester's chain is one of the signers pinned in the policy. Never for a MACHINE key.
+	// Owner is true when the requester's chain is one of the signers pinned in the policy (see Machine for its limits).
 	Owner bool
 	// Machine is true when the requester's key is a MACHINE link (a daemon originating the stream). A machine key
-	// matches its owner's user and role grants for service access only: never the owner's or administrators'
-	// pseudo-grants and never SSH, so a compromised machine cannot act with its owner's powers on other machines.
+	// matches its owner's user and role grants and, on the owner's personal machines, the owner's declared services:
+	// never any other port, SSH or administrator access, so a compromised machine cannot pivot to the owner's others.
 	Machine bool
 }
 
@@ -584,15 +584,13 @@ func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target
 	}
 	doc := s.doc
 	svc, hasSvc := findService(doc.Services, target.Service)
-	if req.Machine {
-		switch {
-		case kind == KindSSH:
-			return deny("machine_key_no_ssh")
-		case target.GrantID == GrantOwner || target.GrantID == "":
-			return deny("machine_key_not_owner")
-		case target.GrantID == GrantAdmin:
-			return deny("machine_key_not_admin")
-		}
+	// A machine key (a daemon's own key) never logs in and never acts as an administrator. As the owner it reaches
+	// only declared services (below), so a compromised machine cannot pivot to its owner's other machines.
+	if req.Machine && kind == KindSSH {
+		return deny("machine_key_no_ssh")
+	}
+	if req.Machine && target.GrantID == GrantAdmin {
+		return deny("machine_key_not_admin")
 	}
 	ownerRequest := target.GrantID == GrantOwner || (target.GrantID == "" && req.Owner)
 	// The overlay applies on top of the signed policy (PROTOCOL U1-U4).
@@ -631,7 +629,13 @@ func (s *Store) Authorize(now time.Time, req Requester, kind Kind, target Target
 			if !req.Owner {
 				return deny("not_owner")
 			}
-			if published || doc.OwnerAnyPort {
+			if published {
+				return allow(GrantOwner)
+			}
+			if req.Machine {
+				return deny("machine_key_not_owner")
+			}
+			if doc.OwnerAnyPort {
 				return allow(GrantOwner)
 			}
 			return deny("service_not_published")
@@ -1009,7 +1013,7 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 		return Requester{}, errors.New("device noise key does not match the handshake")
 	}
 	req := s.requesterLocked(chain.UserID, last.NewKey.KeyID, chain.Keys[0].ID)
-	return machineRights(req, last.Kind == policy.KindMachine), nil
+	return s.machineRightsLocked(req, last.Kind == policy.KindMachine), nil
 }
 
 // VerifyTerminalRequester proves a browser terminal from a v2 requester proof (PROTOCOL.md 12.8, "Requester
@@ -1169,14 +1173,19 @@ func (s *Store) Refresh(req Requester) Requester {
 	if s.doc == nil {
 		return Requester{UserID: req.UserID, DeviceKeyID: req.DeviceKeyID, RootKeyID: req.RootKeyID, Machine: req.Machine}
 	}
-	return machineRights(s.requesterLocked(req.UserID, req.DeviceKeyID, req.RootKeyID), req.Machine)
+	return s.machineRightsLocked(s.requesterLocked(req.UserID, req.DeviceKeyID, req.RootKeyID), req.Machine)
 }
 
-// machineRights marks a MACHINE-key requester: it keeps its owner's user ID and roles (grants), never Owner or Admin.
-func machineRights(req Requester, machine bool) Requester {
+// machineRightsLocked marks a MACHINE-key requester. It keeps its owner's user ID and roles (grants) and, on a
+// personal machine of that owner, Owner (Authorize limits it to declared services). It is never Admin, and on a lab
+// machine never Owner, which there comes only from being an administrator. The caller holds s.mu.
+func (s *Store) machineRightsLocked(req Requester, machine bool) Requester {
 	req.Machine = machine
 	if machine {
-		req.Owner, req.Admin = false, false
+		req.Admin = false
+		if s.doc == nil || s.doc.Kind == KindLabMachine {
+			req.Owner = false
+		}
 	}
 	return req
 }

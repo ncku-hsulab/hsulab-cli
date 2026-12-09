@@ -12,7 +12,7 @@ so the same port works for every service.
   hsulab connect status               what is mounted here and whether it listens
   hsulab connect off jupyter.gpu1     stop mounting one service on this computer
   hsulab connect on  jupyter.gpu1     mount it again
-  hsulab connect port gpu1 5432       owner: open any port of gpu1 for a while
+  hsulab connect port gpu1 5432       owner: open any port of gpu1 here for a while
   hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect
   hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key
 

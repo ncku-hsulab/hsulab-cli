@@ -52,17 +52,22 @@ var errSSHDisabled = errors.New("ssh_disabled")
 // it directly when no daemon runs. grantID is "owner" for the owner's own machines, or the grant
 // ID named in the access view. targetNoise is the machine's pinned X25519 key.
 func OpenSSHStream(ctx context.Context, sess transport.Session, self Self, machineID, grantID string, targetNoise []byte) (*noise.Conn, error) {
+	return openStream(ctx, sess, self, clientstream.NewSSHHeader(self.UserID, self.DeviceKeyID, machineID, grantID), targetNoise)
+}
+
+// openStream opens a stream on sess with hdr, proves the requester with self (chain proof and Noise key) and
+// returns the Noise connection to the target, whose pinned X25519 key is targetNoise.
+func openStream(ctx context.Context, sess transport.Session, self Self, hdr *controlv1.StreamHeader, targetNoise []byte) (*noise.Conn, error) {
 	if len(self.Proof) == 0 {
 		return nil, errors.New("forward: this device has no chain proof")
 	}
 	if len(targetNoise) == 0 {
-		return nil, fmt.Errorf("%w: %s", errNoKey, machineID)
+		return nil, fmt.Errorf("%w: %s", errNoKey, hdr.GetTargetMachineId())
 	}
 	st, err := sess.OpenStream(ctx)
 	if err != nil {
 		return nil, err
 	}
-	hdr := clientstream.NewSSHHeader(self.UserID, self.DeviceKeyID, machineID, grantID)
 	if err := clientstream.WriteHeader(st, hdr); err != nil {
 		_ = st.Close()
 		return nil, err
@@ -82,6 +87,50 @@ func OpenSSHStream(ctx context.Context, sess transport.Session, self Self, machi
 		return nil, err
 	}
 	return conn, nil
+}
+
+// OpenPortStream opens the owner's any-port FORWARD stream to port on machineID (no service, no grant). Targets
+// allow it only for an owner's device key and a policy with ownerAnyPort; a machine key is always refused.
+func OpenPortStream(ctx context.Context, sess transport.Session, self Self, machineID string, port int, targetNoise []byte) (*noise.Conn, error) {
+	if port < 1 || port > 65535 {
+		return nil, fmt.Errorf("port %d is out of range", port)
+	}
+	hdr := &controlv1.StreamHeader{
+		Kind:            controlv1.StreamHeader_KIND_FORWARD,
+		Port:            uint32(port),
+		Requester:       &controlv1.Requester{UserId: self.UserID, DeviceKeyId: self.DeviceKeyID},
+		TargetMachineId: machineID,
+	}
+	return openStream(ctx, sess, self, hdr, targetNoise)
+}
+
+// ServePort carries every connection accepted on ln to port on machineID over sess (OpenPortStream), until ctx
+// ends or ln fails. It closes ln when ctx ends. A connection the target refuses is closed and reported to refused.
+func ServePort(ctx context.Context, sess transport.Session, self Self, machineID string, port int, targetNoise []byte, ln net.Listener, refused func(error)) error {
+	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
+	defer stop()
+	for {
+		local, err := ln.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		go func() {
+			defer func() { _ = local.Close() }()
+			setup, cancel := context.WithTimeout(ctx, setupTimeout)
+			conn, err := OpenPortStream(setup, sess, self, machineID, port, targetNoise)
+			cancel()
+			if err != nil {
+				if refused != nil {
+					refused(err)
+				}
+				return
+			}
+			spliceDuplex(asDuplex(local), conn)
+		}()
+	}
 }
 
 // ConnectSSH implements localapi.ConnectBackend: it opens an SSH tunnel to the named machine from

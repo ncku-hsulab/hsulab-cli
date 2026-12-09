@@ -1356,13 +1356,18 @@
       "flags": [
         {
           "name": "close",
-          "usage": "close the port now",
+          "usage": "close a port hsulabd opened earlier",
           "default": "false"
         },
         {
           "name": "for",
           "usage": "how long the port stays open, for example 30m or 2h (default 1h)",
           "default": "0s"
+        },
+        {
+          "name": "local-port",
+          "usage": "listen on this local port instead (default: the same port)",
+          "default": "0"
         }
       ],
       "operations": []

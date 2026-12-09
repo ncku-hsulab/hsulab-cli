@@ -100,7 +100,7 @@ func (o fxOwner) proofOfKind(t *testing.T, devicePub ed25519.PublicKey, n noise.
 
 // genesis is version 1 of a machine's policy, signed by the owner's chain. It names the machine's
 // Noise key and publishes jupyter on 8888 with the given grants.
-func (o fxOwner) genesis(t *testing.T, machine noise.Keypair, grants []policy.Grant) []byte {
+func (o fxOwner) genesis(t *testing.T, machine noise.Keypair, grants []policy.Grant, edits ...func(*policy.MachinePolicy)) []byte {
 	t.Helper()
 	doc := policy.MachinePolicy{
 		Type: policy.TypeMachinePolicy, MachineID: fxMachineID, MachineKeyID: fxMachineKeyID,
@@ -111,6 +111,9 @@ func (o fxOwner) genesis(t *testing.T, machine noise.Keypair, grants []policy.Gr
 		Services:      []policy.Service{{Name: "jupyter", Protocol: "TCP", Port: 8888}},
 		Grants:        grants,
 		IssuedAt:      policy.NewTimestamp(time.Now().UTC()),
+	}
+	for _, edit := range edits {
+		edit(&doc)
 	}
 	return o.approvalFor(t, doc, machine.Public)
 }
@@ -131,7 +134,7 @@ type fxWorld struct {
 
 // newFxWorld builds the world. grantFor sets the grant list from the owner, so a test can pin
 // the grant to a different root.
-func newFxWorld(t *testing.T, grantFor func(o fxOwner) []policy.Grant) fxWorld {
+func newFxWorld(t *testing.T, grantFor func(o fxOwner) []policy.Grant, edits ...func(*policy.MachinePolicy)) fxWorld {
 	t.Helper()
 	o := newFxOwner(t)
 	target, device := newKeypair(t), newKeypair(t)
@@ -139,7 +142,7 @@ func newFxWorld(t *testing.T, grantFor func(o fxOwner) []policy.Grant) fxWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	genesis := o.genesis(t, target, grantFor(o))
+	genesis := o.genesis(t, target, grantFor(o), edits...)
 	st, err := policystore.Open(filepath.Join(t.TempDir(), "policy.json"), fxMachineID, fxMachineKeyID, nil, fxVerifier)
 	st.SetDirectory(activeDirectory{}) // every user is ACTIVE in a fresh snapshot (PROTOCOL.md 12.1c, H4)
 	if err != nil {

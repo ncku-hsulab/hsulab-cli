@@ -741,46 +741,133 @@ func TestMachineKeyMountsSharedService(t *testing.T) {
 	}
 }
 
-// A machine key never acts as its owner on the owner's other machines: the daemon does not mount the owner's
-// pseudo-grant or open an any-port forward, and the target refuses an owner stream from it.
-func TestMachineKeyRefusedOwnerOnSibling(t *testing.T) {
+// A daemon mounts its owner's declared services on the owner's other machines with its machine key.
+func TestMachineKeyMountsOwnerService(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	w := newFxWorld(t, ownerGrant)
 	var dialed []string
-	clientMgr, _, _ := forwardWorld(t, ctx, w, &dialed)
-	self := machineSelf(t, w)
-	clientMgr.cfg.Self = self
+	clientMgr, _, nw := forwardWorld(t, ctx, w, &dialed)
+	clientMgr.cfg.Self = machineSelf(t, w)
 	if err := clientMgr.SetAccess(ctx, []Machine{{
 		ID: fxMachineID, Name: "gpu1", NoiseKey: w.target.Public, Owner: true, GrantID: policystore.GrantOwner,
 		Services: []Service{{Name: "jupyter", Port: 8888, GrantID: policystore.GrantOwner}},
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Problem != "machine_key_not_owner" {
+	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Problem != "" {
 		t.Fatalf("mounts = %+v", st.Mounts)
 	}
+	conn := nw.dial(t, "127.77.0.2:8888")
+	defer func() { _ = conn.Close() }()
+	_, _ = conn.Write([]byte("own!"))
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	got := make([]byte, 4)
+	if _, err := io.ReadFull(conn, got); err != nil || string(got) != "own!" {
+		t.Fatalf("owner mount over a machine key failed: %q %v", got, err)
+	}
+}
+
+// anyPortPolicy lets the owner forward any port (ownerAnyPort).
+func anyPortPolicy(doc *policy.MachinePolicy) { doc.OwnerAnyPort = true }
+
+// A machine key never reaches an undeclared port, even on its owner's machine with ownerAnyPort, and never SSH or
+// administrator access: hsulabd refuses `connect port`, and the target refuses the stream if a daemon tries anyway.
+func TestMachineKeyRefusedAnyPort(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, ownerGrant, anyPortPolicy)
+	var dialed []string
+	clientMgr, _, _ := forwardWorld(t, ctx, w, &dialed)
+	self := machineSelf(t, w)
+	clientMgr.cfg.Self = self
 	if err := clientMgr.OpenPort(ctx, fxMachineID, "gpu1", 9000, 10); !errors.Is(err, ErrMachineKeyNotOwner) {
 		t.Fatalf("any-port with a machine key: %v", err)
 	}
-	// The target's own check, for a daemon that tries anyway.
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := make(chan error, 1)
+	go func() {
+		_ = ServePort(ctx, clientMgr.session(), self, fxMachineID, 9000, w.target.Public, ln, func(err error) { refused <- err })
+	}()
+	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	select {
+	case err := <-refused:
+		if err == nil {
+			t.Fatal("refusal without an error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the target did not refuse an any-port stream from a machine key")
+	}
+
 	req, err := w.targetStore.VerifyRequester(self.Proof, self.Noise.Public)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.Owner || req.Admin || !req.Machine {
+	if !req.Owner || req.Admin || !req.Machine {
 		t.Fatalf("machine requester = %+v", req)
 	}
-	for _, grant := range []string{policystore.GrantOwner, ""} {
-		d := w.targetStore.Authorize(time.Now(), req, policystore.KindForward, policystore.Target{Service: "jupyter", Port: 8888, GrantID: grant})
-		if d.Allowed || d.Reason != "machine_key_not_owner" {
-			t.Fatalf("owner stream %q from a machine key: %+v", grant, d)
+	now := time.Now()
+	for name, c := range map[string]struct {
+		kind   policystore.Kind
+		target policystore.Target
+		reason string
+	}{
+		"any port":  {policystore.KindForward, policystore.Target{Port: 9000}, "machine_key_not_owner"},
+		"owner ssh": {policystore.KindSSH, policystore.Target{GrantID: policystore.GrantOwner}, "machine_key_no_ssh"},
+		"admin":     {policystore.KindForward, policystore.Target{Service: "jupyter", Port: 8888, GrantID: policystore.GrantAdmin}, "machine_key_not_admin"},
+		"grant ssh": {policystore.KindSSH, policystore.Target{Account: "ubuntu", GrantID: fxGrantID}, "machine_key_no_ssh"},
+	} {
+		if d := w.targetStore.Authorize(now, req, c.kind, c.target); d.Allowed || d.Reason != c.reason {
+			t.Errorf("%s from a machine key: %+v, want %s", name, d, c.reason)
 		}
 	}
-	if d := w.targetStore.Authorize(time.Now(), req, policystore.KindForward, policystore.Target{Service: "jupyter", Port: 8888, GrantID: fxGrantID}); !d.Allowed {
-		t.Fatalf("grant stream from a machine key: %+v", d)
+	if d := w.targetStore.Authorize(now, req, policystore.KindForward, policystore.Target{Service: "jupyter", Port: 8888, GrantID: policystore.GrantOwner}); !d.Allowed {
+		t.Fatalf("declared service from a machine key: %+v", d)
 	}
 	if len(dialed) != 0 {
+		t.Fatalf("target dialed %v", dialed)
+	}
+}
+
+// `hsulab connect port` with this computer's device key: ServePort carries a local connection to any port of the
+// owner's machine.
+func TestServePortWithDeviceKey(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := newFxWorld(t, ownerGrant, anyPortPolicy)
+	var dialed []string
+	clientMgr, _, _ := forwardWorld(t, ctx, w, &dialed)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- ServePort(ctx, clientMgr.session(), w.deviceSelf(), fxMachineID, 9000, w.target.Public, ln, func(err error) { t.Errorf("refused: %v", err) })
+	}()
+	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = c.Write([]byte("port"))
+	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	got := make([]byte, 4)
+	if _, err := io.ReadFull(c, got); err != nil || string(got) != "port" {
+		t.Fatalf("any-port forward with a device key: %q %v", got, err)
+	}
+	_ = c.Close()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("ServePort: %v", err)
+	}
+	if len(dialed) != 1 || dialed[0] != "127.0.0.1:9000" {
 		t.Fatalf("target dialed %v", dialed)
 	}
 }

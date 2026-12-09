@@ -195,28 +195,11 @@ func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
 	if m.GrantID == "" {
 		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "grant_unknown", Message: msg.T("no_access", m.Name)}
 	}
-	dev, err := d.Device()
-	if err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
-	}
-	userID, links, err := d.Remote.Chain(ctx, dev.KeyID())
-	if err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
-	}
-	tlsConf, err := dev.TLSConfig(d.Now())
+	sess, self, err := d.dialDirect(ctx)
 	if err != nil {
 		return err
 	}
-	sess, err := d.Dialer.Dial(ctx, d.Relay, transport.DialOptions{TLSConfig: tlsConf})
-	if err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_unreachable"), Err: err}
-	}
 	defer func() { _ = sess.Close() }()
-	if err := relayHello(ctx, sess); err != nil {
-		debugf("hsulab ssh proxy: relay hello: %v", err)
-		return &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_refused"), Err: err}
-	}
-	self := forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}
 	conn, err := forward.OpenSSHStream(ctx, sess, self, m.ID, m.GrantID, m.NoiseKey)
 	if err != nil {
 		debugf("hsulab ssh proxy: direct tunnel: %v", err)
@@ -224,6 +207,39 @@ func (d ProxyDeps) direct(ctx context.Context, m Machine) error {
 	}
 	defer func() { _ = conn.Close() }()
 	return d.spliceTunnel(ctx, m, conn, conn, func() { _ = conn.CloseWrite() }, func() { _ = conn.Close() })
+}
+
+// dialDirect opens a relay session with this computer's device key and returns it with the device's identity.
+func (d ProxyDeps) dialDirect(ctx context.Context) (transport.Session, forward.Self, error) {
+	if d.Remote == nil || d.Device == nil || d.Dialer == nil {
+		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "daemon_unavailable", Message: msg.T("daemon_unavailable")}
+	}
+	dev, err := d.Device()
+	if err != nil {
+		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
+	}
+	userID, links, err := d.Remote.Chain(ctx, dev.KeyID())
+	if err != nil {
+		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready"), Err: err}
+	}
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	tlsConf, err := dev.TLSConfig(now())
+	if err != nil {
+		return nil, forward.Self{}, err
+	}
+	sess, err := d.Dialer.Dial(ctx, d.Relay, transport.DialOptions{TLSConfig: tlsConf})
+	if err != nil {
+		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_unreachable"), Err: err}
+	}
+	if err := relayHello(ctx, sess); err != nil {
+		_ = sess.Close()
+		debugf("hsulab ssh proxy: relay hello: %v", err)
+		return nil, forward.Self{}, &clierr.Error{Exit: clierr.ExitError, Code: "relay_unreachable", Message: msg.T("relay_refused"), Err: err}
+	}
+	return sess, forward.Self{UserID: userID, DeviceKeyID: dev.KeyID(), Noise: dev.Noise(), Proof: links}, nil
 }
 
 // spliceTunnel carries the session. When the tunnel ends before sshd sent a single byte, the machine

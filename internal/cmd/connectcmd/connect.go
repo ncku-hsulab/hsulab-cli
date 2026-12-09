@@ -11,16 +11,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/names"
@@ -49,7 +52,7 @@ so the same port works for every service.
   hsulab connect status               what is mounted here and whether it listens
   hsulab connect off jupyter.gpu1     stop mounting one service on this computer
   hsulab connect on  jupyter.gpu1     mount it again
-  hsulab connect port gpu1 5432       owner: open any port of gpu1 for a while
+  hsulab connect port gpu1 5432       owner: open any port of gpu1 here for a while
   hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect
   hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key`,
 	}
@@ -369,15 +372,19 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 
 func newPortCmd(f *cmdutil.Factory) *cobra.Command {
 	var (
-		duration time.Duration
-		closing  bool
+		duration  time.Duration
+		closing   bool
+		localPort int
 	)
 	cmd := &cobra.Command{
 		Use:   "port <machine> <port>",
 		Short: "Owner: open any port of a machine for a while",
-		Long: `Opens a port of one of your machines on this computer, at <machine>.hsulab.internal:<port>.
-It ends after --for (default 1h, at most 24h), when you run it with --close, or when hsulabd
-restarts. The machine's policy must allow any-port access for its owner.`,
+		Long: `Opens any port of one of your machines on this computer. With this computer's device key (after
+hsulab auth login) the command opens its own tunnel and listens on 127.0.0.1:<port> (or --local-port)
+until --for ends (default 1h, at most 24h) or you press Ctrl-C. The machine's policy must allow
+any-port access for its owner.
+
+A computer without a device key can use only declared services, through hsulabd.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			port, err := strconv.Atoi(args[1])
@@ -386,6 +393,12 @@ restarts. The machine's policy must allow any-port access for its owner.`,
 			}
 			if !names.ValidLabel(args[0]) {
 				return clierr.UsageError("%s", msg.T("bad_machine_name"))
+			}
+			if localPort == 0 {
+				localPort = port
+			}
+			if localPort < 1 || localPort > 65535 {
+				return clierr.UsageError("%s", msg.T("port_range"))
 			}
 			a, err := readAccess(cmd.Context(), f)
 			if err != nil {
@@ -402,28 +415,64 @@ restarts. The machine's policy must allow any-port access for its owner.`,
 			if minutes > maxPortMinutes {
 				return clierr.UsageError("%s", msg.T("for_at_most_24h"))
 			}
-			body := localapi.ConnectPort{MachineID: m.id, Machine: m.name, Port: port, Minutes: minutes, Close: closing}
+			if closing {
+				body := localapi.ConnectPort{MachineID: m.id, Machine: m.name, Port: port, Close: true}
+				if err := daemon().Post(cmd.Context(), "connect/port", mustJSON(body), nil); err != nil {
+					return daemonError(err)
+				}
+				cmdutil.Status(f.IOStreams, "%s", msg.T("port_closed", m.name, port))
+				return nil
+			}
+			if tunnel, err := sshcmd.NewPortTunnel(f); err == nil && tunnel.HasDevice() {
+				return serveDirectPort(cmd.Context(), f, tunnel, m, port, localPort, time.Duration(minutes)*time.Minute)
+			}
+			// No device key: hsulabd's machine key reaches declared services only, so it refuses any port.
+			body := localapi.ConnectPort{MachineID: m.id, Machine: m.name, Port: port, Minutes: minutes}
 			if err := daemon().Post(cmd.Context(), "connect/port", mustJSON(body), nil); err != nil {
+				var p *localapi.Problem
+				if errors.As(err, &p) && p.Code == "machine_key_not_owner" {
+					return &clierr.Error{Exit: clierr.ExitForbidden, Code: p.Code, Message: msg.T("no_device_declared_only"), Hint: msg.T("no_device_fix")}
+				}
 				return daemonError(err)
 			}
-			printer, err := f.Printer()
-			if err != nil {
-				return err
-			}
-			name := m.name + "." + suffix
-			state := fmt.Sprintf("open for %d minutes", minutes)
-			if closing {
-				state = "closed"
-			}
-			return printer.Print(map[string]any{"name": name, "port": port, "state": state}, func(t *output.Table) {
-				t.Field("name", fmt.Sprintf("%s:%d", name, port))
-				t.Field("state", state)
-			})
+			cmdutil.Status(f.IOStreams, "%s", msg.T("port_open_daemon", m.name+"."+suffix, port, minutes))
+			return nil
 		},
 	}
 	cmd.Flags().DurationVar(&duration, "for", 0, "how long the port stays open, for example 30m or 2h (default 1h)")
-	cmd.Flags().BoolVar(&closing, "close", false, "close the port now")
+	cmd.Flags().BoolVar(&closing, "close", false, "close a port hsulabd opened earlier")
+	cmd.Flags().IntVar(&localPort, "local-port", 0, "listen on this local port instead (default: the same port)")
 	return cmd
+}
+
+// serveDirectPort listens on 127.0.0.1:localPort and carries each connection to port on m with this computer's
+// device key, for at most d or until Ctrl-C.
+func serveDirectPort(ctx context.Context, f *cmdutil.Factory, tunnel sshcmd.PortTunnel, m accessMachine, port, localPort int, d time.Duration) error {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(localPort))
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "local_port_in_use", Message: msg.T("local_port_in_use", addr), Err: err}
+	}
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	printer, err := f.Printer()
+	if err != nil {
+		_ = ln.Close()
+		return err
+	}
+	until := time.Now().Add(d)
+	if err := printer.Print(map[string]any{"machine": m.name, "port": port, "listen": addr, "until": until.UTC().Format(time.RFC3339)}, func(t *output.Table) {
+		t.Field("listen", addr)
+		t.Field("to", fmt.Sprintf("%s:%d", m.name, port))
+		t.Field("until", until.Local().Format("15:04")+" (Ctrl-C)")
+	}); err != nil {
+		_ = ln.Close()
+		return err
+	}
+	var once sync.Once
+	return tunnel.Serve(ctx, m.name, port, ln, func(err error) {
+		once.Do(func() { cmdutil.Status(f.IOStreams, "%s", msg.T("port_refused", m.name, port)) })
+	})
 }
 
 func yesNo(b bool) string {
