@@ -346,7 +346,7 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 		DaemonVersion:   d.deps.Version,
 		Os:              hostOS(),
 		Addrs:           inventory.Addresses(),
-		Transport:       transportEnum(sess.Kind()),
+		Transport:       TransportEnum(sess.Kind()),
 		Caps:            []string{"metrics", "update", "remove", "policy-result"},
 		RevocationsSeen: d.deps.Policy.RevocationSeq(),
 		PolicyVersion:   policyVersion,
@@ -737,15 +737,17 @@ func commandKind(k controlv1.CommandKind) commands.Kind {
 	return ""
 }
 
-func transportEnum(k transport.Kind) controlv1.Transport {
+// TransportEnum is the Hello transport for a dialed kind; hsulabd and the CLI's own sessions both report it.
+func TransportEnum(k transport.Kind) controlv1.Transport {
 	switch k {
 	case transport.KindQUIC:
 		return controlv1.Transport_TRANSPORT_QUIC
 	case transport.KindTCP:
 		return controlv1.Transport_TRANSPORT_TCP
-	case transport.KindWS, transport.KindWSTunnel:
-		// The tunnel is a WebSocket; the relay labels it ws-tunnel from the session itself.
+	case transport.KindWS:
 		return controlv1.Transport_TRANSPORT_WS
+	case transport.KindWSTunnel:
+		return controlv1.Transport_TRANSPORT_WS_TUNNEL
 	}
 	return controlv1.Transport_TRANSPORT_UNSPECIFIED
 }

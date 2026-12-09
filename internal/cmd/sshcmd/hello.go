@@ -32,7 +32,7 @@ func relayHello(ctx context.Context, sess transport.Session) error {
 		ProtoVersion: core.ProtoVersion,
 		Kind:         controlv1.ClientKind_CLIENT_KIND_CLI,
 		Os:           runtime.GOOS,
-		Transport:    transportKind(sess.Kind()),
+		Transport:    core.TransportEnum(sess.Kind()),
 		PathId:       pathID,
 	}}}
 	if err := core.WriteFrame(ctrl, hello); err != nil {
@@ -71,16 +71,4 @@ func answerPings(ctrl transport.Stream) {
 			}
 		}
 	}
-}
-
-func transportKind(k transport.Kind) controlv1.Transport {
-	switch k {
-	case transport.KindQUIC:
-		return controlv1.Transport_TRANSPORT_QUIC
-	case transport.KindTCP:
-		return controlv1.Transport_TRANSPORT_TCP
-	case transport.KindWS, transport.KindWSTunnel:
-		return controlv1.Transport_TRANSPORT_WS
-	}
-	return controlv1.Transport_TRANSPORT_UNSPECIFIED
 }

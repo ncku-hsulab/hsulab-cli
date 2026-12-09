@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 )
 
 // Settings written before the tunnel existed get the production tunnel; a relay of one's own does not.
@@ -31,5 +34,19 @@ func TestSettingsFillTheTunnelForTheProductionRelayOnly(t *testing.T) {
 				t.Fatalf("tunnel = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// Hello names the tunnel as its own transport, so the relay, Connect and Portal count it apart from ws.
+func TestTransportEnumNamesTheTunnel(t *testing.T) {
+	for kind, want := range map[transport.Kind]controlv1.Transport{
+		transport.KindQUIC:     controlv1.Transport_TRANSPORT_QUIC,
+		transport.KindTCP:      controlv1.Transport_TRANSPORT_TCP,
+		transport.KindWS:       controlv1.Transport_TRANSPORT_WS,
+		transport.KindWSTunnel: controlv1.Transport_TRANSPORT_WS_TUNNEL,
+	} {
+		if got := TransportEnum(kind); got != want {
+			t.Errorf("%s: %v, want %v", kind, got, want)
+		}
 	}
 }
