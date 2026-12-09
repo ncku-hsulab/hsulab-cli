@@ -54,10 +54,11 @@ so the same port works for every service.
   hsulab connect on  jupyter.gpu1     mount it again
   hsulab connect port gpu1 5432       owner: open any port of gpu1 here for a while
   hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect
-  hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key`,
+  hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key
+  hsulab connect doctor [gpu1]        read-only: where a connection to the relay, gpu1 or its sshd stops`,
 	}
 	cmd.AddCommand(newListCmd(f), newStatusCmd(f), newToggleCmd(f, true), newToggleCmd(f, false),
-		newPortCmd(f), newSyncCmd(f), newTrustCmd(f))
+		newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f))
 	return cmd
 }
 

@@ -77,5 +77,6 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"pf_sshd_no_answer":         {En: "The tunnel to %s opened, but its sshd didn't answer", Zh: "到 %s 的通道已建立，但那台的 sshd 沒有回應"},
 	"pf_device_not_ready":       {En: "This computer can't open HsuLab tunnels yet. Run: hsulab ssh setup", Zh: "這台電腦還不能建立 HsuLab 通道。請執行：hsulab ssh setup"},
 	"pf_daemon_refused":         {En: "hsulabd couldn't open the tunnel to %s", Zh: "hsulabd 無法建立到 %s 的通道"},
+	"bad_machine_arg":           {En: "%q isn't a machine name", Zh: "%q 不是機器名稱"},
 	"host_keys_unsigned":        {En: "Connect didn't return this machine's signed host keys", Zh: "Connect 沒有回傳這台機器已簽署的主機金鑰"},
 })

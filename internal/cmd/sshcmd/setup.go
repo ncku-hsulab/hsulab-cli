@@ -109,6 +109,16 @@ func mark(state string) string {
 // person can reach with SSH, fixing what it can (host keys, certificates). Running it again changes
 // nothing that is already right.
 func Setup(ctx context.Context, e Env) (Report, error) {
+	return setup(ctx, e, "")
+}
+
+// SetupMachine is Setup for one machine: it prepares this computer the same way, then checks and fixes only
+// machine. No other machine is listed, asked for a certificate or contacted.
+func SetupMachine(ctx context.Context, e Env, machine string) (Report, error) {
+	return setup(ctx, e, machine)
+}
+
+func setup(ctx context.Context, e Env, only string) (Report, error) {
 	action, err := installBlock(e)
 	if err != nil {
 		return Report{}, err
@@ -133,7 +143,7 @@ func Setup(ctx context.Context, e Env) (Report, error) {
 	if !local.DaemonUp {
 		rep.Checks = append(rep.Checks, e.directReady(ctx, true))
 	}
-	rep.Machines, rep.Checks = e.checkMachines(ctx, true, rep.Checks)
+	rep.Machines, rep.Checks = e.checkMachines(ctx, true, rep.Checks, only)
 	snap := e.snapshot()
 	rep.KnownHosts, rep.Certificate = snap.KnownHosts, snap.Certificate
 	return rep, nil
@@ -141,6 +151,15 @@ func Setup(ctx context.Context, e Env) (Report, error) {
 
 // Status reports the setup and every machine's preflight without changing anything.
 func Status(ctx context.Context, e Env) (Report, error) {
+	return status(ctx, e, "")
+}
+
+// StatusMachine is Status for one machine only.
+func StatusMachine(ctx context.Context, e Env, machine string) (Report, error) {
+	return status(ctx, e, machine)
+}
+
+func status(ctx context.Context, e Env, only string) (Report, error) {
 	rep := e.snapshot()
 	rep.Action = "status"
 	if e.Remote == nil {
@@ -149,7 +168,7 @@ func Status(ctx context.Context, e Env) (Report, error) {
 	if !e.local(ctx).DaemonUp {
 		rep.Checks = append(rep.Checks, e.directReady(ctx, false))
 	}
-	rep.Machines, rep.Checks = e.checkMachines(ctx, false, rep.Checks)
+	rep.Machines, rep.Checks = e.checkMachines(ctx, false, rep.Checks, only)
 	return rep, nil
 }
 
@@ -172,8 +191,18 @@ func installBlock(e Env) (string, error) {
 }
 
 // checkMachines runs the preflight of every machine the person can reach with SSH. A failure to list
-// them becomes a check on this computer (usually: not signed in).
-func (e Env) checkMachines(ctx context.Context, fix bool, checks []Check) ([]MachineReport, []Check) {
+// them becomes a check on this computer (usually: not signed in). With only set it checks that one machine and
+// does not list the others; the preflight explains a machine the person cannot reach.
+func (e Env) checkMachines(ctx context.Context, fix bool, checks []Check, only string) ([]MachineReport, []Check) {
+	if only != "" {
+		host := only + HostSuffix
+		login := ""
+		if e.LoginFor != nil {
+			login = e.LoginFor(host)
+		}
+		rep, _ := e.preflight(ctx, fix).Run(ctx, host, login)
+		return []MachineReport{rep}, checks
+	}
 	list, err := e.Remote.List(ctx)
 	if err != nil {
 		return nil, append(checks, resolveFailure("", err))

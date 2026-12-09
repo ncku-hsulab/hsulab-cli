@@ -22,6 +22,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sshd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
 
 // Env is everything the commands use. Tests build one with fakes; production uses productionEnv.
@@ -53,6 +54,9 @@ type Env struct {
 	LoginFor func(host string) string
 	// DialLocalSSHD connects to this computer's sshd, for a login to the machine itself.
 	DialLocalSSHD func(ctx context.Context) (net.Conn, error)
+
+	// doctor is the network the doctor probes; the zero value is the real one.
+	doctor doctorNet
 }
 
 // blockCommand is the command the managed block runs.
@@ -108,8 +112,8 @@ you are on goes to its own sshd. Host keys come from the machine's signed host-k
 there is no trust-on-first-use prompt. Logins use a 1-hour HsuLab certificate that ssh gets and
 renews by itself.
 
-  hsulab ssh setup       set up this computer and check every machine you can reach
-  hsulab ssh status      show what is set up here and what each machine still needs
+  hsulab ssh setup [machine]    set up this computer and check every machine you can reach (or only one)
+  hsulab ssh status [machine]   show what is set up here and what each machine (or one) still needs
   hsulab ssh uninstall   remove the managed block and the files it uses
 
 On Windows, set remote.SSH.useLocalServer to false in VS Code for HsuLab hosts.`,
@@ -139,19 +143,28 @@ func newProxyCmd(f *cmdutil.Factory) *cobra.Command {
 
 func newSetupCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "setup",
+		Use:   "setup [machine]",
 		Short: "Set up SSH on this computer and check every machine you can reach",
 		Long: `Writes the managed block to ~/.ssh/config (idempotent; the rest of the file keeps its meaning),
 creates this computer's SSH key, signs you in when needed, and checks every machine you can reach:
 online, SSH on, your access, its signed host keys, your 1-hour certificate and the account you log
-in as. It fixes what it can and says what to do for the rest.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+in as. It fixes what it can and says what to do for the rest.
+
+With a machine, only that machine is checked and fixed: no other machine is listed, asked for a
+certificate or contacted.`,
+		Example: `  hsulab ssh setup
+  hsulab ssh setup gpu1`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			machine, err := machineArg(args)
+			if err != nil {
+				return err
+			}
 			env, err := productionEnv(f)
 			if err != nil {
 				return err
 			}
-			rep, err := Setup(cmd.Context(), env)
+			rep, err := setup(cmd.Context(), env, machine)
 			if err != nil {
 				return err
 			}
@@ -162,21 +175,45 @@ in as. It fixes what it can and says what to do for the rest.`,
 
 func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
+		Use:   "status [machine]",
 		Short: "Show the SSH setup on this computer and what each machine still needs",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Long: `Reports the managed block, the key and certificates on this computer and, for every machine you can
+reach with SSH, what still stops a login. It changes nothing. With a machine, only that machine is
+checked.`,
+		Example: `  hsulab ssh status
+  hsulab ssh status gpu1`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			machine, err := machineArg(args)
+			if err != nil {
+				return err
+			}
 			env, err := productionEnv(f)
 			if err != nil {
 				return err
 			}
-			rep, err := Status(cmd.Context(), env)
+			rep, err := status(cmd.Context(), env, machine)
 			if err != nil {
 				return err
 			}
 			return printReport(f, rep)
 		},
 	}
+}
+
+// machineArg reads the optional machine argument: a machine name, or its host <machine>.ssh.hsulab.internal.
+func machineArg(args []string) (string, error) {
+	if len(args) == 0 {
+		return "", nil
+	}
+	name := args[0]
+	if m, ok := MachineName(name); ok {
+		name = m
+	}
+	if !names.ValidLabel(name) {
+		return "", clierr.UsageError("%s", msg.T("bad_machine_arg", args[0]))
+	}
+	return name, nil
 }
 
 func newUninstallCmd(f *cmdutil.Factory) *cobra.Command {

@@ -15,6 +15,7 @@ so the same port works for every service.
   hsulab connect port gpu1 5432       owner: open any port of gpu1 here for a while
   hsulab connect sync                 manual refresh: ask hsulabd to re-read HsuLab Connect
   hsulab connect trust gpu1           after you reinstalled gpu1: trust its new encryption key
+  hsulab connect doctor [gpu1]        read-only: where a connection to the relay, gpu1 or its sshd stops
 
 ### Options
 
@@ -32,6 +33,7 @@ so the same port works for every service.
 ### SEE ALSO
 
 * [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab connect doctor](hsulab_connect_doctor.md)	 - Find where a connection to the relay, a machine or its sshd stops (read-only)
 * [hsulab connect list](hsulab_connect_list.md)	 - List machines and services you can reach
 * [hsulab connect off](hsulab_connect_off.md)	 - Stop mounting one service on this computer
 * [hsulab connect on](hsulab_connect_on.md)	 - Mount a service on this computer again

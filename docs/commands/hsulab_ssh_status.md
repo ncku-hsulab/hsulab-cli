@@ -2,8 +2,21 @@
 
 Show the SSH setup on this computer and what each machine still needs
 
+### Synopsis
+
+Reports the managed block, the key and certificates on this computer and, for every machine you can
+reach with SSH, what still stops a login. It changes nothing. With a machine, only that machine is
+checked.
+
 ```
-hsulab ssh status [flags]
+hsulab ssh status [machine] [flags]
+```
+
+### Examples
+
+```
+  hsulab ssh status
+  hsulab ssh status gpu1
 ```
 
 ### Options

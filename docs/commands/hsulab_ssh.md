@@ -11,8 +11,8 @@ you are on goes to its own sshd. Host keys come from the machine's signed host-k
 there is no trust-on-first-use prompt. Logins use a 1-hour HsuLab certificate that ssh gets and
 renews by itself.
 
-  hsulab ssh setup       set up this computer and check every machine you can reach
-  hsulab ssh status      show what is set up here and what each machine still needs
+  hsulab ssh setup [machine]    set up this computer and check every machine you can reach (or only one)
+  hsulab ssh status [machine]   show what is set up here and what each machine (or one) still needs
   hsulab ssh uninstall   remove the managed block and the files it uses
 
 On Windows, set remote.SSH.useLocalServer to false in VS Code for HsuLab hosts.

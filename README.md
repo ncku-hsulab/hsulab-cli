@@ -155,6 +155,8 @@ hsulab connect list                         # what you can reach
 hsulab connect status                       # what is mounted here (e.g. jupyter.gpu1.hsulab.internal)
 hsulab connect port gpu1 5432 --for 2h      # owner: one port of your machine, through your own tunnel
 hsulab ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
+hsulab ssh status gpu1                      # what still stops a login to gpu1 (only gpu1 is checked)
+hsulab connect doctor gpu1                  # read-only: where the relay, tunnel or sshd path stops
 ```
 
 - Forwards and SSH are end to end (Noise) between this computer and the machine; the relay carries ciphertext.

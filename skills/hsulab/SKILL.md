@@ -599,6 +599,9 @@ login is optional per machine and is switched on by the owner.
   the block goes at the top and ends with `Match all`, so the rest of the file keeps its meaning (it
   also repairs the 0.1.19 block that did not). Changing a person's SSH config is a system change: ask
   first.
+- `hsulab ssh setup <machine>` and `hsulab ssh status <machine>` do the same for that one machine only:
+  no other machine is listed, asked for a certificate or contacted. Without a machine they keep checking
+  every machine. The JSON is the same report with one entry in `machines`.
 - `hsulab ssh status` runs the same checks without changing anything. With `-o json`, each machine has
   `ready`, `login`, `route` (`local`, `hsulabd`, `direct`) and `checks` with stable `code`s, for example
   `no_principals` (no account for the person: their Portal username is not a usable account name, or a
@@ -624,6 +627,30 @@ login is optional per machine and is switched on by the owner.
   same person approves it, and waits up to 2 minutes for the outcome. An account that already exists
   is not created again; the login continues. A refusal reports Connect's code, for example `shared_server_disabled`
   or `account_not_mapped`. Never answer the y/N prompt for the person.
+
+### Connection diagnosis (`hsulab connect doctor`)
+
+`hsulab connect doctor [machine]` shows where a connection stops. It is read-only: it signs nothing,
+changes no policy, mount or SSH config, gets no certificate, does not log in, and never turns TLS or
+host-key checks off. Run it when `ssh` reports `relay_unreachable`, `sshd_no_answer` or a timeout, and
+report what it found; do not change the machine, its policy or the account to work around a network
+problem.
+
+- It tests each transport on its own (`quic` on UDP 443, `tcp` on TCP 443, `ws` for
+  `wss://relay.hsulab.net/v1/ws`), with the same dial ssh uses, through the stages `dns`, `socket`,
+  `tls`, `ws_upgrade` (ws only) and `relay_hello`. With a machine it then opens the tunnel through the
+  normal transport race (or hsulabd, or this computer's own sshd, as ssh would) — `target_tunnel` — and
+  waits for sshd's first line — `ssh_login`. It does not authenticate; `ssh_login` ok means sshd answered
+  and the read-only checks found nothing that stops the login.
+- `-o json` gives `stages`, each with the stable fields `stage`, `transport`, `code`, `elapsed_ms`,
+  `hint` (and `detail` with the error text, never credentials). `code` is `ok`, `skipped` (the stage did
+  not run; `hint` says why) or a failure such as `dns_failed`, `dns_not_found`, `network_unreachable`,
+  `connection_refused`, `timeout`, `tls_untrusted` (a TLS-inspecting proxy), `client_cert_rejected`,
+  `http_503` (a proxy or gateway answered instead of the relay, which asks for the client certificate
+  before any HTTP), `proxy_failed`, `tunnel_refused`, `sshd_no_answer`, or a preflight code. `result`
+  is `ok` or the code that stops the connection; the exit code is 0 only for `ok`.
+- A working Portal sign-in or a fetched certificate does not mean SSH works; only `ssh_login` says the
+  machine's sshd answered.
 
 When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` uses the
 normal keys; set `HSULAB_DEBUG=1` to see why. Each machine has its own certificate under

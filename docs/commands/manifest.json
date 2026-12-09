@@ -1319,6 +1319,14 @@
       "operations": []
     },
     {
+      "path": "hsulab connect doctor",
+      "use": "doctor [machine]",
+      "short": "Find where a connection to the relay, a machine or its sshd stops (read-only)",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
       "path": "hsulab connect list",
       "use": "list",
       "short": "List machines and services you can reach",
@@ -3656,7 +3664,7 @@
     },
     {
       "path": "hsulab ssh setup",
-      "use": "setup",
+      "use": "setup [machine]",
       "short": "Set up SSH on this computer and check every machine you can reach",
       "aliases": [],
       "flags": [],
@@ -3664,7 +3672,7 @@
     },
     {
       "path": "hsulab ssh status",
-      "use": "status",
+      "use": "status [machine]",
       "short": "Show the SSH setup on this computer and what each machine still needs",
       "aliases": [],
       "flags": [],

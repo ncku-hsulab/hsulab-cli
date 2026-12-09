@@ -9,8 +9,18 @@ creates this computer's SSH key, signs you in when needed, and checks every mach
 online, SSH on, your access, its signed host keys, your 1-hour certificate and the account you log
 in as. It fixes what it can and says what to do for the rest.
 
+With a machine, only that machine is checked and fixed: no other machine is listed, asked for a
+certificate or contacted.
+
 ```
-hsulab ssh setup [flags]
+hsulab ssh setup [machine] [flags]
+```
+
+### Examples
+
+```
+  hsulab ssh setup
+  hsulab ssh setup gpu1
 ```
 
 ### Options
