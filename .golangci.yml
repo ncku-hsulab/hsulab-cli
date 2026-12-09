@@ -40,10 +40,6 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec, unparam]
-      # protocol v0.11.3 marks the whole Envelope type Deprecated, but only its report-specific frames are; the
-      # handshake and control frames still use it. Remove this once the protocol moves the note to those fields.
-      - linters: [staticcheck]
-        text: "connect/v1.Envelope is deprecated"
 
 formatters:
   enable:
