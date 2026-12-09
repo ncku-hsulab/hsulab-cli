@@ -1,0 +1,35 @@
+exit=0 code=
+{
+  "addresses": [],
+  "appliedPolicyVersion": 3,
+  "arch": "amd64",
+  "authority": null,
+  "daemonVersion": "v0.1.29",
+  "genesisBundle": null,
+  "grantId": null,
+  "grants": [],
+  "hostname": "lab-ssh",
+  "id": "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "inventory": null,
+  "kind": "PERSONAL",
+  "lastOnlineAt": null,
+  "latestVersion": null,
+  "mine": false,
+  "myGrantExpiresAt": null,
+  "name": "lab-ssh",
+  "networkRxBytesPerSec": null,
+  "networkTxBytesPerSec": null,
+  "noiseKey": null,
+  "online": true,
+  "os": "linux",
+  "pendingAuthorityChange": null,
+  "pendingCommand": null,
+  "permissions": [
+    "SSH"
+  ],
+  "policyVersion": 3,
+  "services": [],
+  "sshLogin": null,
+  "sshd": null,
+  "transport": "quic"
+}

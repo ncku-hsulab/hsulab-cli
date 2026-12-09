@@ -1,0 +1,33 @@
+{
+  "action": "installed",
+  "config": "$HOME/.ssh/config",
+  "configBlock": "present",
+  "knownHosts": 0,
+  "certificate": "none",
+  "key": "present",
+  "checks": [
+    {
+      "name": "tunnels",
+      "state": "fail",
+      "message": "This computer can't open HsuLab tunnels yet. Run: hsulab ssh setup",
+      "code": "device_not_ready"
+    }
+  ],
+  "machines": [
+    {
+      "machine": "gpu1",
+      "host": "gpu1.ssh.hsulab.internal",
+      "ready": false,
+      "login": "alice",
+      "route": "direct",
+      "checks": [
+        {
+          "name": "access",
+          "state": "fail",
+          "message": "gpu1 is offline. Check that it's on and that hsulabd runs there (hsulab daemon status)",
+          "code": "machine_offline"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+exit=0 code=
+[
+  {
+    "name": "jupyter.gpu1.hsulab.internal",
+    "machine": "gpu1",
+    "service": "jupyter",
+    "port": 8888,
+    "owner": true
+  }
+]

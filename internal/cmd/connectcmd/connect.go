@@ -141,8 +141,11 @@ func (a access) machineByName(name string) (accessMachine, bool) {
 
 // daemon returns the local API client. A missing daemon is a clear, stable error.
 func daemon() *localapi.Client {
-	return localapi.NewClient(localapi.Endpoint)
+	return newDaemon()
 }
+
+// newDaemon builds the local API client; tests point it at a fake hsulabd.
+var newDaemon = func() *localapi.Client { return localapi.NewClient(localapi.Endpoint) }
 
 // daemonInstallHint says how to start hsulabd on this platform.
 func daemonInstallHint() string {

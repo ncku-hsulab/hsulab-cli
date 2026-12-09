@@ -1,0 +1,5 @@
+exit=0 code=
+{
+  "name": "jupyter.gpu1",
+  "state": "off"
+}
