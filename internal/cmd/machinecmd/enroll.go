@@ -304,24 +304,9 @@ func labSigners(enr *connectapi.Enrollment, self policy.SignerChain) ([]policy.S
 // link envelopes from the root to this CLI key, which are the chain proof (PROTOCOL.md 4.1). The
 // machine key and its Noise key come from the machine's own identity.
 func genesisInputsFor(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey, id localapi.Identity) (genesisInputs, error) {
-	resp, err := api.ListDeviceKeysWithResponse(ctx)
+	chain, err := readDeviceChain(ctx, api)
 	if err != nil {
 		return genesisInputs{}, err
-	}
-	if resp.StatusCode() != http.StatusOK {
-		return genesisInputs{}, apiError(resp.StatusCode(), resp.Body)
-	}
-	var chain struct {
-		UserID         string `json:"userId"`
-		ChainRootKeyID string `json:"chainRootKeyId"`
-		Items          []struct {
-			PublicKey string            `json:"publicKey"`
-			ChainSeq  uint64            `json:"chainSeq"`
-			Links     []json.RawMessage `json:"links"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal(resp.Body, &chain); err != nil {
-		return genesisInputs{}, fmt.Errorf("read the device chain: %w", err)
 	}
 	own, err := key.Pinned()
 	if err != nil {
@@ -330,21 +315,24 @@ func genesisInputsFor(ctx context.Context, api *connectapi.ClientWithResponses, 
 	mine := policy.EncodeBase64URL(own.Public)
 	signing := false
 	for _, item := range chain.Items {
-		if item.PublicKey == mine && len(item.Links) > 0 {
+		if item.PublicKey == mine && item.RevokedAt == nil {
 			signing = true
 		}
-	}
-	// The proof is the whole chain up to its head, not only this key's links: a MACHINE entry or another device
-	// occupies a position, and an approval at position n must replay through every earlier entry (PROTOCOL.md 12.1a).
-	links, err := wholeChain(chain.Items)
-	if err != nil {
-		return genesisInputs{}, err
 	}
 	if !signing {
 		return genesisInputs{}, &clierr.Error{
 			Exit: clierr.ExitError, Code: "device_key_not_registered",
 			Message: msg.T("cli_key_not_in_chain"),
 		}
+	}
+	// The proof is the whole chain up to its head, not only this key's links: a MACHINE entry or another device
+	// occupies a position, and an approval at position n must replay through every earlier entry (PROTOCOL.md 12.1a).
+	links, err := decodeLinks(chain.Links)
+	if err != nil {
+		return genesisInputs{}, err
+	}
+	if len(links) > policy.MaxChainLinks {
+		return genesisInputs{}, errors.New(msg.T("chain_too_long", len(links), policy.MaxChainLinks))
 	}
 	machinePub, err := policy.DecodeBase64URL(id.Ed25519)
 	if err != nil {
@@ -354,7 +342,7 @@ func genesisInputsFor(ctx context.Context, api *connectapi.ClientWithResponses, 
 	if err != nil {
 		return genesisInputs{}, fmt.Errorf("machine Noise key: %w", err)
 	}
-	next, head, err := chainHead(chain.Items)
+	next, head, err := chainHead(links)
 	if err != nil {
 		return genesisInputs{}, err
 	}
@@ -392,80 +380,29 @@ func chainEntry(payload []byte) ([]byte, uint64, error) {
 	return raw, pos.ChainSeq, nil
 }
 
-// wholeChain returns every chain entry, ordered by chainSeq, from the links Connect returns for all keys. Each key's
-// link list is a prefix of the chain up to that key, so the union is the chain. A gap is an error.
-func wholeChain(items []struct {
-	PublicKey string            `json:"publicKey"`
-	ChainSeq  uint64            `json:"chainSeq"`
-	Links     []json.RawMessage `json:"links"`
-},
-) ([]policy.Envelope, error) {
-	bySeq := map[uint64]policy.Envelope{}
-	for _, item := range items {
-		for _, raw := range item.Links {
-			env, err := policy.DecodeEnvelope(raw)
-			if err != nil {
-				return nil, fmt.Errorf("read a chain link: %w", err)
-			}
-			payload, err := policy.DecodeBase64URL(env.Payload)
-			if err != nil {
-				return nil, fmt.Errorf("read a chain link: %w", err)
-			}
-			_, seq, err := chainEntry(payload)
-			if err != nil {
-				return nil, fmt.Errorf("read a chain link: %w", err)
-			}
-			bySeq[seq] = env
-		}
-	}
-	out := make([]policy.Envelope, 0, len(bySeq))
-	for i := uint64(0); i < uint64(len(bySeq)); i++ {
-		env, ok := bySeq[i]
-		if !ok {
-			return nil, fmt.Errorf("the device chain has a gap at position %d", i)
-		}
-		out = append(out, env)
-	}
-	return out, nil
-}
-
-// chainHead finds the chain's next position and head hash from the links Connect returns: the
-// link with the highest chainSeq is the head, and the next link follows it.
-func chainHead(items []struct {
-	PublicKey string            `json:"publicKey"`
-	ChainSeq  uint64            `json:"chainSeq"`
-	Links     []json.RawMessage `json:"links"`
-},
-) (uint64, string, error) {
-	var (
-		found bool
-		top   uint64
-		head  string
-	)
-	for _, item := range items {
-		for _, raw := range item.Links {
-			env, err := policy.DecodeEnvelope(raw)
-			if err != nil {
-				return 0, "", fmt.Errorf("read a chain link: %w", err)
-			}
-			payload, err := policy.DecodeBase64URL(env.Payload)
-			if err != nil {
-				return 0, "", fmt.Errorf("read a chain link: %w", err)
-			}
-			// A MACHINE entry is an approval bundle: its position and hash are those of the MACHINE link it embeds (PROTOCOL.md 12.1a).
-			linkRaw, seq, err := chainEntry(payload)
-			if err != nil {
-				return 0, "", fmt.Errorf("read a chain link: %w", err)
-			}
-			if !found || seq > top {
-				found, top, head = true, seq, policy.HashBase64URL(linkRaw)
-			}
-		}
-	}
-	if !found {
+// chainHead finds the chain's next position and head hash: the last entry is the head, and the next link follows it.
+// Entries are in chain order, one per position; a gap is an error.
+func chainHead(links []policy.Envelope) (uint64, string, error) {
+	if len(links) == 0 {
 		return 0, "", errors.New("the device chain has no links to extend")
 	}
-	return top + 1, head, nil
+	var head string
+	for i, env := range links {
+		payload, err := policy.DecodeBase64URL(env.Payload)
+		if err != nil {
+			return 0, "", fmt.Errorf("read a chain link: %w", err)
+		}
+		// A MACHINE entry is an approval bundle: its position and hash are those of the MACHINE link it embeds (PROTOCOL.md 12.1a).
+		linkRaw, seq, err := chainEntry(payload)
+		if err != nil {
+			return 0, "", fmt.Errorf("read a chain link: %w", err)
+		}
+		if seq != uint64(i) {
+			return 0, "", fmt.Errorf("the device chain has a gap at position %d", i)
+		}
+		head = policy.HashBase64URL(linkRaw)
+	}
+	return uint64(len(links)), head, nil
 }
 
 // signGenesis builds the enrollment approval bundle (PROTOCOL.md 12.1a): the version-1 genesis for machineID and the
@@ -546,7 +483,8 @@ func machineProofOf(in genesisInputs, approval []byte) ([]policy.Envelope, error
 	for _, c := range in.Chain {
 		proof = append(proof, c.Links...)
 	}
-	return append(proof, bundle), nil
+	// The bundle enters the proof as a chain entry: its payload and signatures, not the proof it was signed with.
+	return append(proof, policy.Envelope{Payload: bundle.Payload, Signatures: bundle.Signatures}), nil
 }
 
 // enrollDevice implements method A: Connect creates the enrollment without a token (the machine has no

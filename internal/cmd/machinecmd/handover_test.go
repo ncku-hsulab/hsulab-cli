@@ -102,7 +102,8 @@ func (p *fakeHandover) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		chain := policy.EncodeBase64URL(p.pub)
 		hvWriteJSON(w, http.StatusOK, map[string]any{
 			"userId": hvSelfID, "chainRootKeyId": "sha256:" + strings.Repeat("0", 64),
-			"items": []any{map[string]any{"id": "00000000-0000-4000-8000-000000000001", "kind": "CLI", "label": "desktop", "chainSeq": 0, "publicKey": chain, "createdAt": time.Now(), "links": []any{}}},
+			"items": []any{map[string]any{"id": "00000000-0000-4000-8000-000000000001", "kind": "CLI", "label": "desktop", "chainSeq": 0, "publicKey": chain, "createdAt": time.Now()}},
+			"links": []any{},
 		})
 	case r.Method == http.MethodGet && path == "/api/v1/machines":
 		hvWriteJSON(w, http.StatusOK, map[string]any{"items": []any{hvMachine(p.pendingOpen())}})

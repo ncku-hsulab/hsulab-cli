@@ -1900,8 +1900,8 @@ type DeviceKey struct {
 	Kind         DeviceKeyKind      `json:"kind"`
 	Label        string             `json:"label"`
 
-	// Links Link envelopes from the chain root to this key (its chain proof). Present on GET /device-keys.
-	Links *[]Envelope `json:"links,omitempty"`
+	// ProofLength Present on GET /device-keys: how many of its links, from the root, prove this key as a signer. The key's own entry, extended to the revocation position of every revoked key that signed a link before it.
+	ProofLength *int `json:"proofLength,omitempty"`
 
 	// PublicKey base64url (raw Ed25519 or COSE_Key)
 	PublicKey  string              `json:"publicKey"`
@@ -10757,6 +10757,9 @@ type ListDeviceKeysResponse struct {
 		ChainRootKeyId string      `json:"chainRootKeyId"`
 		Items          []DeviceKey `json:"items"`
 
+		// Links The chain once, root first: each entry's payload and signatures, never a chain proof (PROTOCOL.md 12.1a, "Chain entries"). A document signed by a key carries links[:proofLength] of that key; an enrollment approval, which extends the head, carries every link.
+		Links []Envelope `json:"links"`
+
 		// RetiredKeyIds Key IDs revoked in any of the caller's generations (keys carried into a new generation by a reset are not listed). Relays and daemons refuse them by key ID, so they can never root or join a chain again (409 root_key_revoked / device_key_revoked). Sorted.
 		RetiredKeyIds *[]string `json:"retiredKeyIds,omitempty"`
 
@@ -10775,6 +10778,9 @@ func (r ListDeviceKeysResponse) GetJSON200() *struct {
 	// ChainRootKeyId sha256:... key ID of the chain root (empty when the chain is empty)
 	ChainRootKeyId string      `json:"chainRootKeyId"`
 	Items          []DeviceKey `json:"items"`
+
+	// Links The chain once, root first: each entry's payload and signatures, never a chain proof (PROTOCOL.md 12.1a, "Chain entries"). A document signed by a key carries links[:proofLength] of that key; an enrollment approval, which extends the head, carries every link.
+	Links []Envelope `json:"links"`
 
 	// RetiredKeyIds Key IDs revoked in any of the caller's generations (keys carried into a new generation by a reset are not listed). Relays and daemons refuse them by key ID, so they can never root or join a chain again (409 root_key_revoked / device_key_revoked). Sorted.
 	RetiredKeyIds *[]string `json:"retiredKeyIds,omitempty"`
@@ -17950,6 +17956,9 @@ func ParseListDeviceKeysResponse(rsp *http.Response) (*ListDeviceKeysResponse, e
 			// ChainRootKeyId sha256:... key ID of the chain root (empty when the chain is empty)
 			ChainRootKeyId string      `json:"chainRootKeyId"`
 			Items          []DeviceKey `json:"items"`
+
+			// Links The chain once, root first: each entry's payload and signatures, never a chain proof (PROTOCOL.md 12.1a, "Chain entries"). A document signed by a key carries links[:proofLength] of that key; an enrollment approval, which extends the head, carries every link.
+			Links []Envelope `json:"links"`
 
 			// RetiredKeyIds Key IDs revoked in any of the caller's generations (keys carried into a new generation by a reset are not listed). Relays and daemons refuse them by key ID, so they can never root or join a chain again (409 root_key_revoked / device_key_revoked). Sorted.
 			RetiredKeyIds *[]string `json:"retiredKeyIds,omitempty"`

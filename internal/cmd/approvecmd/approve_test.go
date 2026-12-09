@@ -70,7 +70,8 @@ func setup(t *testing.T, c *fakeConnect) *cmdtest.Env {
 	mux.HandleFunc("GET /api/v1/device-keys", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"userId": "11111111-2222-4333-8444-555555555555", "chainRootKeyId": "sha256:" + strings.Repeat("0", 64),
-			"items": []any{map[string]any{"id": "00000000-0000-4000-8000-000000000001", "kind": "CLI", "label": "desktop", "chainSeq": 0, "publicKey": "x", "createdAt": time.Now(), "links": []any{}}},
+			"items": []any{map[string]any{"id": "00000000-0000-4000-8000-000000000001", "kind": "CLI", "label": "desktop", "chainSeq": 0, "publicKey": "x", "createdAt": time.Now()}},
+			"links": []any{},
 		})
 	})
 	connect := httptest.NewServer(mux)

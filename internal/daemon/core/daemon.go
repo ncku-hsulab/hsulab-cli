@@ -56,8 +56,9 @@ type relayRetry struct {
 	retryAfter time.Duration
 }
 
-// maxRelayHint caps a relay's retry hint: a relay can ask for a short pause, never a long one.
-const maxRelayHint = 5 * time.Second
+// maxRelayHint caps a relay's retry hint. A relay turning a large fleet away spreads it over up to 31 s (1 s plus a
+// random share of up to 30 s, PROTOCOL.md 12.27); a longer hint is cut to that.
+const maxRelayHint = 31 * time.Second
 
 func (r *relayRetry) Error() string { return "relay not ready: goodbye " + r.reason }
 

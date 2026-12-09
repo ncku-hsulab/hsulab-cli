@@ -206,7 +206,7 @@ func (r connectRemote) deviceRow(ctx context.Context, api *connectapi.ClientWith
 	return uuid.UUID{}, &Refusal{Status: http.StatusUnprocessableEntity, Code: codeDeviceNotReady}
 }
 
-// Chain implements Remote: the device-link envelopes from the chain root to the device key keyID,
+// Chain implements Remote: the chain entries that prove the device key keyID (its proofLength prefix),
 // and the user the chain belongs to.
 func (r connectRemote) Chain(ctx context.Context, keyID string) (string, []policy.Envelope, error) {
 	api, err := r.client()
@@ -222,10 +222,11 @@ func (r connectRemote) Chain(ctx context.Context, keyID string) (string, []polic
 	}
 	for _, k := range res.JSON200.Items {
 		raw, err := policy.DecodeBase64URL(k.PublicKey)
-		if err != nil || policy.KeyIDFor(raw) != keyID || k.Links == nil {
+		if err != nil || policy.KeyIDFor(raw) != keyID || k.ProofLength == nil || *k.ProofLength > len(res.JSON200.Links) {
 			continue
 		}
-		data, err := json.Marshal(*k.Links)
+		// The key's proof is the first proofLength entries of the chain (PROTOCOL.md 12.27).
+		data, err := json.Marshal(res.JSON200.Links[:*k.ProofLength])
 		if err != nil {
 			return "", nil, err
 		}

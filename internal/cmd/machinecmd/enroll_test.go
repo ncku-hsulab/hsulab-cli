@@ -282,10 +282,10 @@ func (f *fakeConnect) setChain(t *testing.T, key *deviceKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.chain = `{"userId":"` + testUserID + `","chainRootKeyId":"` + pinned.ID + `","items":[{"id":"` +
+	f.chain = `{"userId":"` + testUserID + `","chainRootKeyId":"` + pinned.ID + `","links":[` + string(raw) + `],"items":[{"id":"` +
 		"00000000-0000-4000-8000-000000000001" + `","kind":"CLI","label":"laptop","chainSeq":0,` +
 		`"publicKey":"` + policy.EncodeBase64URL(pinned.Public) + `","createdAt":"2026-11-29T00:00:00Z",` +
-		`"links":[` + string(raw) + `]}]}`
+		`"proofLength":1}]}`
 }
 
 // The genesis names the approving user as owner, and the approval carries the MACHINE device link
