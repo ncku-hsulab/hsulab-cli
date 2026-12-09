@@ -115,8 +115,24 @@ hsulab machine add --no-service --name ci1 --yes
   key, and a MACHINE key has owner-level reach to the same owner's other machines. Root on any enrolled
   machine can therefore reach the owner's other machines. There is no machine kind and no opt-in, so all
   machines are managed the same way. Accepted by the user on 2026-12-02.
+  A MACHINE key gets nothing beyond that: no grant (user or role) on any machine, so a machine
+  cannot use what was shared with its owner. Grants are reached from a person's device key
+  (`hsulab ssh`, which then opens its own tunnel); hsulabd does not mount grant entries.
+- **Mounts on macOS and Windows are open to every local account.** On Linux hsulabd serves a mount's
+  local connection only from the owner's account or root (it reads the socket's uid from
+  `/proc/net/tcp`). macOS and Windows offer no such lookup without privileged APIs, so there any
+  local account can use the owner's mounts. Shared computers run Linux.
+- **Portal stream keys come from the Portal origin over TLS.** hsulabd trusts exactly the key set
+  `https://<portal>/` serves now, checked with the system's TLS roots (as Teleport and Headscale trust
+  their control server); a key that leaves the set stops verifying at once. Someone who can get a
+  publicly trusted certificate for the Portal's name could serve other keys.
+- **A relay REMOVE command is obeyed.** It only takes the machine away (a reduction): keys,
+  accounts and passwords stay.
 
 ## Known limitations
+
+- **Portal-certificate logins are bound to a device.** A certificate's key ID names the device key it was issued
+  to, and sshd accepts it only through a tunnel that device opened, on the machine whose policy holds the grant.
 
 - **Enrollment-time MachineProof is not refreshed.** A machine's MachineProof is the device-link chain captured when it
   was enrolled. Revoking the device key that enrolled the machine breaks that machine's daemon-originated forwards
