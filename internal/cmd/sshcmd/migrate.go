@@ -58,8 +58,8 @@ func MigrateBlock(config []byte) ([]byte, bool) {
 	return append(out, config[end:]...), true
 }
 
-// MigrateConfig brings the managed block in home's ~/.ssh/config to the current command names. Every hsulab run calls
-// it, so an existing SSH setup keeps working after an update without running setup again. It does nothing as root:
+// MigrateConfig brings the managed block in home's ~/.ssh/config to the current command names
+// when SSH uses it. It does nothing as root:
 // a root run (hsulabd, sudo) must not write a person's ssh config, which ssh refuses once root owns it. A symlinked
 // config is written through to its target.
 func MigrateConfig(home string) (bool, error) {
@@ -84,14 +84,15 @@ func MigrateConfig(home string) (bool, error) {
 }
 
 // OldCommand answers an invocation of the removed hsulab ssh proxy|cert, which only an ssh config written by an
-// earlier release still makes. The config has been migrated by then when it could be, so the next ssh works; it
+// earlier release still makes. The proxy migrates the config when possible, so the next ssh works. It
 // reports false for anything else. The cert check (ssh's Match exec) fails quietly, because ssh then runs the proxy
 // line, which prints the one message.
 func OldCommand(args []string, home string, stderr io.Writer) bool {
 	if len(args) < 2 || args[0] != "ssh" || (args[1] != "proxy" && args[1] != "cert") {
 		return false
 	}
-	if args[1] == "proxy" {
+	if args[1] == "proxy" && (len(args) == 4 || len(args) == 5) {
+		_, _ = MigrateConfig(home)
 		key := "old_command_setup"
 		if data, err := os.ReadFile(filepath.Join(home, ".ssh", "config")); err == nil && bytes.Contains(data, []byte(newProxyTail)) {
 			key = "old_command_migrated"

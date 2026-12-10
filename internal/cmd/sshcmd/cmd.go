@@ -132,6 +132,7 @@ func newProxyCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return explain(os.Stderr, err)
 			}
+			_, _ = MigrateConfig(env.Home)
 			account := ""
 			if len(args) == 3 {
 				account = args[2]
@@ -164,6 +165,7 @@ certificate or contacted.`,
 			if err != nil {
 				return err
 			}
+			_, _ = MigrateConfig(env.Home)
 			rep, err := setup(cmd.Context(), env, machine)
 			if err != nil {
 				return err
@@ -261,6 +263,7 @@ ssh uses the person's own keys. It prints nothing: the proxy explains a missing 
 				debugf("hsulab connect ssh cert: %v", err)
 				return clierr.Silent(clierr.ExitError)
 			}
+			_, _ = MigrateConfig(env.Home)
 			res, err := Ensure(cmd.Context(), env.Remote, env.Keys(), args[0], args[1], env.Now())
 			if err != nil {
 				debugf("hsulab connect ssh cert: %v", err)

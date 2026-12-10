@@ -33,9 +33,7 @@ import (
 func Run(ctx context.Context, args []string) int {
 	defer i18n.PrepareConsole()()
 	f := NewFactory()
-	// An ssh config written by an earlier release names commands that are gone; bring it up to date on every run.
 	home, _ := os.UserHomeDir()
-	_, _ = sshcmd.MigrateConfig(home)
 	if sshcmd.OldCommand(args, home, f.IOStreams.ErrOut) {
 		return int(clierr.ExitError)
 	}
@@ -48,7 +46,11 @@ func Run(ctx context.Context, args []string) int {
 		return clierr.UsageError("%v", err)
 	})
 
-	notice := startUpdateNotice(ctx, f, args)
+	notice := func() string { return "" }
+	selected, _, _ := cmd.Find(args)
+	if selected == nil || selected.CommandPath() != "hsulab connect doctor" {
+		notice = startUpdateNotice(ctx, f, args)
+	}
 	err := cmd.ExecuteContext(ctx)
 	if message := notice(); message != "" {
 		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, message)

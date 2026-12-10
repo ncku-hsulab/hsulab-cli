@@ -2,11 +2,16 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/root"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
@@ -59,5 +64,35 @@ func TestTerminalErrorsShowNoJSON(t *testing.T) {
 	}
 	if got, want := errOut.String(), "error: That hostname isn't valid.\nhint: use a label\n"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestReadOnlyCommandsLeaveLegacySSHConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HSULAB_CONFIG_DIR", home)
+
+	// An invalid settings file keeps doctor from opening network connections during this dispatch test.
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("portal: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".ssh", "config")
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacy := strings.Replace(sshcmd.Block("hsulab", home), " connect ssh ", " ssh ", 2)
+	if _, changed := sshcmd.MigrateBlock([]byte(legacy)); !changed {
+		t.Fatal("fixture is not a legacy block")
+	}
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"connect", "doctor"}, {"version"}, {"help"}, {"connect", "ssh", "setup", "--help"}} {
+		Run(context.Background(), args)
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != legacy {
+			t.Fatalf("%v changed the SSH config: %v", args, err)
+		}
 	}
 }

@@ -20,6 +20,7 @@ var dmsg = i18n.Register("sshdoctor", i18n.Catalog{
 	"dr_no_address":        {En: "No address is set for this transport", Zh: "這種傳輸方式沒有設定位址"},
 	"dr_via_proxy":         {En: "Not run: the WebSocket goes through the proxy %s", Zh: "未執行：WebSocket 經由代理 %s"},
 	"dr_ws_together":       {En: "Through the proxy, TLS and the upgrade are one step", Zh: "經由代理時，TLS 與升級是同一步"},
+	"dr_dns_not_needed":    {En: "No DNS lookup was needed", Zh: "不需要查詢 DNS"},
 	"dr_dns_not_found":     {En: "%s doesn't resolve on this network. Check its DNS", Zh: "此網路查不到 %s。請檢查 DNS"},
 	"dr_dns_failed":        {En: "This network's DNS didn't answer for %s (outbound UDP/53 may be blocked). Use a network or resolver that answers", Zh: "此網路的 DNS 沒有回應 %s（可能擋了對外 UDP/53）。請改用能解析的網路或 DNS"},
 	"dr_network_unreachable": {

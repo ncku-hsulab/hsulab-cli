@@ -35,11 +35,15 @@ func relayHello(ctx context.Context, sess transport.Session) error {
 		Transport:    core.TransportEnum(sess.Kind()),
 		PathId:       pathID,
 	}}}
+	deadline := time.Now().Add(10 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = ctrl.SetDeadline(deadline)
 	if err := core.WriteFrame(ctrl, hello); err != nil {
 		_ = ctrl.Close()
 		return err
 	}
-	_ = ctrl.SetDeadline(time.Now().Add(10 * time.Second))
 	env, err := core.ReadFrame(ctrl)
 	_ = ctrl.SetDeadline(time.Time{})
 	if err != nil {

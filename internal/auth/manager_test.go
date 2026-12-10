@@ -142,3 +142,21 @@ func TestInvalidGrantEndsTheSession(t *testing.T) {
 		t.Fatalf("credentials should be removed, got %v", err)
 	}
 }
+
+func TestWithoutRefreshUsesOnlyCachedToken(t *testing.T) {
+	issuer := &fakeIssuer{}
+	m, _ := newTestManager(t, issuer)
+	ctx := WithoutRefresh(context.Background())
+	if _, err := m.Token(ctx, "portal", ""); err != nil {
+		t.Fatalf("cached token: %v", err)
+	}
+	if _, err := m.Token(ctx, "portal", "at-initial"); !errors.Is(err, ErrNoCredentials) {
+		t.Fatalf("rejected token: %v", err)
+	}
+	if _, err := m.Token(ctx, "site", ""); !errors.Is(err, ErrNoCredentials) {
+		t.Fatalf("uncached token: %v", err)
+	}
+	if issuer.refreshes.Load() != 0 {
+		t.Fatal("read-only token use reached the issuer")
+	}
+}
