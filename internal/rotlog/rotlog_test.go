@@ -80,6 +80,13 @@ func TestOversizedLegacyFileRotatesAtOpen(t *testing.T) {
 	if info, _ := os.Stat(path + ".1"); info == nil || info.Size() != 5000 {
 		t.Fatalf("legacy content not moved to .1")
 	}
+	// Open must hold exactly one handle: after Close the file can be removed (Windows refuses while one is open).
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("active file still held after Close: %v", err)
+	}
 }
 
 func TestSymlinkIsRefused(t *testing.T) {
