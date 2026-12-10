@@ -10,7 +10,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 )
 
-// Protocol v0.20.1 adds this opt-in trace. The v0.20.0 dialer still uses the legacy probe.
+// webSocketProber is the protocol dialer's WebSocket trace; test dialers without it use the plain probe.
 type webSocketProber interface {
 	WebSocketProbeContext(context.Context, func(string, time.Duration, string, int, error)) (context.Context, context.CancelFunc)
 }
