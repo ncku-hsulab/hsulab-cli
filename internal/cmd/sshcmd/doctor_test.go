@@ -3,11 +3,14 @@ package sshcmd
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"os"
@@ -610,5 +613,111 @@ func TestDoctorTunnelWithoutURLIsSkipped(t *testing.T) {
 	}
 	if slices.Contains(d.forced, transport.KindWSTunnel) {
 		t.Fatal("the tunnel was dialed without a URL")
+	}
+}
+
+type tracedDoctorDialer struct {
+	*fakeDialer
+	connect func(context.Context, func(string, time.Duration, string, int, error)) error
+}
+
+type (
+	testObserverKey struct{}
+	testObserver    = func(string, time.Duration, string, int, error)
+)
+
+func (d *tracedDoctorDialer) WebSocketProbeContext(ctx context.Context, observe testObserver) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithValue(ctx, testObserverKey{}, observe), time.Second)
+}
+
+func (d *tracedDoctorDialer) Dial(ctx context.Context, target transport.Target, opts transport.DialOptions) (transport.Session, error) {
+	if opts.Force == transport.KindWSTunnel {
+		return nil, d.connect(ctx, ctx.Value(testObserverKey{}).(testObserver))
+	}
+	return d.fakeDialer.Dial(ctx, target, opts)
+}
+
+func TestDoctorSeparatesTunnelFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		stage      string
+		code       string
+		httpStatus int
+		err        error
+	}{
+		{"CONNECT refused", StageProxyConnect, "proxy_failed", 0, errors.New("proxyconnect: proxy answered HTTP 503")},
+		{"upgrade timed out", StageWSUpgrade, "timeout", 0, context.DeadlineExceeded},
+		{"inner TLS untrusted", StageInnerTLS, "inner_tls_untrusted", 101, &tls.CertificateVerificationError{Err: errors.New("untrusted issuer")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := &fakeDialer{}
+			e := doctorTestEnv(t, base)
+			e.Relay.TunnelURL = "wss://tunnel.example.test/v1/tunnel"
+			e.Dialer = &tracedDoctorDialer{fakeDialer: base, connect: func(_ context.Context, observe testObserver) error {
+				observe("proxy", 0, "egress.example.test:3128", 0, nil)
+				for _, name := range []string{StageProxyConnect, StageTLS, StageWSUpgrade, StageInnerTLS} {
+					if name == tc.stage {
+						observe(name, 12*time.Millisecond, "", 0, tc.err)
+						return tc.err
+					}
+					switch name {
+					case StageTLS:
+						observe(name, time.Millisecond, "Example Inspection CA", 0, nil)
+					case StageWSUpgrade:
+						observe(name, time.Millisecond, "", 101, nil)
+					default:
+						observe(name, time.Millisecond, "", 0, nil)
+					}
+				}
+				return nil
+			}}
+			rep := Doctor(context.Background(), e, "")
+			got := stage(t, rep, "ws-tunnel", tc.stage)
+			if got.Code != tc.code || got.ElapsedMS != 12 {
+				t.Fatalf("stage = %+v, want %s after 12 ms", got, tc.code)
+			}
+			if hello := stage(t, rep, "ws-tunnel", StageRelayHello); hello.Code != CodeSkipped {
+				t.Errorf("relay hello = %+v", hello)
+			}
+			info := rep.Transports[3]
+			if info.Proxy != "egress.example.test:3128" || info.HTTPStatus != tc.httpStatus {
+				t.Errorf("transport = %+v", info)
+			}
+			if tc.stage != StageProxyConnect {
+				if outer := stage(t, rep, "ws-tunnel", StageTLS); outer.IssuerCN != "Example Inspection CA" {
+					t.Errorf("outer TLS = %+v", outer)
+				}
+			}
+		})
+	}
+}
+
+func TestDoctorReadsRealUpgradeStatusAndIssuer(t *testing.T) {
+	client := &transport.Client{}
+	tracer, ok := any(client).(webSocketProber)
+	if !ok {
+		t.Skip("requires the protocol trace API in v0.20.1")
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(server.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	e := Env{
+		Relay:  transport.Target{Host: "example.com", TunnelURL: server.URL + transport.TunnelPath},
+		Dialer: client,
+	}
+	info := DoctorTransport{Transport: transport.KindWSTunnel}
+	stages := probeWebSocket(context.Background(), e, doctorNet{}.withDefaults(), tracer, &tls.Config{RootCAs: roots}, &info)
+	report := DoctorReport{Stages: stages}
+	if s := stage(t, report, "ws-tunnel", StageWSUpgrade); s.Code != "http_503" || info.HTTPStatus != http.StatusServiceUnavailable {
+		t.Fatalf("upgrade = %+v, status = %d", s, info.HTTPStatus)
+	}
+	if s := stage(t, report, "ws-tunnel", StageTLS); s.Code != CodeOK || s.IssuerCN != server.Certificate().Issuer.CommonName {
+		t.Fatalf("outer TLS = %+v", s)
+	}
+	if s := stage(t, report, "ws-tunnel", StageInnerTLS); s.Code != CodeSkipped {
+		t.Fatalf("inner TLS = %+v", s)
 	}
 }

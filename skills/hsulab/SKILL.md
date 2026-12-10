@@ -652,22 +652,25 @@ login is optional per machine and is switched on by the owner.
 ### Connection diagnosis (`hsulab connect doctor`)
 
 `hsulab connect doctor [machine]` shows where a connection stops. It is read-only: it signs nothing,
-changes no policy, mount or SSH config, gets no certificate, does not log in, and never turns TLS or
-host-key checks off. Run it when `ssh` reports `relay_unreachable`, `sshd_no_answer` or a timeout, and
+changes no policy, mount, SSH config or SSH certificate, and uses the cached Portal access token
+for machine checks. TLS and host-key verification remain enabled. Run it when `ssh` reports `relay_unreachable`, `sshd_no_answer` or a timeout, and
 report what it found; do not change the machine, its policy or the account to work around a network
 problem.
 
 - It tests each transport on its own (`quic` on UDP 443, `tcp` on TCP 443, `ws` for
   `wss://relay.hsulab.net/v1/ws`, `ws-tunnel` for `wss://connect.hsulab.net/v1/tunnel`), with the same
-  dial ssh uses, through the stages `dns`, `socket`, `tls`, `ws_upgrade` (ws and ws-tunnel) and
-  `relay_hello`. `ws-tunnel` is the transport for networks whose egress proxy inspects TLS (cloud
+  dial SSH uses, through `dns`, `socket` or `proxy_connect`, `tls`, `ws_upgrade` (both WebSocket
+  transports), `inner_tls` (ws-tunnel), and `relay_hello`. The WebSocket probes share the connection
+  budget used by those transports. `ws-tunnel` is the transport for networks whose egress proxy inspects TLS (cloud
   sandboxes, company gateways): the proxy may decrypt the outer HTTPS, and the relay's own TLS with the
   device certificate runs inside it, checked against a CA built into hsulab, never the system roots.
   When `ws` shows `http_503` and `ws-tunnel` reaches `relay_hello`, ssh works through the tunnel. With a machine it then opens the tunnel through the
   normal transport race (or hsulabd, or this computer's own sshd, as ssh would) — `target_tunnel` — and
   waits for sshd's first line — `ssh_login`. It does not authenticate; `ssh_login` ok means sshd answered
   and the read-only checks found nothing that stops the login.
-- `-o json` gives `stages`, each with the stable fields `stage`, `transport`, `code`, `elapsed_ms`,
+- `-o json` gives `transports` with each transport’s `proxy` (host and optional port or empty for direct)
+  and `http_status` when an upgrade response was received. The outer TLS stage can include `issuer_cn`.
+  It also gives `stages`, each with the stable fields `stage`, `transport`, `code`, `elapsed_ms`,
   `hint` (and `detail` with the error text, never credentials). `code` is `ok`, `skipped` (the stage did
   not run; `hint` says why) or a failure such as `dns_failed`, `dns_not_found`, `network_unreachable`,
   `connection_refused`, `timeout`, `tls_untrusted` (a TLS-inspecting proxy), `client_cert_rejected`,

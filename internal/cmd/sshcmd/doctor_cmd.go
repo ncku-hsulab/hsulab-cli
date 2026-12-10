@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
@@ -17,13 +18,18 @@ func NewDoctorCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Find where a connection to the relay, a machine or its sshd stops (read-only)",
 		Long: `Tests each relay transport on its own (QUIC on UDP 443, TLS on TCP 443, the WebSocket
 wss://relay.hsulab.net/v1/ws and the WebSocket tunnel wss://connect.hsulab.net/v1/tunnel, which
-works through proxies that inspect TLS) through DNS, the socket, TLS, the WebSocket upgrade and the relay's Hello,
-and shows the time and result of each stage and what to do next. With a machine it then opens the
+works through proxies that inspect TLS). The WebSocket stages cover DNS, the socket or proxy CONNECT,
+outer TLS, HTTP upgrade, inner TLS (ws-tunnel), and the relay's Hello. Each stage shows its elapsed
+time and result. The WebSocket probes use the same per-attempt budget as the dial. With a machine it then opens the
 tunnel the way ssh does and waits for sshd's first line.
 
-It only reads: it doesn't sign, change a policy, mount or the SSH config, get a certificate or log in,
-and it never turns TLS or host-key checks off. A stage that didn't run is "skipped". The exit code is
-0 when nothing failed.
+The doctor leaves SSH config, SSH certificates and stored sign-in credentials untouched. Machine
+checks use an already-cached Portal access token. TLS and host-key checks stay enabled. A stage that
+didn't run is "skipped". The exit code is 0 on success.
+
+JSON includes transports[].proxy (host and optional port, or "" for direct). When a WebSocket upgrade
+receives a response, transports[].http_status is its HTTP status. The tls stage includes issuer_cn
+when the peer certificate names an issuer.
 
 Getting a certificate or seeing the machine in the Portal doesn't mean SSH works; this command shows
 the stage that does.`,
@@ -40,7 +46,7 @@ the stage that does.`,
 			if err != nil {
 				return err
 			}
-			rep := Doctor(cmd.Context(), env, machine)
+			rep := Doctor(auth.WithoutRefresh(cmd.Context()), env, machine)
 			if err := printDoctor(f, rep); err != nil {
 				return err
 			}
@@ -75,8 +81,13 @@ func printDoctor(f *cmdutil.Factory, rep DoctorReport) error {
 			t.Row(s.Stage, s.Transport, mark+" "+s.Code, strconv.FormatInt(s.ElapsedMS, 10), hint)
 		}
 		t.Field(dmsg.T("f_relay"), rep.Relay)
-		if rep.Proxy != "" {
-			t.Field(dmsg.T("f_proxy"), rep.Proxy)
+		for _, info := range rep.Transports {
+			if info.Proxy != "" {
+				t.Field(string(info.Transport)+" "+dmsg.T("f_proxy"), info.Proxy)
+			}
+			if info.HTTPStatus != 0 {
+				t.Field(string(info.Transport)+" HTTP", strconv.Itoa(info.HTTPStatus))
+			}
 		}
 		if rep.Machine != "" {
 			t.Field(dmsg.T("f_machine"), rep.Machine+" ("+rep.Route+")")

@@ -31,8 +31,10 @@ import (
 const (
 	StageDNS          = "dns"
 	StageSocket       = "socket"
+	StageProxyConnect = "proxy_connect"
 	StageTLS          = "tls"
 	StageWSUpgrade    = "ws_upgrade"
+	StageInnerTLS     = "inner_tls"
 	StageRelayHello   = "relay_hello"
 	StageTargetTunnel = "target_tunnel"
 	StageSSHLogin     = "ssh_login"
@@ -59,6 +61,7 @@ type DoctorStage struct {
 	ElapsedMS int64  `json:"elapsed_ms"`
 	Hint      string `json:"hint"`
 	Detail    string `json:"detail,omitempty"`
+	IssuerCN  string `json:"issuer_cn,omitempty"`
 }
 
 // DoctorReport is the result of `hsulab connect doctor`. Result is "ok" or the code of the stage that stops
@@ -69,10 +72,18 @@ type DoctorReport struct {
 	// Route is how ssh would reach the machine: direct, hsulabd or local (empty without a machine).
 	Route string `json:"route,omitempty"`
 	// Proxy is the HTTPS proxy the WebSocket goes through (host:port only), when the environment sets one.
-	Proxy  string        `json:"proxy,omitempty"`
-	Stages []DoctorStage `json:"stages"`
-	Result string        `json:"result"`
-	Hint   string        `json:"hint"`
+	Proxy      string            `json:"proxy,omitempty"`
+	Transports []DoctorTransport `json:"transports"`
+	Stages     []DoctorStage     `json:"stages"`
+	Result     string            `json:"result"`
+	Hint       string            `json:"hint"`
+}
+
+// DoctorTransport reports the route and HTTP upgrade status for one relay transport.
+type DoctorTransport struct {
+	Transport  transport.Kind `json:"transport"`
+	Proxy      string         `json:"proxy"`
+	HTTPStatus int            `json:"http_status,omitempty"`
 }
 
 // OK reports whether nothing failed.
@@ -153,19 +164,26 @@ func Doctor(ctx context.Context, e Env, machine string) DoctorReport {
 		debugf("hsulab connect doctor: device: %v", devErr)
 		tlsConf = nil
 	}
-	proxies := map[transport.Kind]string{
-		transport.KindWS:       wsProxyFor(n, e.Relay.WSURL),
-		transport.KindWSTunnel: wsProxyFor(n, e.Relay.TunnelURL),
-	}
-	rep.Proxy = cmp.Or(proxies[transport.KindWS], proxies[transport.KindWSTunnel])
-
 	kinds := []transport.Kind{transport.KindQUIC, transport.KindTCP, transport.KindWS, transport.KindWSTunnel}
 	per := make([][]DoctorStage, len(kinds))
+	rep.Transports = make([]DoctorTransport, len(kinds))
 	var wg sync.WaitGroup
 	for i, k := range kinds {
-		wg.Go(func() { per[i] = probeTransport(ctx, e, n, k, tlsConf, proxies[k]) })
+		wg.Go(func() {
+			info := DoctorTransport{Transport: k}
+			if isWebSocket(k) {
+				info.Proxy = wsProxyFor(n, e.Relay, k)
+			}
+			if tracer, ok := e.Dialer.(webSocketProber); ok && isWebSocket(k) {
+				per[i] = probeWebSocket(ctx, e, n, tracer, tlsConf, &info)
+			} else {
+				per[i] = probeTransport(ctx, e, n, k, tlsConf, &info)
+			}
+			rep.Transports[i] = info
+		})
 	}
 	wg.Wait()
+	rep.Proxy = cmp.Or(rep.Transports[2].Proxy, rep.Transports[3].Proxy)
 	relayOK := false
 	for _, stages := range per {
 		rep.Stages = append(rep.Stages, stages...)
@@ -198,14 +216,23 @@ func Doctor(ctx context.Context, e Env, machine string) DoctorReport {
 
 // wsProxyFor returns the proxy host:port net/http uses for the WebSocket URL, "" without one. Userinfo is never
 // returned.
-func wsProxyFor(n doctorNet, wsURL string) string {
+func wsProxyFor(n doctorNet, target transport.Target, kind transport.Kind) string {
+	wsURL := target.WSURL
+	if kind == transport.KindWSTunnel {
+		wsURL = target.TunnelURL
+	}
 	u, err := url.Parse(wsURL)
 	if err != nil || wsURL == "" {
 		return ""
 	}
 	// The WebSocket library sends the upgrade as an https request, so the HTTPS proxy settings apply.
 	h := *u
-	h.Scheme = "https"
+	switch h.Scheme {
+	case "wss":
+		h.Scheme = "https"
+	case "ws":
+		h.Scheme = "http"
+	}
 	p, err := n.proxy(&h)
 	if err != nil || p == nil {
 		return ""
@@ -214,15 +241,15 @@ func wsProxyFor(n doctorNet, wsURL string) string {
 }
 
 // probeTransport runs one transport's stages. A stage after a failed one is skipped.
-func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind, tlsConf *tls.Config, wsProxy string) []DoctorStage {
-	k := string(kind)
+func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind, tlsConf *tls.Config, info *DoctorTransport) []DoctorStage {
+	k, wsProxy := string(kind), info.Proxy
 	var stages []DoctorStage
 	add := func(s DoctorStage) bool {
 		s.Transport = k
 		stages = append(stages, s)
 		return s.Code == CodeOK
 	}
-	isWS := kind == transport.KindWS || kind == transport.KindWSTunnel
+	isWS := isWebSocket(kind)
 	names := []string{StageDNS, StageSocket, StageTLS}
 	if isWS {
 		names = append(names, StageWSUpgrade)
@@ -288,6 +315,9 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 		})
 		if s.Code == CodeOK {
 			s.Detail = issuerOf(state)
+			if state != nil && len(state.PeerCertificates) != 0 {
+				s.IssuerCN = state.PeerCertificates[0].Issuer.CommonName
+			}
 		}
 		if !add(s) {
 			return skipRest(dmsg.T("dr_earlier_failed"))
@@ -303,6 +333,9 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 		dialStage = StageWSUpgrade
 	}
 	if err != nil {
+		if m := wsStatus.FindStringSubmatch(err.Error()); isWS && m != nil {
+			info.HTTPStatus, _ = strconv.Atoi(m[1])
+		}
 		stage, code := classify(err)
 		if kind == transport.KindWSTunnel && strings.Contains(err.Error(), "inner tls") {
 			// The relay's TLS inside the tunnel: after the upgrade, so it belongs to that stage.
@@ -325,6 +358,9 @@ func probeTransport(ctx context.Context, e Env, n doctorNet, kind transport.Kind
 		return skipRest(dmsg.T("dr_earlier_failed"))
 	}
 	defer func() { _ = sess.Close() }()
+	if isWS {
+		info.HTTPStatus = http.StatusSwitchingProtocols
+	}
 	if proxied {
 		add(DoctorStage{Stage: StageTLS, Code: CodeOK, Hint: dmsg.T("dr_ws_together")})
 	}
@@ -341,7 +377,11 @@ func runStage(ctx context.Context, stage string, kind transport.Kind, host strin
 	defer cancel()
 	start := time.Now()
 	err := fn(ctx)
-	s := DoctorStage{Stage: stage, Code: CodeOK, ElapsedMS: time.Since(start).Milliseconds()}
+	return doctorStage(stage, kind, host, "", time.Since(start), err)
+}
+
+func doctorStage(stage string, kind transport.Kind, host, proxy string, elapsed time.Duration, err error) DoctorStage {
+	s := DoctorStage{Stage: stage, Code: CodeOK, ElapsedMS: elapsed.Milliseconds()}
 	if err != nil {
 		_, s.Code = classify(err)
 		if stage == StageDNS && !strings.HasPrefix(s.Code, "dns_") && s.Code != "timeout" {
@@ -356,7 +396,10 @@ func runStage(ctx context.Context, stage string, kind transport.Kind, host strin
 		if stage == StageDNS && s.Code == "timeout" {
 			s.Code = "dns_timeout"
 		}
-		s.Hint, s.Detail = hintFor(s.Code, kind, host, ""), redact(err)
+		if stage == StageInnerTLS {
+			s.Code = "inner_" + s.Code
+		}
+		s.Hint, s.Detail = hintFor(s.Code, kind, host, proxy), redact(err)
 	}
 	return s
 }

@@ -63,15 +63,11 @@ func TestMigrateConfigOnDisk(t *testing.T) {
 
 	var errOut bytes.Buffer
 	// ssh's first run after the update: Match exec runs the old cert command, then the proxy line.
-	changed, err := MigrateConfig(home)
-	if err != nil || !changed {
-		t.Fatalf("MigrateConfig: %v %v", changed, err)
-	}
 	if !OldCommand([]string{"ssh", "cert", "--ensure", "gpu1.ssh.hsulab.internal"}, home, &errOut) || errOut.Len() != 0 {
 		t.Fatalf("old cert check: %q", errOut.String())
 	}
-	if changed, _ := MigrateConfig(home); changed {
-		t.Fatal("migrated twice")
+	if got, err := os.ReadFile(path); err != nil || string(got) != v0129Block("/usr/local/bin/hsulab", keyDir) {
+		t.Fatalf("old cert changed the config: %v", err)
 	}
 	if !OldCommand([]string{"ssh", "proxy", "gpu1.ssh.hsulab.internal", "22", "ana"}, home, &errOut) {
 		t.Fatal("old proxy not answered")
