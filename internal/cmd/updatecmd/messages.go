@@ -13,7 +13,11 @@ var msg = i18n.Register("updatecmd", i18n.Catalog{
 		En: "open PowerShell with \"Run as administrator\" and run `hsulab update`, or reinstall for your account: %s",
 		Zh: "用「以系統管理員身分執行」開啟 PowerShell 後執行 hsulab update，或改為只裝給自己：%s",
 	},
-	"label_installed":          {En: "Installed", Zh: "已安裝"},
+	"label_installed": {En: "Installed", Zh: "已安裝"},
+	"managed_notice": {
+		En: "hsulabd manages this computer's hsulab at %s and installs new releases itself (within 24 hours of a release, when the computer is idle). No second copy is installed.",
+		Zh: "這台電腦的 hsulab（%s）由 hsulabd 管理，會自行安裝新版（發布後 24 小時內，電腦閒置時）。不會再安裝第二份。",
+	},
 	"label_latest":             {En: "Latest", Zh: "最新版本"},
 	"label_note":               {En: "Note", Zh: "附註"},
 	"label_update":             {En: "Update", Zh: "更新"},

@@ -32,6 +32,8 @@ type Settings struct {
 	PortalOrigin string `json:"portalOrigin,omitempty"`
 	// AutoUpdate is the per-machine opt-out (rev. 4): true by default.
 	AutoUpdate bool `json:"autoUpdate"`
+	// LogLevel is debug, info, warn or error (empty: warn). Set with `hsulab daemon log-level`; read at start.
+	LogLevel string `json:"logLevel,omitempty"`
 	// Relay is the relay target; empty fields use the defaults from pkg/transport.
 	Relay RelaySettings `json:"relay"`
 	// FirstSeen records when each release tag was first seen (automatic updates, 24 h rule).

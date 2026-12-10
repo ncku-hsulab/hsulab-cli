@@ -573,9 +573,11 @@ with the binary's full path.
   complete for them, and ask before any step that changes the owner.
 - `hsulab connect machine join-token --count N --expires 1h` creates a token for bulk lab enrollment. It
   is shown once; hand it to the person, do not store it.
-- `hsulab daemon status` shows whether the daemon runs and is connected. `hsulab daemon install` and
+- `hsulab daemon status` shows whether the daemon runs, is connected and where its log is. `hsulab daemon install` and
   `hsulab daemon uninstall` change the system service and need administrator rights; run them
-  only when the person asks, and let them confirm.
+  only when the person asks, and let them confirm. `hsulab daemon log-level <debug|info|warn|error|default>` changes
+  the daemon's log level and restarts it (needs administrator rights; the default is warn, so use info or debug only
+  briefly and when support asks).
 
 `machine rename` is not available yet.
 

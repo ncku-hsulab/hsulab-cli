@@ -31,6 +31,16 @@ func (b *systemdBackend) Install(ctx context.Context, s Spec) ([]LedgerEntry, er
 	return entries, b.run(ctx, "systemctl", "enable", "--now", SystemdUnit)
 }
 
+// Reconcile rewrites the unit when this release renders it differently and reloads systemd's view. The running
+// service keeps its current settings until its next start.
+func (b *systemdBackend) Reconcile(ctx context.Context, s Spec) (bool, error) {
+	changed, err := rewriteIfChanged(b.layout.DefinitionPath, RenderSystemd(s))
+	if err != nil || !changed {
+		return changed, err
+	}
+	return true, b.run(ctx, "systemctl", "daemon-reload")
+}
+
 func (b *systemdBackend) Uninstall(ctx context.Context) error {
 	_ = b.run(ctx, "systemctl", "disable", "--now", SystemdUnit)
 	if err := os.Remove(b.layout.DefinitionPath); err != nil && !os.IsNotExist(err) {

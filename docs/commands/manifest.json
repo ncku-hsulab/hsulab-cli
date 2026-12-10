@@ -1998,6 +1998,21 @@
       "operations": []
     },
     {
+      "path": "hsulab daemon log-level",
+      "use": "log-level \u003cdebug|info|warn|error|default\u003e",
+      "short": "Set how much hsulabd writes to its log, then restart it",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "usage": "do not ask for confirmation",
+          "default": "false"
+        }
+      ],
+      "operations": []
+    },
+    {
       "path": "hsulab daemon status",
       "use": "status",
       "short": "Show whether hsulabd is running and connected",

@@ -15,6 +15,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
 	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 	"github.com/ncku-hsulab/hsulab-cli/internal/update"
@@ -80,6 +81,15 @@ rewritten by the new version.`,
 			printer, err := f.Printer()
 			if err != nil {
 				return err
+			}
+			// hsulabd keeps one hsulab per machine and updates it itself. Installing a second copy here would put two
+			// binaries on PATH that disagree about the version, so this command reports instead.
+			if managed := service.InstalledBinary(runtime.GOOS); managed != "" {
+				return printer.Print(map[string]any{"managedBy": managed, "current": plan.Current, "latest": plan.Latest, "available": plan.Available, "updated": false}, func(t *output.Table) {
+					t.Field(msg.T("label_installed"), plan.Current)
+					t.Field(msg.T("label_latest"), plan.Latest)
+					t.Field(msg.T("label_note"), msg.T("managed_notice", managed))
+				})
 			}
 			if check || !plan.Available {
 				return printer.Print(plan, func(t *output.Table) {

@@ -18,3 +18,4 @@ func (unsupported) Install(context.Context, Spec) ([]LedgerEntry, error) { retur
 func (unsupported) Uninstall(context.Context) error                      { return errNotWindows }
 func (unsupported) Start(context.Context) error                          { return errNotWindows }
 func (unsupported) Stop(context.Context) error                           { return errNotWindows }
+func (unsupported) Reconcile(context.Context, Spec) (bool, error)        { return false, errNotWindows }

@@ -20,6 +20,9 @@ type Backend interface {
 	Uninstall(ctx context.Context) error
 	Start(ctx context.Context) error
 	Stop(ctx context.Context) error
+	// Reconcile rewrites the service definition when the release renders it differently from what is installed.
+	// It reports whether it did. A running service keeps its old definition until the job is reloaded.
+	Reconcile(ctx context.Context, s Spec) (bool, error)
 }
 
 // Host abstracts the machine: elevation and the command runner.
@@ -76,6 +79,13 @@ func (m *Manager) Install(ctx context.Context, src string, description string) (
 	if err != nil {
 		return entries, err
 	}
+	// The command on PATH is the managed binary too: one hsulab per machine. A name that something else already holds
+	// is left alone, and the install still succeeds.
+	if created, err := EnsureCommandLink(m.Layout); err != nil && !errors.Is(err, ErrForeign) {
+		return entries, err
+	} else if created {
+		entries = append(entries, LedgerEntry{Kind: KindFile, Path: m.Layout.CommandLinkPath})
+	}
 	return entries, nil
 }
 
@@ -86,6 +96,12 @@ func (m *Manager) Uninstall(ctx context.Context) error {
 		return ErrNotElevated
 	}
 	err := m.Backend.Uninstall(ctx)
+	if m.Layout.CommandLinkPath != "" {
+		// Only the link this release made: a link to the binary or nothing at all.
+		if target, rerr := os.Readlink(m.Layout.CommandLinkPath); rerr == nil && target == m.Layout.BinaryPath {
+			err = errors.Join(err, os.Remove(m.Layout.CommandLinkPath))
+		}
+	}
 	if rerr := fsutil.Remove(m.Layout.BinaryPath); rerr != nil {
 		err = errors.Join(err, rerr)
 	}

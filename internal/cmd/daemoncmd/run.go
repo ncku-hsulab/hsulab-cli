@@ -137,6 +137,8 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if err != nil {
 		return err
 	}
+	// The installed system follows this release: definition, command on PATH, legacy log and the owner's copy.
+	reconcileInstall(ctx, layout, mgr, OwnerIdentity{Account: settings.Get().OwnerAccount, UID: settings.Get().OwnerUID}, log)
 	ledger := service.NewLedger(layout.LedgerPath())
 	accountsOps := newAccountOps(layout.StateDir, h.GOOS, ledger, store, verifier)
 	up := updater.New(build.Version, &http.Client{Timeout: 10 * time.Minute})
