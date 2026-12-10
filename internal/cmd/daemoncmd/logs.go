@@ -57,7 +57,7 @@ func reconcileInstall(ctx context.Context, layout service.Layout, mgr *service.M
 	if changed, err := mgr.Reconcile(ctx, service.DaemonSpec(layout)); err != nil {
 		log.Warn("service definition not reconciled", "error", err)
 	} else if changed {
-		log.Info("service definition rewritten and reloaded", "path", layout.DefinitionPath)
+		log.Info("service definition rewritten; it takes effect at the next load (reboot or reinstall)", "path", layout.DefinitionPath)
 	}
 	if removed, err := service.RemoveLegacyLog(layout); err != nil {
 		log.Warn("legacy log not removed", "path", layout.LegacyLogPath, "error", err)
