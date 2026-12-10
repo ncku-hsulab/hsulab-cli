@@ -18,6 +18,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	svcdef "github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/logging"
 )
 
@@ -263,6 +264,50 @@ func (h *agentHost) definition(t exposeTarget, unit *agentUnit) ([]byte, error) 
 		return out, nil
 	}
 	return nil, fmt.Errorf("unknown service manager %q", unit.Manager)
+}
+
+// refreshOwnDefinition rewrites this agent's own definition (its plist, unit or task) when the release renders it
+// differently, so an agent created by an earlier release uses the capped log and the null device for launchd output.
+// It touches only the file for this route under the current user's home; launchd and systemd use the new file at the
+// next load, and nothing is unloaded here. A definition that does not exist (the agent was started by hand) is left
+// alone.
+func refreshOwnDefinition(t exposeTarget) (bool, error) {
+	host, err := currentAgentHost()
+	if err != nil {
+		return false, err
+	}
+	unit := host.unitFor(t.hostname)
+	current, err := os.ReadFile(unit.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	data, err := host.definition(t, unit)
+	if err != nil {
+		return false, err
+	}
+	if bytes.Equal(current, data) {
+		return false, nil
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(unit.Path), ".hsulab-agent-*")
+	if err != nil {
+		return false, err
+	}
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return false, err
+	}
+	if err := tmp.Close(); err != nil {
+		return false, err
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		return false, err
+	}
+	return true, fsutil.Rename(name, unit.Path)
 }
 
 // install writes the agent's definition and starts it now and at every sign-in.

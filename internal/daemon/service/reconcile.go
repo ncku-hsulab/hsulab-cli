@@ -10,15 +10,13 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
-// startDetached starts the launchd reload helper. Tests replace it.
-var startDetached = spawnDetached
-
 // NullDevice is where launchd sends stdout and stderr: the daemon logs to LogPath itself.
 const NullDevice = "/dev/null"
 
 // Reconcile brings the installed service definition in line with this release. An installed daemon is updated by
-// replacing its binary, which never rewrites the definition, so the daemon runs this at every start. It does nothing
-// when the service is not installed.
+// replacing its binary, which never rewrites the definition, so the daemon runs this at every start. The new
+// definition takes effect at the next load; nothing is unloaded here. It does nothing when the service is not
+// installed.
 func (m *Manager) Reconcile(ctx context.Context, s Spec) (bool, error) {
 	return m.Backend.Reconcile(ctx, s)
 }

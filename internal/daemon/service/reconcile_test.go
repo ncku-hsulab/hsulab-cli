@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// An installed launchd definition from an earlier release (it appended to the legacy log) is rewritten once and the
-// job is reloaded once; the next start finds nothing to do.
-func TestLaunchdReconcileRewritesAndReloadsOnce(t *testing.T) {
+// An installed launchd definition from an earlier release (it appended to the legacy log) is rewritten once, with no
+// unload or reload; the next start finds nothing to do.
+func TestLaunchdReconcileRewritesOnce(t *testing.T) {
 	l := LayoutFor("darwin", t.TempDir())
 	if err := os.MkdirAll(filepath.Dir(l.DefinitionPath), 0o755); err != nil {
 		t.Fatal(err)
@@ -19,14 +19,6 @@ func TestLaunchdReconcileRewritesAndReloadsOnce(t *testing.T) {
 	if err := os.WriteFile(l.DefinitionPath, legacy, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	var reloads []string
-	saved := startDetached
-	startDetached = func(name string, args ...string) error {
-		reloads = append(reloads, name)
-		return nil
-	}
-	t.Cleanup(func() { startDetached = saved })
-
 	m := &Manager{Layout: l, Backend: &launchdBackend{layout: l, run: (&fakeRunner{}).run}}
 	spec := DaemonSpec(l)
 	changed, err := m.Reconcile(context.Background(), spec)
@@ -37,11 +29,8 @@ func TestLaunchdReconcileRewritesAndReloadsOnce(t *testing.T) {
 	if string(got) != string(RenderLaunchd(l, spec)) {
 		t.Fatal("definition not rewritten to this release's rendering")
 	}
-	if len(reloads) != 1 {
-		t.Fatalf("reload helper started %d times, want 1", len(reloads))
-	}
-	if changed, err := m.Reconcile(context.Background(), spec); err != nil || changed || len(reloads) != 1 {
-		t.Fatalf("second reconcile changed=%v err=%v reloads=%d; want no-op", changed, err, len(reloads))
+	if changed, err := m.Reconcile(context.Background(), spec); err != nil || changed {
+		t.Fatalf("second reconcile changed=%v err=%v; want no-op", changed, err)
 	}
 }
 

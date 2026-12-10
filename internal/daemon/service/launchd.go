@@ -97,17 +97,11 @@ func (b *launchdBackend) Install(ctx context.Context, s Spec) ([]LedgerEntry, er
 	return entries, nil
 }
 
-// Reconcile rewrites the plist when its content differs from the one this release renders, then reloads the job
-// in the background (the running daemon is the one being unloaded, so the reload runs in a detached helper).
-func (b *launchdBackend) Reconcile(ctx context.Context, s Spec) (bool, error) {
-	changed, err := rewriteIfChanged(b.layout.DefinitionPath, RenderLaunchd(b.layout, s))
-	if err != nil || !changed {
-		return changed, err
-	}
-	// Unload and load the job again: launchd keeps the definition it loaded, not the file. bootout stops this
-	// process; bootstrap retries because the old job may still be shutting down.
-	script := `sleep 2; /bin/launchctl bootout "system/$1" >/dev/null 2>&1; i=0; until /bin/launchctl bootstrap system "$2" >/dev/null 2>&1 || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done`
-	return true, startDetached("/bin/sh", "-c", script, "hsulab-reload", LaunchdLabel, b.layout.DefinitionPath)
+// Reconcile rewrites the plist when its content differs from the one this release renders. launchd keeps the
+// definition it loaded, so the new file takes effect at the next load (reboot or reinstall). The running daemon is
+// not unloaded: an update never leaves the machine without a daemon.
+func (b *launchdBackend) Reconcile(_ context.Context, s Spec) (bool, error) {
+	return rewriteIfChanged(b.layout.DefinitionPath, RenderLaunchd(b.layout, s))
 }
 
 func (b *launchdBackend) Uninstall(ctx context.Context) error {

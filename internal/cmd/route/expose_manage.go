@@ -242,6 +242,11 @@ func newExposeAgentCmd(f *cmdutil.Factory) *cobra.Command {
 				return clierr.UsageError("--route, --host (an IP address) and --port are required")
 			}
 			target.host = addr
+			// An agent created by an earlier release has no --log-file and its launchd output goes to an unbounded
+			// file. This process writes to its own capped log from now on, whatever its definition says.
+			if h, err := currentAgentHost(); err == nil && logFile == "" {
+				logFile = h.unitFor(target.hostname).Log
+			}
 			log := f.IOStreams.ErrOut
 			if logFile != "" {
 				detachConsole()
@@ -252,6 +257,11 @@ func newExposeAgentCmd(f *cmdutil.Factory) *cobra.Command {
 				}
 				defer func() { _ = file.Close() }()
 				log = file
+			}
+			// This process is the new code after an update; its own definition may be an earlier release's. It is
+			// rewritten here and takes effect at the agent's next load.
+			if _, err := refreshOwnDefinition(target); err != nil {
+				logging.New(log, logging.DefaultLevel).Warn("agent definition not refreshed", "error", err.Error())
 			}
 			return runAgent(cmd.Context(), f, target, log)
 		},

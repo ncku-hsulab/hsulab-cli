@@ -154,13 +154,18 @@ func TestExposeAgentUninstallsWhenTheRouteIsDeleted(t *testing.T) {
 	}
 	stderr := &syncBuffer{}
 	env.Factory.IOStreams.ErrOut = stderr
+	// The agent writes to its capped log file (unit.Log) unless it runs without one; both are read here.
+	output := func() string {
+		data, _ := os.ReadFile(unit.Log)
+		return stderr.String() + string(data)
+	}
 	done := make(chan *clierr.Error, 1)
 	go func() {
 		done <- env.RunContext(context.Background(), NewServiceCmd, "agent", "--route", fakeRouteID, "--hostname", target.hostname, "--host", "127.0.0.1", "--port", "1")
 	}()
 	eventually(t, "the agent to recover from failed reports", func() bool {
 		_, _, beats, _ := portal.state()
-		return beats >= 4 && strings.Contains(stderr.String(), "Reporting to the Portal again")
+		return beats >= 4 && strings.Contains(output(), "Reporting to the Portal again")
 	})
 	if _, err := os.Stat(unit.Path); err != nil {
 		t.Fatal("the plist must stay while the route exists")
@@ -185,8 +190,8 @@ func TestExposeAgentUninstallsWhenTheRouteIsDeleted(t *testing.T) {
 	if records, _ := loadRecords(); len(records) != 0 {
 		t.Fatalf("the record must go: %+v", records)
 	}
-	if !strings.Contains(stderr.String(), "deleted on the web; removing this agent") {
-		t.Fatalf("log:\n%s", stderr)
+	if !strings.Contains(output(), "deleted on the web; removing this agent") {
+		t.Fatalf("log:\n%s", output())
 	}
 }
 
@@ -292,5 +297,46 @@ func TestWindowsAgentAccessDenied(t *testing.T) {
 		if !accessDenied(errors.New(text)) {
 			t.Errorf("not recognized: %s", text)
 		}
+	}
+}
+
+// An agent created by an earlier release has a launchd definition that sends output to the legacy log and has no
+// --log-file. Its own process rewrites that definition to this release's rendering, once; a missing definition (a
+// hand-started agent) is not created.
+func TestAgentRefreshesItsOwnLegacyDefinition(t *testing.T) {
+	target := exposeTarget{routeID: fakeRouteID, hostname: "lab-gpu.int.hsulab.net", host: netip.MustParseAddr("10.1.2.3"), port: 8888}
+	mac, _ := fakeHost(t, "darwin")
+	unit := mac.unitFor(target.hostname)
+
+	if changed, err := refreshOwnDefinition(target); err != nil || changed {
+		t.Fatalf("no definition: changed=%v err=%v", changed, err)
+	}
+	if _, err := os.Stat(unit.Path); !os.IsNotExist(err) {
+		t.Fatal("a definition was created for a hand-started agent")
+	}
+
+	legacy := []byte("<plist><dict><key>StandardOutPath</key><string>" + unit.Log + "</string></dict></plist>\n")
+	if err := os.MkdirAll(filepath.Dir(unit.Path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(unit.Path, legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := refreshOwnDefinition(target); err != nil || !changed {
+		t.Fatalf("legacy definition: changed=%v err=%v", changed, err)
+	}
+	got, _ := os.ReadFile(unit.Path)
+	want, err := mac.definition(target, unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("definition not rewritten to this release's rendering:\n%s", got)
+	}
+	if !strings.Contains(string(got), "<string>--log-file</string>") || !strings.Contains(string(got), "<string>/dev/null</string>") {
+		t.Fatalf("rewritten definition lacks the capped log:\n%s", got)
+	}
+	if changed, err := refreshOwnDefinition(target); err != nil || changed {
+		t.Fatalf("second refresh: changed=%v err=%v; want no-op", changed, err)
 	}
 }
