@@ -17,6 +17,8 @@ import (
 	"unicode/utf16"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	svcdef "github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
+	"github.com/ncku-hsulab/hsulab-cli/internal/logging"
 )
 
 // agentUnit is the background agent installed for one kept `hsulab service` route.
@@ -27,7 +29,7 @@ type agentUnit struct {
 	Name string `json:"name"`
 	// Path is the file that defines it (plist, unit, task XML).
 	Path string `json:"path"`
-	// Log is where the agent writes; journald for systemd.
+	// Log is the agent's capped log file (rotlog); empty for systemd, whose output goes to journald.
 	Log string `json:"log,omitempty"`
 }
 
@@ -46,8 +48,10 @@ type agentHost struct {
 	run          func(ctx context.Context, name string, args ...string) error
 }
 
-// agentEnvKeys are passed to the agent so it finds the same settings and sign-in as this shell.
-var agentEnvKeys = []string{"HSULAB_CONFIG_DIR", "HSULAB_CREDENTIAL_STORE", "HSULAB_PORTAL", "XDG_CONFIG_HOME"}
+// agentEnvKeys are passed to the agent so it finds the same settings and sign-in as this shell. HSULAB_LOG_LEVEL is
+// the agent's log level (warn when unset): set it in the shell that runs `hsulab service` to create an agent at another
+// level.
+var agentEnvKeys = []string{"HSULAB_CONFIG_DIR", "HSULAB_CREDENTIAL_STORE", "HSULAB_PORTAL", "XDG_CONFIG_HOME", logging.EnvLevel}
 
 // currentAgentHost describes this computer; replaced in tests.
 var currentAgentHost = func() (*agentHost, error) {
@@ -128,14 +132,15 @@ func (h *agentHost) unitFor(hostname string) *agentUnit {
 			Log:  filepath.Join(base, "hsulab", "logs", "expose-"+label+".log"),
 		}
 	}
+	// systemd keeps the agent's output in journald, which bounds it; no log file is written.
 	name := "hsulab-expose-" + label + ".service"
-	return &agentUnit{Manager: "systemd", Name: name, Path: filepath.Join(h.configHome, "systemd", "user", name), Log: "journalctl --user -u " + name}
+	return &agentUnit{Manager: "systemd", Name: name, Path: filepath.Join(h.configHome, "systemd", "user", name)}
 }
 
 // agentArgs is the agent's command line (after the executable).
 func (h *agentHost) agentArgs(t exposeTarget, unit *agentUnit) []string {
 	args := []string{"service", "agent", "--route", t.routeID, "--hostname", t.hostname, "--host", t.host.String(), "--port", strconv.Itoa(t.port)}
-	if unit.Manager == "schtasks" {
+	if unit.Log != "" {
 		args = append(args, "--log-file", unit.Log)
 	}
 	return args
@@ -177,9 +182,9 @@ func (h *agentHost) definition(t exposeTarget, unit *agentUnit) ([]byte, error) 
   <key>ProcessType</key>
   <string>Background</string>
   <key>StandardOutPath</key>
-  <string>` + xmlText(unit.Log) + `</string>
+  <string>` + svcdef.NullDevice + `</string>
   <key>StandardErrorPath</key>
-  <string>` + xmlText(unit.Log) + `</string>
+  <string>` + svcdef.NullDevice + `</string>
 `)
 		if len(keys) > 0 {
 			b.WriteString("  <key>EnvironmentVariables</key>\n  <dict>\n")

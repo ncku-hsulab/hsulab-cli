@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/logging"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
 	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
@@ -134,6 +136,8 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 // deleted on the web; nothing local goes before that.
 func TestExposeAgentUninstallsWhenTheRouteIsDeleted(t *testing.T) {
 	fastLease(t)
+	// Recovery is an info-level event: the agent writes it only when the level asks for routine events.
+	t.Setenv(logging.EnvLevel, "info")
 	host, rec := fakeHost(t, "darwin")
 	portal := &fakePortal{network: "10.1.2.0/24", taken: map[string]bool{}, created: map[string]any{"hostnameLabel": "lab"}, failBeats: 2}
 	env := cmdtest.New(t, portal, nil)
@@ -205,6 +209,13 @@ func TestAgentDefinitions(t *testing.T) {
 	}
 	if unit.Path != filepath.Join(mac.home, "Library", "LaunchAgents", "net.hsulab.expose.lab-gpu.plist") {
 		t.Errorf("plist path %s", unit.Path)
+	}
+	// launchd discards the agent's output; the agent writes its own capped log file (rotlog).
+	if !strings.Contains(string(plist), "<key>StandardOutPath</key>\n  <string>/dev/null</string>") {
+		t.Errorf("plist must send stdout to /dev/null:\n%s", plist)
+	}
+	if !strings.Contains(string(plist), "<string>--log-file</string>\n    <string>"+unit.Log+"</string>") {
+		t.Errorf("agent does not write its capped log:\n%s", plist)
 	}
 
 	win, _ := fakeHost(t, "windows")

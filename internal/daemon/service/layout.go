@@ -33,8 +33,15 @@ type Layout struct {
 	StateDir string
 	// Endpoint is the local API socket path or pipe name (not under Root on Windows).
 	Endpoint string
-	// LogPath is where launchd writes stdout and stderr; systemd and Windows use their own logs.
+	// LogPath is the daemon's own capped log file (internal/rotlog). Empty on Linux, where stderr goes to journald,
+	// which bounds it itself.
 	LogPath string
+	// LegacyLogPath is where earlier releases had launchd write stdout and stderr without a size limit. It is removed
+	// at start (RemoveLegacyLog). Empty when the platform never had it.
+	LegacyLogPath string
+	// CommandLinkPath is the hsulab name on the default PATH that resolves to BinaryPath (a symbolic link). Empty on
+	// Windows, where the managed folder is not on PATH (see the single-binary notes in docs/RELEASING.md).
+	CommandLinkPath string
 }
 
 // LayoutFor returns the system layout for goos under root. An empty root is the real system root:
@@ -49,11 +56,13 @@ func LayoutFor(goos, root string) Layout {
 	case "darwin":
 		return Layout{
 			GOOS: goos, Root: root,
-			BinaryPath:     join("usr", "local", "libexec", "hsulabd", "hsulab"),
-			DefinitionPath: join("Library", "LaunchDaemons", LaunchdLabel+".plist"),
-			StateDir:       join("var", "lib", "hsulabd"),
-			Endpoint:       join("var", "run", "hsulabd.sock"),
-			LogPath:        join("var", "log", "hsulabd.log"),
+			BinaryPath:      join("usr", "local", "libexec", "hsulabd", "hsulab"),
+			DefinitionPath:  join("Library", "LaunchDaemons", LaunchdLabel+".plist"),
+			StateDir:        join("var", "lib", "hsulabd"),
+			Endpoint:        join("var", "run", "hsulabd.sock"),
+			LogPath:         join("var", "log", "hsulabd", "hsulabd.log"),
+			LegacyLogPath:   join("var", "log", "hsulabd.log"),
+			CommandLinkPath: join("usr", "local", "bin", "hsulab"),
 		}
 	case "windows":
 		return Layout{
@@ -61,16 +70,32 @@ func LayoutFor(goos, root string) Layout {
 			BinaryPath: join("Program Files", "hsulab", "hsulab.exe"),
 			StateDir:   join("ProgramData", "hsulabd"),
 			Endpoint:   `\\.\pipe\hsulabd`,
+			LogPath:    join("ProgramData", "hsulabd", "logs", "hsulabd.log"),
 		}
 	default:
 		return Layout{
 			GOOS: goos, Root: root,
-			BinaryPath:     join("usr", "local", "libexec", "hsulabd", "hsulab"),
-			DefinitionPath: join("etc", "systemd", "system", SystemdUnit),
-			StateDir:       join("var", "lib", "hsulabd"),
-			Endpoint:       join("var", "run", "hsulabd.sock"),
+			BinaryPath:      join("usr", "local", "libexec", "hsulabd", "hsulab"),
+			DefinitionPath:  join("etc", "systemd", "system", SystemdUnit),
+			StateDir:        join("var", "lib", "hsulabd"),
+			Endpoint:        join("var", "run", "hsulabd.sock"),
+			CommandLinkPath: join("usr", "local", "bin", "hsulab"),
 		}
 	}
+}
+
+// InstalledBinary is the daemon's managed hsulab binary on goos when hsulabd is installed there, or "". Commands use it
+// to tell a machine whose hsulab is managed (updated by the daemon) from one whose CLI updates itself.
+func InstalledBinary(goos string) string {
+	return installedBinaryAt(goos, "")
+}
+
+func installedBinaryAt(goos, root string) string {
+	path := LayoutFor(goos, root).BinaryPath
+	if _, err := os.Stat(path); err != nil {
+		return ""
+	}
+	return path
 }
 
 // defaultRoot is the system root for goos when no root is given.
@@ -116,6 +141,15 @@ func (l Layout) PortalKeysPath() string { return filepath.Join(l.StateDir, "port
 // DirectoryStatePath is the persisted directory watermark: the highest snapshot generation accepted and its
 // issuedAt, so a restart refuses an older snapshot (PROTOCOL.md 12.1c, H1).
 func (l Layout) DirectoryStatePath() string { return filepath.Join(l.StateDir, "directory-state.json") }
+
+// DaemonDescription is the service description shown by the service manager.
+const DaemonDescription = "HsuLab machine daemon (hsulabd)"
+
+// DaemonSpec is the service definition of the daemon for this layout. Install and the start-time reconcile both use
+// it, so a release that renders the definition differently is detected by comparing bytes.
+func DaemonSpec(l Layout) Spec {
+	return Spec{Exe: l.BinaryPath, Args: []string{"daemon", ServiceArg}, Description: DaemonDescription}
+}
 
 // Spec describes the service to install.
 type Spec struct {

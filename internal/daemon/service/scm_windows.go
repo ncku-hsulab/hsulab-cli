@@ -74,6 +74,9 @@ func waitStopped(s *mgr.Service, timeout time.Duration) {
 	}
 }
 
+// Reconcile does nothing: the SCM entry has no content that changes between releases.
+func (b *scmBackend) Reconcile(context.Context, Spec) (bool, error) { return false, nil }
+
 func (b *scmBackend) Start(context.Context) error {
 	m, err := mgr.Connect()
 	if err != nil {

@@ -10,7 +10,8 @@ import (
 )
 
 // RenderLaunchd returns the LaunchDaemon plist. It runs at boot, is kept alive, and is throttled
-// so a crash loop cannot spin the CPU.
+// so a crash loop cannot spin the CPU. stdout and stderr go to NullDevice: the daemon writes its own capped log
+// (LogPath, internal/rotlog). launchd would otherwise append to a file without limit.
 func RenderLaunchd(l Layout, s Spec) []byte {
 	var b bytes.Buffer
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -35,9 +36,9 @@ func RenderLaunchd(l Layout, s Spec) []byte {
   <key>ProcessType</key>
   <string>Background</string>
   <key>StandardOutPath</key>
-  <string>` + xmlText(l.LogPath) + `</string>
+  <string>` + NullDevice + `</string>
   <key>StandardErrorPath</key>
-  <string>` + xmlText(l.LogPath) + `</string>
+  <string>` + NullDevice + `</string>
 </dict>
 </plist>
 `)
@@ -94,6 +95,19 @@ func (b *launchdBackend) Install(ctx context.Context, s Spec) ([]LedgerEntry, er
 		return entries, err
 	}
 	return entries, nil
+}
+
+// Reconcile rewrites the plist when its content differs from the one this release renders, then reloads the job
+// in the background (the running daemon is the one being unloaded, so the reload runs in a detached helper).
+func (b *launchdBackend) Reconcile(ctx context.Context, s Spec) (bool, error) {
+	changed, err := rewriteIfChanged(b.layout.DefinitionPath, RenderLaunchd(b.layout, s))
+	if err != nil || !changed {
+		return changed, err
+	}
+	// Unload and load the job again: launchd keeps the definition it loaded, not the file. bootout stops this
+	// process; bootstrap retries because the old job may still be shutting down.
+	script := `sleep 2; /bin/launchctl bootout "system/$1" >/dev/null 2>&1; i=0; until /bin/launchctl bootstrap system "$2" >/dev/null 2>&1 || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done`
+	return true, startDetached("/bin/sh", "-c", script, "hsulab-reload", LaunchdLabel, b.layout.DefinitionPath)
 }
 
 func (b *launchdBackend) Uninstall(ctx context.Context) error {

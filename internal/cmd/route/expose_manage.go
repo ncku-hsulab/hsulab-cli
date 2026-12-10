@@ -18,7 +18,9 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/logging"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
+	"github.com/ncku-hsulab/hsulab-cli/internal/rotlog"
 )
 
 // exposureView is one of this computer's exposures, with what the Portal says about it.
@@ -243,7 +245,8 @@ func newExposeAgentCmd(f *cmdutil.Factory) *cobra.Command {
 			log := f.IOStreams.ErrOut
 			if logFile != "" {
 				detachConsole()
-				file, err := os.OpenFile(logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+				// The same capped log as hsulabd (rotlog): a runaway agent cannot fill the disk.
+				file, err := rotlog.Open(logFile, rotlog.Options{})
 				if err != nil {
 					return err
 				}
@@ -258,7 +261,7 @@ func newExposeAgentCmd(f *cmdutil.Factory) *cobra.Command {
 	flags.StringVar(&target.hostname, "hostname", "", "route hostname, for messages")
 	flags.StringVar(&host, "host", "", "upstream IP address")
 	flags.IntVar(&target.port, "port", 0, "upstream port")
-	flags.StringVar(&logFile, "log-file", "", "append messages to this file instead of stderr")
+	flags.StringVar(&logFile, "log-file", "", "write messages to this capped log file instead of stderr")
 	return cmd
 }
 
@@ -268,9 +271,15 @@ func newExposeAgentCmd(f *cmdutil.Factory) *cobra.Command {
 func runAgent(ctx context.Context, f *cmdutil.Factory, target exposeTarget, log io.Writer) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	say := func(format string, args ...any) {
-		_, _ = fmt.Fprintf(log, "%s %s\n", time.Now().Format(time.RFC3339), fmt.Sprintf(format, args...))
+	level, err := logging.ParseLevel(os.Getenv(logging.EnvLevel))
+	if err != nil {
+		level = logging.DefaultLevel
 	}
+	logger := logging.New(log, level)
+	// say reports routine state (started, service up, stopped): info, written only at info or debug. warn reports
+	// problems the operator should see; identical repeats are collapsed by the logger.
+	say := func(format string, args ...any) { logger.Info(fmt.Sprintf(format, args...)) }
+	warn := func(format string, args ...any) { logger.Warn(fmt.Sprintf(format, args...)) }
 	say("%s", msg.T("agent_started", target.hostname, target.routeID))
 	watch := &portWatch{target: target, local: true, say: say}
 	watch.check(ctx)
@@ -307,9 +316,9 @@ func runAgent(ctx context.Context, f *cmdutil.Factory, target exposeTarget, log 
 			wait = agentBackoff(err, failures)
 			e := clierr.AsError(err)
 			if e.Exit == clierr.ExitAuth {
-				say("%s", msg.T("agent_signin_problem", e.Code, wait))
+				warn("%s", msg.T("agent_signin_problem", e.Code, wait))
 			} else {
-				say("%s", msg.T("agent_report_failed", e.Error(), wait))
+				warn("%s", msg.T("agent_report_failed", e.Error(), wait))
 			}
 		default:
 			if failures > 0 {

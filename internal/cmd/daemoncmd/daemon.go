@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -34,7 +36,7 @@ needs administrator rights: Unix asks for sudo, Windows needs an elevated PowerS
 The daemon's key and policy live in /var/lib/hsulabd (macOS and Linux) or ProgramData\\hsulabd
 (Windows) and are root-only. The local API accepts only the owner's account and administrators.`,
 	}
-	cmd.AddCommand(newInstallCmd(f), newUninstallCmd(f), newStatusCmd(f), newIdentityCmd(f), newGenesisCmd(f), newRunCmd(), newResetLockSignCmd(f))
+	cmd.AddCommand(newInstallCmd(f), newUninstallCmd(f), newStatusCmd(f), newLogLevelCmd(f), newIdentityCmd(f), newGenesisCmd(f), newRunCmd(), newResetLockSignCmd(f))
 	return cmd
 }
 
@@ -99,14 +101,15 @@ until you run ` + "`hsulab connect machine add`" + `.`,
 			if err != nil {
 				return err
 			}
-			entries, err := mgr.Install(ctx, exe, "HsuLab machine daemon (hsulabd)")
+			entries, err := mgr.Install(ctx, exe, service.DaemonDescription)
 			if lerr := ledger.Add(entries...); lerr != nil {
 				return errors.Join(err, lerr)
 			}
 			if err != nil {
 				return &clierr.Error{Exit: clierr.ExitError, Code: "install_failed", Message: msg.T("install_failed", err), Err: err}
 			}
-			return printResult(f, map[string]any{"installed": true, "binary": layout.BinaryPath, "stateDir": layout.StateDir, "owner": h.Owner.Account}, msg.T("installed", h.Owner.Account))
+			reconcileInstall(ctx, layout, mgr, OwnerIdentity{Account: h.Owner.Account, UID: h.Owner.UID}, newInstallLog())
+			return printResult(f, map[string]any{"installed": true, "binary": layout.BinaryPath, "logFile": logLocation(layout), "stateDir": layout.StateDir, "owner": h.Owner.Account}, msg.T("installed", h.Owner.Account))
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
@@ -311,7 +314,25 @@ func newRunCmd() *cobra.Command {
 				}
 			}
 			return serviceMain(cmd.Context(), func(ctx context.Context) error {
-				return runDaemon(ctx, h, layoutFor(h), newLogger())
+				layout := layoutFor(h)
+				settings, err := core.OpenSettings(layout.SettingsPath())
+				if err != nil {
+					return err
+				}
+				log, closeLog, err := openDaemonLog(layout, settings)
+				if err != nil {
+					return err
+				}
+				defer closeLog()
+				// A panic is logged with its stack before it propagates. Under launchd the process's stderr goes to
+				// /dev/null, so the log file is the only place it is kept.
+				defer func() {
+					if r := recover(); r != nil {
+						log.Error("hsulabd panicked", "value", fmt.Sprint(r), "stack", string(debug.Stack()))
+						panic(r)
+					}
+				}()
+				return runDaemon(ctx, h, layout, log)
 			})
 		},
 	}

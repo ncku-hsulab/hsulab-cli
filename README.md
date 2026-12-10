@@ -35,7 +35,9 @@ not include `~/.local/bin`, so it answers "command not found". Commands that nee
 
 Update in place with `hsulab update`. Updates are verified (see [Releases](docs/RELEASING.md)).
 The CLI never updates itself; interactive terminals show a notice at most once a day. The machine
-daemon `hsulabd` does update itself (see [HsuLab Connect](#hsulab-connect)).
+daemon `hsulabd` does update itself (see [HsuLab Connect](#hsulab-connect)). On a machine where `hsulabd` is
+installed there is one hsulab binary, the daemon's, which `hsulab` on PATH links to; see [hsulabd](docs/DAEMON.md) for
+logs, the log level and the layout.
 
 The install scripts also set up tab completion for your shell (`hsulab completion install`) and
 print what they changed. Set `HSULAB_NO_COMPLETION=1` to skip it. Completion can be managed any
@@ -98,7 +100,7 @@ or is revoked it logs the problem and keeps retrying, and it removes itself when
 deleted on the web. Kept routes stay while the computer is off. Systemd user units run while you
 are signed in unless lingering is enabled (`loginctl enable-linger`). Logs:
 `~/Library/Logs/hsulab/`, `journalctl --user -u hsulab-expose-<name>`, or
-`%LOCALAPPDATA%\hsulab\logs\`.
+`%LOCALAPPDATA%\hsulab\logs\`. The files are capped at about 8 MB (see [hsulabd](docs/DAEMON.md#logs)).
 
 With `--temporary` (or as `hsulab expose`) the route is **temporary**, like a tunnel: the command
 stays in the foreground, prints the URL and reports when the service comes up or stops answering
