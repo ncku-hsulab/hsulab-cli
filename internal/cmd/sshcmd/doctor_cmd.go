@@ -5,7 +5,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
@@ -23,8 +22,8 @@ outer TLS, HTTP upgrade, inner TLS (ws-tunnel), and the relay's Hello. Each stag
 time and result. The WebSocket probes use the same per-attempt budget as the dial. With a machine it then opens the
 tunnel the way ssh does and waits for sshd's first line.
 
-The doctor leaves SSH config, SSH certificates and stored sign-in credentials untouched. Machine
-checks use an already-cached Portal access token. TLS and host-key checks stay enabled. A stage that
+The doctor leaves SSH config and SSH certificates untouched. Machine checks refresh the Portal access
+token when it has expired, as every signed-in command does. TLS and host-key checks stay enabled. A stage that
 didn't run is "skipped". The exit code is 0 on success.
 
 JSON includes transports[].proxy (host and optional port, or "" for direct). When a WebSocket upgrade
@@ -46,7 +45,7 @@ the stage that does.`,
 			if err != nil {
 				return err
 			}
-			rep := Doctor(auth.WithoutRefresh(cmd.Context()), env, machine)
+			rep := Doctor(cmd.Context(), env, machine)
 			if err := printDoctor(f, rep); err != nil {
 				return err
 			}

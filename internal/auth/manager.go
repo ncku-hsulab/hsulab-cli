@@ -97,13 +97,6 @@ func (m *Manager) SetIdentity(identity Identity) error {
 	})
 }
 
-type noRefreshKey struct{}
-
-// WithoutRefresh restricts token use to the existing cache, so read-only probes never rotate credentials.
-func WithoutRefresh(ctx context.Context) context.Context {
-	return context.WithValue(ctx, noRefreshKey{}, true)
-}
-
 // Token returns a valid access token for resource. rejected names a token the server just
 // refused (pass "" normally); it is never handed out again.
 func (m *Manager) Token(ctx context.Context, resource, rejected string) (string, error) {
@@ -120,9 +113,6 @@ func (m *Manager) Token(ctx context.Context, resource, rejected string) (string,
 	}
 	if token, ok := usable(creds); ok {
 		return token, nil
-	}
-	if ctx.Value(noRefreshKey{}) != nil {
-		return "", ErrNoCredentials
 	}
 	var token string
 	err = m.withLock(func() error {
