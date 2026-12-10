@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -106,7 +107,8 @@ func TestDefaultsAndMode(t *testing.T) {
 	if w.opts.MaxBytes != DefaultMaxBytes || w.opts.Keep != DefaultKeep {
 		t.Fatalf("defaults = %+v", w.opts)
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 && os.Getuid() != 0 {
+	// Windows has no Unix permission bits (access is by ACL), so the mode is checked elsewhere only.
+	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 && os.Getuid() != 0 {
 		t.Fatalf("mode = %v, want 0600", info.Mode().Perm())
 	}
 }
