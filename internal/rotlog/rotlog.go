@@ -61,9 +61,11 @@ func Open(path string, opts Options) (*Writer, error) {
 	case info.Mode()&fs.ModeSymlink != 0:
 		return nil, fmt.Errorf("refusing to write log %s: it is a symbolic link", path)
 	case info.Size() > opts.MaxBytes:
+		// rotate opens the fresh active file itself.
 		if err := w.rotate(); err != nil {
 			return nil, err
 		}
+		return w, nil
 	}
 	if err := w.openActive(); err != nil {
 		return nil, err
