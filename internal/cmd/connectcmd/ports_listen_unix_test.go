@@ -62,9 +62,9 @@ func useDaemon(t *testing.T, d localapi.Backend) {
 // The agent asks hsulabd for the owner port and accepts on the socket hsulabd passes back: the port is bound by the
 // daemon, and the agent never binds it itself.
 func TestOwnerPortListenerIsOpenedByHsulabd(t *testing.T) {
-	var got localapi.ConnectPortRequest
+	asked := make(chan localapi.ConnectPortRequest, 1)
 	useDaemon(t, ownerPortDaemon{listen: func(ctx context.Context, req localapi.ConnectPortRequest) (net.Listener, error) {
-		got = req
+		asked <- req
 		var lc net.ListenConfig
 		return lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	}})
@@ -75,7 +75,7 @@ func TestOwnerPortListenerIsOpenedByHsulabd(t *testing.T) {
 		t.Fatalf("openPortListener: %v", err)
 	}
 	defer func() { _ = ln.Close() }()
-	if got.MachineID != "m1" || got.Port != 22 {
+	if got := <-asked; got.MachineID != "m1" || got.Port != 22 {
 		t.Fatalf("hsulabd was asked for %+v", got)
 	}
 	if ln.Addr().(*net.TCPAddr).Port == 0 {

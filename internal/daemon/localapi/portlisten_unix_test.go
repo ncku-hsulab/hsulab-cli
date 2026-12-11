@@ -18,11 +18,11 @@ import (
 type portListenBackend struct {
 	fakeBackend
 	listen func(ctx context.Context, req ConnectPortRequest) (net.Listener, error)
-	got    ConnectPortRequest
+	asked  chan ConnectPortRequest
 }
 
 func (p *portListenBackend) ConnectPortListener(ctx context.Context, req ConnectPortRequest) (net.Listener, error) {
-	p.got = req
+	p.asked <- req
 	return p.listen(ctx, req)
 }
 
@@ -48,7 +48,7 @@ func startPortServer(t *testing.T, b Backend) string {
 // The listening socket travels over SCM_RIGHTS: the peer gets a working listener on the port the daemon bound, and the
 // daemon keeps no descriptor of its own once the answer is sent (here its listener is closed by the handler).
 func TestPortListenerPassesTheSocket(t *testing.T) {
-	b := &portListenBackend{listen: func(ctx context.Context, req ConnectPortRequest) (net.Listener, error) {
+	b := &portListenBackend{asked: make(chan ConnectPortRequest, 1), listen: func(ctx context.Context, req ConnectPortRequest) (net.Listener, error) {
 		var lc net.ListenConfig
 		return lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	}}
@@ -60,8 +60,8 @@ func TestPortListenerPassesTheSocket(t *testing.T) {
 		t.Fatalf("PostListener: %v", err)
 	}
 	defer func() { _ = ln.Close() }()
-	if b.got.MachineID != "m1" || b.got.Port != 18765 {
-		t.Fatalf("backend got %+v", b.got)
+	if got := <-b.asked; got.MachineID != "m1" || got.Port != 18765 {
+		t.Fatalf("backend got %+v", got)
 	}
 	addr := ln.Addr().String()
 	go func() {
@@ -85,7 +85,7 @@ func TestPortListenerPassesTheSocket(t *testing.T) {
 
 // A refusal comes back as a Problem with the daemon's code, and no descriptor is left behind.
 func TestPortListenerRefusalKeepsTheCode(t *testing.T) {
-	b := &portListenBackend{listen: func(context.Context, ConnectPortRequest) (net.Listener, error) {
+	b := &portListenBackend{asked: make(chan ConnectPortRequest, 1), listen: func(context.Context, ConnectPortRequest) (net.Listener, error) {
 		return nil, &Problem{Code: "forbidden", Message: "not the owner"}
 	}}
 	path := startPortServer(t, b)
