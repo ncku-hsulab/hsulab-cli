@@ -43,12 +43,13 @@ type peerListener struct {
 // peerConn remembers the peer uid for the lifetime of the connection.
 type peerConn struct {
 	net.Conn
-	uid int
+	uid   int
+	owner bool
 }
 
 // peerInfo is the identity verified when the connection was accepted: root is the administrator.
 func (c *peerConn) peerInfo() Peer {
-	return Peer{UID: c.uid, Administrator: c.uid == 0}
+	return Peer{UID: c.uid, Administrator: c.uid == 0, Owner: c.owner}
 }
 
 // CloseWrite half-closes the connection so the client reads EOF. Embedding net.Conn hides the
@@ -72,7 +73,7 @@ func (l *peerListener) Accept() (net.Conn, error) {
 			_ = c.Close()
 			continue
 		}
-		return &peerConn{Conn: c, uid: uid}, nil
+		return &peerConn{Conn: c, uid: uid, owner: uid != 0 && uid == l.allow.OwnerUID}, nil
 	}
 }
 

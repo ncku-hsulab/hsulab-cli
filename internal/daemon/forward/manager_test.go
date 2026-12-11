@@ -1056,25 +1056,3 @@ func TestHostileNamesNeverReachHostsFile(t *testing.T) {
 		t.Fatal("ConnectSetAccess accepted a hostile machine name")
 	}
 }
-
-// The address endpoint answers only for machines the access view lists, and gives the machine's current name.
-func TestConnectMachineAddressOnlyForAccessView(t *testing.T) {
-	fn, nw := newFakeNet(), newFakeNetwork()
-	m, _ := newClient(t, Self{}, fn, nw, time.Now)
-	ctx := context.Background()
-	_, err := m.ConnectMachineAddress(ctx, localapi.ConnectMachineRef{MachineID: "m1"})
-	var p *localapi.Problem
-	if !errors.As(err, &p) || p.Code != "machine_not_found" {
-		t.Fatalf("machine outside the access view: %v", err)
-	}
-	if err := m.SetAccess(ctx, []Machine{{ID: "m1", Name: "gpu1"}}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := m.ConnectMachineAddress(ctx, localapi.ConnectMachineRef{MachineID: "m1", Machine: "old-name"})
-	if err != nil || got.Machine != "gpu1" || got.Address != "127.77.0.2" || got.Host != "gpu1.hsulab.internal" {
-		t.Fatalf("address = %+v, %v", got, err)
-	}
-	if _, err := m.ConnectMachineAddress(ctx, localapi.ConnectMachineRef{}); err == nil {
-		t.Fatal("a request without a machine ID was accepted")
-	}
-}

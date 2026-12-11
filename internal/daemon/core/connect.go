@@ -58,6 +58,14 @@ func (a *API) ConnectMachineAddress(ctx context.Context, req localapi.ConnectMac
 	return a.Connect.ConnectMachineAddress(ctx, req)
 }
 
+// ConnectReleaseAddress implements localapi.ConnectBackend.
+func (a *API) ConnectReleaseAddress(ctx context.Context, req localapi.ConnectMachineRef) error {
+	if a.Connect == nil {
+		return errConnectUnavailable
+	}
+	return a.Connect.ConnectReleaseAddress(ctx, req)
+}
+
 // ConnectSSH implements localapi.ConnectBackend. Hook: SSH tunnels are opened by the forward manager.
 func (a *API) ConnectSSH(ctx context.Context, machine, account string) (io.ReadWriteCloser, error) {
 	if a.Connect == nil {

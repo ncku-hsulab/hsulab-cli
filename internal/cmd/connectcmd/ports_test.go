@@ -166,11 +166,18 @@ func TestPortAddIsIdempotentAndRemoveStopsTheAgent(t *testing.T) {
 	if err := env.Run(NewCmd, "port", "rm", "gpu1", "5432"); err != nil {
 		t.Fatalf("rm: %v", err)
 	}
+	// gpu1 still has a port, so its requested name stays.
+	if len(d.releases) != 0 {
+		t.Fatalf("released while the machine still has a port: %+v", d.releases)
+	}
 	if _, err := os.Stat(unit); err != nil {
 		t.Fatalf("the agent must keep running while another port is kept: %v", err)
 	}
 	if err := env.Run(NewCmd, "port", "rm", "gpu1", "5433"); err != nil {
 		t.Fatalf("rm last: %v", err)
+	}
+	if len(d.releases) != 1 || d.releases[0].MachineID != gpu1ID {
+		t.Fatalf("last port of gpu1 removed without releasing its name: %+v", d.releases)
 	}
 	if got := portsOnDisk(t); len(got) != 0 {
 		t.Fatalf("ports left: %+v", got)
@@ -418,5 +425,23 @@ func TestPortAgentWaitsWithoutHsulabd(t *testing.T) {
 	a.attempt(context.Background(), key, e)
 	if s := a.states[key]; s.State != "waiting" || s.Reason != "daemon_unavailable" {
 		t.Fatalf("state = %+v", s)
+	}
+}
+
+// When hsulabd cannot release the machine's name, `port rm` fails and keeps the port, so it can be run again.
+func TestPortRmKeepsPortWhenReleaseFails(t *testing.T) {
+	env := testEnv(t, &fakeConnect{})
+	d := &fakeDaemon{address: localapi.ConnectMachineAddress{Machine: "gpu1", Address: "127.77.0.2", Host: "gpu1.hsulab.internal"}, releaseFails: true}
+	d.start(t)
+	fakeAgentHost(t)
+	fakeTunnel(t, true)
+	if err := env.Run(NewCmd, "port", "gpu1", "5432"); err != nil {
+		t.Fatalf("port: %v", err)
+	}
+	if err := env.Run(NewCmd, "port", "rm", "gpu1", "5432"); err == nil {
+		t.Fatal("rm succeeded although the name was not released")
+	}
+	if got := portsOnDisk(t); len(got) != 1 {
+		t.Fatalf("port dropped although the release failed: %+v", got)
 	}
 }

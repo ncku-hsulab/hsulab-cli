@@ -194,6 +194,16 @@ func writeJSONFile(path string, v any) error {
 	return fsutil.Rename(name, path)
 }
 
+// hasMachine reports whether any owner port is kept on machineID.
+func (l portList) hasMachine(machineID string) bool {
+	for _, e := range l.Ports {
+		if e.MachineID == machineID {
+			return true
+		}
+	}
+	return false
+}
+
 // index returns the position of the entry for machine and port, by machine name, or -1.
 func (l portList) index(machine string, port int) int {
 	for i, e := range l.Ports {
@@ -400,7 +410,15 @@ func removePort(ctx context.Context, f *cmdutil.Factory, machine string, port in
 	if i < 0 {
 		return &clierr.Error{Exit: clierr.ExitNotFound, Code: "port_not_open", Message: msg.T("port_not_open", machine, port)}
 	}
+	removed := list.Ports[i]
 	list.Ports = append(list.Ports[:i], list.Ports[i+1:]...)
+	// The daemon is asked first: if it cannot release the machine's name, nothing changes and the command can be run
+	// again. A machine the access view lists keeps its name, and the daemon says so.
+	if !list.hasMachine(removed.MachineID) {
+		if err := releaseMachineAddress(ctx, removed.MachineID); err != nil {
+			return err
+		}
+	}
 	if err := savePorts(list); err != nil {
 		return err
 	}
@@ -469,6 +487,16 @@ func hsulabAddress(ctx context.Context, e portEntry) (localapi.ConnectMachineAdd
 		return out, daemonError(err)
 	}
 	return out, nil
+}
+
+// releaseMachineAddress tells hsulabd the owner has no port left on a machine, so the name it gave the machine outside the
+// access view is dropped. The machine's address stays allocated to it.
+func releaseMachineAddress(ctx context.Context, machineID string) error {
+	body := localapi.ConnectMachineRef{MachineID: machineID}
+	if err := daemon().Post(ctx, "connect/address/release", mustJSON(body), nil); err != nil {
+		return daemonError(err)
+	}
+	return nil
 }
 
 // reasonOf names why an owner port is waiting or refused, as a code the person can look up.

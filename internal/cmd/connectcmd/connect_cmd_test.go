@@ -99,6 +99,9 @@ type fakeDaemon struct {
 	mounts []localapi.ConnectMount
 	// address is the answer to POST /v1/connect/address.
 	address localapi.ConnectMachineAddress
+	// releases records the POST /v1/connect/address/release calls; releaseFails makes them fail.
+	releases     []localapi.ConnectMachineRef
+	releaseFails bool
 }
 
 func (d *fakeDaemon) start(t *testing.T) {
@@ -120,6 +123,19 @@ func (d *fakeDaemon) start(t *testing.T) {
 		out := d.address
 		d.mu.Unlock()
 		writeJSON(w, out)
+	})
+	mux.HandleFunc("POST /v1/connect/address/release", func(w http.ResponseWriter, r *http.Request) {
+		var body localapi.ConnectMachineRef
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		d.mu.Lock()
+		d.releases = append(d.releases, body)
+		fail := d.releaseFails
+		d.mu.Unlock()
+		if fail {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("GET /v1/connect/status", func(w http.ResponseWriter, _ *http.Request) {
 		d.mu.Lock()

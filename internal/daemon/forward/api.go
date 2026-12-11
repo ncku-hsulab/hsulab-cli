@@ -49,20 +49,42 @@ func (m *Manager) ConnectSetService(ctx context.Context, req localapi.ConnectSer
 	return m.SetService(ctx, req.MachineID+"/"+req.Service, req.Enabled)
 }
 
-// ConnectMachineAddress implements localapi.ConnectBackend. Only machines in the access view get an address, so the
-// local API cannot be used to name arbitrary machines.
+// ConnectMachineAddress implements localapi.ConnectBackend. A machine the access view lists gets its address and the
+// view's name. The owner account may also name a machine outside the view (see requestAddress); anyone else gets
+// forbidden for it.
 func (m *Manager) ConnectMachineAddress(ctx context.Context, req localapi.ConnectMachineRef) (localapi.ConnectMachineAddress, error) {
 	if req.MachineID == "" {
 		return localapi.ConnectMachineAddress{}, &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
 	}
-	addr, err := m.MachineAddress(ctx, req.MachineID)
-	if errors.Is(err, ErrNotReachable) {
-		return localapi.ConnectMachineAddress{}, &localapi.Problem{Code: "machine_not_found", Message: "no reachable machine with this id; refresh with hsulab connect sync"}
-	}
+	p, _ := localapi.PeerFrom(ctx)
+	addr, err := m.requestAddress(ctx, req.MachineID, req.Machine, p.Owner)
 	if err != nil {
-		return localapi.ConnectMachineAddress{}, err
+		return localapi.ConnectMachineAddress{}, connectProblem(err)
 	}
 	return localapi.ConnectMachineAddress{Machine: addr.Machine, Address: addr.Addr.String(), Host: addr.Host}, nil
+}
+
+// ConnectReleaseAddress implements localapi.ConnectBackend: the owner has no port left on a machine outside the view, so
+// its requested name is dropped.
+func (m *Manager) ConnectReleaseAddress(ctx context.Context, req localapi.ConnectMachineRef) error {
+	if req.MachineID == "" {
+		return &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
+	}
+	p, _ := localapi.PeerFrom(ctx)
+	return connectProblem(m.releaseAddress(ctx, req.MachineID, p.Owner))
+}
+
+// connectProblem turns the address errors into the codes the local API answers with.
+func connectProblem(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrForbidden):
+		return &localapi.Problem{Code: "forbidden", Message: "只有機器的擁有者可以為存取清單以外的機器開啟連接埠"}
+	case errors.Is(err, ErrNameTaken):
+		return &localapi.Problem{Code: "machine_name_taken", Message: "這個名稱已被另一台機器使用"}
+	}
+	return err
 }
 
 // ConnectTrust implements localapi.ConnectBackend: the person confirmed a machine's changed Noise key. The waiting

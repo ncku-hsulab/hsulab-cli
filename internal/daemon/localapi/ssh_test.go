@@ -28,7 +28,8 @@ func (b *sshBackend) ConnectSetService(context.Context, ConnectServiceToggle) er
 func (b *sshBackend) ConnectMachineAddress(context.Context, ConnectMachineRef) (ConnectMachineAddress, error) {
 	return ConnectMachineAddress{}, nil
 }
-func (b *sshBackend) ConnectTrust(context.Context, ConnectTrust) error { return nil }
+func (b *sshBackend) ConnectReleaseAddress(context.Context, ConnectMachineRef) error { return nil }
+func (b *sshBackend) ConnectTrust(context.Context, ConnectTrust) error               { return nil }
 
 type refusedErr struct{}
 

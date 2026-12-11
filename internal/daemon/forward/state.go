@@ -55,6 +55,10 @@ type State struct {
 	// TargetKeys pins each machine's Noise key by machine ID, on first use (trust on first use). A later key for the
 	// same machine is refused until the person confirms it (`hsulab connect trust`). Values are base64url.
 	TargetKeys map[string]string `json:"targetKeys,omitempty"`
+	// Requested are the machines an owner named with `hsulab connect port` that the access view does not list (this
+	// computer included), by machine ID. They get an address and a hosts name until the owner releases their last port.
+	// The access view's name wins over a requested one.
+	Requested map[string]string `json:"requested,omitempty"`
 }
 
 // ErrPoolExhausted means every address in the pool is allocated.
@@ -130,6 +134,12 @@ func (s *StateStore) Update(f func(*State)) error {
 
 // MachineAddress returns the stable address of a machine, allocating and saving one on first use.
 func (s *StateStore) MachineAddress(machineID string) (netip.Addr, error) {
+	// An existing allocation is read without writing: every reconcile asks for every machine's address.
+	for _, e := range s.Snapshot().Machines {
+		if e.MachineID == machineID {
+			return netip.MustParseAddr(e.Addr), nil
+		}
+	}
 	var out netip.Addr
 	err := s.Update(func(st *State) {
 		for _, e := range st.Machines {
@@ -175,6 +185,12 @@ func cloneState(st State) State {
 	out := State{Version: st.Version, HostsEOLAdded: st.HostsEOLAdded}
 	out.Machines = append([]Entry(nil), st.Machines...)
 	out.Disabled = append([]string(nil), st.Disabled...)
+	if st.Requested != nil {
+		out.Requested = make(map[string]string, len(st.Requested))
+		for k, v := range st.Requested {
+			out.Requested[k] = v
+		}
+	}
 	if st.TargetKeys != nil {
 		out.TargetKeys = make(map[string]string, len(st.TargetKeys))
 		for k, v := range st.TargetKeys {

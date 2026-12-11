@@ -32,7 +32,7 @@ func listenPipeAt(name, ownerSID string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pipeListener{Listener: ln}, nil
+	return pipeListener{Listener: ln, ownerSID: ownerSID}, nil
 }
 
 func dialer(path string) func(ctx context.Context, network, addr string) (net.Conn, error) {

@@ -168,6 +168,11 @@ type Allowlist struct {
 	// SIDs are Windows security identifiers allowed to connect (owner and Administrators are
 	// enforced by the pipe ACL; this list is checked as a second layer when the peer's token is known).
 	SIDs []string
+	// OwnerUID is the owner account's Unix uid; a connection from it is Peer.Owner. Zero means no owner (root is never
+	// an owner).
+	OwnerUID int
+	// OwnerSID is the owner account's Windows SID; a connection from it is Peer.Owner.
+	OwnerSID string
 }
 
 // Allows reports whether a Unix peer uid may connect.

@@ -16,6 +16,9 @@ type ConnectBackend interface {
 	// ConnectMachineAddress returns the loopback address of a machine the access view lists, and names it in the hosts
 	// file (POST /v1/connect/address). `hsulab connect port` agents listen there.
 	ConnectMachineAddress(ctx context.Context, req ConnectMachineRef) (ConnectMachineAddress, error)
+	// ConnectReleaseAddress drops the name an owner requested for a machine outside the access view
+	// (POST /v1/connect/address/release). The machine's address stays allocated to it.
+	ConnectReleaseAddress(ctx context.Context, req ConnectMachineRef) error
 	// ConnectSSH opens an SSH tunnel to a machine of the access view and returns the spliced
 	// connection (POST /v1/ssh/proxy). The result is a raw byte stream to the machine's sshd.
 	ConnectSSH(ctx context.Context, machine, account string) (io.ReadWriteCloser, error)
@@ -137,6 +140,13 @@ func registerConnect(mux *http.ServeMux, b ConnectBackend) {
 		}
 		out, err := b.ConnectMachineAddress(r.Context(), req)
 		respond(w, out, err)
+	})
+	mux.HandleFunc("POST /v1/connect/address/release", func(w http.ResponseWriter, r *http.Request) {
+		var req ConnectMachineRef
+		if !decodeBody(w, r, &req) {
+			return
+		}
+		respond(w, nil, b.ConnectReleaseAddress(r.Context(), req))
 	})
 }
 

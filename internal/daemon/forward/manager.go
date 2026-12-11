@@ -295,6 +295,9 @@ func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
 			return err
 		}
 	}
+	if err := m.pruneRequested(machines); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	m.access = map[string]Machine{}
 	for _, mc := range machines {
@@ -435,6 +438,19 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		addrs[mc.ID] = addr
 		usedAddrs[addr] = true
 		lines = append(lines, HostLine{Addr: addr.String(), Name: mc.Name + "." + Suffix})
+	}
+	// Machines an owner named that the view does not list keep an address and a name as well; the view's name wins.
+	for _, id := range sortedRequested(ss.Requested) {
+		if _, inView := m.access[id]; inView {
+			continue
+		}
+		addr, err := m.state.MachineAddress(id)
+		if err != nil {
+			firstErr = errors.Join(firstErr, err)
+			continue
+		}
+		usedAddrs[addr] = true
+		lines = append(lines, HostLine{Addr: addr.String(), Name: ss.Requested[id] + "." + Suffix})
 	}
 
 	// Mounts: the enabled services. This daemon opens streams with its machine key. Targets give it grants and the
