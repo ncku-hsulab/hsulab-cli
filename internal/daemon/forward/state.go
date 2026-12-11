@@ -1,10 +1,10 @@
 // Package forward is the client side and the target side of HsuLab Connect local forwards
-// (design section 4.5, protocol section 8.7).
+// (design section 4.5, protocol section 8.7, the M-1 step of the mesh spec section 13a).
 //
-// Client side: every mounted (machine, service) gets a stable loopback address from 127.77.0.0/16,
-// recorded in forwards.json. A listener on <address>:<remote port> carries each connection over a
-// FORWARD stream to the machine, Noise IK encrypted. The hosts file gets one managed block that
-// names the address, so `<service>.<machine>.hsulab.internal` resolves locally.
+// Client side: every machine the person can reach gets one stable loopback address from 127.77.0.0/16,
+// recorded in forwards.json and named <machine>.hsulab.internal in the hosts file. The declared services
+// the person mounts listen on <machine address>:<service port>, and each connection is carried over a
+// FORWARD stream to the machine, Noise IK encrypted.
 //
 // Target side: FORWARD streams from the relay are answered by the Noise responder, checked
 // against the verified policy (policystore.Authorize), and spliced to 127.0.0.1:<port>.
@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -30,31 +31,24 @@ var Pool = netip.MustParsePrefix("127.77.0.0/16")
 // firstIndex is the first allocated host index; 127.77.0.0 and 127.77.0.1 are not handed out.
 const firstIndex = 2
 
-// AnyPortService is the service key used for the owner's any-port access to a machine.
-const AnyPortService = "*"
+// stateVersion is the forwards.json format version. Version 2 allocates one address per machine.
+const stateVersion = 2
 
-// stateVersion is the forwards.json format version.
-const stateVersion = 1
-
-// Entry is one persisted allocation.
+// Entry is one persisted machine address.
 type Entry struct {
-	// Key is "<machineId>/<service>", or "<machineId>/*" for the owner's any-port access.
-	Key  string `json:"key"`
-	Addr string `json:"addr"`
+	MachineID string `json:"machineId"`
+	Addr      string `json:"addr"`
 }
 
 // State is the content of forwards.json.
 type State struct {
 	Version int `json:"version"`
-	// Entries are the stable address allocations. They are never reused for another key while the
-	// file exists, so a service keeps its address across reboots and renames.
-	Entries []Entry `json:"entries"`
-	// Disabled lists the keys the person switched off (`hsulab connect service unmount`).
+	// Machines are the stable address allocations, one per machine. They are never reused for another machine while
+	// the file exists, so a machine keeps its address across reboots and renames.
+	Machines []Entry `json:"machines"`
+	// Disabled lists the service mounts the person switched off, as "<machineId>/<service>"
+	// (`hsulab connect service unmount`).
 	Disabled []string `json:"disabled,omitempty"`
-	// LocalPorts overrides the local listening port of a mount (`hsulab connect service mount <svc> --port <p>`).
-	// The service's own port stays the target; only the port on 127.77.x.y changes. Used when a local
-	// wildcard listener already holds the service port (PROTOCOL.md 12.1a, known limitation).
-	LocalPorts map[string]int `json:"localPorts,omitempty"`
 	// HostsEOLAdded records that the managed hosts block was appended after a line that had no
 	// line ending, so removing the block can restore the file byte for byte.
 	HostsEOLAdded bool `json:"hostsEolAdded,omitempty"`
@@ -84,13 +78,34 @@ func OpenState(path string) (*StateStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(data, &s.st); err != nil {
+	var st State
+	if err := json.Unmarshal(data, &st); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
-	if s.st.Version != stateVersion {
-		return nil, fmt.Errorf("%s has unsupported version %d", path, s.st.Version)
+	switch st.Version {
+	case stateVersion:
+	case 1:
+		// Version 1 allocated one address per service and kept local port overrides. Those addresses are not
+		// reused: machines get new ones. The trust pins and the hosts bookkeeping carry over, so a machine's
+		// key stays pinned, and the service switches carry over too.
+		st = carryOver(st)
+	default:
+		return nil, fmt.Errorf("%s has unsupported version %d", path, st.Version)
 	}
+	s.st = st
 	return s, nil
+}
+
+// carryOver keeps what a version 1 file means in version 2: trust pins, hosts bookkeeping and the service switches.
+// Version 1 any-port switches ("<machineId>/*") no longer exist and are dropped.
+func carryOver(old State) State {
+	next := State{Version: stateVersion, HostsEOLAdded: old.HostsEOLAdded, TargetKeys: old.TargetKeys}
+	for _, key := range old.Disabled {
+		if !strings.HasSuffix(key, "/*") {
+			next.Disabled = append(next.Disabled, key)
+		}
+	}
+	return next
 }
 
 // Snapshot returns a copy of the state.
@@ -113,18 +128,18 @@ func (s *StateStore) Update(f func(*State)) error {
 	return nil
 }
 
-// Address returns the stable address for key, allocating and saving one when needed.
-func (s *StateStore) Address(key string) (netip.Addr, error) {
+// MachineAddress returns the stable address of a machine, allocating and saving one on first use.
+func (s *StateStore) MachineAddress(machineID string) (netip.Addr, error) {
 	var out netip.Addr
 	err := s.Update(func(st *State) {
-		for _, e := range st.Entries {
-			if e.Key == key {
+		for _, e := range st.Machines {
+			if e.MachineID == machineID {
 				out = netip.MustParseAddr(e.Addr)
 				return
 			}
 		}
 		used := map[string]bool{}
-		for _, e := range st.Entries {
+		for _, e := range st.Machines {
 			used[e.Addr] = true
 		}
 		out = netip.Addr{}
@@ -136,8 +151,8 @@ func (s *StateStore) Address(key string) (netip.Addr, error) {
 			}
 		}
 		if out.IsValid() {
-			st.Entries = append(st.Entries, Entry{Key: key, Addr: out.String()})
-			sort.Slice(st.Entries, func(i, j int) bool { return st.Entries[i].Key < st.Entries[j].Key })
+			st.Machines = append(st.Machines, Entry{MachineID: machineID, Addr: out.String()})
+			sort.Slice(st.Machines, func(i, j int) bool { return st.Machines[i].MachineID < st.Machines[j].MachineID })
 		}
 	})
 	if err != nil {
@@ -158,14 +173,8 @@ func indexAddr(i int) netip.Addr {
 
 func cloneState(st State) State {
 	out := State{Version: st.Version, HostsEOLAdded: st.HostsEOLAdded}
-	out.Entries = append([]Entry(nil), st.Entries...)
+	out.Machines = append([]Entry(nil), st.Machines...)
 	out.Disabled = append([]string(nil), st.Disabled...)
-	if st.LocalPorts != nil {
-		out.LocalPorts = make(map[string]int, len(st.LocalPorts))
-		for k, v := range st.LocalPorts {
-			out.LocalPorts[k] = v
-		}
-	}
 	if st.TargetKeys != nil {
 		out.TargetKeys = make(map[string]string, len(st.TargetKeys))
 		for k, v := range st.TargetKeys {

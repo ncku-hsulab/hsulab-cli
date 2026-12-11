@@ -24,9 +24,11 @@ func (b *sshBackend) ConnectSetAccess(context.Context, ConnectAccess) error { re
 func (b *sshBackend) ConnectSetService(context.Context, ConnectServiceToggle) error {
 	return nil
 }
-func (b *sshBackend) ConnectOpenPort(context.Context, ConnectPort) error  { return nil }
-func (b *sshBackend) ConnectTrust(context.Context, ConnectTrust) error    { return nil }
-func (b *sshBackend) ConnectClosePort(context.Context, ConnectPort) error { return nil }
+
+func (b *sshBackend) ConnectMachineAddress(context.Context, ConnectMachineRef) (ConnectMachineAddress, error) {
+	return ConnectMachineAddress{}, nil
+}
+func (b *sshBackend) ConnectTrust(context.Context, ConnectTrust) error { return nil }
 
 type refusedErr struct{}
 

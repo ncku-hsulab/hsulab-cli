@@ -50,20 +50,12 @@ func (a *API) ConnectSync(context.Context) error {
 	return a.Daemon.RequestAccessView()
 }
 
-// ConnectOpenPort implements localapi.ConnectBackend.
-func (a *API) ConnectOpenPort(ctx context.Context, req localapi.ConnectPort) error {
+// ConnectMachineAddress implements localapi.ConnectBackend.
+func (a *API) ConnectMachineAddress(ctx context.Context, req localapi.ConnectMachineRef) (localapi.ConnectMachineAddress, error) {
 	if a.Connect == nil {
-		return errConnectUnavailable
+		return localapi.ConnectMachineAddress{}, errConnectUnavailable
 	}
-	return a.Connect.ConnectOpenPort(ctx, req)
-}
-
-// ConnectClosePort implements localapi.ConnectBackend.
-func (a *API) ConnectClosePort(ctx context.Context, req localapi.ConnectPort) error {
-	if a.Connect == nil {
-		return errConnectUnavailable
-	}
-	return a.Connect.ConnectClosePort(ctx, req)
+	return a.Connect.ConnectMachineAddress(ctx, req)
 }
 
 // ConnectSSH implements localapi.ConnectBackend. Hook: SSH tunnels are opened by the forward manager.

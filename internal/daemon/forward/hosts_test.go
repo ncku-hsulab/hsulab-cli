@@ -14,8 +14,8 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 // goldenLines is the block used by every golden case.
 var goldenLines = []HostLine{
 	{Addr: "127.77.0.3", Name: "ssh.gpu1.hsulab.internal"},
-	{Addr: "127.77.0.2", Name: "jupyter.gpu1.hsulab.internal"},
-	{Addr: "127.77.0.4", Name: "jupyter.gpu2.hsulab.internal"},
+	{Addr: "127.77.0.2", Name: "gpu1.hsulab.internal"},
+	{Addr: "127.77.0.4", Name: "gpu2.hsulab.internal"},
 }
 
 // The golden cases: each input is edited in turn and the result compared with the golden file.
@@ -107,7 +107,7 @@ func TestHostsStableOrder(t *testing.T) {
 
 // A BEGIN line without END leaves the file alone: guessing the block end could remove user lines.
 func TestHostsUnterminatedBlockUntouched(t *testing.T) {
-	in := []byte("127.0.0.1 localhost\n" + BeginMarker + "\n127.77.0.2 jupyter.gpu1.hsulab.internal\n")
+	in := []byte("127.0.0.1 localhost\n" + BeginMarker + "\n127.77.0.2 gpu1.hsulab.internal\n")
 	out, _, err := EditHosts(in, nil, false, "\n")
 	if err == nil {
 		t.Fatal("expected ErrBlockUnterminated")
@@ -180,7 +180,7 @@ func TestHostsCrashRecovery(t *testing.T) {
 		t.Fatalf("rebuild: changed=%v err=%v", changed, err)
 	}
 	got, _ := os.ReadFile(path)
-	if bytes.Contains(got, []byte("old.gone")) || !bytes.Contains(got, []byte("jupyter.gpu1.hsulab.internal")) {
+	if bytes.Contains(got, []byte("old.gone")) || !bytes.Contains(got, []byte("gpu1.hsulab.internal")) {
 		t.Fatalf("block not rebuilt from state:\n%s", got)
 	}
 	if strings.Count(string(got), BeginMarker) != 1 {
@@ -229,8 +229,8 @@ func TestHostsRefusesInjectedNames(t *testing.T) {
 		t.Fatal("hosts address with a newline accepted")
 	}
 	// Valid names still render.
-	out, _, err := EditHosts(base, []HostLine{{Addr: "127.77.0.2", Name: "jupyter.gpu1." + Suffix}}, false, "\n")
-	if err != nil || !bytes.Contains(out, []byte("127.77.0.2 jupyter.gpu1."+Suffix)) {
+	out, _, err := EditHosts(base, []HostLine{{Addr: "127.77.0.2", Name: "gpu1." + Suffix}}, false, "\n")
+	if err != nil || !bytes.Contains(out, []byte("127.77.0.2 gpu1."+Suffix)) {
 		t.Fatalf("valid name not rendered: %q %v", out, err)
 	}
 }

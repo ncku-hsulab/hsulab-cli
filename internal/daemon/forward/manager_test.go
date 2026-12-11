@@ -245,8 +245,6 @@ func hostsText(t *testing.T, path string) string {
 
 // ---- tests -----------------------------------------------------------------
 
-// Two services on port 8888 on different machines coexist, each on its own loopback address. A
-// disabled service disappears from the hosts block and its alias goes away.
 func TestTwoServicesOnSamePortCoexist(t *testing.T) {
 	fn, nw := newFakeNet(), newFakeNetwork()
 	m, hosts := newClient(t, Self{}, fn, nw, time.Now)
@@ -264,7 +262,7 @@ func TestTwoServicesOnSamePortCoexist(t *testing.T) {
 		t.Fatalf("listeners missing: %v", nw.listeners)
 	}
 	text := hostsText(t, hosts)
-	for _, want := range []string{"127.77.0.2 jupyter.gpu1.hsulab.internal", "127.77.0.3 jupyter.gpu2.hsulab.internal"} {
+	for _, want := range []string{"127.77.0.2 gpu1.hsulab.internal", "127.77.0.3 gpu2.hsulab.internal"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("hosts block lacks %q:\n%s", want, text)
 		}
@@ -272,29 +270,29 @@ func TestTwoServicesOnSamePortCoexist(t *testing.T) {
 	if err := m.SetService(ctx, "m2/jupyter", false); err != nil {
 		t.Fatal(err)
 	}
-	if nw.live(a2) || fn.hasAlias("127.77.0.3") {
-		t.Fatal("disabled service still listening or aliased")
+	if nw.live(a2) {
+		t.Fatal("disabled service still listening")
 	}
 	if !nw.live(a1) {
 		t.Fatal("the other service was disturbed")
 	}
-	if strings.Contains(hostsText(t, hosts), "gpu2") {
-		t.Fatal("disabled service still in the hosts block")
+	// The machine itself stays reachable: its name and address stay; only the service's listener goes.
+	if !strings.Contains(hostsText(t, hosts), "127.77.0.3 gpu2.hsulab.internal") || !fn.hasAlias("127.77.0.3") {
+		t.Fatal("reachable machine lost its name or address when one service was unmounted")
 	}
 }
 
-// Stable allocation: the same key gets the same address after a restart of the manager.
 func TestAllocatorStableAcrossRestart(t *testing.T) {
 	dir := t.TempDir()
 	st, err := OpenState(filepath.Join(dir, "forwards.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := st.Address("m1/jupyter")
+	a, err := st.MachineAddress("m1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := st.Address("m1/ssh")
+	b, err := st.MachineAddress("m2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +303,7 @@ func TestAllocatorStableAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := again.Address("m1/jupyter")
+	got, err := again.MachineAddress("m1")
 	if err != nil || got != a {
 		t.Fatalf("after restart got %s, %v; want %s", got, err, a)
 	}
@@ -314,7 +312,6 @@ func TestAllocatorStableAcrossRestart(t *testing.T) {
 	}
 }
 
-// A rename changes the hosts block; the listener stays on the same address.
 func TestRenameUpdatesHostsNotListeners(t *testing.T) {
 	fn, nw := newFakeNet(), newFakeNetwork()
 	m, hosts := newClient(t, Self{}, fn, nw, time.Now)
@@ -326,7 +323,7 @@ func TestRenameUpdatesHostsNotListeners(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := hostsText(t, hosts)
-	if strings.Contains(text, "gpu1") || !strings.Contains(text, "127.77.0.2 jupyter.gpu9.hsulab.internal") {
+	if strings.Contains(text, "gpu1") || !strings.Contains(text, "127.77.0.2 gpu9.hsulab.internal") {
 		t.Fatalf("hosts block after rename:\n%s", text)
 	}
 	if !nw.live("127.77.0.2:8888") {
@@ -372,33 +369,39 @@ func TestRecoverRebuildsFromState(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := hostsText(t, hosts)
-	if strings.Contains(text, "old.gone") || !strings.Contains(text, "jupyter.gpu1.hsulab.internal") {
+	if strings.Contains(text, "old.gone") || !strings.Contains(text, "gpu1.hsulab.internal") {
 		t.Fatalf("block not rebuilt:\n%s", text)
 	}
 }
 
-// The owner's temporary any-port mount gets its own address and expires on its own.
-func TestTemporaryPortExpires(t *testing.T) {
+// A machine's address is its own: allocated once, named in the hosts file, and given only to machines the access view
+// lists. It exists with or without a mounted service.
+func TestMachineAddressOnlyForReachableMachines(t *testing.T) {
 	fn, nw := newFakeNet(), newFakeNetwork()
-	clock := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
-	m, hosts := newClient(t, Self{}, fn, nw, func() time.Time { return clock })
+	m, hosts := newClient(t, Self{}, fn, nw, time.Now)
 	ctx := context.Background()
-	if err := m.OpenPort(ctx, "m1", "gpu1", 5432, 1); err != nil {
+	if _, err := m.MachineAddress(ctx, "m1"); !errors.Is(err, ErrNotReachable) {
+		t.Fatalf("a machine outside the access view got an address: %v", err)
+	}
+	if err := m.SetAccess(ctx, []Machine{{ID: "m1", Name: "gpu1"}}); err != nil {
 		t.Fatal(err)
 	}
-	if !nw.live("127.77.0.2:5432") {
-		t.Fatal("any-port listener not open")
+	got, err := m.MachineAddress(ctx, "m1")
+	if err != nil || got.Addr.String() != "127.77.0.2" || got.Host != "gpu1.hsulab.internal" || got.Machine != "gpu1" {
+		t.Fatalf("address = %+v, %v", got, err)
 	}
-	if !strings.Contains(hostsText(t, hosts), "127.77.0.2 gpu1.hsulab.internal") {
-		t.Fatal("any-port name missing")
+	if !fn.hasAlias("127.77.0.2") || !strings.Contains(hostsText(t, hosts), "127.77.0.2 gpu1.hsulab.internal") {
+		t.Fatal("alias or hosts name missing for a reachable machine without services")
 	}
-	clock = clock.Add(2 * time.Minute)
-	m.pruneExpired(ctx)
-	if nw.live("127.77.0.2:5432") || strings.Contains(hostsText(t, hosts), "gpu1.hsulab.internal") {
-		t.Fatal("expired any-port mount still active")
+	again, err := m.MachineAddress(ctx, "m1")
+	if err != nil || again.Addr != got.Addr {
+		t.Fatalf("address changed on the second request: %+v, %v", again, err)
 	}
-	if err := m.OpenPort(ctx, "m1", "gpu1", 0, 0); err == nil {
-		t.Fatal("port 0 accepted")
+	if err := m.SetAccess(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if fn.hasAlias("127.77.0.2") || strings.Contains(hostsText(t, hosts), "gpu1") {
+		t.Fatal("address or name left after the machine left the access view")
 	}
 }
 
@@ -652,7 +655,7 @@ func TestAccessViewDrivesMounts(t *testing.T) {
 	if _, err := io.ReadFull(conn, got); err != nil || string(got) != "view" {
 		t.Fatalf("mount from access view did not forward: %q %v", got, err)
 	}
-	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Name != "jupyter.gpu1."+Suffix {
+	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Host != "gpu1."+Suffix {
 		t.Fatalf("status after view = %+v", st.Mounts)
 	}
 
@@ -660,14 +663,14 @@ func TestAccessViewDrivesMounts(t *testing.T) {
 	if err := clientMgr.ApplyAccessView(ctx, mountView(2, "gpu2", w, w.target.Public, w.genesis)); err != nil {
 		t.Fatal(err)
 	}
-	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Name != "jupyter.gpu2."+Suffix || !st.Mounts[0].Listening {
+	if st := clientMgr.Status(); len(st.Mounts) != 1 || st.Mounts[0].Host != "gpu2."+Suffix || !st.Mounts[0].Listening {
 		t.Fatalf("status after rename = %+v", st.Mounts)
 	}
 	// A stale view does not roll the name back.
 	if err := clientMgr.ApplyAccessView(ctx, mountView(1, "gpu1", w, w.target.Public, w.genesis)); err != nil {
 		t.Fatal(err)
 	}
-	if st := clientMgr.Status(); st.Mounts[0].Name != "jupyter.gpu2."+Suffix {
+	if st := clientMgr.Status(); st.Mounts[0].Host != "gpu2."+Suffix {
 		t.Fatalf("stale view applied: %+v", st.Mounts)
 	}
 	// A key the genesis does not name is refused: nothing mounts for that entry.
@@ -781,9 +784,6 @@ func TestMachineKeyRefusedAnyPort(t *testing.T) {
 	clientMgr, _, _ := forwardWorld(t, ctx, w, &dialed)
 	self := machineSelf(t, w)
 	clientMgr.cfg.Self = self
-	if err := clientMgr.OpenPort(ctx, fxMachineID, "gpu1", 9000, 10); !errors.Is(err, ErrMachineKeyNotOwner) {
-		t.Fatalf("any-port with a machine key: %v", err)
-	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -1049,13 +1049,32 @@ func TestHostileNamesNeverReachHostsFile(t *testing.T) {
 	if err := m.Rename(ctx, fxMachineID, "gpu#1"); err == nil {
 		t.Fatal("Rename accepted a name with #")
 	}
-	if err := m.OpenPort(ctx, fxMachineID, evil, 8080, 5); err == nil {
-		t.Fatal("OpenPort accepted a hostile machine name")
-	}
 	if after := hostsText(t, hosts); after != before {
 		t.Fatalf("hosts file changed:\n%q\n%q", before, after)
 	}
 	if err := m.ConnectSetAccess(ctx, localapi.ConnectAccess{Machines: []localapi.ConnectMachine{{ID: "x", Name: evil}}}); err == nil {
 		t.Fatal("ConnectSetAccess accepted a hostile machine name")
+	}
+}
+
+// The address endpoint answers only for machines the access view lists, and gives the machine's current name.
+func TestConnectMachineAddressOnlyForAccessView(t *testing.T) {
+	fn, nw := newFakeNet(), newFakeNetwork()
+	m, _ := newClient(t, Self{}, fn, nw, time.Now)
+	ctx := context.Background()
+	_, err := m.ConnectMachineAddress(ctx, localapi.ConnectMachineRef{MachineID: "m1"})
+	var p *localapi.Problem
+	if !errors.As(err, &p) || p.Code != "machine_not_found" {
+		t.Fatalf("machine outside the access view: %v", err)
+	}
+	if err := m.SetAccess(ctx, []Machine{{ID: "m1", Name: "gpu1"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := m.ConnectMachineAddress(ctx, localapi.ConnectMachineRef{MachineID: "m1", Machine: "old-name"})
+	if err != nil || got.Machine != "gpu1" || got.Address != "127.77.0.2" || got.Host != "gpu1.hsulab.internal" {
+		t.Fatalf("address = %+v, %v", got, err)
+	}
+	if _, err := m.ConnectMachineAddress(ctx, localapi.ConnectMachineRef{}); err == nil {
+		t.Fatal("a request without a machine ID was accepted")
 	}
 }

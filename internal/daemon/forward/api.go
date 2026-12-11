@@ -38,49 +38,31 @@ func (m *Manager) ConnectSetAccess(_ context.Context, req localapi.ConnectAccess
 	return nil
 }
 
-// ConnectSetService implements localapi.ConnectBackend.
+// ConnectSetService implements localapi.ConnectBackend: it switches one declared service's mount on or off.
 func (m *Manager) ConnectSetService(ctx context.Context, req localapi.ConnectServiceToggle) error {
 	if req.MachineID == "" {
 		return &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
 	}
-	if req.Service != "" && !names.ValidLabel(req.Service) {
+	if !names.ValidLabel(req.Service) {
 		return &localapi.Problem{Code: "bad_request", Message: errBadName("service", req.Service).Error()}
 	}
-	key := req.MachineID + "/" + req.Service
-	if req.Service == "" {
-		key = req.MachineID + "/" + AnyPortService
-	}
-	if req.LocalPort != 0 {
-		if req.LocalPort < 1 || req.LocalPort > 65535 {
-			return &localapi.Problem{Code: "bad_request", Message: "the local port must be between 1 and 65535"}
-		}
-		if err := m.SetLocalPort(key, req.LocalPort); err != nil {
-			return err
-		}
-	}
-	return m.SetService(ctx, key, req.Enabled)
+	return m.SetService(ctx, req.MachineID+"/"+req.Service, req.Enabled)
 }
 
-// ConnectOpenPort implements localapi.ConnectBackend.
-func (m *Manager) ConnectOpenPort(ctx context.Context, req localapi.ConnectPort) error {
-	if req.MachineID == "" || req.Machine == "" {
-		return &localapi.Problem{Code: "bad_request", Message: "machineId and machine are required"}
+// ConnectMachineAddress implements localapi.ConnectBackend. Only machines in the access view get an address, so the
+// local API cannot be used to name arbitrary machines.
+func (m *Manager) ConnectMachineAddress(ctx context.Context, req localapi.ConnectMachineRef) (localapi.ConnectMachineAddress, error) {
+	if req.MachineID == "" {
+		return localapi.ConnectMachineAddress{}, &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
 	}
-	if !names.ValidLabel(req.Machine) {
-		return &localapi.Problem{Code: "bad_request", Message: errBadName("machine", req.Machine).Error()}
+	addr, err := m.MachineAddress(ctx, req.MachineID)
+	if errors.Is(err, ErrNotReachable) {
+		return localapi.ConnectMachineAddress{}, &localapi.Problem{Code: "machine_not_found", Message: "no reachable machine with this id; refresh with hsulab connect sync"}
 	}
-	if err := m.OpenPort(ctx, req.MachineID, req.Machine, req.Port, req.Minutes); err != nil {
-		if errors.Is(err, ErrMachineKeyNotOwner) {
-			return &localapi.Problem{Code: "machine_key_not_owner", Message: err.Error()}
-		}
-		return &localapi.Problem{Code: "bad_request", Message: err.Error()}
+	if err != nil {
+		return localapi.ConnectMachineAddress{}, err
 	}
-	return nil
-}
-
-// ConnectClosePort implements localapi.ConnectBackend.
-func (m *Manager) ConnectClosePort(ctx context.Context, req localapi.ConnectPort) error {
-	return m.ClosePort(ctx, req.MachineID, req.Port)
+	return localapi.ConnectMachineAddress{Machine: addr.Machine, Address: addr.Addr.String(), Host: addr.Host}, nil
 }
 
 // ConnectTrust implements localapi.ConnectBackend: the person confirmed a machine's changed Noise key. The waiting

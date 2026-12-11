@@ -32,12 +32,6 @@ const Suffix = "hsulab.internal"
 // setupTimeout bounds opening a forward: the stream, the header and the Noise handshake.
 const setupTimeout = 30 * time.Second
 
-// DefaultPortMinutes is how long `hsulab connect port` stays open when no duration is given.
-const DefaultPortMinutes = 60
-
-// MaxPortMinutes caps the temporary any-port access.
-const MaxPortMinutes = 24 * 60
-
 // Self is this device's identity when it opens FORWARD streams: the user, the device key ID the
 // relay and the targets know it by, its X25519 Noise key, and the chain proof that ties that key to
 // the user's device chain (device-link envelopes from the chain root to this device, whose last
@@ -152,26 +146,19 @@ type Config struct {
 	SSHTunnels SSHTunnelTable
 }
 
-// mount is one listener and hosts entry that should exist.
+// mount is one declared service the person mounts: it listens on its machine's address, on the service's port.
 type mount struct {
-	key       string // machineID/service, or machineID/* for any-port
+	key       string // machineID/service
 	machineID string
 	machine   string // current name
-	service   string // "" for any-port
-	port      int    // the service's port on the machine (the forward target)
-	localPort int    // the port the mount listens on here; equals port unless overridden
+	service   string
+	port      int // the service's port on the machine: the forward target and the listening port here
 	grantID   string
-	temporary bool
-	expires   time.Time
 	addr      netip.Addr
 }
 
-func (m mount) hostName() string {
-	if m.service == "" {
-		return m.machine + "." + Suffix
-	}
-	return m.service + "." + m.machine + "." + Suffix
-}
+// hostName is the name the machine answers to on this computer.
+func (m mount) hostName() string { return m.machine + "." + Suffix }
 
 // Manager runs the client-side mounts and the target-side responder.
 type Manager struct {
@@ -180,7 +167,7 @@ type Manager struct {
 	hosts HostsFile
 
 	mu        sync.Mutex
-	access    map[string]Machine    // persistent mounts from the last access view
+	access    map[string]Machine    // machines and services from the last access view
 	accessVer uint64                // version of the last applied access view
 	lastView  *controlv1.AccessView // the last view applied, re-applied when a changed key is confirmed
 	// awaitingDirectory is set when the last view had an entry refused only because no fresh directory snapshot
@@ -190,11 +177,11 @@ type Manager struct {
 	pendingKeys map[string][]byte
 	// keyAlerts holds the zh-Hant message for each machine whose key changed, shown by `connect status`.
 	keyAlerts map[string]string
-	ports     []mount             // temporary any-port mounts
 	routes    map[string]routeRef // public routes attached by the relay, by route ID
 	listeners map[string]*listener
-	problems  map[string]string // mount key -> problem
-	used      map[netip.Addr]bool
+	problems  map[string]string     // mount key -> problem
+	addrs     map[string]netip.Addr // machine ID -> its address, from the last reconcile
+	used      map[netip.Addr]bool   // addresses with an alias from the last reconcile
 
 	sessMu sync.Mutex
 	sess   transport.Session
@@ -226,12 +213,11 @@ type listener struct {
 	mount mount
 }
 
-// sameListening reports whether a live listener may keep serving the desired mount. The machine's name is
-// not part of it: a rename changes only the hosts block.
+// sameListening reports whether a live listener may keep serving the desired mount. The machine's name is not part of
+// it: a rename changes only the hosts block.
 func sameListening(live, want mount) bool {
 	return live.key == want.key && live.machineID == want.machineID && live.service == want.service &&
-		live.port == want.port && live.localPort == want.localPort && live.grantID == want.grantID &&
-		live.temporary == want.temporary && live.expires.Equal(want.expires)
+		live.port == want.port && live.grantID == want.grantID
 }
 
 // NewManager loads the persisted state and returns a manager. It does not touch the system:
@@ -333,65 +319,34 @@ func (m *Manager) SetService(ctx context.Context, key string, enabled bool) erro
 	return m.Reconcile(ctx)
 }
 
-// SetLocalPort records the local listening port of a persistent mount (`hsulab connect service mount <svc>
-// --port <p>`); SetService then reconciles. The service's own port stays the forward target. Port 0
-// removes the override.
-func (m *Manager) SetLocalPort(key string, port int) error {
-	return m.state.Update(func(st *State) {
-		if st.LocalPorts == nil {
-			st.LocalPorts = map[string]int{}
-		}
-		if port == 0 {
-			delete(st.LocalPorts, key)
-			return
-		}
-		st.LocalPorts[key] = port
-	})
+// ErrNotReachable means the access view does not list the machine, so it has no address to give.
+var ErrNotReachable = errors.New("forward: machine is not in the access view")
+
+// Address is one machine's loopback address and the name it answers to in the hosts file.
+type Address struct {
+	Machine string
+	Addr    netip.Addr
+	Host    string
 }
 
-// OpenPort adds a temporary any-port mount for the owner (`hsulab connect port <machine> <port>`).
-// It ends after minutes or when ClosePort runs; Run prunes it.
-func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, port, minutes int) error {
-	if !names.ValidLabel(machineName) {
-		return errBadName("machine", machineName)
-	}
-	if port < 1 || port > 65535 {
-		return fmt.Errorf("port %d is out of range", port)
-	}
-	if minutes <= 0 {
-		minutes = DefaultPortMinutes
-	}
-	if minutes > MaxPortMinutes {
-		return fmt.Errorf("duration above %d minutes", MaxPortMinutes)
-	}
-	if m.self().IsMachine() {
-		return ErrMachineKeyNotOwner
-	}
+// MachineAddress returns the loopback address of a machine the access view lists, allocating it and naming it in the
+// hosts file on first use. Owner ports are not served here: the agent of `hsulab connect port` uses the address.
+func (m *Manager) MachineAddress(ctx context.Context, machineID string) (Address, error) {
 	m.mu.Lock()
-	m.ports = append(m.ports, mount{
-		key: machineID + "/" + AnyPortService, machineID: machineID, machine: machineName,
-		port: port, temporary: true, expires: m.nowFunc().Add(time.Duration(minutes) * time.Minute),
-	})
+	mc, ok := m.access[machineID]
 	m.mu.Unlock()
-	return m.Reconcile(ctx)
-}
-
-// ErrMachineKeyNotOwner: any-port access needs the owner's device key; targets refuse it to a machine key.
-var ErrMachineKeyNotOwner = errors.New("any-port access needs a signed-in device; this daemon's machine key reaches declared services only")
-
-// ClosePort ends a temporary any-port mount.
-func (m *Manager) ClosePort(ctx context.Context, machineID string, port int) error {
-	m.mu.Lock()
-	kept := m.ports[:0]
-	for _, p := range m.ports {
-		if p.machineID == machineID && p.port == port {
-			continue
-		}
-		kept = append(kept, p)
+	if !ok {
+		return Address{}, ErrNotReachable
 	}
-	m.ports = kept
-	m.mu.Unlock()
-	return m.Reconcile(ctx)
+	addr, err := m.state.MachineAddress(machineID)
+	if err != nil {
+		return Address{}, err
+	}
+	if err := m.Reconcile(ctx); err != nil {
+		// A broken mount of another service must not stop this machine's address; it stays in Status.
+		m.cfg.Log.Info("reconcile after address request", "error", err)
+	}
+	return Address{Machine: mc.Name, Addr: addr, Host: mc.Name + "." + Suffix}, nil
 }
 
 // Rename changes the name a machine answers to. Listeners do not move: they are keyed by the
@@ -405,85 +360,55 @@ func (m *Manager) Rename(ctx context.Context, machineID, name string) error {
 		mc.Name = name
 		m.access[machineID] = mc
 	}
-	for i := range m.ports {
-		if m.ports[i].machineID == machineID {
-			m.ports[i].machine = name
-		}
-	}
 	m.mu.Unlock()
 	return m.Reconcile(ctx)
 }
 
-// Run prunes expired temporary ports and rechecks open target-side streams against the current
-// policy every 30 seconds, until ctx ends.
+// Run rechecks open target-side streams against the current policy every 30 seconds, until ctx ends.
 func (m *Manager) Run(ctx context.Context) {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
-	n := 0
 	for {
 		select {
 		case <-ctx.Done():
 			m.closeAll()
 			return
 		case <-ticker.C:
-		}
-		m.pruneExpired(ctx)
-		n++
-		if n%6 == 0 {
 			m.Recheck()
 		}
 	}
 }
 
-func (m *Manager) pruneExpired(ctx context.Context) {
-	now := m.nowFunc()
-	m.mu.Lock()
-	kept := m.ports[:0]
-	expired := false
-	for _, p := range m.ports {
-		if p.expires.After(now) {
-			kept = append(kept, p)
-		} else {
-			expired = true
-		}
-	}
-	m.ports = kept
-	m.mu.Unlock()
-	if expired {
-		if err := m.Reconcile(ctx); err != nil {
-			m.cfg.Log.Warn("reconcile after expiry failed", "error", err)
-		}
-	}
-}
-
-// desired returns the mounts that should be live, enabled or not, before the disabled filter.
+// desired returns the service mounts the access view lists, enabled or not, before the disabled filter.
 func (m *Manager) desired() []mount {
 	var out []mount
-	overrides := m.state.Snapshot().LocalPorts
 	for _, mc := range m.access {
 		for _, s := range mc.Services {
-			key := mc.ID + "/" + s.Name
-			local := s.Port
-			if p, ok := overrides[key]; ok && p > 0 {
-				local = p
-			}
 			out = append(out, mount{
-				key: key, machineID: mc.ID, machine: mc.Name,
-				service: s.Name, port: s.Port, localPort: local, grantID: s.GrantID,
+				key: mc.ID + "/" + s.Name, machineID: mc.ID, machine: mc.Name,
+				service: s.Name, port: s.Port, grantID: s.GrantID,
 			})
 		}
 	}
-	for _, p := range m.ports {
-		p.localPort = p.port
-		out = append(out, p)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].key < out[j].key || (out[i].key == out[j].key && out[i].port < out[j].port)
-	})
+	sort.Slice(out, func(i, j int) bool { return out[i].key < out[j].key })
 	return out
 }
 
-// Reconcile makes the listeners, loopback aliases and the hosts block match the desired mounts.
+// sortedMachines returns the access view's machines in ID order, so the hosts block and the aliases are stable.
+func sortedMachines(in map[string]Machine) []Machine {
+	ids := make([]string, 0, len(in))
+	for id := range in {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make([]Machine, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, in[id])
+	}
+	return out
+}
+
+// Reconcile makes the listeners, loopback aliases and the hosts block match the access view and the service mounts.
 // It is idempotent; errors for one mount are recorded in Status and do not stop the others.
 func (m *Manager) Reconcile(ctx context.Context) error {
 	m.mu.Lock()
@@ -493,18 +418,33 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	for _, k := range ss.Disabled {
 		disabled[k] = true
 	}
-	want := map[string]mount{}
 	var firstErr error
 	problems := map[string]string{}
 
-	var mounts []mount
+	// One address per machine: every machine the access view lists gets its address, its alias and its name in the
+	// hosts block, whether or not one of its services is mounted.
+	addrs := map[string]netip.Addr{}
+	usedAddrs := map[netip.Addr]bool{}
+	var lines []HostLine
+	for _, mc := range sortedMachines(m.access) {
+		addr, err := m.state.MachineAddress(mc.ID)
+		if err != nil {
+			firstErr = errors.Join(firstErr, err)
+			continue
+		}
+		addrs[mc.ID] = addr
+		usedAddrs[addr] = true
+		lines = append(lines, HostLine{Addr: addr.String(), Name: mc.Name + "." + Suffix})
+	}
+
+	// Mounts: the enabled services. This daemon opens streams with its machine key. Targets give it grants and the
+	// owner's declared services only (no administrator access), so those services do not mount.
 	machineKey := m.self().IsMachine()
+	var mounts []mount
 	for _, d := range m.desired() {
 		if disabled[d.key] {
 			continue
 		}
-		// This daemon opens streams with its machine key. Targets give it grants and the owner's declared services
-		// only (no any-port, no administrator access), so those do not mount.
 		if machineKey && d.grantID == policystore.GrantAdmin {
 			problems[d.key] = "machine_key_not_admin"
 			continue
@@ -513,37 +453,38 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 			problems[d.key] = "machine_key_not_owner"
 			continue
 		}
-		addr, err := m.state.Address(d.key)
-		if err != nil {
+		addr, ok := addrs[d.machineID]
+		if !ok {
 			problems[d.key] = "address_unavailable"
-			firstErr = errors.Join(firstErr, err)
 			continue
 		}
 		d.addr = addr
 		mounts = append(mounts, d)
 	}
 
-	// Desired listeners, aliases and names.
+	want := map[string]mount{}
 	for _, d := range mounts {
-		lkey := listenerKey(d.addr, d.localPort)
+		lkey := listenerKey(d.addr, d.port)
 		if _, dup := want[lkey]; dup {
 			continue
 		}
 		want[lkey] = d
 	}
-	usedAddrs := map[netip.Addr]bool{}
-	for _, d := range mounts {
-		usedAddrs[d.addr] = true
-	}
 
 	// Aliases come first so that a listener can bind.
-	for _, d := range mounts {
-		if m.used[d.addr] {
+	aliasFailed := map[netip.Addr]bool{}
+	for addr := range usedAddrs {
+		if m.used[addr] {
 			continue
 		}
-		if err := m.cfg.Net.AddAlias(ctx, d.addr); err != nil {
-			problems[d.key] = "alias_failed"
+		if err := m.cfg.Net.AddAlias(ctx, addr); err != nil {
+			aliasFailed[addr] = true
 			firstErr = errors.Join(firstErr, err)
+		}
+	}
+	for _, d := range mounts {
+		if aliasFailed[d.addr] {
+			problems[d.key] = "alias_failed"
 		}
 	}
 
@@ -560,30 +501,23 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		if _, ok := m.listeners[lkey]; ok {
 			continue
 		}
-		addr := net.JoinHostPort(d.addr.String(), strconv.Itoa(d.localPort))
+		addr := net.JoinHostPort(d.addr.String(), strconv.Itoa(d.port))
 		ln, err := m.listenFn(ctx, addr)
 		if err != nil {
-			problems[d.key] = listenProblem(d.localPort, err)
-			// A port held by a local wildcard listener is a state of the mount (problem), not an error of
-			// the whole view. Other bind failures stay errors.
+			problems[d.key] = listenProblem(d.port, err)
+			// A port held by a local wildcard listener (0.0.0.0 or [::]) is a state of the mount (problem), not an
+			// error of the whole view. Other bind failures stay errors.
 			if problems[d.key] != "port_in_use_by_local_wildcard" {
 				firstErr = errors.Join(firstErr, fmt.Errorf("listen %s: %w", addr, err))
 			}
 			continue
 		}
-		l := &listener{ln: ln, addr: d.addr, port: d.localPort, key: d.key, mount: d}
+		l := &listener{ln: ln, addr: d.addr, port: d.port, key: d.key, mount: d}
 		m.listeners[lkey] = l
 		go m.acceptLocal(l, d)
 	}
 
-	// Hosts: names for every mount with a live listener.
-	var lines []HostLine
-	for lkey, d := range want {
-		if _, ok := m.listeners[lkey]; !ok {
-			continue
-		}
-		lines = append(lines, HostLine{Addr: d.addr.String(), Name: d.hostName()})
-	}
+	// Hosts: the name of every machine the access view lists.
 	changed, eolAdded, err := m.hosts.Update(lines, ss.HostsEOLAdded)
 	if err != nil {
 		firstErr = errors.Join(firstErr, err)
@@ -608,13 +542,14 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		}
 	}
 	m.used = usedAddrs
+	m.addrs = addrs
 	m.problems = problems
 	return firstErr
 }
 
-// listenProblem names why a mount could not listen. A port that a local wildcard listener (0.0.0.0 or
-// [::]) already holds is reported as port_in_use_by_local_wildcard: Linux refuses a loopback alias on
-// that port while the wildcard exists, and `hsulab connect service mount <svc> --port <p>` moves the mount.
+// listenProblem names why a mount could not listen. A port that a local wildcard listener (0.0.0.0 or [::]) already
+// holds is reported as port_in_use_by_local_wildcard: the mount cannot listen on the machine's address until the other
+// program lets go of the port.
 func listenProblem(port int, err error) string {
 	if errors.Is(err, syscall.EADDRINUSE) && wildcardListening(port) {
 		return "port_in_use_by_local_wildcard"
@@ -838,14 +773,11 @@ func (m *Manager) Status() localapi.ConnectStatus {
 	for _, d := range m.desired() {
 		row := localapi.ConnectMount{
 			MachineID: d.machineID, Machine: d.machine, Service: d.service, Port: d.port,
-			Name: d.hostName(), Enabled: !disabled[d.key], Temporary: d.temporary,
+			Host: d.hostName(), Enabled: !disabled[d.key],
 		}
-		if addr, err := m.state.Address(d.key); err == nil {
+		if addr, ok := m.addrs[d.machineID]; ok {
 			row.Address = addr.String()
-			_, row.Listening = m.listeners[listenerKey(addr, d.localPort)]
-		}
-		if d.localPort != d.port {
-			row.LocalPort = d.localPort
+			_, row.Listening = m.listeners[listenerKey(addr, d.port)]
 		}
 		row.Problem = m.problems[d.key]
 		if row.Problem == "" && !m.hasKey(d.machineID) {
