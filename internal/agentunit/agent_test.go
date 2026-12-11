@@ -136,3 +136,34 @@ func (c *calls) has(call string) bool {
 	}
 	return false
 }
+
+// Alive asks the service manager and reads nothing from disk. It is true only for the state each manager calls running.
+func TestAliveReadsServiceManagerState(t *testing.T) {
+	for _, tc := range []struct {
+		goos   string
+		out    string
+		err    error
+		expect bool
+	}{
+		{"darwin", "\tstate = running\n", nil, true},
+		{"darwin", "\tstate = waiting\n", nil, false},
+		{"darwin", "", errors.New("could not find service"), false},
+		{"linux", "active\n", nil, true},
+		{"linux", "inactive\n", errors.New("exit 3"), false},
+		{"windows", "Running\r\n", nil, true},
+		{"windows", "Ready\r\n", nil, false},
+	} {
+		h, _ := fakeHost(t, tc.goos)
+		var asked []string
+		h.Query = func(_ context.Context, name string, args ...string) ([]byte, error) {
+			asked = append(asked, name)
+			return []byte(tc.out), tc.err
+		}
+		if got := h.Alive(context.Background(), h.UnitFor(portsSpec)); got != tc.expect {
+			t.Errorf("%s %q: Alive = %v, want %v (asked %v)", tc.goos, tc.out, got, tc.expect, asked)
+		}
+		if len(asked) != 1 {
+			t.Errorf("%s: a status check runs one query, got %v", tc.goos, asked)
+		}
+	}
+}

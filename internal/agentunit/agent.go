@@ -67,6 +67,8 @@ type Host struct {
 	Exe          string
 	Env          map[string]string
 	Run          func(ctx context.Context, name string, args ...string) error
+	// Query runs a read-only command and returns its output. Nil runs the command and returns its combined output.
+	Query func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
 // EnvKeys are passed to every agent so it finds the same settings and sign-in as the shell that created it.
@@ -106,6 +108,32 @@ func Current() (*Host, error) {
 		}
 	}
 	return h, nil
+}
+
+// query runs a read-only command and returns its output.
+func (h *Host) query(ctx context.Context, name string, args ...string) ([]byte, error) {
+	if h.Query != nil {
+		return h.Query(ctx, name, args...)
+	}
+	return exec.CommandContext(ctx, name, args...).CombinedOutput() //nolint:gosec // fixed system tools with arguments the CLI built
+}
+
+// Alive reports whether the agent is running now, as the service manager says. It writes nothing to disk. The Task
+// Scheduler is asked through PowerShell's State property, which is the same English word on every language of Windows.
+func (h *Host) Alive(ctx context.Context, unit *Unit) bool {
+	switch unit.Manager {
+	case "launchd":
+		out, err := h.query(ctx, "launchctl", "print", "gui/"+h.UID+"/"+unit.Name)
+		return err == nil && strings.Contains(string(out), "state = running")
+	case "systemd":
+		out, err := h.query(ctx, "systemctl", "--user", "is-active", unit.Name)
+		return err == nil && strings.TrimSpace(string(out)) == "active"
+	case "schtasks":
+		script := "(Get-ScheduledTask -TaskName '" + strings.ReplaceAll(unit.Name, "'", "''") + "').State"
+		out, err := h.query(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+		return err == nil && strings.TrimSpace(string(out)) == "Running"
+	}
+	return false
 }
 
 func runCommand(ctx context.Context, name string, args ...string) error {

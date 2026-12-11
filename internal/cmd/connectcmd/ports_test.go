@@ -1,7 +1,9 @@
 package connectcmd
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -19,12 +21,34 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/i18n"
+	"github.com/ncku-hsulab/hsulab-cli/internal/logging"
 )
 
-// agentCalls records the commands the agent manager would run (launchctl, systemctl, schtasks).
+// agentCalls records the commands the agent manager would run (launchctl, systemctl, schtasks). alive is what the fake
+// service manager reports for queries (Alive).
 type agentCalls struct {
-	mu    sync.Mutex
-	calls []string
+	mu      sync.Mutex
+	calls   []string
+	alive   bool
+	queries []string
+}
+
+func (r *agentCalls) query(_ context.Context, name string, args ...string) ([]byte, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.queries = append(r.queries, name+" "+strings.Join(args, " "))
+	if !r.alive {
+		return []byte("inactive"), errors.New("not running")
+	}
+	switch name {
+	case "launchctl":
+		return []byte("\tstate = running\n"), nil
+	case "systemctl":
+		return []byte("active\n"), nil
+	case "powershell":
+		return []byte("Running\r\n"), nil
+	}
+	return nil, errors.New("unexpected query " + name)
 }
 
 func (r *agentCalls) run(_ context.Context, name string, args ...string) error {
@@ -52,7 +76,7 @@ func fakeAgentHost(t *testing.T) (*agentunit.Host, *agentCalls) {
 	rec := &agentCalls{}
 	host := &agentunit.Host{
 		Goos: "linux", Home: home, ConfigHome: filepath.Join(home, ".config"), UID: "501",
-		Exe: "/opt/hsulab bin/hsulab", Env: map[string]string{"HSULAB_CREDENTIAL_STORE": "file"}, Run: rec.run,
+		Exe: "/opt/hsulab bin/hsulab", Env: map[string]string{"HSULAB_CREDENTIAL_STORE": "file"}, Run: rec.run, Query: rec.query,
 	}
 	saved := portAgentHost
 	portAgentHost = func() (*agentunit.Host, error) { return host, nil }
@@ -232,38 +256,127 @@ func TestPortNeedsOwner(t *testing.T) {
 	}
 }
 
-// `hsulab connect status` shows each owner port with what the agent reported, and says so when the agent stopped.
+// `hsulab connect status` shows each owner port with what the agent reported, while the service manager says the agent
+// runs. When it does not, every row says agent_not_running, whatever the report file holds.
 func TestStatusShowsOwnerPortState(t *testing.T) {
 	env := testEnv(t, &fakeConnect{})
 	d := &fakeDaemon{}
 	d.start(t)
+	_, rec := fakeAgentHost(t)
 	if err := savePorts(portList{Ports: []portEntry{{MachineID: gpu1ID, Machine: "gpu1", Port: 5432}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeAgentReport(portAgentReport{Heartbeat: time.Now(), Ports: []portAgentState{
+	if err := writeAgentReport(portAgentReport{Ports: []portAgentState{
 		{MachineID: gpu1ID, Machine: "gpu1", Port: 5432, Host: "gpu1.hsulab.internal", Address: "127.77.0.2", State: "listening"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
+	rec.alive = true
 	if err := env.Run(NewCmd, "status"); err != nil {
 		t.Fatalf("status: %v", err)
 	}
 	if got := compact(env.Out.String()); !strings.Contains(got, `"host":"gpu1.hsulab.internal:5432"`) || !strings.Contains(got, `"state":"listening"`) {
-		t.Fatalf("fresh report not shown: %s", env.Out.String())
+		t.Fatalf("running agent's report not shown: %s", env.Out.String())
 	}
 
-	// The same port with an agent that stopped reporting an hour ago: the status says it is not running.
-	if err := writeAgentReport(portAgentReport{Heartbeat: time.Now().Add(-time.Hour), Ports: []portAgentState{
-		{MachineID: gpu1ID, Machine: "gpu1", Port: 5432, State: "listening"},
-	}}); err != nil {
-		t.Fatal(err)
-	}
+	rec.alive = false
 	env.Out.Reset()
 	if err := env.Run(NewCmd, "status"); err != nil {
 		t.Fatalf("status: %v", err)
 	}
-	if got := compact(env.Out.String()); !strings.Contains(got, `"reason":"agent_not_running"`) {
-		t.Fatalf("stale agent not reported: %s", env.Out.String())
+	if got := compact(env.Out.String()); !strings.Contains(got, `"reason":"agent_not_running"`) || strings.Contains(got, `"state":"listening"`) {
+		t.Fatalf("stopped agent not reported: %s", env.Out.String())
+	}
+}
+
+// The agent writes its report only when a port's state changes, and on a clean stop; an unchanged state is never written.
+func TestAgentWritesReportOnlyOnChange(t *testing.T) {
+	testEnv(t, &fakeConnect{}) // sets the config directory the report is written to
+	path, err := configPath(portStateFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &portAgent{logger: slog.New(slog.NewTextHandler(io.Discard, nil)), workers: map[string]context.CancelFunc{}, states: map[string]portAgentState{}}
+	a.states["m/5432"] = portAgentState{MachineID: "m", Machine: "gpu1", Port: 5432, State: "waiting", Reason: "starting"}
+	a.flush(false)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("first state not written: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	a.flush(false)
+	a.flush(false)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("unchanged state was written again: %v", err)
+	}
+	a.set("m/5432", portAgentState{MachineID: "m", Machine: "gpu1", Port: 5432, State: "listening"})
+	a.flush(false)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("changed state not written: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	a.flush(true)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("clean stop must write the report: %v", err)
+	}
+}
+
+// The agent's poll is a stat: connect-ports.json is reread only when its identity, size or time changed.
+func TestPortFileChangeDetection(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "connect-ports.json")
+	if err := os.WriteFile(path, []byte("aaaa"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prev, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := os.Stat(path)
+	if portFileChanged(prev, cur) {
+		t.Fatal("unchanged file reported as changed")
+	}
+	if err := os.WriteFile(path, []byte("bbbbbbbb"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ = os.Stat(path)
+	if !portFileChanged(prev, cur) {
+		t.Fatal("size change not seen")
+	}
+	if err := os.WriteFile(path, []byte("cccccccc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	cur2, _ := os.Stat(path)
+	if !portFileChanged(cur, cur2) {
+		t.Fatal("time-only change not seen")
+	}
+	if !portFileChanged(nil, cur2) || portFileChanged(nil, nil) || !portFileChanged(cur2, nil) {
+		t.Fatal("a missing file must count as a change only when it appears or disappears")
+	}
+}
+
+// At the default log level a port that keeps failing writes nothing: the retry reasons are informational.
+func TestPortAgentRetriesAreSilentAtDefaultLevel(t *testing.T) {
+	d := &fakeDaemon{address: localapi.ConnectMachineAddress{Machine: "gpu1", Address: "127.77.0.2", Host: "gpu1.hsulab.internal"}}
+	d.start(t)
+	fakeAgentHost(t)
+	fakeTunnel(t, false)
+	var buf bytes.Buffer
+	e := portEntry{MachineID: gpu1ID, Machine: "gpu1", Port: 5432}
+	key := portKey(e)
+	a := &portAgent{logger: logging.New(&buf, logging.DefaultLevel), workers: map[string]context.CancelFunc{}, states: map[string]portAgentState{key: {}}}
+	for range 5 {
+		a.attempt(context.Background(), key, e)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("default level wrote during retries:\n%s", buf.String())
 	}
 }
 

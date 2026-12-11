@@ -32,8 +32,6 @@ const (
 	portsFileName     = "connect-ports.json"
 	portStateFileName = "connect-ports-state.json"
 	portsVersion      = 1
-	// agentStaleAfter is how old the agent's heartbeat may be before `connect status` says it is not running.
-	agentStaleAfter = 30 * time.Second
 )
 
 // portEntry is one owner port this computer keeps open.
@@ -72,11 +70,12 @@ type portAgentState struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// portAgentReport is connect-ports-state.json.
+// portAgentReport is connect-ports-state.json. The agent writes it only when a port's state changes, and when it stops,
+// so an idle agent writes nothing. Whether the agent runs is asked of the service manager (portAgentAlive), never read
+// from this file.
 type portAgentReport struct {
-	Version   int              `json:"version"`
-	Heartbeat time.Time        `json:"heartbeat"`
-	Ports     []portAgentState `json:"ports"`
+	Version int              `json:"version"`
+	Ports   []portAgentState `json:"ports"`
 }
 
 // portTunnel returns the tunnel that serves owner ports with this computer's device key. Without a device key it fails
@@ -214,9 +213,9 @@ func portAgentSpec() agentunit.Spec {
 	}
 }
 
-// portStatus returns the owner ports this computer keeps open, each with what the agent last reported. A report older
-// than agentStaleAfter means the agent is not running, whatever the file says.
-func portStatus(now time.Time) ([]portRow, error) {
+// portStatus returns the owner ports this computer keeps open, each with what the agent last reported. When the
+// service manager says the agent is not running, every row says so, whatever the report file says.
+func portStatus(ctx context.Context) ([]portRow, error) {
 	list, err := loadPorts()
 	if err != nil {
 		return nil, err
@@ -225,17 +224,22 @@ func portStatus(now time.Time) ([]portRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	fresh := reportFresh(report, now)
+	alive := len(list.Ports) > 0 && portAgentAlive(ctx)
 	rows := []portRow{}
 	for _, e := range list.Ports {
-		rows = append(rows, rowFor(e, report, fresh))
+		rows = append(rows, rowFor(e, report, alive))
 	}
 	return rows, nil
 }
 
-// reportFresh reports whether the agent's heartbeat is recent enough to trust the report.
-func reportFresh(report portAgentReport, now time.Time) bool {
-	return !report.Heartbeat.IsZero() && now.Sub(report.Heartbeat) < agentStaleAfter
+// portAgentAlive asks the service manager whether the owner port agent is running. It reads nothing from disk except the
+// agent definition, and it is false when this platform has no agent.
+func portAgentAlive(ctx context.Context) bool {
+	host, err := portAgentHost()
+	if err != nil {
+		return false
+	}
+	return host.Alive(ctx, host.UnitFor(portAgentSpec()))
 }
 
 // rowFor is the row for one entry, from the agent's report.
@@ -372,7 +376,7 @@ func addPort(ctx context.Context, f *cmdutil.Factory, machine string, port int) 
 	if err != nil {
 		return err
 	}
-	row := rowFor(entry, report, reportFresh(report, time.Now()))
+	row := rowFor(entry, report, portAgentAlive(ctx))
 	if info, err := hsulabAddress(ctx, entry); err == nil {
 		row.Address = info.Address
 		row.Host = portHost(info.Machine, port)

@@ -16,7 +16,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -295,7 +294,7 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 			if err := daemon().Get(cmd.Context(), "connect/status", &st); err != nil {
 				return daemonError(err)
 			}
-			ports, err := portStatus(time.Now())
+			ports, err := portStatus(cmd.Context())
 			if err != nil {
 				return err
 			}

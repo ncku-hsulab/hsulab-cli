@@ -2,7 +2,9 @@ package connectcmd
 
 import (
 	"context"
+	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -23,10 +25,8 @@ import (
 )
 
 const (
-	// agentPoll is how often the agent rereads connect-ports.json.
+	// agentPoll is how often the agent checks whether connect-ports.json changed. The check is a stat, not a read.
 	agentPoll = 2 * time.Second
-	// agentHeartbeat is how often an unchanged state report is still written, so `connect status` sees a running agent.
-	agentHeartbeat = 10 * time.Second
 	// retryMin and retryMax bound the wait between attempts to keep one port open.
 	retryMin = time.Second
 	retryMax = time.Minute
@@ -86,35 +86,63 @@ type portAgent struct {
 	mu      sync.Mutex
 	workers map[string]context.CancelFunc // by portKey
 	states  map[string]portAgentState     // by portKey: what the report says
-	// written is the report last written, without its heartbeat, so an unchanged report is not rewritten each poll.
-	written   []portAgentState
-	lastWrite time.Time
+	// written is the state last written to connect-ports-state.json, so an unchanged state is never written again.
+	written []portAgentState
 }
 
 // portKey names an owner port: its machine and port.
 func portKey(e portEntry) string { return e.MachineID + "/" + strconv.Itoa(e.Port) }
 
-// run rereads the port list every agentPoll, starts a worker for each new port, stops the workers of removed ones, and
-// keeps the report current, until ctx ends.
+// run checks connect-ports.json every agentPoll and reads it only when its file identity, size or time changed. It
+// starts a worker for each new port, stops the workers of removed ones, and writes the report when a state changed. On
+// a clean stop it writes the report once more and returns.
 func (a *portAgent) run(ctx context.Context) {
 	ticker := time.NewTicker(agentPoll)
 	defer ticker.Stop()
+	var seen os.FileInfo
+	loaded := false
 	for {
-		list, err := loadPorts()
-		if err != nil {
-			a.logger.Warn("owner port list unreadable", "error", err.Error())
-		} else {
-			a.reconcile(ctx, list.Ports)
+		info, err := statPorts()
+		if !loaded || err != nil || portFileChanged(seen, info) {
+			loaded, seen = true, info
+			list, lerr := loadPorts()
+			if lerr != nil {
+				a.logger.Warn("owner port list unreadable", "error", lerr.Error())
+			} else {
+				a.reconcile(ctx, list.Ports)
+			}
 		}
-		a.flush(time.Now(), false)
+		a.flush(false)
 		select {
 		case <-ctx.Done():
 			a.stopAll()
-			a.flush(time.Now(), true)
+			a.flush(true)
 			return
 		case <-ticker.C:
 		}
 	}
+}
+
+// statPorts returns the file information of connect-ports.json, or nil when there is no such file.
+func statPorts() (os.FileInfo, error) {
+	path, err := configPath(portsFileName)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return info, err
+}
+
+// portFileChanged reports whether connect-ports.json may differ from the version described by prev. A rename-based
+// write changes the file identity, an in-place write changes the modification time or size.
+func portFileChanged(prev, cur os.FileInfo) bool {
+	if prev == nil || cur == nil {
+		return prev != cur
+	}
+	return !os.SameFile(prev, cur) || !prev.ModTime().Equal(cur.ModTime()) || prev.Size() != cur.Size()
 }
 
 // reconcile starts a worker for each listed port that has none, and stops the workers of ports no longer listed.
@@ -164,8 +192,9 @@ func (a *portAgent) set(key string, s portAgentState) {
 	a.states[key] = s
 }
 
-// flush writes the report when a state changed, or when the heartbeat is due (or force is set).
-func (a *portAgent) flush(now time.Time, force bool) {
+// flush writes the report only when a port's state changed since the last write, or when forced on a clean stop. An
+// idle agent therefore never writes to disk.
+func (a *portAgent) flush(force bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	current := make([]portAgentState, 0, len(a.states))
@@ -173,17 +202,14 @@ func (a *portAgent) flush(now time.Time, force bool) {
 		current = append(current, s)
 	}
 	sortStates(current)
-	changed := !sameStates(current, a.written)
-	if !force && !changed && now.Sub(a.lastWrite) < agentHeartbeat {
+	if !force && sameStates(current, a.written) {
 		return
 	}
-	report := portAgentReport{Version: portsVersion, Heartbeat: now.UTC(), Ports: current}
-	if err := writeAgentReport(report); err != nil {
+	if err := writeAgentReport(portAgentReport{Version: portsVersion, Ports: current}); err != nil {
 		a.logger.Warn("owner port report not written", "error", err.Error())
 		return
 	}
 	a.written = current
-	a.lastWrite = now
 }
 
 // keep holds one owner port open until ctx ends: it asks hsulabd for the machine's address, serves the port with this
