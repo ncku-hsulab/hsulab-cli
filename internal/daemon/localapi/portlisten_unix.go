@@ -83,7 +83,7 @@ func (c *Client) PostListener(ctx context.Context, path string, body []byte) (ne
 	var d net.Dialer
 	raw, err := d.DialContext(ctx, "unix", c.path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNoDaemon, err)
+		return nil, fmt.Errorf("%w: %w", ErrNoDaemon, err)
 	}
 	defer func() { _ = raw.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
