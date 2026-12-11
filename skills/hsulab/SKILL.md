@@ -583,8 +583,9 @@ with the binary's full path.
 
 ## Local forwards (`hsulab connect`)
 
-`hsulabd` mounts the services you can reach on this computer, for example
-`jupyter.gpu1.hsulab.internal`. It needs the daemon running and a signed-in CLI. hsulabd uses the
+`hsulabd` gives each machine you can reach one loopback address on this computer, named
+`<machine>.hsulab.internal` (for example `gpu1.hsulab.internal`), and mounts its declared services on that
+address at the service's own port (`gpu1.hsulab.internal:8888`). It needs the daemon running and a signed-in CLI. hsulabd uses the
 machine's own key, which reaches declared services only (yours and those shared with you).
 
 - `hsulab connect service list` (or `hsulab connect service list [machine]`) shows the published services you
@@ -592,15 +593,16 @@ machine's own key, which reaches declared services only (yours and those shared 
 - `hsulab connect status` shows what is mounted, whether it listens, and any problem.
 - `hsulab connect sync` asks the daemon to request the current access view from HsuLab Connect
   (AccessViewRequest). It needs a connected daemon and reports `relay_not_connected` otherwise.
-- `hsulab connect service unmount <service>.<machine>` and `hsulab connect service mount <service>.<machine>` (also
-  `hsulab connect service unmount|mount <service>.<machine>`) set the
+- `hsulab connect service mount <service> [machine]` and `hsulab connect service unmount <service> [machine]` set the
   person's mount preference in HsuLab Connect, on every device, and also apply it on this computer.
   If Connect has no preference setting yet, only this computer changes and the command says so. Ask
   the person before you change a mount.
-- `hsulab connect port <machine> <port> [--for 1h] [--local-port N]` opens any port of a machine the
-  person owns on 127.0.0.1, with this computer's device key through its own tunnel. It runs in the
-  foreground until `--for` ends or Ctrl-C. Ask the person first. Without a device key it fails with
-  `machine_key_not_owner`; the fix is `hsulab auth login`.
+- `hsulab connect port <machine> <port>` keeps one port of a machine the person owns open on this computer,
+  at `<machine>.hsulab.internal:<port>`, through this computer's device key and its own tunnel. It persists
+  until `hsulab connect port rm <machine> <port>`; a per-user agent keeps it open and `hsulab connect status`
+  shows its state (`listening`, `waiting` or `refused`) and reason. A declared service port is not added
+  here: mount the service instead. Ask the person first. Without a device key it fails with
+  `device_not_ready`; the fix is `hsulab auth login`.
 - `hsulab connect trust <machine>` confirms a machine's changed encryption key. hsulabd stops
   connecting to a machine whose key changed (`connect status` shows the alert) until the person
   confirms it. Run it only when the person says they reinstalled or reset that machine. Ask first.

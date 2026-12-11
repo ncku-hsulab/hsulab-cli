@@ -1,27 +1,30 @@
 ## hsulab connect port
 
-Owner: open any port of a machine for a while
+Owner: keep a port of one of your machines open on this computer
 
 ### Synopsis
 
-Opens any port of one of your machines on this computer. With this computer's device key (after
-hsulab auth login) the command opens its own tunnel and listens on 127.0.0.1:<port> (or --local-port)
-until --for ends (default 1h, at most 24h) or you press Ctrl-C. The machine's policy must allow
-any-port access for its owner.
+Keeps one port of one of your machines open on this computer, as <machine>.hsulab.internal:<port>, for as long
+as you keep it: a background agent serves it with this computer's device key, and it comes back after a restart.
+Only the machine's owner can do this; a declared service is mounted with hsulab connect service mount instead.
 
-A computer without a device key can use only declared services, through hsulabd.
+Remove it with hsulab connect port rm <machine> <port>. hsulab connect status shows the state of each one.
 
 ```
 hsulab connect port <machine> <port> [flags]
 ```
 
+### Examples
+
+```
+  hsulab connect port gpu1 5432
+  hsulab connect port rm gpu1 5432
+```
+
 ### Options
 
 ```
-      --close[=true|false]   close a port hsulabd opened earlier
-      --for duration         how long the port stays open, for example 30m or 2h (default 1h)
-  -h, --help[=true|false]    help for port
-      --local-port int       listen on this local port instead (default: the same port)
+  -h, --help[=true|false]   help for port
 ```
 
 ### Options inherited from parent commands
@@ -34,4 +37,5 @@ hsulab connect port <machine> <port> [flags]
 ### SEE ALSO
 
 * [hsulab connect](hsulab_connect.md)	 - Reach HsuLab machines through local forwards (HsuLab Connect)
+* [hsulab connect port rm](hsulab_connect_port_rm.md)	 - Stop keeping an owner port open on this computer
 

@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	gpu1ID  = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
-	labID   = "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
-	ownerID = "11111111-2222-4333-8444-555555555555"
+	gpu1ID   = "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
+	labID    = "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+	sharedID = "22222222-3333-4444-8555-666666666666"
+	ownerID  = "11111111-2222-4333-8444-555555555555"
 )
 
 // fakeConnect serves two machines: gpu1, which the person owns and which publishes jupyter, and lab-ssh,
@@ -55,7 +56,8 @@ func (c *fakeConnect) handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/machines", func(w http.ResponseWriter, _ *http.Request) {
 		items := []any{}
 		if !c.empty {
-			items = append(items, machineSummary(gpu1ID, "gpu1", true, []string{}), machineSummary(labID, "lab-ssh", false, []string{"SSH"}))
+			items = append(items, machineSummary(gpu1ID, "gpu1", true, []string{}), machineSummary(labID, "lab-ssh", false, []string{"SSH"}),
+				machineSummary(sharedID, "shared", false, []string{"FORWARD"}))
 		}
 		writeJSON(w, map[string]any{"items": items})
 	})
@@ -65,6 +67,8 @@ func (c *fakeConnect) handler() http.Handler {
 			writeJSON(w, machineDetail(gpu1ID, "gpu1", true, []string{}, jupyter))
 		case labID:
 			writeJSON(w, machineDetail(labID, "lab-ssh", false, []string{"SSH"}, []map[string]any{}))
+		case sharedID:
+			writeJSON(w, machineDetail(sharedID, "shared", false, []string{"FORWARD"}, []map[string]any{}))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"code":"not_found"}`)
@@ -85,10 +89,16 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// fakeDaemon is hsulabd's local API: it records the mount toggles it was asked for.
+// fakeDaemon is hsulabd's local API: it records the mount toggles and address requests it was asked for, and serves the
+// mounts and addresses a test sets.
 type fakeDaemon struct {
-	mu      sync.Mutex
-	toggles []localapi.ConnectServiceToggle
+	mu        sync.Mutex
+	toggles   []localapi.ConnectServiceToggle
+	addresses []localapi.ConnectMachineRef
+	// mounts is what GET /v1/connect/status reports.
+	mounts []localapi.ConnectMount
+	// address is the answer to POST /v1/connect/address.
+	address localapi.ConnectMachineAddress
 }
 
 func (d *fakeDaemon) start(t *testing.T) {
@@ -101,6 +111,21 @@ func (d *fakeDaemon) start(t *testing.T) {
 		d.toggles = append(d.toggles, body)
 		d.mu.Unlock()
 		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /v1/connect/address", func(w http.ResponseWriter, r *http.Request) {
+		var body localapi.ConnectMachineRef
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		d.mu.Lock()
+		d.addresses = append(d.addresses, body)
+		out := d.address
+		d.mu.Unlock()
+		writeJSON(w, out)
+	})
+	mux.HandleFunc("GET /v1/connect/status", func(w http.ResponseWriter, _ *http.Request) {
+		d.mu.Lock()
+		out := localapi.ConnectStatus{Mounts: d.mounts}
+		d.mu.Unlock()
+		writeJSON(w, out)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -135,10 +160,9 @@ func TestServiceMountAndUnmount(t *testing.T) {
 	for _, tc := range []struct {
 		args  []string
 		state string
-		port  int
 	}{
-		{[]string{"service", "mount", "jupyter.gpu1", "--port", "18888"}, "mounted", 18888},
-		{[]string{"service", "unmount", "jupyter.gpu1"}, "unmounted", 0},
+		{[]string{"service", "mount", "jupyter.gpu1"}, "mounted"},
+		{[]string{"service", "unmount", "jupyter.gpu1"}, "unmounted"},
 	} {
 		c := &fakeConnect{}
 		env := testEnv(t, c)
@@ -147,7 +171,7 @@ func TestServiceMountAndUnmount(t *testing.T) {
 		if err := env.Run(NewCmd, tc.args...); err != nil {
 			t.Fatalf("%v: %v", tc.args, err)
 		}
-		if len(d.toggles) != 1 || d.toggles[0].LocalPort != tc.port || d.toggles[0].Enabled != (tc.state == "mounted") {
+		if len(d.toggles) != 1 || d.toggles[0].Service != "jupyter" || d.toggles[0].Enabled != (tc.state == "mounted") {
 			t.Fatalf("%v: daemon got %+v", tc.args, d.toggles)
 		}
 		if len(c.mounts) != 1 {

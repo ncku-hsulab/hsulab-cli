@@ -164,9 +164,10 @@ Reach machines and services:
 ```sh
 hsulab connect machine list                 # machines you can reach, SSH-only ones too
 hsulab connect service list                 # published services you can mount
-hsulab connect service mount jupyter.gpu1   # mount one on this computer
-hsulab connect status                       # what is mounted here (e.g. jupyter.gpu1.hsulab.internal)
-hsulab connect port gpu1 5432 --for 2h      # owner: one port of your machine, through your own tunnel
+hsulab connect service mount jupyter        # mount one on this computer (gpu1 address: gpu1.hsulab.internal:8888)
+hsulab connect status                       # what is mounted or kept open here, with each address and state
+hsulab connect port gpu1 5432               # owner: keep one port of your machine open here (psql -h gpu1.hsulab.internal -p 5432)
+hsulab connect port rm gpu1 5432            # stop keeping that port
 hsulab connect ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
 hsulab connect ssh status gpu1              # what still stops a login to gpu1 (only gpu1 is checked)
 hsulab connect doctor gpu1                  # read-only: where the relay, tunnel or sshd path stops
