@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"net"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 )
@@ -64,6 +65,15 @@ func (a *API) ConnectReleaseAddress(ctx context.Context, req localapi.ConnectMac
 		return errConnectUnavailable
 	}
 	return a.Connect.ConnectReleaseAddress(ctx, req)
+}
+
+// ConnectPortListener implements localapi.ConnectPortBackend: the forward manager binds the owner port.
+func (a *API) ConnectPortListener(ctx context.Context, req localapi.ConnectPortRequest) (net.Listener, error) {
+	pb, ok := a.Connect.(localapi.ConnectPortBackend)
+	if a.Connect == nil || !ok {
+		return nil, errConnectUnavailable
+	}
+	return pb.ConnectPortListener(ctx, req)
 }
 
 // ConnectSSH implements localapi.ConnectBackend. Hook: SSH tunnels are opened by the forward manager.

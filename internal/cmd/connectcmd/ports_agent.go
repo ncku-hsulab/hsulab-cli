@@ -18,7 +18,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/agentunit"
-	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/logging"
 	"github.com/ncku-hsulab/hsulab-cli/internal/rotlog"
@@ -250,11 +249,7 @@ func (a *portAgent) attempt(ctx context.Context, key string, e portEntry) bool {
 	// The port is bound only once the relay session is up: a client that connects while the agent reconnects is refused
 	// at once, not left waiting in a backlog.
 	listen := func(ctx context.Context) (net.Listener, error) {
-		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort(info.Address, strconv.Itoa(e.Port)))
-		if err != nil {
-			return nil, &clierr.Error{Exit: clierr.ExitError, Code: "local_port_in_use", Message: msg.T("local_port_in_use", info.Address+":"+strconv.Itoa(e.Port)), Err: err}
-		}
-		return ln, nil
+		return openPortListener(ctx, e, info.Address)
 	}
 	connected := false
 	ready := func() {

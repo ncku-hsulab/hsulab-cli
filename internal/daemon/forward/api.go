@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/names"
@@ -72,6 +74,44 @@ func (m *Manager) ConnectReleaseAddress(ctx context.Context, req localapi.Connec
 	}
 	p, _ := localapi.PeerFrom(ctx)
 	return connectProblem(m.releaseAddress(ctx, req.MachineID, p.Owner))
+}
+
+// ConnectPortListener implements localapi.ConnectPortBackend. It opens the listener of an owner port on the machine's
+// own loopback address, so a privileged port (below 1024 on Unix) can be bound: the agent accepts on the socket it is
+// passed. Only the owner account may ask, and only for a machine the owner may open: one in the access view that the
+// owner owns, or one the owner named outside the view. The address is the one hsulabd allocated, never the caller's.
+func (m *Manager) ConnectPortListener(ctx context.Context, req localapi.ConnectPortRequest) (net.Listener, error) {
+	if req.MachineID == "" || req.Port < 1 || req.Port > 65535 {
+		return nil, &localapi.Problem{Code: "bad_request", Message: "machineId and a port from 1 to 65535 are required"}
+	}
+	p, _ := localapi.PeerFrom(ctx)
+	if !p.Owner {
+		return nil, &localapi.Problem{Code: "forbidden", Message: "只有機器的擁有者可以開啟連接埠"}
+	}
+	m.mu.Lock()
+	mc, inView := m.access[req.MachineID]
+	m.mu.Unlock()
+	if inView && !mc.Owner {
+		return nil, &localapi.Problem{Code: "forbidden", Message: "只有機器的擁有者可以開啟連接埠"}
+	}
+	if !inView {
+		if _, named := m.state.Snapshot().Requested[req.MachineID]; !named {
+			return nil, &localapi.Problem{Code: "machine_not_requested", Message: "這台機器不在存取清單中，請先為它要求一個名稱"}
+		}
+	}
+	addr, err := m.state.MachineAddress(req.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Reconcile(ctx); err != nil {
+		m.cfg.Log.Info("reconcile before owner port listen", "error", err)
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", netip.AddrPortFrom(addr, uint16(req.Port)).String())
+	if err != nil {
+		return nil, &localapi.Problem{Code: localapi.PortListenCode(err), Message: err.Error()}
+	}
+	return ln, nil
 }
 
 // connectProblem turns the address errors into the codes the local API answers with.

@@ -127,6 +127,9 @@ func Handler(b Backend) http.Handler {
 	if cb, ok := b.(ConnectBackend); ok {
 		registerConnect(mux, cb)
 	}
+	if pb, ok := b.(ConnectPortBackend); ok {
+		registerPortListener(mux, pb)
+	}
 	if sb, ok := b.(ConnectSyncBackend); ok {
 		mux.HandleFunc("POST /v1/connect/sync", func(w http.ResponseWriter, r *http.Request) {
 			respond(w, nil, sb.ConnectSync(r.Context()))
@@ -191,11 +194,13 @@ func (a Allowlist) Allows(uid int) bool {
 // Client calls the local API. Dial is the transport (socket or pipe).
 type Client struct {
 	HTTP *http.Client
+	// path is the platform endpoint, dialed directly by PostListener.
+	path string
 }
 
 // NewClient returns a client that dials the platform endpoint at path.
 func NewClient(path string) *Client {
-	return &Client{HTTP: &http.Client{Transport: &http.Transport{DialContext: dialer(path)}}}
+	return &Client{HTTP: &http.Client{Transport: &http.Transport{DialContext: dialer(path)}}, path: path}
 }
 
 // Get decodes GET /v1/<path> into out.

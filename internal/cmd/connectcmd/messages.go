@@ -21,6 +21,8 @@ var msg = i18n.Register("connectcmd", i18n.Catalog{
 	"any_port_owner_only":   {En: "Any-port access is only for the machine's owner", Zh: "只有機器擁有者可以開放任意連接埠"},
 	"no_device_fix":         {En: "Run `hsulab auth login`, then try again", Zh: "執行 `hsulab auth login` 後再試一次"},
 	"local_port_in_use":     {En: "Can't listen on %s: another program uses that port; choose another with --port", Zh: "無法在 %s 監聽：這個連接埠已被其他程式使用，請用 --port 換一個"},
+	"local_port_permission": {En: "The system doesn't let hsulab open %s for this port; choose another port", Zh: "系統不允許 hsulab 在 %s 開啟這個連接埠，請換一個連接埠"},
+	"local_port_failed":     {En: "Can't listen on %s; hsulabd may need a restart", Zh: "無法在 %s 監聽；可能需要重新啟動 hsulabd"},
 	"no_services_hint": {
 		En: "No published services. For machines or SSH use: hsulab connect machine list / hsulab connect ssh status",
 		Zh: "沒有已發布的服務；查設備或 SSH 請用 connect machine list／connect ssh status",
