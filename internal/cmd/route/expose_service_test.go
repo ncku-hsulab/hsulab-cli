@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/agentunit"
 	"github.com/ncku-hsulab/hsulab-cli/internal/logging"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
@@ -51,10 +52,10 @@ func fakeHost(t *testing.T, goos string) (*agentHost, *recorder) {
 	t.Helper()
 	home := t.TempDir()
 	rec := &recorder{}
-	host := &agentHost{
-		goos: goos, home: home, configHome: filepath.Join(home, ".config"), localAppData: filepath.Join(home, "AppData", "Local"),
-		uid: "501", user: `LAB\alice`, exe: "/opt/hsulab bin/hsulab", env: map[string]string{"HSULAB_CREDENTIAL_STORE": "file"}, run: rec.run,
-	}
+	host := &agentHost{agentunit.Host{
+		Goos: goos, Home: home, ConfigHome: filepath.Join(home, ".config"), LocalAppData: filepath.Join(home, "AppData", "Local"),
+		UID: "501", User: `LAB\alice`, Exe: "/opt/hsulab bin/hsulab", Env: map[string]string{"HSULAB_CREDENTIAL_STORE": "file"}, Run: rec.run,
+	}}
 	saved := currentAgentHost
 	currentAgentHost = func() (*agentHost, error) { return host, nil }
 	t.Cleanup(func() { currentAgentHost = saved })
@@ -75,7 +76,7 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	if portal.created["lease"] != "service" {
 		t.Fatalf("a service lease must be requested: %v", portal.created)
 	}
-	unitPath := filepath.Join(host.configHome, "systemd", "user", "hsulab-expose-jupyter.service")
+	unitPath := filepath.Join(host.ConfigHome, "systemd", "user", "hsulab-expose-jupyter.service")
 	unit, err := os.ReadFile(unitPath)
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +213,7 @@ func TestAgentDefinitions(t *testing.T) {
 			t.Errorf("plist lacks %q:\n%s", want, plist)
 		}
 	}
-	if unit.Path != filepath.Join(mac.home, "Library", "LaunchAgents", "net.hsulab.expose.lab-gpu.plist") {
+	if unit.Path != filepath.Join(mac.Home, "Library", "LaunchAgents", "net.hsulab.expose.lab-gpu.plist") {
 		t.Errorf("plist path %s", unit.Path)
 	}
 	// launchd discards the agent's output; the agent writes its own capped log file (rotlog).
@@ -249,13 +250,13 @@ func TestAgentDefinitions(t *testing.T) {
 		t.Errorf("task name %s", task.Name)
 	}
 
-	if got := windowsArg(`C:\Users\a b\log.txt`); got != `"C:\Users\a b\log.txt"` {
+	if got := agentunit.WindowsArg(`C:\Users\a b\log.txt`); got != `"C:\Users\a b\log.txt"` {
 		t.Errorf("windowsArg: %s", got)
 	}
-	if got := windowsArg(`a"b\`); got != `"a\"b\\"` {
+	if got := agentunit.WindowsArg(`a"b\`); got != `"a\"b\\"` {
 		t.Errorf("windowsArg quote: %s", got)
 	}
-	if got := systemdQuote("50%$HOME"); got != `"50%%$$HOME"` {
+	if got := agentunit.SystemdQuote("50%$HOME"); got != `"50%%$$HOME"` {
 		t.Errorf("systemdQuote: %s", got)
 	}
 }
@@ -281,7 +282,7 @@ func TestAgentBackoff(t *testing.T) {
 func TestWindowsAgentAccessDenied(t *testing.T) {
 	defer i18n.Set(i18n.English)()
 	win, _ := fakeHost(t, "windows")
-	win.run = func(_ context.Context, name string, args ...string) error {
+	win.Run = func(_ context.Context, name string, args ...string) error {
 		return errors.New(name + " " + strings.Join(args, " ") + ": exit status 1: ERROR: Access is denied.")
 	}
 	target := exposeTarget{routeID: fakeRouteID, hostname: "notebook.int.hsulab.net", host: netip.MustParseAddr("10.1.2.3"), port: 8888}
@@ -294,7 +295,7 @@ func TestWindowsAgentAccessDenied(t *testing.T) {
 		t.Fatalf("task definition left behind: %v", statErr)
 	}
 	for _, text := range []string{"錯誤: 存取被拒。", "错误: 拒绝访问。"} {
-		if !accessDenied(errors.New(text)) {
+		if !agentunit.AccessDenied(errors.New(text)) {
 			t.Errorf("not recognized: %s", text)
 		}
 	}
