@@ -13,6 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/agentunit"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
@@ -499,13 +501,22 @@ func releaseMachineAddress(ctx context.Context, machineID string) error {
 	return nil
 }
 
-// reasonOf names why an owner port is waiting or refused, as a code the person can look up.
+// reasonOf names why an owner port is waiting or refused, as a stable code the person can look up. A clierr keeps its
+// own code. A refused handshake means the machine refused the connection; a failed handshake means the two ends could
+// not agree on keys; anything else is a connection failure.
 func reasonOf(err error) string {
 	if err == nil {
 		return ""
 	}
-	if e := clierr.AsError(err); e != nil && e.Code != "" {
-		return e.Code
+	var ce *clierr.Error
+	if errors.As(err, &ce) && ce.Code != "" && ce.Code != "error" {
+		return ce.Code
 	}
-	return "unknown"
+	switch {
+	case errors.Is(err, noise.ErrRefused):
+		return "machine_refused"
+	case errors.Is(err, noise.ErrHandshake):
+		return "handshake_failed"
+	}
+	return "connect_failed"
 }

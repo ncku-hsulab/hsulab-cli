@@ -610,6 +610,10 @@ machine's own key, which reaches declared services only (yours and those shared 
 A forward reaches only what the machine's signed policy publishes. A "target_key_unknown" problem
 in `status` means the machine's key is not available to this computer yet; report it, do not work
 around it. "requester_unavailable" means this computer has no device chain proof for forwards yet.
+An owner port that is `refused` with reason `machine_refused` means the machine's signed policy does not allow
+any port for its owner (`ownerAnyPort` is off). Only the person can change that in Portal, by signing a new
+machine policy; report it and do not work around it. `local_port_in_use` means another program holds the port,
+and `local_port_permission` means the system refuses that port; the person picks another port for either.
 
 ## SSH to machines (`hsulab connect ssh`)
 
