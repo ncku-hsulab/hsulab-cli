@@ -30,7 +30,7 @@ var msg = i18n.Register("connectcmd", i18n.Catalog{
 	// ports.go and ports_agent.go (owner ports: persistent, served by the per-user agent)
 	"no_device_port":       {En: "This computer has no device key, so an owner port cannot be kept open here", Zh: "這台電腦沒有裝置金鑰，無法在這裡保持連接埠開啟"},
 	"port_service_mounted": {En: "%s is a declared service of %s and hsulabd already mounts it here; nothing to add", Zh: "%s 是 %s 已宣告的服務，hsulabd 已在這裡掛載，不需另外開啟"},
-	"port_is_service":      {En: "Port %d is the declared service %s of %s: mount it with hsulab connect service mount %s", Zh: "連接埠 %d 是 %s 已宣告的服務：請用 hsulab connect service mount %s 掛載"},
+	"port_is_service":      {En: "Port %d is the declared service %s of %s: mount it with hsulab connect service mount %s", Zh: "連接埠 %d 是已宣告的服務 %s（%s）：請用 hsulab connect service mount %s 掛載"},
 	"port_not_open":        {En: "%s port %d is not kept open on this computer", Zh: "這台電腦沒有保持 %s 的連接埠 %d 開啟"},
 	"agent_install_failed": {En: "Could not start the background agent: %v", Zh: "無法啟動背景代理程式：%v"},
 	"agent_stop_failed":    {En: "Could not stop the background agent: %v", Zh: "無法停止背景代理程式：%v"},

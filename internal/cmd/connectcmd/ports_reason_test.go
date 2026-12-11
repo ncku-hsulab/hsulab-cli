@@ -1,6 +1,7 @@
 package connectcmd
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -17,7 +18,7 @@ func TestReasonOfClassifiesTheFailure(t *testing.T) {
 	}{
 		"refused by the machine": {fmt.Errorf("%w: stream closed before the responder answered", noise.ErrRefused), "machine_refused"},
 		"handshake failed":       {fmt.Errorf("%w: bad mac", noise.ErrHandshake), "handshake_failed"},
-		"plain failure":          {fmt.Errorf("relay closed"), "connect_failed"},
+		"plain failure":          {errors.New("relay closed"), "connect_failed"},
 		"clierr keeps its code":  {&clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready"}, "device_not_ready"},
 		"nothing":                {nil, ""},
 	} {
