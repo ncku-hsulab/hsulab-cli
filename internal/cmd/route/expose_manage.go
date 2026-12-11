@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/agentunit"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
@@ -200,7 +201,7 @@ func stopExposure(ctx context.Context, f *cmdutil.Factory, r *exposeRecord) erro
 		if err != nil {
 			return err
 		}
-		if err := host.uninstall(ctx, r.Agent, false); err != nil {
+		if err := host.Uninstall(ctx, r.Agent, false); err != nil {
 			return &clierr.Error{Exit: clierr.ExitError, Code: "agent_uninstall_failed", Message: msg.T("agent_uninstall_failed", err), Err: err}
 		}
 	}
@@ -249,7 +250,7 @@ func newExposeAgentCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 			log := f.IOStreams.ErrOut
 			if logFile != "" {
-				detachConsole()
+				agentunit.DetachConsole()
 				// The same capped log as hsulabd (rotlog): a runaway agent cannot fill the disk.
 				file, err := rotlog.Open(logFile, rotlog.Options{})
 				if err != nil {
@@ -383,7 +384,7 @@ func uninstallSelf(ctx context.Context, f *cmdutil.Factory, target exposeTarget,
 		}
 	}
 	_ = removeRecord(target.routeID)
-	if err := host.uninstall(context.WithoutCancel(ctx), unit, true); err != nil {
+	if err := host.Uninstall(context.WithoutCancel(ctx), unit, true); err != nil {
 		say("%s", msg.T("agent_remove_failed", unit.Path, err))
 		return err
 	}

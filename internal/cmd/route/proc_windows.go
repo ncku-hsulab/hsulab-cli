@@ -5,7 +5,6 @@ package route
 import (
 	"errors"
 	"math"
-	"os"
 	"syscall"
 )
 
@@ -30,11 +29,3 @@ func processAlive(pid int) bool {
 // interruptProcess is not possible across consoles on Windows; `expose stop` deletes the
 // route through the Portal instead and the running command stops at its next heartbeat.
 func interruptProcess(int) error { return errors.ErrUnsupported }
-
-// detachConsole hides the console window a scheduled task opens for the agent.
-func detachConsole() {
-	if _, ok := os.LookupEnv("HSULAB_AGENT_KEEP_CONSOLE"); ok {
-		return
-	}
-	_, _, _ = syscall.NewLazyDLL("kernel32.dll").NewProc("FreeConsole").Call()
-}

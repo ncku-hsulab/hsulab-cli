@@ -1,6 +1,7 @@
 // Package connectcmd implements `hsulab connect`: the local forwards of HsuLab Connect. Machines
-// and services the person can reach are listed by Connect; hsulabd mounts them on loopback
-// addresses under <service>.<machine>.hsulab.internal (design section 4.5).
+// and services the person can reach are listed by Connect; hsulabd gives each machine one loopback
+// address named <machine>.hsulab.internal and mounts its declared services on that address. Owner ports
+// (`hsulab connect port`) are kept open by a per-user agent (ports.go, ports_agent.go; mesh spec section 13a).
 //
 // The CLI holds the user's token and reads Connect; the daemon has no user token. Commands that
 // change mounts therefore first push the access snapshot to the daemon, then ask it to act.
@@ -11,13 +12,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -34,12 +32,6 @@ import (
 // suffix is the DNS suffix of local forward names (design section 1, D9).
 const suffix = "hsulab.internal"
 
-// defaultPortMinutes and maxPortMinutes bound `connect port --for`.
-const (
-	defaultPortMinutes = 60
-	maxPortMinutes     = 24 * 60
-)
-
 // NewCmd returns `hsulab connect`, the one entry for HsuLab Connect: machines, services, SSH and the doctor.
 func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
@@ -54,24 +46,26 @@ Machines:
   hsulab connect machine requests                 review access requests
   hsulab connect machine service list gpu1        what gpu1 publishes; add, update and remove sign its policy
 
-Services you can use, mounted on this computer as <service>.<machine>.hsulab.internal (hsulabd must run):
+Services you can use: each machine is <machine>.hsulab.internal on this computer, and its services listen on it
+(hsulabd must run):
   hsulab connect service list [gpu1]              published services you can use
-  hsulab connect service mount jupyter.gpu1       mount one here
+  hsulab connect service mount jupyter.gpu1       mount one here: gpu1.hsulab.internal:8888
   hsulab connect service unmount jupyter.gpu1     stop mounting it here
-  hsulab connect status                           what is mounted here and whether it listens
+  hsulab connect status                           what is mounted and kept open here, and whether it listens
 
 SSH and diagnosis:
   hsulab connect ssh status [gpu1]                what still stops an SSH login
   hsulab connect ssh setup [gpu1]                 set up SSH on this computer
   hsulab connect doctor [gpu1]                    read-only: where the relay, the tunnel or sshd stops
 
-More:
-  hsulab connect port gpu1 5432                   owner: open any port of gpu1 here for a while
+Owner ports (your own machines, any port, kept open until you remove it):
+  hsulab connect port gpu1 5432                   keep gpu1.hsulab.internal:5432 open on this computer
+  hsulab connect port rm gpu1 5432                stop keeping it open
   hsulab connect sync                             manual refresh: ask hsulabd to re-read HsuLab Connect
   hsulab connect trust gpu1                       after you reinstalled gpu1: trust its new encryption key`,
 	}
 	cmd.AddCommand(newStatusCmd(f), newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f),
-		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f))
+		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f), newPortAgentCmd(f))
 	return cmd
 }
 
@@ -86,7 +80,7 @@ your mounts (on this computer and your mount preference in HsuLab Connect), neve
 publishes; that is hsulab connect machine service.`,
 		Example: `  hsulab connect service list
   hsulab connect service list gpu1
-  hsulab connect service mount jupyter.gpu1 --port 18888
+  hsulab connect service mount jupyter.gpu1
   hsulab connect service unmount jupyter.gpu1
   hsulab connect service forward jupyter.gpu1 --as-admin`,
 	}
@@ -289,28 +283,33 @@ func listServices(cmd *cobra.Command, f *cmdutil.Factory, machine string) error 
 	return nil
 }
 
+// newStatusCmd is `hsulab connect status`: the declared services mounted here, and the owner ports kept open here.
 func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "Show what is mounted on this computer",
+		Short: "Show what is mounted and kept open on this computer",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var st localapi.ConnectStatus
 			if err := daemon().Get(cmd.Context(), "connect/status", &st); err != nil {
 				return daemonError(err)
 			}
+			ports, err := portStatus(cmd.Context())
+			if err != nil {
+				return err
+			}
 			printer, err := f.Printer()
 			if err != nil {
 				return err
 			}
-			return printer.Print(st, func(t *output.Table) {
-				t.Header("NAME", "PORT", "LOCAL PORT", "ADDRESS", "ENABLED", "LISTENING", "PROBLEM")
+			report := statusReport{ConnectStatus: st, Ports: ports}
+			return printer.Print(report, func(t *output.Table) {
+				t.Header("SERVICE", "HOST", "PORT", "ADDRESS", "ENABLED", "LISTENING", "PROBLEM")
 				for _, m := range st.Mounts {
-					local := m.Port
-					if m.LocalPort != 0 {
-						local = m.LocalPort
-					}
-					t.Row(m.Name, strconv.Itoa(m.Port), strconv.Itoa(local), m.Address, yesNo(m.Enabled), yesNo(m.Listening), m.Problem)
+					t.Row(m.Service, m.Host, strconv.Itoa(m.Port), m.Address, yesNo(m.Enabled), yesNo(m.Listening), m.Problem)
+				}
+				for _, p := range ports {
+					t.Field("port", p.Host+":"+strconv.Itoa(p.Port)+"  "+portStateText(p))
 				}
 				t.Field("active streams", strconv.Itoa(st.ActiveStreams))
 				for _, alert := range st.Alerts {
@@ -319,6 +318,12 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 			})
 		},
 	}
+}
+
+// statusReport is the JSON form of `hsulab connect status`: the daemon's mounts, then the owner ports.
+type statusReport struct {
+	localapi.ConnectStatus
+	Ports []portRow `json:"ports"`
 }
 
 // newTrustCmd builds `connect trust <machine>`: the person confirms a machine's changed Noise key, which hsulabd
@@ -371,18 +376,11 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 	if enable {
 		use, short = "mount <service>.<machine>", "Mount a published service on this computer"
 	}
-	var localPort int
-	cmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if localPort != 0 && !enable {
-				return clierr.UsageError("%s", msg.T("port_on_only"))
-			}
-			if localPort < 0 || localPort > 65535 {
-				return clierr.UsageError("%s", msg.T("port_range"))
-			}
 			svc, machineName, ok := strings.Cut(args[0], ".")
 			if !ok || svc == "" || machineName == "" {
 				return clierr.UsageError("%s", msg.T("service_form"))
@@ -403,7 +401,7 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			body := localapi.ConnectServiceToggle{MachineID: m.id, Service: svc, Enabled: enable, LocalPort: localPort}
+			body := localapi.ConnectServiceToggle{MachineID: m.id, Service: svc, Enabled: enable}
 			if err := daemon().Post(cmd.Context(), "connect/service", mustJSON(body), nil); err != nil {
 				return daemonError(err)
 			}
@@ -424,115 +422,6 @@ func newToggleCmd(f *cmdutil.Factory, enable bool) *cobra.Command {
 			})
 		},
 	}
-	if enable {
-		cmd.Flags().IntVar(&localPort, "port", 0, "listen on this local port instead of the service's port (for example when a local program already uses it)")
-	}
-	return cmd
-}
-
-func newPortCmd(f *cmdutil.Factory) *cobra.Command {
-	var (
-		duration  time.Duration
-		closing   bool
-		localPort int
-	)
-	cmd := &cobra.Command{
-		Use:   "port <machine> <port>",
-		Short: "Owner: open any port of a machine for a while",
-		Long: `Opens any port of one of your machines on this computer. With this computer's device key (after
-hsulab auth login) the command opens its own tunnel and listens on 127.0.0.1:<port> (or --local-port)
-until --for ends (default 1h, at most 24h) or you press Ctrl-C. The machine's policy must allow
-any-port access for its owner.
-
-A computer without a device key can use only declared services, through hsulabd.`,
-		Args: cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			port, err := strconv.Atoi(args[1])
-			if err != nil || port < 1 || port > 65535 {
-				return clierr.UsageError("%s", msg.T("port_number"))
-			}
-			if !names.ValidLabel(args[0]) {
-				return clierr.UsageError("%s", msg.T("bad_machine_name"))
-			}
-			if localPort == 0 {
-				localPort = port
-			}
-			if localPort < 1 || localPort > 65535 {
-				return clierr.UsageError("%s", msg.T("port_range"))
-			}
-			a, err := readAccess(cmd.Context(), f)
-			if err != nil {
-				return err
-			}
-			m, ok := a.machineByName(args[0])
-			if !ok || !m.owner {
-				return &clierr.Error{Exit: clierr.ExitForbidden, Code: "not_owner", Message: msg.T("any_port_owner_only")}
-			}
-			minutes := int(duration / time.Minute)
-			if duration <= 0 {
-				minutes = defaultPortMinutes
-			}
-			if minutes > maxPortMinutes {
-				return clierr.UsageError("%s", msg.T("for_at_most_24h"))
-			}
-			if closing {
-				body := localapi.ConnectPort{MachineID: m.id, Machine: m.name, Port: port, Close: true}
-				if err := daemon().Post(cmd.Context(), "connect/port", mustJSON(body), nil); err != nil {
-					return daemonError(err)
-				}
-				cmdutil.Status(f.IOStreams, "%s", msg.T("port_closed", m.name, port))
-				return nil
-			}
-			if tunnel, err := sshcmd.NewPortTunnel(f); err == nil && tunnel.HasDevice() {
-				return serveDirectPort(cmd.Context(), f, tunnel, m, port, localPort, time.Duration(minutes)*time.Minute)
-			}
-			// No device key: hsulabd's machine key reaches declared services only, so it refuses any port.
-			body := localapi.ConnectPort{MachineID: m.id, Machine: m.name, Port: port, Minutes: minutes}
-			if err := daemon().Post(cmd.Context(), "connect/port", mustJSON(body), nil); err != nil {
-				var p *localapi.Problem
-				if errors.As(err, &p) && p.Code == "machine_key_not_owner" {
-					return &clierr.Error{Exit: clierr.ExitForbidden, Code: p.Code, Message: msg.T("no_device_declared_only"), Hint: msg.T("no_device_fix")}
-				}
-				return daemonError(err)
-			}
-			cmdutil.Status(f.IOStreams, "%s", msg.T("port_open_daemon", m.name+"."+suffix, port, minutes))
-			return nil
-		},
-	}
-	cmd.Flags().DurationVar(&duration, "for", 0, "how long the port stays open, for example 30m or 2h (default 1h)")
-	cmd.Flags().BoolVar(&closing, "close", false, "close a port hsulabd opened earlier")
-	cmd.Flags().IntVar(&localPort, "local-port", 0, "listen on this local port instead (default: the same port)")
-	return cmd
-}
-
-// serveDirectPort listens on 127.0.0.1:localPort and carries each connection to port on m with this computer's
-// device key, for at most d or until Ctrl-C.
-func serveDirectPort(ctx context.Context, f *cmdutil.Factory, tunnel sshcmd.PortTunnel, m accessMachine, port, localPort int, d time.Duration) error {
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(localPort))
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
-	if err != nil {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "local_port_in_use", Message: msg.T("local_port_in_use", addr), Err: err}
-	}
-	ctx, cancel := context.WithTimeout(ctx, d)
-	defer cancel()
-	printer, err := f.Printer()
-	if err != nil {
-		_ = ln.Close()
-		return err
-	}
-	until := time.Now().Add(d)
-	if err := printer.Print(map[string]any{"machine": m.name, "port": port, "listen": addr, "until": until.UTC().Format(time.RFC3339)}, func(t *output.Table) {
-		t.Field("listen", addr)
-		t.Field("to", fmt.Sprintf("%s:%d", m.name, port))
-		t.Field("until", until.Local().Format("15:04")+" (Ctrl-C)")
-	}); err != nil {
-		_ = ln.Close()
-		return err
-	}
-	var once sync.Once
-	return tunnel.Serve(ctx, m.name, port, ln, func(err error) {
-		once.Do(func() { cmdutil.Status(f.IOStreams, "%s", msg.T("port_refused", m.name, port)) })
-	})
 }
 
 func yesNo(b bool) string {

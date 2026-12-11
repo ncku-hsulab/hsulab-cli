@@ -147,12 +147,12 @@ func linkUserCopy(managed, home string, uid int) (bool, error) {
 
 // checkManaged requires the managed binary to be a root-owned executable that no other account can rewrite.
 func checkManaged(managed string) error {
-	info, err := os.Stat(managed)
-	if err != nil {
+	// unix.Stat, not os.Stat: os.FileInfo.Sys() is a *syscall.Stat_t, which is a different type from unix.Stat_t.
+	var st unix.Stat_t
+	if err := unix.Stat(managed, &st); err != nil {
 		return err
 	}
-	st, ok := info.Sys().(*unix.Stat_t)
-	if !ok || st.Uid != 0 || info.Mode().Perm()&0o022 != 0 {
+	if st.Uid != 0 || st.Mode&0o022 != 0 || st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return fmt.Errorf("%s is not a root-owned binary that others cannot write", managed)
 	}
 	return nil

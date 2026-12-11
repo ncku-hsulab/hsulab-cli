@@ -1794,25 +1794,17 @@
     {
       "path": "hsulab connect port",
       "use": "port \u003cmachine\u003e \u003cport\u003e",
-      "short": "Owner: open any port of a machine for a while",
+      "short": "Owner: keep a port of one of your machines open on this computer",
       "aliases": [],
-      "flags": [
-        {
-          "name": "close",
-          "usage": "close a port hsulabd opened earlier",
-          "default": "false"
-        },
-        {
-          "name": "for",
-          "usage": "how long the port stays open, for example 30m or 2h (default 1h)",
-          "default": "0s"
-        },
-        {
-          "name": "local-port",
-          "usage": "listen on this local port instead (default: the same port)",
-          "default": "0"
-        }
-      ],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect port rm",
+      "use": "rm \u003cmachine\u003e \u003cport\u003e",
+      "short": "Stop keeping an owner port open on this computer",
+      "aliases": [],
+      "flags": [],
       "operations": []
     },
     {
@@ -1855,13 +1847,7 @@
       "use": "mount \u003cservice\u003e.\u003cmachine\u003e",
       "short": "Mount a published service on this computer",
       "aliases": [],
-      "flags": [
-        {
-          "name": "port",
-          "usage": "listen on this local port instead of the service's port (for example when a local program already uses it)",
-          "default": "0"
-        }
-      ],
+      "flags": [],
       "operations": []
     },
     {
@@ -1917,7 +1903,7 @@
     {
       "path": "hsulab connect status",
       "use": "status",
-      "short": "Show what is mounted on this computer",
+      "short": "Show what is mounted and kept open on this computer",
       "aliases": [],
       "flags": [],
       "operations": []

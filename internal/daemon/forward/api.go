@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/names"
@@ -38,49 +40,91 @@ func (m *Manager) ConnectSetAccess(_ context.Context, req localapi.ConnectAccess
 	return nil
 }
 
-// ConnectSetService implements localapi.ConnectBackend.
+// ConnectSetService implements localapi.ConnectBackend: it switches one declared service's mount on or off.
 func (m *Manager) ConnectSetService(ctx context.Context, req localapi.ConnectServiceToggle) error {
 	if req.MachineID == "" {
 		return &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
 	}
-	if req.Service != "" && !names.ValidLabel(req.Service) {
+	if !names.ValidLabel(req.Service) {
 		return &localapi.Problem{Code: "bad_request", Message: errBadName("service", req.Service).Error()}
 	}
-	key := req.MachineID + "/" + req.Service
-	if req.Service == "" {
-		key = req.MachineID + "/" + AnyPortService
-	}
-	if req.LocalPort != 0 {
-		if req.LocalPort < 1 || req.LocalPort > 65535 {
-			return &localapi.Problem{Code: "bad_request", Message: "the local port must be between 1 and 65535"}
-		}
-		if err := m.SetLocalPort(key, req.LocalPort); err != nil {
-			return err
-		}
-	}
-	return m.SetService(ctx, key, req.Enabled)
+	return m.SetService(ctx, req.MachineID+"/"+req.Service, req.Enabled)
 }
 
-// ConnectOpenPort implements localapi.ConnectBackend.
-func (m *Manager) ConnectOpenPort(ctx context.Context, req localapi.ConnectPort) error {
-	if req.MachineID == "" || req.Machine == "" {
-		return &localapi.Problem{Code: "bad_request", Message: "machineId and machine are required"}
+// ConnectMachineAddress implements localapi.ConnectBackend. A machine the access view lists gets its address and the
+// view's name. The owner account may also name a machine outside the view (see requestAddress); anyone else gets
+// forbidden for it.
+func (m *Manager) ConnectMachineAddress(ctx context.Context, req localapi.ConnectMachineRef) (localapi.ConnectMachineAddress, error) {
+	if req.MachineID == "" {
+		return localapi.ConnectMachineAddress{}, &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
 	}
-	if !names.ValidLabel(req.Machine) {
-		return &localapi.Problem{Code: "bad_request", Message: errBadName("machine", req.Machine).Error()}
+	p, _ := localapi.PeerFrom(ctx)
+	addr, err := m.requestAddress(ctx, req.MachineID, req.Machine, p.Owner)
+	if err != nil {
+		return localapi.ConnectMachineAddress{}, connectProblem(err)
 	}
-	if err := m.OpenPort(ctx, req.MachineID, req.Machine, req.Port, req.Minutes); err != nil {
-		if errors.Is(err, ErrMachineKeyNotOwner) {
-			return &localapi.Problem{Code: "machine_key_not_owner", Message: err.Error()}
-		}
-		return &localapi.Problem{Code: "bad_request", Message: err.Error()}
-	}
-	return nil
+	return localapi.ConnectMachineAddress{Machine: addr.Machine, Address: addr.Addr.String(), Host: addr.Host}, nil
 }
 
-// ConnectClosePort implements localapi.ConnectBackend.
-func (m *Manager) ConnectClosePort(ctx context.Context, req localapi.ConnectPort) error {
-	return m.ClosePort(ctx, req.MachineID, req.Port)
+// ConnectReleaseAddress implements localapi.ConnectBackend: the owner has no port left on a machine outside the view, so
+// its requested name is dropped.
+func (m *Manager) ConnectReleaseAddress(ctx context.Context, req localapi.ConnectMachineRef) error {
+	if req.MachineID == "" {
+		return &localapi.Problem{Code: "bad_request", Message: "machineId is required"}
+	}
+	p, _ := localapi.PeerFrom(ctx)
+	return connectProblem(m.releaseAddress(ctx, req.MachineID, p.Owner))
+}
+
+// ConnectPortListener implements localapi.ConnectPortBackend. It opens the listener of an owner port on the machine's
+// own loopback address, so a privileged port (below 1024 on Unix) can be bound: the agent accepts on the socket it is
+// passed. Only the owner account may ask, and only for a machine the owner may open: one in the access view that the
+// owner owns, or one the owner named outside the view. The address is the one hsulabd allocated, never the caller's.
+func (m *Manager) ConnectPortListener(ctx context.Context, req localapi.ConnectPortRequest) (net.Listener, error) {
+	if req.MachineID == "" || req.Port < 1 || req.Port > 65535 {
+		return nil, &localapi.Problem{Code: "bad_request", Message: "machineId and a port from 1 to 65535 are required"}
+	}
+	p, _ := localapi.PeerFrom(ctx)
+	if !p.Owner {
+		return nil, &localapi.Problem{Code: "forbidden", Message: "只有機器的擁有者可以開啟連接埠"}
+	}
+	m.mu.Lock()
+	mc, inView := m.access[req.MachineID]
+	m.mu.Unlock()
+	if inView && !mc.Owner {
+		return nil, &localapi.Problem{Code: "forbidden", Message: "只有機器的擁有者可以開啟連接埠"}
+	}
+	if !inView {
+		if _, named := m.state.Snapshot().Requested[req.MachineID]; !named {
+			return nil, &localapi.Problem{Code: "machine_not_requested", Message: "這台機器不在存取清單中，請先為它要求一個名稱"}
+		}
+	}
+	addr, err := m.state.MachineAddress(req.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.Reconcile(ctx); err != nil {
+		m.cfg.Log.Info("reconcile before owner port listen", "error", err)
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", netip.AddrPortFrom(addr, uint16(req.Port)).String())
+	if err != nil {
+		return nil, &localapi.Problem{Code: localapi.PortListenCode(err), Message: err.Error()}
+	}
+	return ln, nil
+}
+
+// connectProblem turns the address errors into the codes the local API answers with.
+func connectProblem(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrForbidden):
+		return &localapi.Problem{Code: "forbidden", Message: "只有機器的擁有者可以為存取清單以外的機器開啟連接埠"}
+	case errors.Is(err, ErrNameTaken):
+		return &localapi.Problem{Code: "machine_name_taken", Message: "這個名稱已被另一台機器使用"}
+	}
+	return err
 }
 
 // ConnectTrust implements localapi.ConnectBackend: the person confirmed a machine's changed Noise key. The waiting

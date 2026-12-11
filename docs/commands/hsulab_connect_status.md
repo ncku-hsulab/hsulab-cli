@@ -1,6 +1,6 @@
 ## hsulab connect status
 
-Show what is mounted on this computer
+Show what is mounted and kept open on this computer
 
 ```
 hsulab connect status [flags]

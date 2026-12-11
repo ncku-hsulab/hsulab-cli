@@ -2,7 +2,7 @@
 255.255.255.255 broadcasthost
 ::1 localhost
 # BEGIN hsulab-connect (managed by hsulabd, do not edit)
-127.77.0.2 jupyter.gpu1.hsulab.internal
-127.77.0.4 jupyter.gpu2.hsulab.internal
+127.77.0.2 gpu1.hsulab.internal
+127.77.0.4 gpu2.hsulab.internal
 127.77.0.3 ssh.gpu1.hsulab.internal
 # END hsulab-connect

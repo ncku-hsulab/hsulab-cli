@@ -2,6 +2,7 @@ package sshcmd
 
 import (
 	"context"
+	"errors"
 	"net"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
@@ -75,9 +76,15 @@ func (p PortTunnel) ServeAdminService(ctx context.Context, machine, service stri
 	return forward.ServeService(ctx, sess, self, m.ID, "admin", svc.Name, svc.Port, m.NoiseKey, ln, refused)
 }
 
-// Serve carries every connection accepted on ln to port on the named machine, which must be the person's own,
-// until ctx ends. A connection the machine refuses is reported to refused and closed.
-func (p PortTunnel) Serve(ctx context.Context, machine string, port int, ln net.Listener, refused func(error)) error {
+// ErrRelayEnded means the relay session that carried a port tunnel ended. The caller reconnects.
+var ErrRelayEnded = errors.New("relay session ended")
+
+// Serve carries every connection accepted on the listener that listen opens to port on the named machine, which must be
+// the person's own. listen runs once the relay session is up, so a port is only bound while it can be served. Serve
+// returns nil when ctx ends, and ErrRelayEnded (or the reason it could not start) when the relay session ends first, so
+// a caller can reconnect. ready runs after the listener is open and before any connection is carried; refused gets each
+// connection the machine refuses, which are closed.
+func (p PortTunnel) Serve(ctx context.Context, machine string, port int, listen func(context.Context) (net.Listener, error), ready func(), refused func(error)) error {
 	if p.deps.Remote == nil {
 		return &clierr.Error{Exit: clierr.ExitError, Code: "device_not_ready", Message: msg.T("pf_device_not_ready")}
 	}
@@ -96,5 +103,27 @@ func (p PortTunnel) Serve(ctx context.Context, machine string, port int, ln net.
 		return err
 	}
 	defer func() { _ = sess.Close() }()
-	return forward.ServePort(ctx, sess, self, m.ID, port, m.NoiseKey, ln, refused)
+	ln, err := listen(ctx)
+	if err != nil {
+		return err
+	}
+	if ready != nil {
+		ready()
+	}
+	serveCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		select {
+		case <-sess.Done():
+			stop()
+		case <-serveCtx.Done():
+		}
+	}()
+	if err := forward.ServePort(serveCtx, sess, self, m.ID, port, m.NoiseKey, ln, refused); err != nil {
+		return err
+	}
+	if ctx.Err() == nil {
+		return ErrRelayEnded
+	}
+	return nil
 }

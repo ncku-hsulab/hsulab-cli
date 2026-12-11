@@ -117,11 +117,11 @@ hsulab connect machine add --no-service --name ci1 --yes
   - on the owner's own personal machines, forwards to the services the target's policy declares (what
     owner mounts need; on Linux the mount serves only the owner's account and root).
 
-  Everything else is refused, even on the owner's own machines: any other port (`ownerAnyPort`), SSH,
-  administrator access and, on a lab machine, owner access. Root on one machine therefore cannot pivot
-  to its owner's other machines beyond their declared services. `hsulab connect ssh` and `hsulab connect port`
-  use the person's device key through their own tunnel; on a computer without one, hsulabd refuses
-  `connect port` with `machine_key_not_owner` and the CLI says to run `hsulab auth login`. This narrows
+  Everything else is refused, even on the owner's own machines: any port that is not a declared service,
+  SSH, administrator access and, on a lab machine, owner access. Root on one machine therefore cannot pivot
+  to its owner's other machines beyond their declared services. Owner ports (`hsulab connect port`) and
+  `hsulab connect ssh` use the person's device key through their own tunnel, not the machine key; on a
+  computer without a device key the CLI says to run `hsulab auth login` (`device_not_ready`). This narrows
   the owner-level MACHINE link accepted on 2026-12-02.
 - **Mounts on macOS and Windows are open to every local account.** On Linux hsulabd serves a mount's
   local connection only from the owner's account or root (it reads the socket's uid from

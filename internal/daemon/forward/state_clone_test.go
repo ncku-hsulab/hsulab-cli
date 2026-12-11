@@ -2,16 +2,19 @@ package forward
 
 import "testing"
 
-// A snapshot must carry every field of the state: the local port overrides are read through Snapshot,
-// so dropping them silently ignored `hsulab connect service mount <svc> --port <p>` (fixed in cloneState).
-func TestCloneStateKeepsLocalPorts(t *testing.T) {
-	st := State{Version: stateVersion, Disabled: []string{"a/web"}, LocalPorts: map[string]int{"a/web": 18888}}
-	got := cloneState(st)
-	if got.LocalPorts["a/web"] != 18888 {
-		t.Fatalf("local port override lost: %+v", got.LocalPorts)
+// Cloning a state copies the machine addresses and the trust pins: changing the copy changes nothing else.
+func TestCloneStateCopiesAddressesAndPins(t *testing.T) {
+	st := State{
+		Version:    stateVersion,
+		Machines:   []Entry{{MachineID: "a", Addr: "127.77.0.2"}},
+		Disabled:   []string{"a/web"},
+		TargetKeys: map[string]string{"a": "pin"},
 	}
-	got.LocalPorts["a/web"] = 1
-	if st.LocalPorts["a/web"] != 18888 {
-		t.Fatal("the snapshot must not share the map with the state")
+	got := cloneState(st)
+	got.Machines[0].Addr = "127.77.0.9"
+	got.Disabled[0] = "b/web"
+	got.TargetKeys["a"] = "other"
+	if st.Machines[0].Addr != "127.77.0.2" || st.Disabled[0] != "a/web" || st.TargetKeys["a"] != "pin" {
+		t.Fatalf("clone shares memory with the original: %+v", st)
 	}
 }

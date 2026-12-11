@@ -162,3 +162,11 @@ func TestManagedBinaryMustBeRootOwned(t *testing.T) {
 		t.Fatal("a managed binary owned by this user was accepted")
 	}
 }
+
+// A real root-owned system binary passes the check (v0.1.33 refused every binary: the ownership was read through a
+// type assertion that never matched).
+func TestCheckManagedAcceptsRootBinary(t *testing.T) {
+	if err := checkManaged("/bin/sh"); err != nil {
+		t.Fatalf("checkManaged(/bin/sh) = %v", err)
+	}
+}

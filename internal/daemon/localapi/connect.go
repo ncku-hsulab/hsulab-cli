@@ -13,8 +13,12 @@ type ConnectBackend interface {
 	ConnectStatus(ctx context.Context) (ConnectStatus, error)
 	ConnectSetAccess(ctx context.Context, req ConnectAccess) error
 	ConnectSetService(ctx context.Context, req ConnectServiceToggle) error
-	ConnectOpenPort(ctx context.Context, req ConnectPort) error
-	ConnectClosePort(ctx context.Context, req ConnectPort) error
+	// ConnectMachineAddress returns the loopback address of a machine the access view lists, and names it in the hosts
+	// file (POST /v1/connect/address). `hsulab connect port` agents listen there.
+	ConnectMachineAddress(ctx context.Context, req ConnectMachineRef) (ConnectMachineAddress, error)
+	// ConnectReleaseAddress drops the name an owner requested for a machine outside the access view
+	// (POST /v1/connect/address/release). The machine's address stays allocated to it.
+	ConnectReleaseAddress(ctx context.Context, req ConnectMachineRef) error
 	// ConnectSSH opens an SSH tunnel to a machine of the access view and returns the spliced
 	// connection (POST /v1/ssh/proxy). The result is a raw byte stream to the machine's sshd.
 	ConnectSSH(ctx context.Context, machine, account string) (io.ReadWriteCloser, error)
@@ -41,20 +45,32 @@ type ConnectStatus struct {
 	Alerts []string `json:"alerts,omitempty"`
 }
 
-// ConnectMount is one mounted service (Service empty: the owner's any-port access).
+// ConnectMount is one declared service the person mounts. The service listens on Address:Port, and Host is the name of
+// the machine ("<machine>.hsulab.internal"), which resolves to Address.
 type ConnectMount struct {
 	MachineID string `json:"machineId"`
 	Machine   string `json:"machine"`
-	Service   string `json:"service,omitempty"`
+	Service   string `json:"service"`
 	Port      int    `json:"port"`
-	Name      string `json:"name"`
+	Host      string `json:"host"`
 	Address   string `json:"address,omitempty"`
-	// LocalPort is the port the mount listens on here when it differs from Port (`connect service mount --port`).
-	LocalPort int    `json:"localPort,omitempty"`
 	Enabled   bool   `json:"enabled"`
 	Listening bool   `json:"listening"`
-	Temporary bool   `json:"temporary"`
 	Problem   string `json:"problem,omitempty"`
+}
+
+// ConnectMachineRef is the body of POST /v1/connect/address: the machine whose address the caller wants. Machine is the
+// name the caller knows the machine by; the daemon answers with the current name.
+type ConnectMachineRef struct {
+	MachineID string `json:"machineId"`
+	Machine   string `json:"machine,omitempty"`
+}
+
+// ConnectMachineAddress is the answer of POST /v1/connect/address.
+type ConnectMachineAddress struct {
+	Machine string `json:"machine"`
+	Address string `json:"address"`
+	Host    string `json:"host"`
 }
 
 // ConnectAccess is the body of POST /v1/connect/access: the machines and services this person can
@@ -85,18 +101,6 @@ type ConnectServiceToggle struct {
 	MachineID string `json:"machineId"`
 	Service   string `json:"service"`
 	Enabled   bool   `json:"enabled"`
-	// LocalPort, when set, makes the mount listen on this port here instead of the service's port.
-	// 0 keeps the current setting.
-	LocalPort int `json:"localPort,omitempty"`
-}
-
-// ConnectPort is the body of POST /v1/connect/port (owner any-port, temporary).
-type ConnectPort struct {
-	MachineID string `json:"machineId"`
-	Machine   string `json:"machine"`
-	Port      int    `json:"port"`
-	Minutes   int    `json:"minutes,omitempty"`
-	Close     bool   `json:"close,omitempty"`
 }
 
 // registerConnect adds the /v1/connect routes to mux.
@@ -129,16 +133,20 @@ func registerConnect(mux *http.ServeMux, b ConnectBackend) {
 		}
 		respond(w, nil, b.ConnectTrust(r.Context(), req))
 	})
-	mux.HandleFunc("POST /v1/connect/port", func(w http.ResponseWriter, r *http.Request) {
-		var req ConnectPort
+	mux.HandleFunc("POST /v1/connect/address", func(w http.ResponseWriter, r *http.Request) {
+		var req ConnectMachineRef
 		if !decodeBody(w, r, &req) {
 			return
 		}
-		if req.Close {
-			respond(w, nil, b.ConnectClosePort(r.Context(), req))
+		out, err := b.ConnectMachineAddress(r.Context(), req)
+		respond(w, out, err)
+	})
+	mux.HandleFunc("POST /v1/connect/address/release", func(w http.ResponseWriter, r *http.Request) {
+		var req ConnectMachineRef
+		if !decodeBody(w, r, &req) {
 			return
 		}
-		respond(w, nil, b.ConnectOpenPort(r.Context(), req))
+		respond(w, nil, b.ConnectReleaseAddress(r.Context(), req))
 	})
 }
 

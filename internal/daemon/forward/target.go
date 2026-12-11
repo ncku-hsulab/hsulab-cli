@@ -102,6 +102,8 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready fu
 	}
 	target := policystore.Target{Service: hdr.GetService(), Port: int(hdr.GetPort()), GrantID: hdr.GetGrantId()}
 	var requester policystore.Requester
+	// denied is the policy's stable reason when the policy (not the proof) refused the stream. It is logged, never sent.
+	var denied string
 	authorize := func(static []byte) error {
 		req, err := m.cfg.Policy.VerifyRequester(proof.Links, static)
 		if err != nil {
@@ -113,6 +115,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready fu
 		}
 		d := m.cfg.Policy.Authorize(m.nowFunc(), req, policystore.KindForward, target)
 		if !d.Allowed {
+			denied = d.Reason
 			return fmt.Errorf("policy: %s", d.Reason)
 		}
 		requester = req
@@ -120,7 +123,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready fu
 	}
 	conn, err := noise.Respond(ctx, st, m.self().Noise, prologue, authorize)
 	if err != nil {
-		m.refused(slog.LevelInfo, "forward rejected", "service", target.Service, "port", target.Port, "reason", rejectReason(err))
+		m.refused(slog.LevelInfo, "forward rejected", "service", target.Service, "port", target.Port, "reason", rejectReason(err), "policy", denied)
 		_ = st.Close()
 		return
 	}

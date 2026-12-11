@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 
 	"golang.org/x/sys/windows"
 )
@@ -15,6 +16,8 @@ import (
 // elevated administrator from the owner's ordinary token.
 type pipeListener struct {
 	net.Listener
+	// ownerSID is the machine owner's SID; a client whose token user is this SID is Peer.Owner.
+	ownerSID string
 }
 
 // pipeConn carries the verified identity of the client on the connection.
@@ -42,6 +45,7 @@ func (l pipeListener) Accept() (net.Conn, error) {
 		return nil, err
 	}
 	p, _ := pipePeerOf(c)
+	p.Owner = l.ownerSID != "" && p.SID != "" && strings.EqualFold(p.SID, l.ownerSID)
 	return &pipeConn{Conn: c, peer: p}, nil
 }
 

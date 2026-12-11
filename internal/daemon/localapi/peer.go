@@ -18,6 +18,10 @@ type Peer struct {
 	// Administrators (an elevated process). A deny-only Administrators membership (an unelevated
 	// administrator) is not administrator access.
 	Administrator bool
+	// Owner is true when the peer is the machine's owner account (the account hsulabd was installed for): its Unix
+	// uid is the allowlist's OwnerUID, or its Windows token user is the allowlist's OwnerSID. Root and Administrators
+	// are not owners unless they are the owner account itself.
+	Owner bool
 }
 
 type peerKey struct{}

@@ -13,7 +13,7 @@ publishes; that is hsulab connect machine service.
 ```
   hsulab connect service list
   hsulab connect service list gpu1
-  hsulab connect service mount jupyter.gpu1 --port 18888
+  hsulab connect service mount jupyter.gpu1
   hsulab connect service unmount jupyter.gpu1
   hsulab connect service forward jupyter.gpu1 --as-admin
 ```

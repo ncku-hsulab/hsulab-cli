@@ -10,7 +10,6 @@ hsulab connect service mount <service>.<machine> [flags]
 
 ```
   -h, --help[=true|false]   help for mount
-      --port int            listen on this local port instead of the service's port (for example when a local program already uses it)
 ```
 
 ### Options inherited from parent commands

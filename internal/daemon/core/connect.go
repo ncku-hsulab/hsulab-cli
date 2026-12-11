@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"net"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 )
@@ -50,20 +51,29 @@ func (a *API) ConnectSync(context.Context) error {
 	return a.Daemon.RequestAccessView()
 }
 
-// ConnectOpenPort implements localapi.ConnectBackend.
-func (a *API) ConnectOpenPort(ctx context.Context, req localapi.ConnectPort) error {
+// ConnectMachineAddress implements localapi.ConnectBackend.
+func (a *API) ConnectMachineAddress(ctx context.Context, req localapi.ConnectMachineRef) (localapi.ConnectMachineAddress, error) {
 	if a.Connect == nil {
-		return errConnectUnavailable
+		return localapi.ConnectMachineAddress{}, errConnectUnavailable
 	}
-	return a.Connect.ConnectOpenPort(ctx, req)
+	return a.Connect.ConnectMachineAddress(ctx, req)
 }
 
-// ConnectClosePort implements localapi.ConnectBackend.
-func (a *API) ConnectClosePort(ctx context.Context, req localapi.ConnectPort) error {
+// ConnectReleaseAddress implements localapi.ConnectBackend.
+func (a *API) ConnectReleaseAddress(ctx context.Context, req localapi.ConnectMachineRef) error {
 	if a.Connect == nil {
 		return errConnectUnavailable
 	}
-	return a.Connect.ConnectClosePort(ctx, req)
+	return a.Connect.ConnectReleaseAddress(ctx, req)
+}
+
+// ConnectPortListener implements localapi.ConnectPortBackend: the forward manager binds the owner port.
+func (a *API) ConnectPortListener(ctx context.Context, req localapi.ConnectPortRequest) (net.Listener, error) {
+	pb, ok := a.Connect.(localapi.ConnectPortBackend)
+	if a.Connect == nil || !ok {
+		return nil, errConnectUnavailable
+	}
+	return pb.ConnectPortListener(ctx, req)
 }
 
 // ConnectSSH implements localapi.ConnectBackend. Hook: SSH tunnels are opened by the forward manager.
