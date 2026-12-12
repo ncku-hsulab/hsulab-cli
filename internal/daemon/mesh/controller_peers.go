@@ -14,6 +14,8 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/docs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
 // The local revocation feed can precede the next scoped view. Drop only
@@ -34,6 +36,7 @@ func withoutRevokedPeers(v *controlv1.MeshView, local string, revoked map[string
 }
 
 type controllerPeer struct {
+	groups   []docs.VerifiedGroup
 	external *neighbor
 	timer    *time.Timer
 	ctx      context.Context
@@ -44,7 +47,12 @@ type controllerPeer struct {
 }
 
 func meshTarget(m docs.Member, groups []docs.VerifiedGroup, revoked map[string]bool) authz.Target {
-	t := authz.NewTarget(m.Policy, m.Policy.Enrollment().Owner)
+	enrollment := m.Policy.Enrollment()
+	owner := enrollment.Owner
+	if enrollment.Kind == policystore.KindLabMachine {
+		owner = ""
+	}
+	t := authz.NewTarget(m.Policy, owner)
 	t.Groups, t.Revoked = groups, revoked
 	return t
 }
@@ -59,7 +67,7 @@ func relevantGrants(m docs.Member, device string, revoked map[string]bool) []doc
 // reconcile runs with c.mu held. Cancel affected streams first, then wait
 // for their WireGuard peers, return flows and routes to be removed before
 // making replacement policies available. Other peers retain the same TUN.
-func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapshot, facts map[string]authz.Peer, revoked map[string]bool) {
+func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapshot, facts map[string]authz.Peer, revoked map[string]bool, pairs policystore.MeshPairs) {
 	id := local.Machine
 	target := meshTarget(snap.Machines[id], snap.Groups, revoked)
 	incoming := target
@@ -81,7 +89,9 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 		}
 		peer := facts[other]
 		remote := Enrollment{other, member.Pin, member.Policy.Enrollment().Address}
-		outgoing := meshTarget(member, snap.Groups, revoked)
+		groups := enabledGroups(pairs[other], snap, incoming, id, other, facts[id], peer, now)
+		outgoing := meshTarget(member, groups, revoked)
+		incoming.Groups = groups
 		out := outgoing.DialGrant(facts[id], id, now)
 		in := incoming.DialGrant(peer, other, now)
 		if out == "" && in == "" {
@@ -92,7 +102,8 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 		if dial {
 			grant = out
 		}
-		if old := g.peers[key]; old != nil && old.external == nil && old.dial == dial && old.runtime.Handshake.GrantID == grant &&
+		if old := g.peers[key]; old != nil && old.external == nil && old.ctx.Err() == nil && old.dial == dial && old.runtime.Handshake.GrantID == grant &&
+			reflect.DeepEqual(old.groups, groups) &&
 			reflect.DeepEqual(old.runtime.Handshake.Peer, peer) &&
 			samePermissions(id, peer.DeviceKey) &&
 			samePermissions(other, facts[id].DeviceKey) {
@@ -112,9 +123,10 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 			return g.activity.Target().DialGrant(peer, other, time.Now()) == grant
 		}}
 		c.attachPeer(ctx, g, r)
-		want[key] = &controllerPeer{ctx: ctx, stop: cancel, runtime: r, dial: dial}
+		want[key] = &controllerPeer{ctx: ctx, stop: cancel, runtime: r, dial: dial, groups: groups}
 	}
-	c.neighbors(g, local, snap, want, incoming, revoked, now)
+	incoming.Groups = nil
+	c.neighbors(g, local, snap, want, incoming, revoked, pairs, now)
 	c.edges(g, local, snap, want, incoming, revoked, now)
 	for key, p := range g.peers {
 		if want[key] != p {
@@ -130,7 +142,11 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 		}
 	}
 	g.snapshot, g.facts, g.revoked = snap, facts, revoked
+	for _, p := range want {
+		target.Groups = append(target.Groups, p.groups...)
+	}
 	g.target.Store(&target)
+	c.schedulePairs(g, pairs)
 	for key, p := range want {
 		if p.dial && g.peers[key] != p {
 			session := c.session

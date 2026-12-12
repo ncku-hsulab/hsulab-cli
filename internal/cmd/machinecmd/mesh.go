@@ -66,9 +66,14 @@ var meshMsg = i18n.Register("machinecmd.mesh", i18n.Catalog{
 func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	var sign, optOut, clearSSH bool
 	var accounts []string
+	var group meshGroupFlags
 	cmd := &cobra.Command{
 		Use: "mesh <machine>", Short: meshMsg.T("review"), Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			edit, err := group.parse()
+			if err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			api, err := newConnect(f)
 			if err != nil {
@@ -99,6 +104,9 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 					return err
 				}
 			}
+			if err := edit.apply(&doc, time.Now()); err != nil {
+				return err
+			}
 			p, err := f.Printer()
 			if err != nil {
 				return err
@@ -117,6 +125,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	cmd.Flags().StringArrayVar(&accounts, "owner-ssh-account", nil, meshMsg.T("accounts"))
 	cmd.Flags().BoolVar(&clearSSH, "clear-owner-ssh", false, meshMsg.T("clear"))
 	cmd.MarkFlagsMutuallyExclusive("no-owner-access", "owner-ssh-account", "clear-owner-ssh")
+	group.register(cmd)
 	parent.AddCommand(cmd)
 }
 

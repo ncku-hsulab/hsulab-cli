@@ -27,6 +27,7 @@ import (
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
@@ -57,18 +58,20 @@ type Controller struct {
 }
 
 type generation struct {
-	dns      atomic.Pointer[dnsTable]
-	logins   atomic.Pointer[loginView]
-	sessions sync.WaitGroup
-	ctx      context.Context
-	stop     context.CancelFunc
-	activity *Activity
-	stack    *Userspace
-	peers    map[string]*controllerPeer
-	target   atomic.Pointer[authz.Target]
-	snapshot docs.Snapshot
-	facts    map[string]authz.Peer
-	revoked  map[string]bool
+	pairTimer  *time.Timer
+	pairExpiry time.Time
+	dns        atomic.Pointer[dnsTable]
+	logins     atomic.Pointer[loginView]
+	sessions   sync.WaitGroup
+	ctx        context.Context
+	stop       context.CancelFunc
+	activity   *Activity
+	stack      *Userspace
+	peers      map[string]*controllerPeer
+	target     atomic.Pointer[authz.Target]
+	snapshot   docs.Snapshot
+	facts      map[string]authz.Peer
+	revoked    map[string]bool
 }
 
 func (c *Controller) shutdown() {
@@ -77,6 +80,9 @@ func (c *Controller) shutdown() {
 		return
 	}
 	c.active = nil
+	if g.pairTimer != nil {
+		g.pairTimer.Stop()
+	}
 	g.stop()
 	_ = g.stack.Close()
 	g.sessions.Wait()
@@ -152,6 +158,10 @@ func (c *Controller) refresh() (err error) {
 	if !ok || revoked[m.Pin.ID] || c.ctx.Err() != nil {
 		return errHandshake
 	}
+	var pairs policystore.MeshPairs
+	if dir, ok := c.Directory.(pairDirectory); ok {
+		pairs = dir.MeshGroupPairs(c.view, snap.Heads, time.Now())
+	}
 	if !maps.Equal(c.heads, snap.Heads) && c.StateDir != "" {
 		raw, e := json.Marshal(snap.Heads)
 		if e != nil {
@@ -165,7 +175,7 @@ func (c *Controller) refresh() (err error) {
 	local := Enrollment{id, m.Pin, m.Policy.Enrollment().Address}
 	if g := c.active; g != nil && g.ctx.Err() == nil && g.stack.Binding().Node() == id && g.stack.Binding().Valid(time.Now()) &&
 		g.snapshot.Machines[id].Policy.Enrollment() == m.Policy.Enrollment() && reflect.DeepEqual(g.facts[id], facts[id]) && reflect.DeepEqual(g.snapshot.Groups, snap.Groups) {
-		c.reconcile(g, local, snap, facts, revoked)
+		c.reconcile(g, local, snap, facts, revoked, pairs)
 		if c.SSH != nil {
 			g.updateLogins(c.view, m)
 		}
@@ -220,7 +230,7 @@ func (c *Controller) refresh() (err error) {
 	g.ctx, g.stop = context.WithDeadline(c.ctx, b.Expires())
 	g.activity, g.stack = a, u
 	c.active = g
-	c.reconcile(g, local, snap, facts, revoked)
+	c.reconcile(g, local, snap, facts, revoked, pairs)
 	if c.SSH != nil {
 		g.updateLogins(c.view, m)
 		c.SSH.start(g)
@@ -371,7 +381,11 @@ func (c *Controller) dialTarget(network, address string) (*Userspace, context.Co
 		if other == id || (b.Name != name && b.Address.String() != host) {
 			continue
 		}
-		target := meshTarget(member, g.snapshot.Groups, g.revoked)
+		link := g.peers[member.Pin.ID]
+		if link == nil || !link.runtime.valid() {
+			return nil, nil, "", errHandshake
+		}
+		target := meshTarget(member, link.groups, g.revoked)
 		dst, err := netip.ParseAddrPort(net.JoinHostPort(b.Address.String(), port))
 		if err != nil || dst.Port() == 0 {
 			return nil, nil, "", errHandshake
@@ -383,10 +397,6 @@ func (c *Controller) dialTarget(network, address string) (*Userspace, context.Co
 			return nil, nil, "", errHandshake
 		}
 		if !target.Authorize(peer, packet, now) {
-			return nil, nil, "", errHandshake
-		}
-		link := g.peers[member.Pin.ID]
-		if link == nil {
 			return nil, nil, "", errHandshake
 		}
 		return g.stack, link.ctx, dst.String(), nil

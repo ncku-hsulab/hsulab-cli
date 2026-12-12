@@ -35,7 +35,8 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 	revoked := maps.Clone(s.state.RevokedKeys)
 	verifier := s.verifier
 	s.mu.Unlock()
-	if dir == nil || local == "" || !installed {
+	// A daemon receives scoped pair proofs, never an administrator roster.
+	if dir == nil || local == "" || !installed || len(view.GetGroups()) != 0 {
 		return empty, nil, errMeshTrust
 	}
 	// Even a list containing only empty receipts is invalid on personal machines.
@@ -44,15 +45,11 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 			return empty, nil, errMeshTrust
 		}
 	}
-	admins, expiry := s.Admins()
-	if !time.Now().Before(expiry) {
-		admins = nil
-	}
 	authority := func(chains []policy.SignerChain) identity.Authority {
 		return identity.Authority{Verifier: verifier, Chains: chains, Revoked: revoked}
 	}
 	genesis := map[string]policy.MachinePolicy{}
-	trust := docs.Trust{Admins: authority(admins), Machine: func(id string, raw []byte, pin policy.PinnedKey) (identity.Authority, error) {
+	trust := docs.Trust{Machine: func(id string, raw []byte, pin policy.PinnedKey) (identity.Authority, error) {
 		var none identity.Authority
 		env, err := policy.DecodeEnvelope(raw)
 		if err != nil {

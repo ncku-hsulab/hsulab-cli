@@ -15,6 +15,8 @@ import (
 	protocol "github.com/ncku-hsulab/hsulab-connect-protocol/pkg/mesh"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
 type neighborDirectory interface {
@@ -65,7 +67,7 @@ func (c *Controller) attachPeer(ctx context.Context, g *generation, r *Runtime) 
 
 // A neighbor has no readable remote policy. The recipient's own signed
 // policy is always the only authority for delivery, including UDP and ICMP.
-func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapshot, want map[string]*controllerPeer, incoming authz.Target, revoked map[string]bool, now time.Time) {
+func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapshot, want map[string]*controllerPeer, incoming authz.Target, revoked map[string]bool, pairs policystore.MeshPairs, now time.Time) {
 	dir, ok := c.Directory.(neighborDirectory)
 	if !ok || len(c.view.GetNeighbors()) == 0 {
 		return
@@ -75,18 +77,32 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		b := m.Policy.Enrollment()
 		ids[id], names[b.Name], ips[b.Address], keys[m.Pin.ID] = true, true, true, true
 	}
+	lookup := dir.MeshNeighbor
+	if paired, ok := dir.(pairDirectory); ok && len(pairs) != 0 {
+		lookup = func(n *controlv1.MeshNeighbor, at time.Time) (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) {
+			return paired.MeshGroupNeighbor(n, pairs, at)
+		}
+	}
 	for _, n := range c.view.GetNeighbors() {
-		card, pin, peer, until, err := dir.MeshNeighbor(n, now)
+		card, pin, peer, until, err := lookup(n, now)
 		id, key, b, grant, dial := card.Machine, pin.ID, card.Enrollment, n.GetGrantId(), n.GetDial()
 		if err != nil || !now.Before(until) || revoked[key] || revoked[grant] || grant == "" || ids[id] || keys[key] || names[b.Name] || ips[b.Address] {
 			continue
 		}
+		var groups []docs.VerifiedGroup
+		if n.GetReciprocal() {
+			groups = enabledGroups(pairs[id], snap, incoming, local.Machine, id, authz.Peer{}, peer, now)
+			if len(groups) == 0 && (peer.Kind == "shared" || snap.Machines[local.Machine].Policy.Enrollment().Kind == policystore.KindLabMachine) {
+				continue
+			}
+		}
+		incoming.Groups = groups
 		if !dial && !incoming.AllowsDialGrant(peer, id, grant, now) {
 			continue
 		}
 		ids[id], names[b.Name], ips[b.Address], keys[key] = true, true, true, true
 		if old := g.peers[key]; old != nil && old.external != nil && old.external.card == card && old.external.reciprocal == n.GetReciprocal() && old.ctx.Err() == nil && old.dial == dial && old.runtime.Handshake.GrantID == grant && reflect.DeepEqual(old.runtime.Handshake.Peer, peer) &&
-			reflect.DeepEqual(relevantGrants(g.snapshot.Machines[local.Machine], key, g.revoked), relevantGrants(snap.Machines[local.Machine], key, revoked)) {
+			reflect.DeepEqual(old.groups, groups) && reflect.DeepEqual(relevantGrants(g.snapshot.Machines[local.Machine], key, g.revoked), relevantGrants(snap.Machines[local.Machine], key, revoked)) {
 			old.refreshDeadline(until)
 			want[key] = old
 			continue
@@ -99,7 +115,7 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 			return ctx.Err() == nil && at.Unix() < ext.expires.Load() && (dial || g.activity.Target().AllowsDialGrant(peer, id, grant, at))
 		}}
 		c.attachPeer(ctx, g, r)
-		p := &controllerPeer{ctx: ctx, stop: stop, runtime: r, dial: dial, external: ext}
+		p := &controllerPeer{ctx: ctx, stop: stop, runtime: r, dial: dial, external: ext, groups: groups}
 		p.refreshDeadline(until)
 		want[key] = p
 	}

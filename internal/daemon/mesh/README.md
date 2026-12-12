@@ -144,3 +144,28 @@ The index contains live, authorized destinations only. A receive-only peer
 and an expired invitation cannot be looked up. The CLI dial path still works
 if OS registration fails. Test lookup, search suffix behavior and cleanup
 with the actual system resolver before enabling this in a release.
+
+### Machine groups (preview only)
+
+In the Portal administrator console, open Connect, create a machine group,
+select its members and confirm with a Passkey. Reopen the group to copy its
+ID. Each machine must also grant the group the ports it accepts. For example,
+review the following on both participating hosts, replacing GROUP_ID with
+the copied UUID and gpu1 with the respective machine name.
+
+```sh
+hsulab connect machine mesh gpu1 --group GROUP_ID --group-port TCP:8080
+```
+
+Add `--sign` after reviewing to commit the change. Repeat `--group-port`
+for other ports or ranges such as `UDP:8000-8010`. The list replaces
+that group's previous ports. Using `all` grants TCP, UDP and ping.
+SSH accounts remain separate. To withdraw the local grant, review
+`hsulab connect machine mesh gpu1 --remove-group GROUP_ID` and sign.
+A port change keeps the grant's idle clock. A lapsed grant requires
+removal and new authorization.
+
+Only the administrator receives the roster. Peers verify salted membership
+proofs and a Portal attestation of the current head. A withdrawal removes
+the affected group links. Without a refresh, the evidence expires within
+ten minutes. A lab machine never acts as the registering user.

@@ -33,6 +33,12 @@ type meshSignerDirectory interface {
 // receiving the owner's grant list or device chain. The carrier's dial and
 // grant hints never authorize traffic or establish roles.
 func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) {
+	return s.MeshGroupNeighbor(m, nil, now)
+}
+
+// MeshGroupNeighbor also permits reciprocal LAB links for a verified pair.
+// Each endpoint must separately check its own signed group grant.
+func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, now time.Time) (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) {
 	s.mu.Lock()
 	dir, ok := s.dir.(meshSignerDirectory)
 	local, localKey, owner, kind := s.state.MachineID, s.state.MachineKeyID, s.state.OwnerUserID, s.state.Kind
@@ -46,14 +52,24 @@ func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Car
 		return denyNeighbor()
 	}
 	b, root := n.card.Enrollment, m.RootKeyId
+	paired := false
+	if m.GetReciprocal() {
+		for _, p := range pairs[n.card.Machine] {
+			if now.Before(p.Until) && p.Group.Includes(p.ID, local, n.card.Machine) {
+				paired = true
+				break
+			}
+		}
+	}
 	peer := authz.Peer{Kind: "shared", DeviceKey: n.pin.ID}
 	check := []string{n.pin.ID}
 	if b.Kind == KindLabMachine {
-		if kind != "PERSONAL" || !m.GetDial() || m.GetReciprocal() {
+		if (!paired && (kind != "PERSONAL" || !m.GetDial() || m.GetReciprocal())) ||
+			(kind == KindLabMachine && m.GetDial() != (local < n.card.Machine)) {
 			return denyNeighbor()
 		}
 	} else {
-		if (kind == "PERSONAL" && b.Owner == owner) || (kind == KindLabMachine && (m.GetDial() || m.GetReciprocal())) {
+		if (kind == "PERSONAL" && b.Owner == owner) || (!paired && kind == KindLabMachine && (m.GetDial() || m.GetReciprocal())) {
 			return denyNeighbor()
 		}
 		roles, active := dir.Member(b.Owner)
@@ -155,7 +171,7 @@ func denyNeighbor() (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) 
 func verifyLabCard(m *controlv1.MeshNeighbor, proof docs.CardProof, trust meshSignerVerifier, verifier policy.Verifier, pin policy.PinnedKey, localKey string, now time.Time) (verifiedNeighbor, error) {
 	v, ok := trust.(meshLabVerifier)
 	var receipt directory.MeshSignerProof
-	if !ok || !m.Dial || m.Reciprocal || m.RootKeyId != "" || len(m.SignerPublicKey) != 0 || json.Unmarshal(m.SignerProof, &receipt) != nil {
+	if !ok || m.RootKeyId != "" || len(m.SignerPublicKey) != 0 || json.Unmarshal(m.SignerProof, &receipt) != nil {
 		return verifiedNeighbor{}, errMeshTrust
 	}
 	signer, until, err := v.VerifyLabApproval(receipt, proof.Card.Machine, proof.PolicyHash, 0, proof.Signatures[0], now)

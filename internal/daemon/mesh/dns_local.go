@@ -32,7 +32,7 @@ func (g *generation) publishDNS(id string) {
 			continue
 		}
 		b := m.Policy.Enrollment()
-		target := meshTarget(m, g.snapshot.Groups, g.revoked)
+		target := meshTarget(m, link.groups, g.revoked)
 		self := g.facts[id]
 		index[b.Name] = dnsEntry{b.Address, link, func() bool { return target.DialGrant(self, id, time.Now()) != "" }}
 	}

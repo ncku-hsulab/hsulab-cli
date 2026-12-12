@@ -143,7 +143,7 @@ func (e *EdgeSession) replace(next map[string]*edgeDestination) {
 }
 
 func (e *EdgeSession) apply(ctx context.Context, v *controlv1.MeshView) error {
-	if v == nil || len(v.Machines)+len(v.Groups)+len(v.Edges) != 0 {
+	if v == nil || len(v.Machines)+len(v.Groups)+len(v.Edges)+len(v.GroupPairs) != 0 {
 		return errHandshake
 	}
 	now := time.Now()
