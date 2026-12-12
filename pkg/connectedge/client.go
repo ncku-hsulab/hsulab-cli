@@ -11,7 +11,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
@@ -21,20 +20,10 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/mesh"
 )
 
-// Trust keeps a verified in-memory directory across carrier reconnects.
-// The caller supplies a concurrency-safe snapshot of current revocations.
+// Trust pins Portal signing keys without fetching any member roster.
+// Its zero value is ready for RefreshKeys.
 type Trust struct {
 	origin directory.KeySet
-	cache  *directory.Cache
-}
-
-func NewTrust(revoked func() map[string]policy.RevokedKey) (*Trust, error) {
-	if revoked == nil {
-		return nil, errors.New("connectedge: missing revocation source")
-	}
-	t := &Trust{cache: directory.NewCache(time.Now)}
-	t.cache.SetMeshSignerTrust(&t.origin, revoked)
-	return t, nil
 }
 
 // RefreshKeys fetches signing keys directly from the configured Portal origin.
@@ -43,20 +32,13 @@ func (t *Trust) RefreshKeys(ctx context.Context, client *http.Client, origin str
 	if client == nil {
 		return errors.New("connectedge: missing Portal HTTP client")
 	}
-	set, err := directory.FetchStreamKeys(ctx, client, origin)
+	direct := *client
+	direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	set, err := directory.FetchStreamKeys(ctx, &direct, origin)
 	if err != nil {
 		return err
 	}
 	return t.origin.AcceptOrigin(set)
-}
-
-// Update verifies the original signed bytes before advancing the watermark.
-func (t *Trust) Update(body, kid string, signature []byte) error {
-	snapshot, err := t.origin.Verify(directory.Proof{Body: body, KID: kid, Signature: policy.EncodeBase64URL(signature)})
-	if err != nil {
-		return err
-	}
-	return t.cache.Put(snapshot)
 }
 
 // Client owns its transport after New succeeds. Run must be active for
@@ -77,15 +59,15 @@ func (c *client) Close() error { return c.carrier.Close() }
 
 // New uses the same dedicated Ed25519 identity used for carrier mTLS.
 func New(kind string, identity ed25519.PrivateKey, carrier transport.Session, trust *Trust, verifier policy.Verifier) (Client, error) {
-	if len(identity) != ed25519.PrivateKeySize || trust == nil || trust.cache == nil || !trust.cache.Fresh() {
-		return nil, errors.New("connectedge: invalid identity or stale directory")
+	if len(identity) != ed25519.PrivateKeySize || trust == nil || len(trust.origin.Trusted()) == 0 {
+		return nil, errors.New("connectedge: invalid identity or missing Portal keys")
 	}
 	private := ed25519.NewKeyFromSeed(identity.Seed())
 	if !bytes.Equal(private, identity) {
 		return nil, errors.New("connectedge: inconsistent identity")
 	}
 	key := &keys.MeshKeys{Identity: &keys.Identity{Ed25519Private: private}}
-	session, err := mesh.NewEdgeSession(kind, key, carrier, trust.cache, verifier)
+	session, err := mesh.NewEdgeSession(kind, key, carrier, &trust.origin, verifier)
 	if err != nil {
 		return nil, err
 	}

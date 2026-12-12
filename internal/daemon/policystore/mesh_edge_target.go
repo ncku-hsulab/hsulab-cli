@@ -14,22 +14,15 @@ import (
 
 // VerifyEdgeTarget authenticates the exact machine named by an outbound
 // service hint. The caller still checks route scope and current machine and
-// grant revocations. Reverify when either the directory or the Portal
-// attestation expires. A card alone cannot authorize a connection.
-func VerifyEdgeTarget(m *controlv1.MeshNeighbor, localKey string, dir *directory.Cache, verifier policy.Verifier, now time.Time) (docs.Card, policy.PinnedKey, time.Time, error) {
-	if dir == nil || !m.GetDial() || m.GetReciprocal() || m.GetMachineId() == "" {
+// grant revocations. Reverify at the signed Portal expiry.
+// A card alone cannot authorize a connection.
+func VerifyEdgeTarget(m *controlv1.MeshNeighbor, localKey string, keys *directory.KeySet, verifier policy.Verifier, now time.Time) (docs.Card, policy.PinnedKey, time.Time, error) {
+	if keys == nil || !m.GetDial() || m.GetReciprocal() || m.GetMachineId() == "" {
 		return docs.Card{}, policy.PinnedKey{}, time.Time{}, errMeshTrust
 	}
-	until, ok := dir.FreshUntil()
-	if !ok || !now.Before(until) {
-		return docs.Card{}, policy.PinnedKey{}, time.Time{}, errMeshTrust
-	}
-	n, err := verifyMeshCard(m, localKey, dir, verifier, now)
+	n, err := verifyMeshCard(m, localKey, keys, verifier, now)
 	if err != nil || n.card.Machine != m.MachineId {
 		return docs.Card{}, policy.PinnedKey{}, time.Time{}, errMeshTrust
 	}
-	if n.until.Before(until) {
-		until = n.until
-	}
-	return n.card, n.pin, until, nil
+	return n.card, n.pin, n.until, nil
 }

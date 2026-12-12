@@ -51,13 +51,11 @@ func (c *Cache) SetMeshSignerTrust(keys *KeySet, revoked func() map[string]polic
 	c.streamKeys, c.revokedKeys = keys, revoked
 }
 
-// VerifyMeshSigner checks the signed binding and current directory state.
-// The caller must separately verify the document signature against key.
-func (c *Cache) VerifyMeshSigner(proof MeshSignerProof, user, root, key string, now time.Time) error {
-	c.mu.Lock()
-	keys, revoked := c.streamKeys, c.revokedKeys
-	c.mu.Unlock()
-	if keys == nil || revoked == nil || user == "" || root == "" || key == "" {
+// VerifyMeshSigner checks only Portal's signed, time-limited binding.
+// Dedicated ingress services receive no member directory. Ordinary daemons
+// must use Cache.VerifyMeshSigner to check current membership and revocations.
+func (keys *KeySet) VerifyMeshSigner(proof MeshSignerProof, user, root, key string, now time.Time) error {
+	if keys == nil || user == "" || root == "" || key == "" {
 		return errMeshSigner
 	}
 	if err := keys.verifySignature(Proof(proof)); err != nil {
@@ -73,6 +71,21 @@ func (c *Cache) VerifyMeshSigner(proof MeshSignerProof, user, root, key string, 
 		body.ExpiresAt.Sub(body.IssuedAt.Time) != 10*time.Minute ||
 		now.Before(body.IssuedAt.Time) || !now.Before(body.ExpiresAt.Time) {
 		return errMeshSigner
+	}
+	return nil
+}
+
+// VerifyMeshSigner checks the signed binding and current directory state.
+// The caller must separately verify the document signature against key.
+func (c *Cache) VerifyMeshSigner(proof MeshSignerProof, user, root, key string, now time.Time) error {
+	c.mu.Lock()
+	keys, revoked := c.streamKeys, c.revokedKeys
+	c.mu.Unlock()
+	if revoked == nil {
+		return errMeshSigner
+	}
+	if err := keys.VerifyMeshSigner(proof, user, root, key, now); err != nil {
+		return err
 	}
 	// The policy store itself consults the directory. Never take its lock
 	// while holding the directory lock.

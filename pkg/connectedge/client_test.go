@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
@@ -22,7 +21,7 @@ type stubCarrier struct {
 func (s *stubCarrier) Close() error { s.closed = true; return nil }
 
 func TestMeshServiceTrust(t *testing.T) {
-	pub, priv, err := ed25519.GenerateKey(nil)
+	pub, _, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,25 +30,12 @@ func TestMeshServiceTrust(t *testing.T) {
 		_, _ = fmt.Fprintf(w, `{"keys":[{"kid":%q,"x":%q}]}`, kid, policy.EncodeBase64URL(pub))
 	}))
 	defer origin.Close()
-	trust, err := NewTrust(func() map[string]policy.RevokedKey { return nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	update := func(gen int) error {
-		body := fmt.Sprintf(`{"format":1,"generation":%d,"issuedAt":%q,"keyId":%q}`, gen, time.Now().UTC().Format(time.RFC3339Nano), kid)
-		return trust.Update(body, kid, ed25519.Sign(priv, []byte(body)))
-	}
-	if update(2) == nil {
-		t.Fatal("trusted unpinned proof")
+	trust := new(Trust)
+	if _, err = New("gateway", ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), &stubCarrier{}, trust, policy.Verifier{}); err == nil {
+		t.Fatal("accepted missing trust")
 	}
 	if err = trust.RefreshKeys(t.Context(), origin.Client(), origin.URL); err != nil {
 		t.Fatal(err)
-	}
-	if err = update(2); err != nil {
-		t.Fatal(err)
-	}
-	if update(1) == nil {
-		t.Fatal("accepted rollback")
 	}
 	_, service, err := ed25519.GenerateKey(nil)
 	if err != nil {

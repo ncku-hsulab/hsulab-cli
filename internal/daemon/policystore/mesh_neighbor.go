@@ -20,9 +20,13 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
 
+type meshSignerVerifier interface {
+	VerifyMeshSigner(directory.MeshSignerProof, string, string, string, time.Time) error
+}
+
 type meshSignerDirectory interface {
 	Directory
-	VerifyMeshSigner(directory.MeshSignerProof, string, string, string, time.Time) error
+	meshSignerVerifier
 }
 
 // MeshNeighbor authenticates a different owner's personal machine without
@@ -38,7 +42,12 @@ func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Car
 		return denyNeighbor()
 	}
 	n, err := verifyMeshCard(m, localKey, dir, verifier, now)
-	if err != nil || n.card.Machine == local || n.peer.Owner == owner {
+	if err != nil || n.card.Machine == local || n.card.Enrollment.Owner == owner {
+		return denyNeighbor()
+	}
+	b, root := n.card.Enrollment, m.RootKeyId
+	roles, active := dir.Member(b.Owner)
+	if !active || !dir.PasskeyBound(b.Owner, root) || !dir.ChainRootCurrent(b.Owner, root) || dir.ChainRootReplaced(b.Owner, root) {
 		return denyNeighbor()
 	}
 	s.mu.Lock()
@@ -46,7 +55,7 @@ func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Car
 	if s.removed || s.doc == nil || s.state.MachineID != local || s.state.MachineKeyID != localKey || s.state.OwnerUserID != owner || s.state.Kind != kind {
 		return denyNeighbor()
 	}
-	for _, key := range []string{n.pin.ID, n.signerID, n.peer.ChainRootKeyID} {
+	for _, key := range []string{n.pin.ID, n.signerID, root} {
 		if _, revoked := s.state.RevokedKeys[key]; revoked {
 			return denyNeighbor()
 		}
@@ -54,20 +63,20 @@ func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Car
 	if _, revoked := s.state.Revoked[m.GrantId]; revoked {
 		return denyNeighbor()
 	}
-	return n.card, n.pin, n.peer, n.until, nil
+	peer := authz.Peer{Kind: "machine", DeviceKey: n.pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}
+	return n.card, n.pin, peer, n.until, nil
 }
 
 type verifiedNeighbor struct {
 	card     docs.Card
 	pin      policy.PinnedKey
-	peer     authz.Peer
 	signerID string
 	until    time.Time
 }
 
 // Both ordinary neighbors and dedicated services verify the same public
 // projection. Routing hints are not signed by the card owner.
-func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, dir meshSignerDirectory, verifier policy.Verifier, now time.Time) (verifiedNeighbor, error) {
+func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, trust meshSignerVerifier, verifier policy.Verifier, now time.Time) (verifiedNeighbor, error) {
 	if m.GetGrantId() == "" || localKey == "" {
 		return verifiedNeighbor{}, errMeshTrust
 	}
@@ -99,10 +108,10 @@ func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, dir meshSignerDi
 		(signer.Type == policy.KeyTypeEd25519 && (sig.AuthenticatorData != "" || sig.ClientDataJSON != "" || signer.ID == root)) {
 		return verifiedNeighbor{}, errMeshTrust
 	}
-	// This call reads the store's current revocations through a callback.
+	// The daemon's verifier reads current revocations through a callback.
 	// Never hold s.mu while checking the Portal attestation.
 	var attestation directory.MeshSignerProof
-	if json.Unmarshal(m.SignerProof, &attestation) != nil || dir.VerifyMeshSigner(attestation, b.Owner, root, signer.ID, now) != nil {
+	if json.Unmarshal(m.SignerProof, &attestation) != nil || trust.VerifyMeshSigner(attestation, b.Owner, root, signer.ID, now) != nil {
 		return verifiedNeighbor{}, errMeshTrust
 	}
 	var validity struct {
@@ -115,12 +124,7 @@ func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, dir meshSignerDi
 	if err != nil {
 		return verifiedNeighbor{}, errMeshTrust
 	}
-	roles, active := dir.Member(b.Owner)
-	if !active || !dir.PasskeyBound(b.Owner, root) || !dir.ChainRootCurrent(b.Owner, root) || dir.ChainRootReplaced(b.Owner, root) {
-		return verifiedNeighbor{}, errMeshTrust
-	}
-	peer := authz.Peer{Kind: "machine", DeviceKey: pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}
-	return verifiedNeighbor{card: card, pin: pin, peer: peer, signerID: signer.ID, until: validity.ExpiresAt.Time}, nil
+	return verifiedNeighbor{card: card, pin: pin, signerID: signer.ID, until: validity.ExpiresAt.Time}, nil
 }
 
 func denyNeighbor() (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) {

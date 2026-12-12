@@ -21,18 +21,8 @@ import (
 func TestMeshVerifyEdgeTarget(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	owner, device, machine, portal, edge := newSigner(t), newSigner(t), newSigner(t), newSigner(t), newSigner(t)
-	cache := directory.NewCache(func() time.Time { return now })
 	var keys directory.KeySet
 	if err := keys.AcceptOrigin([]directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}); err != nil {
-		t.Fatal(err)
-	}
-	revoked := map[string]policy.RevokedKey{}
-	cache.SetMeshSignerTrust(&keys, func() map[string]policy.RevokedKey { return revoked })
-	if err := cache.Put(directory.Snapshot{
-		IssuedAt:   now.Format(time.RFC3339),
-		Users:      []directory.User{{ID: owner.userID, Status: "ACTIVE", PasskeyKeyIDs: []string{owner.pin.ID}}},
-		ChainRoots: []directory.ChainRoot{{UserID: owner.userID, RootKeyID: owner.pin.ID}},
-	}); err != nil {
 		t.Fatal(err)
 	}
 	encode := func(v any) []byte {
@@ -72,17 +62,17 @@ func TestMeshVerifyEdgeTarget(t *testing.T) {
 	}
 	check := func(want time.Time) {
 		t.Helper()
-		card, pin, until, err := VerifyEdgeTarget(m, edge.pin.ID, cache, policy.Verifier{}, now)
+		card, pin, until, err := VerifyEdgeTarget(m, edge.pin.ID, &keys, policy.Verifier{}, now)
 		if err != nil || card != proof.Card || pin.ID != machine.pin.ID || !until.Equal(want) {
 			t.Fatalf("target or validity mismatch: %v, %v", until, err)
 		}
 	}
-	check(now.Add(directory.CacheTTL))
+	check(now.Add(10 * time.Minute))
 	m.SignerProof = attest(now.Add(-9 * time.Minute))
 	check(now.Add(time.Minute))
 	reject := func(input *controlv1.MeshNeighbor, key string) {
 		t.Helper()
-		if _, _, _, err := VerifyEdgeTarget(input, key, cache, policy.Verifier{}, now); err == nil {
+		if _, _, _, err := VerifyEdgeTarget(input, key, &keys, policy.Verifier{}, now); err == nil {
 			t.Fatal("accepted invalid service destination")
 		}
 	}
@@ -100,16 +90,27 @@ func TestMeshVerifyEdgeTarget(t *testing.T) {
 			n.CardProof = encode(map[string]any{"card": proof.Card, "signatures": proof.Signatures, "policyHash": proof.PolicyHash, "policy": doc})
 		},
 		func(n *controlv1.MeshNeighbor) { n.SignerProof = nil },
+		func(n *controlv1.MeshNeighbor) { n.SignerProof = attest(now.Add(time.Second)) },
+		func(n *controlv1.MeshNeighbor) { n.RootKeyId = portal.pin.ID },
+		func(n *controlv1.MeshNeighbor) { n.SignerPublicKey = machine.pub },
+		func(n *controlv1.MeshNeighbor) {
+			bad := proof
+			bad.Card.Enrollment.Owner = edge.userID
+			n.CardProof = encode(bad)
+		},
 		func(n *controlv1.MeshNeighbor) { n.PublicKey = owner.pub },
 	} {
 		other := proto.Clone(m).(*controlv1.MeshNeighbor)
 		modify(other)
 		reject(other, edge.pin.ID)
 	}
-	revoked[device.pin.ID] = policy.RevokedKey{}
-	reject(m, edge.pin.ID)
-	delete(revoked, device.pin.ID)
+	if _, _, _, err := VerifyEdgeTarget(m, edge.pin.ID, &directory.KeySet{}, policy.Verifier{}, now); err == nil {
+		t.Fatal("accepted proof without a trusted Portal key")
+	}
 	m.SignerProof = attest(now)
-	now = now.Add(directory.CacheTTL)
+	expiry := now.Add(10 * time.Minute)
+	now = now.Add(directory.CacheTTL + time.Second)
+	check(expiry)
+	now = expiry
 	reject(m, edge.pin.ID)
 }

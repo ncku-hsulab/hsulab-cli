@@ -23,7 +23,7 @@ import (
 )
 
 // EdgeSession is one authenticated gateway or terminal connection. The caller
-// owns the underlying transport and supplies a live trusted Portal directory.
+// owns the underlying transport and supplies the trusted Portal origin keys.
 type EdgeSession struct {
 	kind    string
 	keys    *keys.MeshKeys
@@ -52,8 +52,8 @@ type (
 	}
 )
 
-func NewEdgeSession(kind string, key *keys.MeshKeys, s transport.Session, cache *directory.Cache, v policy.Verifier) (*EdgeSession, error) {
-	if key == nil || key.Identity == nil || s == nil || cache == nil || (kind != "gateway" && kind != "web-terminal") {
+func NewEdgeSession(kind string, key *keys.MeshKeys, s transport.Session, origin *directory.KeySet, v policy.Verifier) (*EdgeSession, error) {
+	if key == nil || key.Identity == nil || s == nil || origin == nil || (kind != "gateway" && kind != "web-terminal") {
 		return nil, errHandshake
 	}
 	local, err := key.Identity.PinnedKey()
@@ -61,7 +61,7 @@ func NewEdgeSession(kind string, key *keys.MeshKeys, s transport.Session, cache 
 		return nil, err
 	}
 	return &EdgeSession{kind: kind, keys: key, session: s, verify: func(n *controlv1.MeshNeighbor, now time.Time) (Enrollment, time.Time, error) {
-		card, pin, until, e := policystore.VerifyEdgeTarget(n, local.ID, cache, v, now)
+		card, pin, until, e := policystore.VerifyEdgeTarget(n, local.ID, origin, v, now)
 		return Enrollment{card.Machine, pin, card.Enrollment.Address}, until, e
 	}}, nil
 }
@@ -111,7 +111,7 @@ func (e *EdgeSession) Run(ctx context.Context) error {
 		switch body := env.Body.(type) {
 		case *controlv1.Envelope_Ping:
 			err = core.WriteFrame(st, &controlv1.Envelope{Body: &controlv1.Envelope_Pong{Pong: &controlv1.Pong{Nonce: body.Ping.GetNonce()}}})
-			// The trusted member directory can rotate independently of routing
+			// The trusted Portal keys can rotate independently of routing
 			// hints. Recheck a cached card without refreshing its signed lifetime.
 			if err == nil && view != nil && time.Since(checked) >= time.Minute {
 				checked = time.Now()
