@@ -14,15 +14,51 @@ import (
 // and write it, but not rename over it or delete it.
 func openWithoutDeleteShare(t *testing.T, path string) syscall.Handle {
 	t.Helper()
+	return openWithShare(t, path, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE)
+}
+
+func openWithShare(t *testing.T, path string, share uint32) syscall.Handle {
+	t.Helper()
 	name, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	h, err := syscall.CreateFile(name, syscall.GENERIC_READ, share, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return h
+}
+
+func TestReadFileWaitsForSharingViolation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	if err := os.WriteFile(path, []byte("current"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := openWithShare(t, path, 0)
+	// Release only once ReadFile has encountered the lock. No timing race.
+	original := sleep
+	released := false
+	t.Cleanup(func() {
+		sleep = original
+		if !released {
+			_ = syscall.CloseHandle(h)
+		}
+	})
+	sleep = func(delay time.Duration) {
+		if released {
+			original(delay)
+			return
+		}
+		if err := syscall.CloseHandle(h); err != nil {
+			t.Fatal(err)
+		}
+		released = true
+	}
+	got, err := ReadFile(path)
+	if err != nil || !released || string(got) != "current" {
+		t.Fatalf("read after sharing violation: released=%t, err=%v", released, err)
+	}
 }
 
 // A reader holding the target open makes a plain rename fail; WriteFileAtomic waits until the

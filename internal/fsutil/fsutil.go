@@ -5,7 +5,7 @@
 // On Windows a file opened without FILE_SHARE_DELETE (os.ReadFile, most scanners) cannot be
 // renamed over or removed until it is closed; the call fails with ERROR_ACCESS_DENIED or
 // ERROR_SHARING_VIOLATION although the user owns the file. Such failures usually clear within
-// milliseconds, so Rename and Remove retry them for a short while. Elsewhere they run once.
+// milliseconds, so ReadFile, Rename and Remove retry them for a short while. Elsewhere they run once.
 package fsutil
 
 import (
@@ -36,6 +36,18 @@ func retry(op func() error, transient func(error) bool) error {
 		waited += delay
 		delay = min(delay*2, 500*time.Millisecond)
 	}
+}
+
+// ReadFile waits out transient Windows locks when a concurrent writer replaces
+// the file. Retry the read alone, never the operation that produced its contents.
+func ReadFile(path string) ([]byte, error) {
+	var data []byte
+	err := retry(func() error {
+		var err error
+		data, err = os.ReadFile(path)
+		return err
+	}, IsTransient)
+	return data, err
 }
 
 // Rename renames oldpath to newpath, replacing newpath, and waits out transient Windows locks.

@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
@@ -154,27 +153,7 @@ func (s *OwnerSSH) serve(g *generation, conn net.Conn) {
 	}
 	ctx, cancel := context.WithCancel(g.ctx)
 	defer cancel()
-	var watch sync.WaitGroup
-	watch.Go(func() {
-		defer cancel()
-		tick := time.NewTicker(500 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-r.link.done:
-				return
-			case <-tick.C:
-				if !allowed() {
-					return
-				}
-			}
-		}
-	})
-	_ = BridgeSSH(ctx, conn, func(client, server netip.AddrPort) (func(), error) {
+	_ = watchSSH(ctx, r.link.done, allowed, conn, func(client, server netip.AddrPort) (func(), error) {
 		return s.Tunnels.OpenMeshOwner(client, server, p.User, p.ChainRootKeyID, keys, approved)
-	}, sshd.ServeOverlay)
-	cancel()
-	watch.Wait()
+	})
 }

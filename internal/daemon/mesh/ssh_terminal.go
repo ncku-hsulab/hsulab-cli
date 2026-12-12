@@ -6,7 +6,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -131,32 +130,11 @@ func (s *OwnerSSH) serveTerminal(g *generation, conn net.Conn, r *remote, key no
 	}
 	ctx, cancel := context.WithDeadline(g.ctx, login.key.ExpiresAt)
 	defer cancel()
-	var watch sync.WaitGroup
-	watch.Go(func() {
-		defer cancel()
-		tick := time.NewTicker(500 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-r.link.done:
-				return
-			case <-tick.C:
-				if !allowed(login) {
-					return
-				}
-			}
-		}
-	})
-	err = BridgeSSH(ctx, secure, func(client, server netip.AddrPort) (func(), error) {
+	return watchSSH(ctx, r.link.done, func() bool { return allowed(login) }, secure, func(client, server netip.AddrPort) (func(), error) {
 		if !allowed(login) {
 			return nil, errSSH
 		}
 		err := s.Tunnels.Open(client, server, login.requester, login.grant, login.account)
 		return func() { s.Tunnels.Close(client) }, err
-	}, sshd.ServeOverlay)
-	cancel()
-	watch.Wait()
-	return err
+	})
 }

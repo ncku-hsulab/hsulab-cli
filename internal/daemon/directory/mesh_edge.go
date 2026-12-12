@@ -1,5 +1,3 @@
-//go:build connect2
-
 package directory
 
 import (

@@ -10,6 +10,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sshd"
 )
 
 // BridgeSSH takes ownership of one already authorized overlay stream. Only
@@ -146,4 +148,30 @@ func sshAcceptPair(ln net.Listener, client *net.TCPConn) (*net.TCPConn, error) {
 		}
 		_ = conn.Close()
 	}
+}
+
+// Both browser and owner sessions follow the same disconnect and revocation
+// rules. Only the authorization callback and the tunnel entry differ.
+func watchSSH(parent context.Context, disconnected <-chan struct{}, allowed func() bool, stream net.Conn, register func(netip.AddrPort, netip.AddrPort) (func(), error)) error {
+	ctx, cancel := context.WithCancel(parent)
+	var watch sync.WaitGroup
+	watch.Go(func() {
+		defer cancel()
+		tick := time.NewTicker(500 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-disconnected:
+				return
+			case <-tick.C:
+				if !allowed() {
+					return
+				}
+			}
+		}
+	})
+	defer func() { cancel(); watch.Wait() }()
+	return BridgeSSH(ctx, stream, register, sshd.ServeOverlay)
 }

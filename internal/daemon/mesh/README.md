@@ -32,7 +32,7 @@ the owner's other personal machines. A stale draft requires a fresh review.
 A successful upload confirms storage. It does not establish that a peer has
 connected. The dial command connects standard input and output to an authorized
 TCP port through the local daemon. The short name also works in this command.
-System-wide DNS installation and search domains are not provided by this package.
+The privileged macOS preview also requests split DNS for the active utun. Other platforms currently use the CLI dial path for names.
 
 ## Runtime and routing
 
