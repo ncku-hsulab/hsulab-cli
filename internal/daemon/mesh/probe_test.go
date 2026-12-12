@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -35,10 +36,11 @@ func TestMeshProbeSchedule(t *testing.T) {
 		s := NewPathSelector(local, peer, pin)
 		lan := netip.MustParseAddrPort("[2001:db8::7]:9000")
 		punch := netip.MustParseAddrPort("192.0.2.7:9000")
-		options := ProbeCandidates{LAN: lan, Punch: punch}
-		drop, truncate := false, false
+		var options atomic.Pointer[ProbeCandidates]
+		options.Store(&ProbeCandidates{LAN: lan, Punch: punch})
+		var drop, truncate atomic.Bool
 		exchange := func(ctx context.Context, req protocol.Probe, n int) (netip.AddrPort, policy.Envelope, int, error) {
-			if drop && req.Endpoint == lan {
+			if drop.Load() && req.Endpoint == lan {
 				<-ctx.Done()
 				return netip.AddrPort{}, policy.Envelope{}, 0, ctx.Err()
 			}
@@ -46,7 +48,7 @@ func TestMeshProbeSchedule(t *testing.T) {
 				if n != 1452 || req.Endpoint != lan {
 					t.Errorf("invalid size probe %d %v", n, req.Endpoint)
 				}
-				if truncate {
+				if truncate.Load() {
 					n--
 				}
 			}
@@ -59,7 +61,7 @@ func TestMeshProbeSchedule(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go s.RunProbes(ctx, func() ProbeCandidates { return options }, exchange)
+		go s.RunProbes(ctx, func() ProbeCandidates { return *options.Load() }, exchange)
 		check := func(after time.Duration, kind PathKind, mtu int) {
 			t.Helper()
 			time.Sleep(after)
@@ -69,13 +71,15 @@ func TestMeshProbeSchedule(t *testing.T) {
 			}
 		}
 		check(0, PathLAN, 1420)
-		truncate = true
+		truncate.Store(true)
 		check(PathProbeInterval, PathLAN, 1280)
-		drop = true
+		drop.Store(true)
 		check(PathProbeInterval+probeTimeout, PathPunch, 1280)
-		options = ProbeCandidates{}
+		options.Store(&ProbeCandidates{})
 		check(PathProbeInterval-probeTimeout, PathRelay, 1280)
-		options.LAN, drop, truncate = lan, false, false
+		drop.Store(false)
+		truncate.Store(false)
+		options.Store(&ProbeCandidates{LAN: lan})
 		check(PathProbeInterval, PathLAN, 1420)
 		cancel()
 		check(0, PathRelay, 1280)

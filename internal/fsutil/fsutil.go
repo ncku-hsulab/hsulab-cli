@@ -40,11 +40,13 @@ func retry(op func() error, transient func(error) bool) error {
 
 // ReadFile waits out transient Windows locks when a concurrent writer replaces
 // the file. Retry the read alone, never the operation that produced its contents.
-func ReadFile(path string) ([]byte, error) {
+func ReadFile(path string) ([]byte, error) { return readFile(path, os.ReadFile) }
+
+func readFile(path string, read func(string) ([]byte, error)) ([]byte, error) {
 	var data []byte
 	err := retry(func() error {
 		var err error
-		data, err = os.ReadFile(path)
+		data, err = read(path)
 		return err
 	}, IsTransient)
 	return data, err

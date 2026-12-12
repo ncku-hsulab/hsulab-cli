@@ -14,11 +14,7 @@ import (
 // and write it, but not rename over it or delete it.
 func openWithoutDeleteShare(t *testing.T, path string) syscall.Handle {
 	t.Helper()
-	return openWithShare(t, path, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE)
-}
-
-func openWithShare(t *testing.T, path string, share uint32) syscall.Handle {
-	t.Helper()
+	share := uint32(syscall.FILE_SHARE_READ | syscall.FILE_SHARE_WRITE)
 	name, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		t.Fatal(err)
@@ -35,29 +31,18 @@ func TestReadFileWaitsForSharingViolation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("current"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := openWithShare(t, path, 0)
-	// Release only once ReadFile has encountered the lock. No timing race.
-	original := sleep
-	released := false
-	t.Cleanup(func() {
-		sleep = original
-		if !released {
-			_ = syscall.CloseHandle(h)
+	// The host filesystem may allow a same-process read even while a handle
+	// is open. Inject the exact Win32 error at the read boundary instead.
+	attempts := 0
+	got, err := readFile(path, func(name string) ([]byte, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, &os.PathError{Op: "open", Path: name, Err: errorSharingViolation}
 		}
+		return os.ReadFile(name)
 	})
-	sleep = func(delay time.Duration) {
-		if released {
-			original(delay)
-			return
-		}
-		if err := syscall.CloseHandle(h); err != nil {
-			t.Fatal(err)
-		}
-		released = true
-	}
-	got, err := ReadFile(path)
-	if err != nil || !released || string(got) != "current" {
-		t.Fatalf("read after sharing violation: released=%t, err=%v", released, err)
+	if err != nil || attempts != 2 || string(got) != "current" {
+		t.Fatalf("read after sharing violation: attempts=%d err=%v", attempts, err)
 	}
 }
 

@@ -24,6 +24,7 @@ type MeshKeys struct {
 	mu       sync.Mutex
 	key      *ecdh.PrivateKey
 	issued   time.Time
+	edge     string
 }
 
 const meshLifetime = 30 * 24 * time.Hour
@@ -31,19 +32,36 @@ const meshLifetime = 30 * 24 * time.Hour
 // Binding signs only a validated assignment for the enrolled machine. A new
 // connection after key expiry gets a fresh pair; existing sessions end at expiry.
 func (m *MeshKeys) Binding(machine, keyID string, ip netip.Addr, now time.Time) (*ecdh.PrivateKey, policy.Envelope, error) {
-	var empty policy.Envelope
 	if m.Identity == nil || len(m.Identity.Ed25519Private) != ed25519.PrivateKeySize || machine == "" || keyID != m.Identity.KeyID() || !mesh.NodeIP(ip) || now.IsZero() {
-		return nil, empty, errors.New("invalid mesh enrollment")
+		return nil, policy.Envelope{}, errors.New("invalid mesh enrollment")
 	}
+	return m.signBinding(machine, ip, "", now)
+}
+
+// EdgeBinding signs only the fixed address of a dedicated Portal-attested
+// service. Its MeshKeys instance must not be shared with another identity.
+func (m *MeshKeys) EdgeBinding(kind string, now time.Time) (*ecdh.PrivateKey, policy.Envelope, error) {
+	ip := mesh.EdgeIP(kind)
+	if !ip.IsValid() || m.Identity == nil || len(m.Identity.Ed25519Private) != ed25519.PrivateKeySize || now.IsZero() {
+		return nil, policy.Envelope{}, errors.New("invalid mesh edge")
+	}
+	return m.signBinding(kind, ip, kind, now)
+}
+
+func (m *MeshKeys) signBinding(machine string, ip netip.Addr, edge string, now time.Time) (*ecdh.PrivateKey, policy.Envelope, error) {
+	var empty policy.Envelope
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.key != nil && m.edge != edge {
+		return nil, empty, errors.New("invalid mesh enrollment")
+	}
 	now = now.UTC().Truncate(time.Second)
 	if m.key == nil || now.Before(m.issued) || !now.Before(m.issued.Add(meshLifetime)) {
 		key, err := ecdh.X25519().GenerateKey(rand.Reader)
 		if err != nil {
 			return nil, empty, err
 		}
-		m.key, m.issued = key, now
+		m.key, m.issued, m.edge = key, now, edge
 	}
 	pin, err := m.Identity.PinnedKey()
 	if err != nil {
