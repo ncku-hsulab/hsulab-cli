@@ -81,7 +81,7 @@ step "tests (race)"
 go test -race ./...
 
 step "Connect 2 isolated network and signing tests"
-go test -race -tags connect2 ./internal/daemon/mesh
+go test -race -tags connect2 ./internal/daemon/mesh ./pkg/connectedge
 go test -race -tags connect2 -run '^Test(Mesh|Overlay)' \
 	./internal/daemon/directory ./internal/daemon/keys ./internal/daemon/localapi ./internal/daemon/policystore \
 	./internal/daemon/sshd ./internal/cmd/connectcmd ./internal/cmd/machinecmd ./internal/cmd/daemoncmd

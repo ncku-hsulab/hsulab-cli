@@ -3,6 +3,7 @@
 package sshd
 
 import (
+	"runtime"
 	"testing"
 	"time"
 )
@@ -23,19 +24,39 @@ func TestMeshOwnerPrincipals(t *testing.T) {
 		t.Fatal(err)
 	}
 	idx := Index{Enabled: true, Entries: []IndexEntry{{GrantID: "owner", UserID: tunnelUser, RootKeyID: testRoot, Accounts: []string{"alice", "other"}}}}
-	check := func(dev, account, want string) {
+	check := func(carrier Carrier, dev, account, want string) {
 		t.Helper()
-		_, code := Decide(idx, tunnelUser+":owner:"+dev, account, time.Now(), resolveCarrier(path, clientWords))
+		_, code := Decide(idx, tunnelUser+":owner:"+dev, account, time.Now(), carrier)
 		if code != want {
 			t.Fatalf("%s: want %s, got %s", account, want, code)
 		}
 	}
-	check(tunnelDev, "alice", ReasonActive)
-	check(tunnelDev, "other", ReasonTunnelAccountMismatch)
-	check("sha256:other", "alice", ReasonTunnelDeviceMismatch)
+	carrier := resolveCarrier(path, clientWords)
+	if runtime.GOOS == "windows" {
+		// Windows has no principals helper or process-start lookup. Its real
+		// resolver must deny access. Exercise the account and key checks
+		// separately against the entry actually published by OpenMeshOwner.
+		check(carrier, tunnelDev, "alice", ReasonTunnelStale)
+		f, err := ReadTunnels(path)
+		if err != nil || len(f.Tunnels) != 1 || f.Tunnels[0].Client != clientEP || f.Tunnels[0].Server != serverEP {
+			t.Fatalf("expected one published mesh tunnel: %v", err)
+		}
+		carrier = Carrier{Entry: f.Tunnels[0]}
+	}
+	check(carrier, tunnelDev, "alice", ReasonActive)
+	check(carrier, tunnelDev, "other", ReasonTunnelAccountMismatch)
+	check(carrier, "sha256:other", "alice", ReasonTunnelDeviceMismatch)
 	idx.RevokedDeviceKeys = []string{tunnelDev}
-	check(tunnelDev, "alice", ReasonDeviceRevoked)
+	check(carrier, tunnelDev, "alice", ReasonDeviceRevoked)
 	idx.RevokedDeviceKeys = nil
 	closeLogin()
-	check(tunnelDev, "alice", ReasonNoTunnel)
+	f, err := ReadTunnels(path)
+	if err != nil || len(f.Tunnels) != 0 {
+		t.Fatalf("mesh tunnel not removed: %v", err)
+	}
+	want := ReasonNoTunnel
+	if runtime.GOOS == "windows" {
+		want = ReasonTunnelStale
+	}
+	check(resolveCarrier(path, clientWords), tunnelDev, "alice", want)
 }
