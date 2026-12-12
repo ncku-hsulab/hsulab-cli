@@ -29,7 +29,7 @@ type meshSignerDirectory interface {
 	meshSignerVerifier
 }
 
-// MeshNeighbor authenticates a different owner's personal machine without
+// MeshNeighbor authenticates a scoped personal or shared machine without
 // receiving the owner's grant list or device chain. The carrier's dial and
 // grant hints never authorize traffic or establish roles.
 func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) {
@@ -38,24 +38,37 @@ func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Car
 	local, localKey, owner, kind := s.state.MachineID, s.state.MachineKeyID, s.state.OwnerUserID, s.state.Kind
 	verifier, installed := s.verifier, s.doc != nil && !s.removed
 	s.mu.Unlock()
-	if !ok || !installed || local == "" || localKey == "" || owner == "" || kind != "PERSONAL" {
+	if !ok || !installed || local == "" || localKey == "" || (kind != "PERSONAL" && kind != KindLabMachine) || (kind == "PERSONAL" && owner == "") {
 		return denyNeighbor()
 	}
 	n, err := verifyMeshCard(m, localKey, dir, verifier, now)
-	if err != nil || n.card.Machine == local || n.card.Enrollment.Owner == owner {
+	if err != nil || n.card.Machine == local {
 		return denyNeighbor()
 	}
 	b, root := n.card.Enrollment, m.RootKeyId
-	roles, active := dir.Member(b.Owner)
-	if !active || !dir.PasskeyBound(b.Owner, root) || !dir.ChainRootCurrent(b.Owner, root) || dir.ChainRootReplaced(b.Owner, root) {
-		return denyNeighbor()
+	peer := authz.Peer{Kind: "shared", DeviceKey: n.pin.ID}
+	check := []string{n.pin.ID}
+	if b.Kind == KindLabMachine {
+		if kind != "PERSONAL" || !m.GetDial() || m.GetReciprocal() {
+			return denyNeighbor()
+		}
+	} else {
+		if (kind == "PERSONAL" && b.Owner == owner) || (kind == KindLabMachine && (m.GetDial() || m.GetReciprocal())) {
+			return denyNeighbor()
+		}
+		roles, active := dir.Member(b.Owner)
+		if !active || !dir.PasskeyBound(b.Owner, root) || !dir.ChainRootCurrent(b.Owner, root) || dir.ChainRootReplaced(b.Owner, root) {
+			return denyNeighbor()
+		}
+		peer = authz.Peer{Kind: "machine", DeviceKey: n.pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}
+		check = append(check, n.signerID, root)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.removed || s.doc == nil || s.state.MachineID != local || s.state.MachineKeyID != localKey || s.state.OwnerUserID != owner || s.state.Kind != kind {
 		return denyNeighbor()
 	}
-	for _, key := range []string{n.pin.ID, n.signerID, root} {
+	for _, key := range check {
 		if _, revoked := s.state.RevokedKeys[key]; revoked {
 			return denyNeighbor()
 		}
@@ -63,7 +76,7 @@ func (s *Store) MeshNeighbor(m *controlv1.MeshNeighbor, now time.Time) (docs.Car
 	if _, revoked := s.state.Revoked[m.GrantId]; revoked {
 		return denyNeighbor()
 	}
-	peer := authz.Peer{Kind: "machine", DeviceKey: n.pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}
+
 	return n.card, n.pin, peer, n.until, nil
 }
 
@@ -91,13 +104,19 @@ func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, trust meshSigner
 	b := proof.Card.Enrollment
 	id, err := uuid.Parse(proof.Card.Machine)
 	if err != nil || id == uuid.Nil || id.String() != proof.Card.Machine ||
-		b.Kind != "PERSONAL" || !names.ValidLabel(b.Name) || !docs.ValidEnrollment(b) {
+		!names.ValidLabel(b.Name) || !docs.ValidEnrollment(b) {
 		return verifiedNeighbor{}, errMeshTrust
 	}
 	root := m.RootKeyId
 	anchor := policy.SignerChain{UserID: b.Owner, RootKeyID: root}
 	pin, err := policy.NewEd25519Key(m.PublicKey)
-	if err != nil || anchor.Validate() != nil || pin.ID != b.KeyID || pin.ID == localKey || pin.ID == root || root == localKey {
+	if err != nil || pin.ID != b.KeyID || pin.ID == localKey {
+		return verifiedNeighbor{}, errMeshTrust
+	}
+	if b.Kind == KindLabMachine {
+		return verifyLabCard(m, proof, trust, verifier, pin, localKey, now)
+	}
+	if anchor.Validate() != nil || pin.ID == root || root == localKey {
 		return verifiedNeighbor{}, errMeshTrust
 	}
 	sig := proof.Signatures[0]
@@ -129,4 +148,23 @@ func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, trust meshSigner
 
 func denyNeighbor() (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) {
 	return docs.Card{}, policy.PinnedKey{}, authz.Peer{}, time.Time{}, errMeshTrust
+}
+
+// A shared target never acts for its registering user. The administrator's
+// key is authoritative only for the salted policy hash in this exact card.
+func verifyLabCard(m *controlv1.MeshNeighbor, proof docs.CardProof, trust meshSignerVerifier, verifier policy.Verifier, pin policy.PinnedKey, localKey string, now time.Time) (verifiedNeighbor, error) {
+	v, ok := trust.(meshLabVerifier)
+	var receipt directory.MeshSignerProof
+	if !ok || !m.Dial || m.Reciprocal || m.RootKeyId != "" || len(m.SignerPublicKey) != 0 || json.Unmarshal(m.SignerProof, &receipt) != nil {
+		return verifiedNeighbor{}, errMeshTrust
+	}
+	signer, until, err := v.VerifyLabApproval(receipt, proof.Card.Machine, proof.PolicyHash, 0, proof.Signatures[0], now)
+	if err != nil || signer.ID == pin.ID || signer.ID == localKey {
+		return verifiedNeighbor{}, errMeshTrust
+	}
+	card, err := docs.VerifyCardProof(proof, identity.Authority{Verifier: verifier, Keys: []policy.PinnedKey{signer}}, proof.Card.Machine, pin)
+	if err != nil {
+		return verifiedNeighbor{}, errMeshTrust
+	}
+	return verifiedNeighbor{card: card, pin: pin, until: until, signerID: signer.ID}, nil
 }
