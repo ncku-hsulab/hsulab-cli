@@ -38,14 +38,15 @@ type Directory interface {
 // Controller owns the active carrier and a single network stack. A new session
 // has no peers until the revocation replay and signed view have both arrived.
 type Controller struct {
-	DNS       func(context.Context, string, func(string) netip.Addr) error
-	SSH       *OwnerSSH
-	Keys      *keys.MeshKeys
-	Directory Directory
-	Local     func() string
-	StateDir  string
-	Direct    bool
-	Device    func(context.Context, protocol.Binding, []protocol.Binding) (tun.Device, error)
+	DNS        func(context.Context, string, func(string) netip.Addr) error
+	SSH        *OwnerSSH
+	Keys       *keys.MeshKeys
+	Directory  Directory
+	Local      func() string
+	StateDir   string
+	Direct     bool
+	STUNServer string
+	Device     func(context.Context, protocol.Binding, []protocol.Binding) (tun.Device, error)
 
 	mu      sync.Mutex
 	session transport.Session

@@ -39,12 +39,14 @@ type remote struct {
 // Node owns its TUN, WireGuard device and streams. Changes are serialized by
 // mu. The packet filter only takes gate.mu, never waiting for stream teardown.
 type Node struct {
-	wg    *device.Device
-	gate  *filteredTUN
-	bind  *relayBind
-	mu    sync.Mutex
-	done  chan struct{}
-	peers map[netip.Addr]*remote
+	mtuDevice meshMTUDevice
+	mtu       int
+	wg        *device.Device
+	gate      *filteredTUN
+	bind      *relayBind
+	mu        sync.Mutex
+	done      chan struct{}
+	peers     map[netip.Addr]*remote
 }
 
 // Start starts a relay-backed device. The target callback supplies an immutable
@@ -97,6 +99,13 @@ func newNode(nic tun.Device, private *ecdh.PrivateKey, binding protocol.Binding,
 	if err = wg.Up(); err != nil {
 		n.Close()
 		return nil, err
+	}
+	if mux, ok := nic.(*sshMux); ok {
+		nic = mux.Device
+	}
+	if mt, ok := nic.(meshMTUDevice); ok {
+		n.mtuDevice, n.mtu = mt, 1280
+		go n.watchMTU()
 	}
 	return n, nil
 }
@@ -161,6 +170,9 @@ func (n *Node) Attach(entry PeerStream) (Pair, error) {
 	case <-n.done:
 		return nil, net.ErrClosed
 	default:
+	}
+	if err := n.applyMTU(1280); err != nil {
+		return nil, err
 	}
 	r, err := n.install(entry)
 	if err != nil {

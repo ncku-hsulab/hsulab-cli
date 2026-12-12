@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"sync/atomic"
@@ -108,9 +109,8 @@ func (c loopbackProbe) WriteToUDPAddrPort(buf []byte, dst netip.AddrPort) (int, 
 	return c.UDPConn.WriteToUDPAddrPort(buf, c.peer)
 }
 
-func TestMeshProbeLoopback(t *testing.T) {
-	left := makeEndpoint(t, "left", "10.77.1.1").peer.Binding
-	right := makeEndpoint(t, "right", "10.77.1.2").peer.Binding
+func loopbackPaths(t *testing.T, left, right protocol.Binding) (*Direct, *Direct) {
+	t.Helper()
 	setup := func() (*net.UDPConn, *keys.Identity, policy.PinnedKey) {
 		t.Helper()
 		_, sk, err := ed25519.GenerateKey(rand.Reader)
@@ -139,6 +139,18 @@ func TestMeshProbeLoopback(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		return d
+	}
+	x := start(left, right, aid, bpin, a, b, "10.70.1.2")
+	y := start(right, left, bid, apin, b, a, "10.70.1.1")
+	return x, y
+}
+
+func TestMeshProbeLoopback(t *testing.T) {
+	left := makeEndpoint(t, "left", "10.77.1.1").peer.Binding
+	right := makeEndpoint(t, "right", "10.77.1.2").peer.Binding
+	x, y := loopbackPaths(t, left, right)
+	for _, d := range []*Direct{x, y} {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -147,10 +159,12 @@ func TestMeshProbeLoopback(t *testing.T) {
 			}
 		}()
 		t.Cleanup(func() { _ = d.Conn.Close(); <-done })
-		return d
 	}
-	x := start(left, right, aid, bpin, a, b, "10.70.1.2")
-	y := start(right, left, bid, apin, b, a, "10.70.1.1")
+	waitLAN(t, x, y)
+}
+
+func waitLAN(t *testing.T, x, y *Direct) {
+	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		p, _ := x.Selector.Current(time.Now())
@@ -162,5 +176,63 @@ func TestMeshProbeLoopback(t *testing.T) {
 			t.Fatalf("no LAN MTU proof: %+v %+v", p, q)
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// Disconnect both UDP sockets after a real WireGuard TCP handshake. The
+// existing TCP connection must continue over the original relay streams.
+func TestMeshTCPDirectLoss(t *testing.T) {
+	a, b := makeEndpoint(t, "left", "10.77.1.1"), makeEndpoint(t, "right", "10.77.1.2")
+	x, y := loopbackPaths(t, a.peer.Binding, b.peer.Binding)
+	l, r := net.Pipe()
+	start := func(local, peer *endpoint, stream net.Conn, d *Direct) *Userspace {
+		t.Helper()
+		u, err := OpenUserspace(local.peer.Binding, PeerStream{Peer: peer.peer, Stream: stream, Direct: d}, local.private, poolActivity(t, local))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = u.Close() })
+		return u
+	}
+	left, right := start(a, b, l, x), start(b, a, r, y)
+	waitLAN(t, x, y)
+	ln, err := right.ListenTCP(8080)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	client, err := left.DialContext(ctx, "tcp", netip.AddrPortFrom(right.local, 8080).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	server, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	deadline, _ := ctx.Deadline()
+	_ = client.SetDeadline(deadline)
+	_ = server.SetDeadline(deadline)
+	check := func(data string) {
+		t.Helper()
+		if _, err := io.WriteString(client, data); err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, len(data))
+		if _, err := io.ReadFull(server, buf); err != nil || string(buf) != data {
+			t.Fatalf("transfer %s: %v", data, err)
+		}
+	}
+	check("direct")
+	_ = x.Conn.Close()
+	_ = y.Conn.Close()
+	check("relay")
+	for _, d := range []*Direct{x, y} {
+		if p, ok := d.Selector.Current(time.Now()); !ok || p.Kind != PathRelay {
+			t.Fatal("missing relay fallback")
+		}
 	}
 }

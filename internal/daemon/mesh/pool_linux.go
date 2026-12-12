@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"sync"
 	"time"
 
@@ -98,6 +99,24 @@ func (d *linuxTUN) AddPeer(p protocol.Binding) error {
 	return d.add(ctx, p)
 }
 
+// Keep the exclusive hsulab0 descriptor open until iproute2 returns.
+func (d *linuxTUN) setMeshMTU(mtu int) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed || d.Device == nil {
+		return net.ErrClosed
+	}
+	if mtu != 1280 && mtu != 1420 {
+		return errors.New("invalid Linux mesh MTU request")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := d.run(ctx, "link", "set", "dev", linuxTunnelName, "mtu", strconv.Itoa(mtu)); err != nil {
+		return fmt.Errorf("set Linux mesh MTU: %w", err)
+	}
+	return ctx.Err()
+}
+
 func (d *linuxTUN) add(ctx context.Context, p protocol.Binding) error {
 	if d.closed {
 		return net.ErrClosed
@@ -115,7 +134,7 @@ func (d *linuxTUN) add(ctx context.Context, p protocol.Binding) error {
 	d.peers[ip] = platformRoute{binding: p}
 	rows, err := linuxRoutes(ctx, d.run, ip, "get", ip.String(), "from", d.local.Address().String())
 	if err != nil || len(rows) != 1 || rows[0].Device != linuxTunnelName {
-		return errors.Join(errors.New("Linux mesh route verification failed"), err, d.remove(p))
+		return errors.Join(errors.New("mesh route verification failed on Linux"), err, d.remove(p))
 	}
 	return nil
 }

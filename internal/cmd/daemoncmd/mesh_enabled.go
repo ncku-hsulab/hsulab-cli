@@ -13,7 +13,7 @@ import (
 )
 
 func newMeshController(id *keys.Identity, store *policystore.Store, dir string, local func() string, tunnels *sshd.TunnelTable, key noise.Keypair) meshController {
-	ctl := &mesh.Controller{Keys: &keys.MeshKeys{Identity: id}, Directory: store, StateDir: dir, Local: local, Direct: true}
+	ctl := &mesh.Controller{Keys: &keys.MeshKeys{Identity: id}, Directory: store, StateDir: dir, Local: local, Direct: true, STUNServer: "stun.cloudflare.com:3478"}
 	configureDevice(ctl)
 	if ctl.Device != nil {
 		ctl.SSH = &mesh.OwnerSSH{Store: store, Tunnels: tunnels, Noise: key}

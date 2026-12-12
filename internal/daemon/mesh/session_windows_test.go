@@ -5,6 +5,7 @@ package mesh
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"os"
 	"testing"
@@ -35,6 +36,23 @@ func TestMeshWindowsCancelledSetup(t *testing.T) {
 	}
 }
 
+func TestMeshWindowsMTURequiresOwnedDevice(t *testing.T) {
+	w := &windowsTUN{}
+	w.mtu.Store(1280)
+	for _, mtu := range []int{-1, 0, 1279, 1280, 1420, 1500} {
+		if err := w.setMeshMTU(mtu); err == nil {
+			t.Fatalf("unowned adapter accepted MTU %d", mtu)
+		}
+	}
+	w.closed = true
+	if err := w.setMeshMTU(1420); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("closed adapter: %v", err)
+	}
+	if mtu, err := w.MTU(); err != nil || mtu != 1280 {
+		t.Fatal("failed update changed reported MTU")
+	}
+}
+
 func TestMeshWindowsWintun(t *testing.T) {
 	if os.Getenv("HSULAB_TEST_WINTUN") != "1" {
 		t.Skip("requires an explicitly designated elevated Windows test host with wintun.dll")
@@ -51,6 +69,18 @@ func TestMeshWindowsWintun(t *testing.T) {
 			}
 		})
 		nic := dev.(*windowsTUN)
+		for _, mtu := range []int{1420, 1280} {
+			if err := nic.setMeshMTU(mtu); err != nil {
+				t.Fatal(err)
+			}
+			iface := windows.MibIpInterfaceRow{InterfaceLuid: nic.luid, Family: windows.AF_INET}
+			if err := windows.GetIpInterfaceEntry(&iface); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := nic.MTU(); err != nil || got != mtu || int(iface.NlMtu) != mtu || iface.ForwardingEnabled != 0 || iface.DisableDefaultRoutes != 1 {
+				t.Fatal("MTU or routing settings diverged")
+			}
+		}
 		if err := nic.AddPeer(b.peer.Binding); err != nil {
 			t.Fatal(err)
 		}

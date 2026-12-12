@@ -43,8 +43,8 @@ func TestMeshDiscoveryExchange(t *testing.T) {
 	offer := []netip.AddrPort{netip.MustParseAddrPort("10.22.1.8:60401")}
 	done := make(chan error, 1)
 	go func() {
-		list, err := exchangeCandidates(t.Context(), y, b, a, ap, bs, []netip.AddrPort{})
-		if err == nil && !slices.Equal(list, offer) {
+		list, err := exchangeCandidates(t.Context(), y, b, a, ap, bs, candidateSet{LAN: []netip.AddrPort{}})
+		if err == nil && !slices.Equal(list.LAN, offer) {
 			t.Errorf("got %+v", list)
 		}
 		if err == nil {
@@ -52,8 +52,8 @@ func TestMeshDiscoveryExchange(t *testing.T) {
 		}
 		done <- err
 	}()
-	list, err := exchangeCandidates(t.Context(), x, a, b, bp, as, offer)
-	if err != nil || list == nil || len(list) != 0 {
+	list, err := exchangeCandidates(t.Context(), x, a, b, bp, as, candidateSet{LAN: offer})
+	if err != nil || list.LAN == nil || len(list.LAN) != 0 {
 		t.Fatalf("empty offer %v: %v", list, err)
 	}
 	next, err := protocol.ReadDatagram(x, make([]byte, 16))
@@ -93,7 +93,7 @@ func TestMeshDiscoveryRejects(t *testing.T) {
 		{"missing", a, pin, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			raw, err := signCandidates(b, a, signer, tc.offer)
+			raw, err := signCandidates(b, a, signer, candidateSet{LAN: tc.offer})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -121,6 +121,30 @@ func TestMeshDiscoveryLocalSubnet(t *testing.T) {
 	for _, bad := range []string{"10.1.1.255", "10.1.1.0", "192.168.5.2", "10.1.2.3", "172.16.0.2"} {
 		if selectLAN(a, ao, []netip.AddrPort{netip.AddrPortFrom(netip.MustParseAddr(bad), 9000)}).IsValid() {
 			t.Errorf("bad destination %v", bad)
+		}
+	}
+}
+
+func TestMeshDiscoveryMapped(t *testing.T) {
+	a, b := makeEndpoint(t, "a", "10.77.1.8").peer.Binding, makeEndpoint(t, "b", "10.77.1.9").peer.Binding
+	signer, pin := testDiscoveryIdentity(t)
+	for _, addr := range []string{"192.0.2.1:60911", "10.77.1.8:60911", "127.0.0.1:60911", "100.64.2.1:60911", "192.168.1.1:60911", "192.0.2.1:53", "[::1]:60911"} {
+		mapped := netip.MustParseAddrPort(addr)
+		raw, err := signCandidates(a, b, signer, candidateSet{LAN: []netip.AddrPort{}, Mapped: &mapped})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var st discoveryFrame
+		if err = protocol.WriteDatagram(&st, raw); err != nil {
+			t.Fatal(err)
+		}
+		got, err := readCandidates(&st, b, a, pin)
+		if addr == "192.0.2.1:60911" {
+			if err != nil || got.Mapped == nil || *got.Mapped != mapped {
+				t.Fatalf("lost signed candidate %v: %v", got, err)
+			}
+		} else if err == nil {
+			t.Fatalf("accepted %s", addr)
 		}
 	}
 }

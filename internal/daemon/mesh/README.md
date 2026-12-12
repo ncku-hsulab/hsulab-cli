@@ -66,10 +66,19 @@ per minute and on close. A crash may shorten an idle window. The signed
 WireGuard key is independent of the old Noise key. Expiry or process restart
 requires a new binding and may interrupt existing connections.
 
-Peers exchange signed local candidates, then probe before preferring a direct
-path. The relay remains available on loss of that path. Automatic public NAT
-candidate discovery still needs integration. A successful LAN size probe can
-mark a 1420-byte path while the shared device starts at MTU 1280. This does not change the host MTU.
+After authorization each daemon sends one STUN binding request from its
+direct UDP socket to stun.cloudflare.com:3478. Cloudflare sees the source
+address and port. No machine name, keys or application payload are sent.
+Peers exchange signed local and optional mapped IPv4 candidates in
+hsulab.mesh-candidates/2. Only a signed response to a fresh challenge from
+the expected endpoint can activate a path. LAN takes priority, then a
+punched path, then the encrypted relay. A failed lookup takes at most one
+second and does not prevent LAN or relay connectivity. A successful LAN size probe can
+mark a 1420-byte path. The temporary system tunnel starts at 1280.
+Only when every attached peer has a confirmed 1420-byte LAN path does the
+tunnel switch to 1420. It checks for path changes once per second and
+returns to 1280 before adding a peer. Physical interfaces and the private
+userspace stack retain their original settings.
 
 ## Isolated checks
 

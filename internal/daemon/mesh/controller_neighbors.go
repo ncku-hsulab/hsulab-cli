@@ -49,7 +49,7 @@ func (c *Controller) attachPeer(ctx context.Context, g *generation, r *Runtime) 
 			return nil, errHandshake
 		}
 		if c.Direct && !protocol.EdgeIP(p.Peer.Kind).IsValid() {
-			d, e := DiscoverDirect(life, b, p, r.Handshake.Remote.Pin, c.Keys.Identity)
+			d, e := DiscoverDirect(life, b, p, r.Handshake.Remote.Pin, c.Keys.Identity, c.STUNServer)
 			if e != nil {
 				return nil, e
 			}

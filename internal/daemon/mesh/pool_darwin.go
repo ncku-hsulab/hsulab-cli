@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -92,6 +93,25 @@ func (m *macTUN) AddPeer(p protocol.Binding) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	return m.add(ctx, p)
+}
+
+// Use the kernel-assigned name captured at creation. Holding mu prevents
+// Close from releasing the utun for reuse while ifconfig is running.
+func (m *macTUN) setMeshMTU(mtu int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.Device == nil {
+		return net.ErrClosed
+	}
+	if (mtu != 1280 && mtu != 1420) || !strings.HasPrefix(m.name, "utun") {
+		return errors.New("invalid macOS mesh MTU request")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := m.run(ctx, "/sbin/ifconfig", m.name, "mtu", strconv.Itoa(mtu)); err != nil {
+		return fmt.Errorf("set macOS mesh MTU: %w", err)
+	}
+	return ctx.Err()
 }
 
 func (m *macTUN) add(ctx context.Context, p protocol.Binding) error {

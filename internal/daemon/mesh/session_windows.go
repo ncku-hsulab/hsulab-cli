@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,6 +55,7 @@ type windowsTUN struct {
 	tun.Device
 	local    protocol.Binding
 	luid     uint64
+	mtu      atomic.Uint32
 	mu       sync.Mutex
 	peers    platformRoutes
 	closed   bool
@@ -99,6 +101,7 @@ func CreateWindowsTUN(ctx context.Context, local protocol.Binding, peers []proto
 		return nil, errors.Join(errors.New("missing Wintun interface ID"), nic.Close())
 	}
 	w := &windowsTUN{Device: nic, local: local, luid: native.LUID(), peers: make(platformRoutes)}
+	w.mtu.Store(mtu)
 	setup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if err := configureWindowsAddress(setup, w.luid, local.Address(), mtu); err != nil {
@@ -113,6 +116,37 @@ func CreateWindowsTUN(ctx context.Context, local protocol.Binding, peers []proto
 		return nil, errors.Join(err, w.Close())
 	}
 	return w, nil
+}
+
+// NativeTun.ForceMTU sends an event, but its own MTU field isn't synchronized
+// with the WireGuard event reader. Publish the confirmed value separately.
+func (w *windowsTUN) MTU() (int, error) { return int(w.mtu.Load()), nil }
+
+func (w *windowsTUN) setMeshMTU(mtu int) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return net.ErrClosed
+	}
+	var size uint32
+	switch mtu {
+	case 1280:
+		size = 1280
+	case 1420:
+		size = 1420
+	default:
+		return errors.New("invalid Windows mesh MTU")
+	}
+	native, ok := w.Device.(*tun.NativeTun)
+	if !ok || native == nil || w.luid == 0 || native.LUID() != w.luid {
+		return errors.New("missing owned Wintun adapter")
+	}
+	if err := setWindowsMTU(w.luid, w.local.Address(), size); err != nil {
+		return err
+	}
+	w.mtu.Store(size)
+	native.ForceMTU(mtu)
+	return nil
 }
 
 func (w *windowsTUN) AddPeer(peer protocol.Binding) error {

@@ -6,8 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	protocol "github.com/ncku-hsulab/hsulab-connect-protocol/pkg/mesh"
 )
@@ -107,5 +110,49 @@ func TestMeshMacHostRoutes(t *testing.T) {
 				t.Fatal("double remove")
 			}
 		})
+	}
+}
+
+func TestMeshMacMTU(t *testing.T) {
+	a := makeEndpoint(t, "local", "10.77.2.1")
+	nic := a.nic.TUN()
+	defer nic.Close()
+	failed := errors.New("ifconfig failed")
+	var calls []string
+	m := &macTUN{Device: nic, name: "utun42", local: a.peer.Binding, run: func(ctx context.Context, prog string, args ...string) ([]byte, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > 2*time.Second || ctx.Err() != nil {
+			t.Fatal("missing command deadline")
+		}
+		calls = append(calls, prog+" "+strings.Join(args, " "))
+		if len(calls) == 3 {
+			return nil, failed
+		}
+		return nil, nil
+	}}
+	for _, mtu := range []int{1420, 1280} {
+		if err := m.setMeshMTU(mtu); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.setMeshMTU(1500); err == nil {
+		t.Fatal("unnegotiated MTU accepted")
+	}
+	if err := m.setMeshMTU(1420); !errors.Is(err, failed) {
+		t.Fatalf("command error lost: %v", err)
+	}
+	m.name = "en0"
+	if err := m.setMeshMTU(1280); err == nil {
+		t.Fatal("non-utun device accepted")
+	}
+	m.name = "utun42"
+	// Do not invoke macTUN.Close: the real teardown inspects system interfaces.
+	m.closed = true
+	if err := m.setMeshMTU(1280); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("closed utun: %v", err)
+	}
+	want := []string{"/sbin/ifconfig utun42 mtu 1420", "/sbin/ifconfig utun42 mtu 1280", "/sbin/ifconfig utun42 mtu 1420"}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("unexpected commands: %v", calls)
 	}
 }

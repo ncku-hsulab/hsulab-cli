@@ -85,5 +85,5 @@ func linuxIPCommand() (linuxRunner, error) {
 			return out, nil
 		}, nil
 	}
-	return nil, errors.New("Linux mesh requires iproute2")
+	return nil, errors.New("mesh on Linux requires iproute2")
 }

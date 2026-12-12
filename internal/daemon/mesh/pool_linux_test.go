@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	protocol "github.com/ncku-hsulab/hsulab-connect-protocol/pkg/mesh"
 )
@@ -97,5 +99,44 @@ func TestMeshLinuxHostRoutes(t *testing.T) {
 				t.Fatalf("add after shutdown: %v", err)
 			}
 		})
+	}
+}
+
+func TestMeshLinuxMTU(t *testing.T) {
+	a := makeEndpoint(t, "local", "10.77.2.1")
+	failed := errors.New("ip failed")
+	var calls []string
+	d := &linuxTUN{Device: a.nic.TUN(), local: a.peer.Binding, run: func(ctx context.Context, args ...string) ([]byte, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > 2*time.Second || ctx.Err() != nil {
+			t.Fatal("missing command deadline")
+		}
+		calls = append(calls, strings.Join(args, " "))
+		if len(calls) == 3 {
+			return nil, failed
+		}
+		return nil, nil
+	}}
+	defer d.Close()
+	for _, mtu := range []int{1420, 1280} {
+		if err := d.setMeshMTU(mtu); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.setMeshMTU(1500); err == nil {
+		t.Fatal("unnegotiated MTU accepted")
+	}
+	if err := d.setMeshMTU(1420); !errors.Is(err, failed) {
+		t.Fatalf("command error lost: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.setMeshMTU(1280); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("closed TUN: %v", err)
+	}
+	want := []string{"link set dev hsulab0 mtu 1420", "link set dev hsulab0 mtu 1280", "link set dev hsulab0 mtu 1420"}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("unexpected commands: %v", calls)
 	}
 }
