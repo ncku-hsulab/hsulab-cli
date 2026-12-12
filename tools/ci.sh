@@ -21,6 +21,7 @@ if [ "$host" != windows ]; then
 		step "vet, test build and lint for GOOS=$goos"
 		# go vet type-checks every package with its tests, so a test that does not build on $goos fails here.
 		GOOS=$goos go vet ./...
+		GOOS=$goos go vet -tags connect2 ./internal/daemon/... ./internal/cmd/daemoncmd ./internal/cmd/connectcmd ./internal/cmd/machinecmd
 		GOOS=$goos golangci-lint run ./...
 	done
 
@@ -78,5 +79,11 @@ fi
 
 step "tests (race)"
 go test -race ./...
+
+step "Connect 2 isolated network and signing tests"
+go test -race -tags connect2 ./internal/daemon/mesh
+go test -race -tags connect2 -run '^Test(Mesh|Overlay)' \
+	./internal/daemon/keys ./internal/daemon/localapi ./internal/daemon/policystore \
+	./internal/daemon/sshd ./internal/cmd/connectcmd ./internal/cmd/machinecmd ./internal/cmd/daemoncmd
 
 step "CI OK"

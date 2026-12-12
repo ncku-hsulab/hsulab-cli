@@ -387,7 +387,7 @@ func requestReview(req requestItem, grant policy.Grant, words string, deviceWord
 // signRequestPolicy returns the next policy version of the machine, with the grant added, signed by this
 // computer's device key and carrying the chain proof, as a policy upload does.
 func signRequestPolicy(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey, req connectapi.AccessRequest, grant policy.Grant) ([]byte, uint64, error) {
-	draft, err := api.GetMachinePolicyDraftWithResponse(ctx, req.MachineId)
+	draft, err := api.GetMachinePolicyDraftWithResponse(ctx, req.MachineId, nil)
 	if err != nil {
 		return nil, 0, err
 	}

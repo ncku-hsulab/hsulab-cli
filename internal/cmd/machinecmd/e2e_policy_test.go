@@ -39,7 +39,7 @@ func TestE2EUploadPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	draft, err := api.GetMachinePolicyDraftWithResponse(ctx, id)
+	draft, err := api.GetMachinePolicyDraftWithResponse(ctx, id, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

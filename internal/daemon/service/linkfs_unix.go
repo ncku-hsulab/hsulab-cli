@@ -131,10 +131,7 @@ func linkUserCopy(managed, home string, uid int) (bool, error) {
 	if uid <= 0 || !filepath.IsAbs(home) || filepath.Clean(home) == "/" {
 		return false, nil
 	}
-	dir := filepath.Join(home, ".local", "bin")
-	homeDepth := len(strings.Split(strings.Trim(filepath.Clean(home), "/"), "/"))
-	// The home directory itself and everything under it must be the owner's and must not be links.
-	fd, err := openChain(dir, homeDepth-1, uid)
+	fd, err := openUserBin(home, uid)
 	if isENOENT(err) {
 		return false, nil
 	}
@@ -143,6 +140,65 @@ func linkUserCopy(managed, home string, uid int) (bool, error) {
 	}
 	defer func() { _ = unix.Close(fd) }()
 	return replaceWithLink(fd, "hsulab", managed, true, uid)
+}
+
+func openUserBin(home string, uid int) (int, error) {
+	dir := filepath.Join(home, ".local", "bin")
+	homeDepth := len(strings.Split(strings.Trim(filepath.Clean(home), "/"), "/"))
+	// The home directory itself and everything under it must be the owner's and must not be links.
+	return openChain(dir, homeDepth-1, uid)
+}
+
+// RemoveUserLink removes only the owner's direct link to the managed binary.
+func RemoveUserLink(managed, home string, uid int) error {
+	if uid <= 0 || !filepath.IsAbs(home) || filepath.Clean(home) == "/" {
+		return nil
+	}
+	fd, err := openUserBin(home, uid)
+	if isENOENT(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return removeLinkAt(fd, "hsulab", managed)
+}
+
+func removeCommandLink(l Layout) error {
+	if l.CommandLinkPath == "" {
+		return nil
+	}
+	dir := filepath.Dir(l.CommandLinkPath)
+	fd, err := openChain(dir, len(strings.Split(strings.Trim(dir, "/"), "/"))-1, -1)
+	if isENOENT(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return removeLinkAt(fd, filepath.Base(l.CommandLinkPath), l.BinaryPath)
+}
+
+func removeLinkAt(fd int, name, managed string) error {
+	// One extra byte distinguishes a longer foreign target with the same prefix.
+	buf := make([]byte, len(managed)+1)
+	n, err := unix.Readlinkat(fd, name, buf)
+	if isENOENT(err) || errors.Is(err, unix.EINVAL) {
+		return nil // absent or not a symbolic link
+	}
+	if err != nil {
+		return err
+	}
+	if string(buf[:n]) != managed {
+		return nil
+	}
+	err = unix.Unlinkat(fd, name, 0)
+	if isENOENT(err) {
+		return nil
+	}
+	return err
 }
 
 // checkManaged requires the managed binary to be a root-owned executable that no other account can rewrite.

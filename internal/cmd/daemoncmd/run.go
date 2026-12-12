@@ -120,6 +120,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		return directory.FetchStreamKeys(ctx, keysClient, portalOriginOf(settings.Get().PortalOrigin))
 	}
 	store.SetDirectory(dirCache)
+	configureMeshTrust(dirCache, portalKeys, store)
 	dialer, err := newDialer(layout.StateDir)
 	if err != nil {
 		return err
@@ -168,7 +169,9 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if err := tunnels.Reset(); err != nil {
 		log.Warn("ssh tunnel table reset", "error", err)
 	}
+	meshControl := newMeshController(ident, store, layout.StateDir, func() string { return settings.Get().MachineID }, tunnels, noiseKey)
 	fwd, err := forward.NewManager(forward.Config{
+		Mesh: meshControl,
 		GOOS: h.GOOS, Root: h.Root, StateDir: layout.StateDir, Policy: store, Log: log,
 		SSH:        sshd.Gate{Policy: store},
 		SSHTunnels: tunnels,
@@ -232,6 +235,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	sampler := metrics.NewSampler()
 	sampler.SetGPUCount(hardware.GPUCount)
 	d := core.New(core.Deps{
+		Mesh:            meshControl,
 		Log:             log,
 		Identity:        ident,
 		Settings:        settings,
@@ -266,8 +270,12 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		Settings:  settings,
 		Connect:   fwd,
 	}
+	dial := localapi.MeshDialConfig{OwnerUID: owner.OwnerUID, OwnerSID: owner.OwnerSID}
+	if meshControl != nil {
+		dial.DialContext = meshControl.DialContext
+	}
 	go func() {
-		if err := localapi.Serve(ctx, ln, api); err != nil {
+		if err := localapi.Serve(ctx, ln, api, dial); err != nil {
 			log.Error("local API stopped", "error", err)
 		}
 	}()
@@ -346,18 +354,11 @@ func autoUpdate(ctx context.Context, up *updater.Updater, settings *core.Setting
 			continue
 		}
 		now := time.Now()
-		var firstSeen time.Time
-		_ = settings.Update(func(s *core.Settings) {
-			if s.FirstSeen == nil {
-				s.FirstSeen = map[string]string{}
-			}
-			if v, ok := s.FirstSeen[plan.Latest]; ok {
-				firstSeen, _ = time.Parse(time.RFC3339, v)
-			} else {
-				firstSeen = now
-				s.FirstSeen[plan.Latest] = now.UTC().Format(time.RFC3339)
-			}
-		})
+		firstSeen, err := releaseFirstSeen(settings, plan.Latest, now)
+		if err != nil {
+			log.Warn("cannot record release observation", "error", err)
+			continue
+		}
 		dec := updater.Due(true, now, firstSeen, idle.LastEnd(), active())
 		if !dec.Install {
 			continue
@@ -369,6 +370,21 @@ func autoUpdate(ctx context.Context, up *updater.Updater, settings *core.Setting
 		}
 		restart()
 	}
+}
+
+// Avoid rewriting the settings file on every check while a release waits for idle.
+func releaseFirstSeen(settings *core.SettingsStore, tag string, now time.Time) (time.Time, error) {
+	if seen, err := time.Parse(time.RFC3339, settings.Get().FirstSeen[tag]); err == nil && !seen.IsZero() {
+		return seen, nil
+	}
+	now = now.UTC().Truncate(time.Second)
+	err := settings.Update(func(s *core.Settings) {
+		if s.FirstSeen == nil {
+			s.FirstSeen = map[string]string{}
+		}
+		s.FirstSeen[tag] = now.Format(time.RFC3339)
+	})
+	return now, err
 }
 
 // secureFile restricts the key file: root-only on Unix (created 0600), SYSTEM and Administrators

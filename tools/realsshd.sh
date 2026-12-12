@@ -11,7 +11,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -o "$work/hsulab" ./cmd/hsulab
-CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go test -c -o "$work/sshd.test" ./internal/daemon/sshd
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go test -tags connect2 -c -o "$work/sshd.test" ./internal/daemon/sshd
 
 for image in $images; do
 	printf -- '-- %s\n' "$image"
@@ -22,5 +22,6 @@ for image in $images; do
 		ssh -V 2>&1 || true
 		install -m 0755 /w/hsulab /usr/local/bin/hsulab-test
 		HSULAB_REAL_SSHD_BINARY=/usr/local/bin/hsulab-test /w/sshd.test -test.run "^TestRealSSHDTunnelBinding$" -test.v -test.count=1
+		HSULAB_REAL_SSHD_BINARY=/usr/local/bin/hsulab-test /w/sshd.test -test.run "^TestRealOverlaySSH$" -test.v -test.count=1
 	'
 done

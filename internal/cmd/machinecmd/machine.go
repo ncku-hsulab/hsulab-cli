@@ -41,6 +41,7 @@ key; Connect stores only the public key and the signed policy.
 service on this computer is ` + "`hsulab connect service mount`" + `.`,
 	}
 	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newConnectAdminsCmd(f), newHandoverCmd(f))
+	registerMesh(cmd, f)
 	return cmd
 }
 

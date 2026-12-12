@@ -280,7 +280,7 @@ func checkRecentSignIn(token string, now time.Time) error {
 
 // currentSigners reads the signers of the machine's current stored version (owner or administrator).
 func currentSigners(ctx context.Context, api *connectapi.ClientWithResponses, id connectapi.Id) ([]policy.SignerChain, error) {
-	resp, err := api.GetMachinePolicyDraftWithResponse(ctx, id)
+	resp, err := api.GetMachinePolicyDraftWithResponse(ctx, id, nil)
 	if err != nil {
 		return nil, err
 	}

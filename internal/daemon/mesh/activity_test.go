@@ -1,0 +1,82 @@
+//go:build connect2
+
+package mesh
+
+import (
+	"os"
+	"testing"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/authz"
+)
+
+func TestMeshActivityRestart(t *testing.T) {
+	dir := t.TempDir()
+	dst := makeEndpoint(t, "dst", "10.77.1.1")
+	source := func() authz.Target { return *dst.policy.Load() }
+	open := func() *Activity {
+		t.Helper()
+		a, err := OpenActivity(dir, "dst", source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	a := open()
+	before := a.Target()
+	now := time.Now().UTC().Truncate(time.Second)
+	a.record("dst", "owner", now)
+	if len(before.Activity) != 0 {
+		t.Fatal("mutated an existing snapshot")
+	}
+	if _, err := os.Stat(a.path); !os.IsNotExist(err) {
+		t.Fatal("packet processing wrote activity")
+	}
+	if err := a.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.Stat(a.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.record("dst", "owner", now)
+	a.record("dst", "owner", now.Add(-time.Hour))
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.Stat(a.path)
+	if err != nil || !os.SameFile(first, second) {
+		t.Fatal("unchanged snapshot rewritten")
+	}
+	restarted := open()
+	if !restarted.Target().Activity["owner"].Equal(now) {
+		t.Fatal("missing restored activity")
+	}
+	other := makeEndpoint(t, "other", "10.77.1.2")
+	isolated, err := OpenActivity(dir, "other", func() authz.Target { return *other.policy.Load() })
+	if err != nil || len(isolated.Target().Activity) != 0 {
+		t.Fatal("activity crossed machine boundary")
+	}
+	dst.policy.Store(other.policy.Load())
+	if restarted.Target().Machine() != "" {
+		t.Fatal("accepted a different machine after policy replacement")
+	}
+}
+
+func TestMeshActivityInvalid(t *testing.T) {
+	dir := t.TempDir()
+	dst := makeEndpoint(t, "dst", "10.77.1.1")
+	source := func() authz.Target { return *dst.policy.Load() }
+	a, err := OpenActivity(dir, "dst", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"{", `{"machine":"other","lastUse":{}}`, `{"machine":"dst","lastUse":{"owner":"9999-01-01T00:00:00Z"}}`} {
+		if err := os.WriteFile(a.path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := OpenActivity(dir, "dst", source); err == nil {
+			t.Fatal("accepted invalid activity")
+		}
+	}
+}

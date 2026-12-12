@@ -63,7 +63,7 @@ func (r Remover) Run(ctx context.Context) (Report, error) {
 	// Unload the service first, so nothing restarts the daemon while its files go away.
 	if r.Uninstall != nil && len(entries) > 0 {
 		if err := r.Uninstall(ctx); err != nil {
-			problems = append(problems, fmt.Errorf("remove service: %w", err))
+			return rep, fmt.Errorf("remove service: %w", err)
 		}
 	}
 	for _, e := range entries {

@@ -59,6 +59,22 @@ func NewManager(l Layout, h Host) (*Manager, error) {
 	return m, nil
 }
 
+// CheckInstall rejects existing installations before the command changes the owner,
+// trusted Portal or ledger. A dangling symlink is an occupied path too.
+func (l Layout) CheckInstall() error {
+	for _, path := range []string{l.BinaryPath, l.DefinitionPath} {
+		if path == "" {
+			continue
+		}
+		if _, err := os.Lstat(path); err == nil {
+			return fmt.Errorf("%s already exists; run `hsulab daemon uninstall` first", path)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
 // Install copies the running binary to the layout's binary path, writes the service
 // definition, and starts it. The ledger file records every created entry, so Uninstall (and the
 // daemon's Remove command) can undo exactly what was created. Nothing is overwritten.
@@ -66,8 +82,8 @@ func (m *Manager) Install(ctx context.Context, src string, description string) (
 	if !m.Host.Elevated() {
 		return nil, ErrNotElevated
 	}
-	if _, err := os.Stat(m.Layout.BinaryPath); err == nil {
-		return nil, fmt.Errorf("%s already exists; run `hsulab daemon uninstall` first", m.Layout.BinaryPath)
+	if err := m.Layout.CheckInstall(); err != nil {
+		return nil, err
 	}
 	if err := copyBinary(src, m.Layout.BinaryPath); err != nil {
 		return nil, fmt.Errorf("copy binary to %s: %w", m.Layout.BinaryPath, err)
@@ -92,20 +108,27 @@ func (m *Manager) Install(ctx context.Context, src string, description string) (
 // Uninstall stops and removes the service and the binary copy recorded in the ledger. It does
 // not touch the state directory; that is the daemon's Remove command.
 func (m *Manager) Uninstall(ctx context.Context) error {
+	return m.UninstallWithCleanup(ctx, nil)
+}
+
+// UninstallWithCleanup runs cleanup after the service is removed. Keep the executable and its
+// command link available for a retry if either the service manager or cleanup fails.
+func (m *Manager) UninstallWithCleanup(ctx context.Context, cleanup func() error) error {
 	if !m.Host.Elevated() {
 		return ErrNotElevated
 	}
-	err := m.Backend.Uninstall(ctx)
-	if m.Layout.CommandLinkPath != "" {
-		// Only the link this release made: a link to the binary or nothing at all.
-		if target, rerr := os.Readlink(m.Layout.CommandLinkPath); rerr == nil && target == m.Layout.BinaryPath {
-			err = errors.Join(err, os.Remove(m.Layout.CommandLinkPath))
+	if err := m.Backend.Uninstall(ctx); err != nil {
+		return err
+	}
+	if cleanup != nil {
+		if err := cleanup(); err != nil {
+			return err
 		}
 	}
-	if rerr := fsutil.Remove(m.Layout.BinaryPath); rerr != nil {
-		err = errors.Join(err, rerr)
+	if err := removeCommandLink(m.Layout); err != nil {
+		return err
 	}
-	return err
+	return fsutil.Remove(m.Layout.BinaryPath)
 }
 
 func copyBinary(src, dst string) error {

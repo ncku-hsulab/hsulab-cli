@@ -448,7 +448,7 @@ func explainSignRefused(err error) error {
 // policyDraft is the machine's next policy document: the current one with the next version and
 // previous hash filled in (GET /machines/{id}/policy/draft).
 func policyDraft(ctx context.Context, api *connectapi.ClientWithResponses, id connectapi.Id) (policy.MachinePolicy, error) {
-	draft, err := api.GetMachinePolicyDraftWithResponse(ctx, id)
+	draft, err := api.GetMachinePolicyDraftWithResponse(ctx, id, nil)
 	if err != nil {
 		return policy.MachinePolicy{}, err
 	}

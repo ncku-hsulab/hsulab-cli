@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os/exec"
@@ -11,9 +12,11 @@ import (
 // Net is the operating-system part of the forward manager: loopback aliases and DNS cache flushes.
 // The manager calls it and nothing else touches the system; tests substitute a fake.
 type Net interface {
-	// AddAlias makes addr usable as a local address. Linux and Windows route all of 127/8 already,
+	// AliasBoot scopes ownership to a single OS boot. Empty on systems without aliases.
+	AliasBoot(context.Context) (string, error)
+	// AddAlias reports whether it created the alias. It makes addr usable as a local address. Linux and Windows route all of 127/8 already,
 	// so they do nothing; macOS adds an alias on lo0. Adding an existing alias is not an error.
-	AddAlias(ctx context.Context, addr netip.Addr) error
+	AddAlias(ctx context.Context, addr netip.Addr) (bool, error)
 	// RemoveAlias undoes AddAlias. Removing an absent alias is not an error.
 	RemoveAlias(ctx context.Context, addr netip.Addr) error
 	// FlushDNS clears the resolver cache so a changed hosts block takes effect at once.
@@ -39,19 +42,30 @@ func runExec(ctx context.Context, name string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// AddAlias implements Net.
-func (n SystemNet) AddAlias(ctx context.Context, addr netip.Addr) error {
+func (n SystemNet) AliasBoot(ctx context.Context) (string, error) {
 	if n.GOOS != "darwin" {
-		return nil
+		return "", nil
+	}
+	id, err := n.Run(ctx, "/usr/sbin/sysctl", "-n", "kern.bootsessionuuid")
+	if err != nil || len(id) != 36 {
+		return "", errors.New("cannot identify macOS boot session")
+	}
+	return id, nil
+}
+
+// AddAlias implements Net.
+func (n SystemNet) AddAlias(ctx context.Context, addr netip.Addr) (bool, error) {
+	if n.GOOS != "darwin" {
+		return false, nil
 	}
 	if has, err := n.hasAlias(ctx, addr); err != nil || has {
-		return err
+		return false, err
 	}
 	out, err := n.Run(ctx, "ifconfig", "lo0", "alias", addr.String()+"/32")
 	if err != nil && !strings.Contains(out, "File exists") {
-		return fmt.Errorf("add loopback alias %s: %w: %s", addr, err, out)
+		return false, fmt.Errorf("add loopback alias %s: %w: %s", addr, err, out)
 	}
-	return nil
+	return err == nil, nil
 }
 
 // RemoveAlias implements Net.

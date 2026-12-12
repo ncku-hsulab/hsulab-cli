@@ -162,3 +162,54 @@ func TestManagedBinaryMustBeRootOwned(t *testing.T) {
 		t.Fatal("a managed binary owned by this user was accepted")
 	}
 }
+
+func TestRemoveUserLinkPreservesForeignNames(t *testing.T) {
+	managed, home := managedFixture(t)
+	name := userCopy(t, home)
+	uid := os.Getuid()
+	if err := RemoveUserLink(managed, home, uid); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(name); err != nil || string(b) != "old install.sh copy" {
+		t.Fatalf("foreign file changed: %q, %v", b, err)
+	}
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(managed+".other", name); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveUserLink(managed, home, uid); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(name); err != nil || target != managed+".other" {
+		t.Fatalf("foreign link changed: %q, %v", target, err)
+	}
+}
+
+func TestRemoveUserLinkRejectsRedirectedDirectory(t *testing.T) {
+	managed, home := managedFixture(t)
+	name := userCopy(t, home)
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(managed, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveUserLink(managed, home, os.Getuid()+1); err == nil {
+		t.Fatal("accepted another owner's directory")
+	}
+	dir := filepath.Join(home, ".local")
+	if err := os.Rename(dir, dir+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir+"-moved", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveUserLink(managed, home, os.Getuid()); err == nil {
+		t.Fatal("accepted a symlinked directory")
+	}
+	if target, err := os.Readlink(name); err != nil || target != managed {
+		t.Fatalf("link changed: %q, %v", target, err)
+	}
+}

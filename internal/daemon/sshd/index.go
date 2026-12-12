@@ -261,6 +261,15 @@ func tunnelRefusal(e IndexEntry, deviceKeyID, user string, c Carrier) string {
 	}
 	// The certificate's key ID names the device it was issued to; the tunnel must be that device's. An entry bound to
 	// one device key (a device grant) is checked against the same key by Decide.
+	if m := c.Entry.Mesh; m != nil {
+		if e.GrantID != policystore.GrantOwner || deviceKeyID == "" || !slices.Contains(m.Keys, deviceKeyID) {
+			return ReasonTunnelDeviceMismatch
+		}
+		if user == "" || !slices.Contains(m.Accounts, user) {
+			return ReasonTunnelAccountMismatch
+		}
+		return ""
+	}
 	if c.Entry.DeviceKeyID != deviceKeyID {
 		return ReasonTunnelDeviceMismatch
 	}

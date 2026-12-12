@@ -1341,18 +1341,22 @@ func (s *Store) VerifyTarget(machineID string, genesis, noiseKey []byte) error {
 	}
 	// A genesis that names the local owner must be signed by a chain root this daemon pinned for that owner. A
 	// self-consistent genesis that merely claims the owner's user ID (signed by someone else's chain) is refused.
+	return s.anchorGenesis(ap.Genesis)
+}
+
+func (s *Store) anchorGenesis(genesis policy.MachinePolicy) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	owner := ap.Genesis.OwnerUserID
+	owner := genesis.OwnerUserID
 	if s.ownsLocally(owner) {
-		if !s.pinnedSignerIn(ap.Genesis.Signers, owner) {
+		if !s.pinnedSignerIn(genesis.Signers, owner) {
 			return ErrGenesisOwnerMismatch
 		}
 		return nil
 	}
 	// Any other genesis is anchored by the directory: one of its signer chains must be a Passkey of its owner, or,
 	// on a lab machine, of a current administrator (PROTOCOL.md 12.7). Without a fresh snapshot this fails closed.
-	return s.anchorTargetLocked(ap.Genesis)
+	return s.anchorTargetLocked(genesis)
 }
 
 // ErrGenesisOwnerMismatch means a machine's genesis claims the local owner but is not signed by a chain root that

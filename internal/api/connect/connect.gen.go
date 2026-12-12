@@ -1583,6 +1583,21 @@ func (e GetMachineMetrics200JSONResponseBodyRange) Valid() bool {
 	}
 }
 
+// Defines values for GetMachinePolicyDraftParamsFormat.
+const (
+	Mesh GetMachinePolicyDraftParamsFormat = "mesh"
+)
+
+// Valid indicates whether the value is a known member of the GetMachinePolicyDraftParamsFormat enum.
+func (e GetMachinePolicyDraftParamsFormat) Valid() bool {
+	switch e {
+	case Mesh:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateReductionJSONBodyKind.
 const (
 	CreateReductionJSONBodyKindDisableAdmins        CreateReductionJSONBodyKind = "disable_admins"
@@ -3472,6 +3487,15 @@ type GetMachineMetricsParamsRange string
 // GetMachineMetrics200JSONResponseBodyRange defines model for GetMachineMetrics200JSONResponseBody.Range.
 type GetMachineMetrics200JSONResponseBodyRange string
 
+// GetMachinePolicyDraftParams defines parameters for GetMachinePolicyDraft.
+type GetMachinePolicyDraftParams struct {
+	// Format Request a Connect 2 policy draft for review and re-signing.
+	Format *GetMachinePolicyDraftParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// GetMachinePolicyDraftParamsFormat defines parameters for GetMachinePolicyDraft.
+type GetMachinePolicyDraftParamsFormat string
+
 // GetMachinePolicyHistoryParams defines parameters for GetMachinePolicyHistory.
 type GetMachinePolicyHistoryParams struct {
 	// Before Return versions older than this version number.
@@ -4640,7 +4664,7 @@ type ClientInterface interface {
 	// signs what it has not displayed.
 	//
 	// Corresponds with GET /machines/{id}/policy/draft (the `GetMachinePolicyDraft` operationId).
-	GetMachinePolicyDraft(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetMachinePolicyDraft(ctx context.Context, id Id, params *GetMachinePolicyDraftParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMachinePolicyHistory Past policy versions of a machine, newest first. Owner or administrator only.
 	//
@@ -6221,8 +6245,8 @@ func (c *Client) UploadMachinePolicy(ctx context.Context, id Id, body UploadMach
 // signs what it has not displayed.
 //
 // Corresponds with GET /machines/{id}/policy/draft (the `GetMachinePolicyDraft` operationId).
-func (c *Client) GetMachinePolicyDraft(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetMachinePolicyDraftRequest(c.Server, id)
+func (c *Client) GetMachinePolicyDraft(ctx context.Context, id Id, params *GetMachinePolicyDraftParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMachinePolicyDraftRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -8864,7 +8888,7 @@ func NewUploadMachinePolicyRequestWithBody(server string, id Id, contentType str
 }
 
 // NewGetMachinePolicyDraftRequest constructs an http.Request for the GetMachinePolicyDraft method
-func NewGetMachinePolicyDraftRequest(server string, id Id) (*http.Request, error) {
+func NewGetMachinePolicyDraftRequest(server string, id Id, params *GetMachinePolicyDraftParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -8887,6 +8911,33 @@ func NewGetMachinePolicyDraftRequest(server string, id Id) (*http.Request, error
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -10622,7 +10673,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /machines/{id}/policy/draft (the `GetMachinePolicyDraft` operationId).
-	GetMachinePolicyDraftWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*GetMachinePolicyDraftResponse, error)
+	GetMachinePolicyDraftWithResponse(ctx context.Context, id Id, params *GetMachinePolicyDraftParams, reqEditors ...RequestEditorFn) (*GetMachinePolicyDraftResponse, error)
 
 	// GetMachinePolicyHistoryWithResponse Past policy versions of a machine, newest first. Owner or administrator only.
 	//
@@ -17590,8 +17641,8 @@ func (c *ClientWithResponses) UploadMachinePolicyWithResponse(ctx context.Contex
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /machines/{id}/policy/draft (the `GetMachinePolicyDraft` operationId).
-func (c *ClientWithResponses) GetMachinePolicyDraftWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*GetMachinePolicyDraftResponse, error) {
-	rsp, err := c.GetMachinePolicyDraft(ctx, id, reqEditors...)
+func (c *ClientWithResponses) GetMachinePolicyDraftWithResponse(ctx context.Context, id Id, params *GetMachinePolicyDraftParams, reqEditors ...RequestEditorFn) (*GetMachinePolicyDraftResponse, error) {
+	rsp, err := c.GetMachinePolicyDraft(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

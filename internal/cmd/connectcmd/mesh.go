@@ -1,0 +1,85 @@
+//go:build connect2
+
+package connectcmd
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"strconv"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+)
+
+func registerMeshDial(cmd *cobra.Command, f *cmdutil.Factory) {
+	cmd.AddCommand(&cobra.Command{
+		Use:     "dial <host> <port>",
+		Short:   "Connect stdin and stdout to a TCP port on a Connect machine",
+		Long:    "Use a machine name or its .hsulab.internal name. The local daemon uses the signed Connect directory. SSH requires a Connect certificate and an authorized account.",
+		Example: "  hsulab connect dial gpu1.hsulab.internal 5432",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return meshDial(cmd.Context(), f, localapi.Endpoint, args[0], args[1])
+		},
+	})
+}
+
+func meshDial(ctx context.Context, f *cmdutil.Factory, endpoint, host, port string) error {
+	host, ok := localapi.MeshHost(host)
+	if !ok {
+		return clierr.UsageError("%s", msg.T("mesh_host"))
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 || strconv.FormatUint(n, 10) != port {
+		return clierr.UsageError("%s", msg.T("port_number"))
+	}
+	conn, reader, err := localapi.DialMesh(ctx, endpoint, host, uint16(n))
+	if err != nil {
+		if ctx.Err() != nil {
+			return clierr.ErrCanceled
+		}
+		var p *localapi.Problem
+		if errors.As(err, &p) {
+			switch p.Code {
+			case "mesh_owner_required":
+				return &clierr.Error{Exit: clierr.ExitForbidden, Code: p.Code, Message: msg.T("mesh_owner_required")}
+			case "mesh_unavailable":
+				return &clierr.Error{Exit: clierr.ExitError, Code: p.Code, Message: msg.T(p.Code)}
+			case "not_found":
+				return &clierr.Error{Exit: clierr.ExitError, Code: "mesh_unsupported", Message: msg.T("mesh_unsupported")}
+			}
+		}
+		return daemonError(err)
+	}
+	return meshStdio(ctx, conn, reader, f.IOStreams.In, f.IOStreams.Out)
+}
+
+// stdout is the byte stream. A remote EOF ends the command even if stdin
+// belongs to a parent process that is waiting for the proxy to exit.
+func meshStdio(ctx context.Context, conn net.Conn, reader, stdin io.Reader, stdout io.Writer) error {
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	go func() {
+		if _, err := io.Copy(conn, stdin); err != nil {
+			_ = conn.Close()
+			return
+		}
+		if half, ok := conn.(interface{ CloseWrite() error }); ok {
+			_ = half.CloseWrite()
+		}
+	}()
+	_, err := io.Copy(stdout, reader)
+	if ctx.Err() != nil {
+		return clierr.ErrCanceled
+	}
+	if err != nil {
+		return &clierr.Error{Exit: clierr.ExitError, Code: "mesh_disconnected", Message: msg.T("mesh_disconnected"), Err: err}
+	}
+	return nil
+}

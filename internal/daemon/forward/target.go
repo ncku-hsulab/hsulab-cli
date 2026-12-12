@@ -61,7 +61,8 @@ func (s *splice) kill() {
 func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready func()) {
 	_ = st.SetDeadline(time.Now().Add(headerDeadline))
 	hdr, err := clientstream.ReadHeader(st)
-	if err != nil || (hdr.GetKind() != controlv1.StreamHeader_KIND_FORWARD && hdr.GetKind() != controlv1.StreamHeader_KIND_SSH && hdr.GetKind() != controlv1.StreamHeader_KIND_HTTP_ROUTE) {
+	mesh := err == nil && m.cfg.Mesh != nil && m.cfg.Mesh.Handles(hdr.GetKind())
+	if err != nil || (!mesh && hdr.GetKind() != controlv1.StreamHeader_KIND_FORWARD && hdr.GetKind() != controlv1.StreamHeader_KIND_SSH && hdr.GetKind() != controlv1.StreamHeader_KIND_HTTP_ROUTE) {
 		_ = st.Close()
 		return
 	}
@@ -77,6 +78,12 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready fu
 	defer releasePeer()
 	held := ready
 	ready = func() { releasePeer(); held() }
+	if mesh {
+		if err := m.cfg.Mesh.ServeMesh(ctx, st, hdr, ready); err != nil {
+			m.refused(slog.LevelInfo, "mesh stream closed")
+		}
+		return
+	}
 	if hdr.GetKind() == controlv1.StreamHeader_KIND_HTTP_ROUTE {
 		m.serveHTTPRoute(ctx, st, hdr, ready)
 		return

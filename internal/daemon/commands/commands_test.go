@@ -64,6 +64,9 @@ func TestRemoveKeepsFailedEntries(t *testing.T) {
 	if _, err := os.Stat(state); err != nil {
 		t.Fatal("state removed although removal failed")
 	}
+	if entries, err := ledger.Entries(); err != nil || len(entries) != 1 || entries[0].Kind != service.KindService {
+		t.Fatal("lost the service record needed to retry removal")
+	}
 }
 
 func TestDispatchRestartAndUnknownCommand(t *testing.T) {

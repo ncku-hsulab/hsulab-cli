@@ -196,7 +196,7 @@ the CLI and hsulabd must both be this release or later (rerun `hsulab connect ss
 - `hsulabd` updates itself only to a release whose Sigstore signature verifies, once no session has been open for
   10 minutes and at the latest 24 hours after it sees the release. It runs no remote commands.
 
-See the [Connect command reference](docs/commands/hsulab_machine.md) and, for the design, the
+See the [Connect command reference](docs/commands/hsulab_connect.md) and, for the design, the
 [security whitepaper](https://github.com/ncku-hsulab/hsulab-connect/blob/main/docs/SECURITY-WHITEPAPER.en.md).
 
 ## Website content

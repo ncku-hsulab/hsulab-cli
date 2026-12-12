@@ -72,6 +72,7 @@ More:
 	}
 	cmd.AddCommand(newStatusCmd(f), newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f),
 		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f))
+	registerMeshDial(cmd, f)
 	return cmd
 }
 
