@@ -330,7 +330,11 @@ func newRunCmd() *cobra.Command {
 						panic(r)
 					}
 				}()
-				return runDaemon(ctx, h, layout, log)
+				err = runDaemon(ctx, h, layout, log)
+				if err != nil {
+					log.Error("daemon startup failed", "type", fmt.Sprintf("%T", err))
+				}
+				return err
 			})
 		},
 	}

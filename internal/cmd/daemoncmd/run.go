@@ -157,6 +157,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	// is read from settings on each stream, because genesis may come after the daemon starts.
 	noiseKey, err := noise.KeypairFromPrivate(ident.X25519Private.Bytes())
 	if err != nil {
+		log.Error("daemon initialization failed", "stage", "machine identity")
 		return err
 	}
 	// The SSH tunnel table is shared by the forward manager (which records each tunnel) and the
@@ -164,6 +165,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	// hsulabd process is emptied first.
 	tunnels, err := sshd.NewTunnelTable(sshd.Paths{Root: h.Root}.Tunnels(), log)
 	if err != nil {
+		log.Error("daemon initialization failed", "stage", "SSH table")
 		return err
 	}
 	if err := tunnels.Reset(); err != nil {
@@ -186,6 +188,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		},
 	})
 	if err != nil {
+		log.Error("daemon initialization failed", "stage", "forward state")
 		return err
 	}
 	if err := fwd.Recover(ctx); err != nil {
@@ -257,6 +260,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	owner := settings.Get()
 	ln, err := listenLocal(layout, owner)
 	if err != nil {
+		log.Error("daemon initialization failed", "stage", "local socket")
 		return err
 	}
 	api := &core.API{
