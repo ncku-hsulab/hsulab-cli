@@ -61,7 +61,10 @@ func TestMeshPoolLifecycle(t *testing.T) {
 	if _, err := hub.Attach(PeerStream{Peer: b.peer, Stream: dup}); err == nil {
 		t.Fatal("duplicate peer accepted")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// This covers all encrypted connections, transfers and reattachments.
+	// macOS race instrumentation can take several seconds across three stacks.
+	// Peer withdrawal below still has a separate one-second deadline.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	listen := func(u *Userspace) net.Listener {
