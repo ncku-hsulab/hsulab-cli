@@ -21,7 +21,7 @@ if [ "$host" != windows ]; then
 		step "vet, test build and lint for GOOS=$goos"
 		# go vet type-checks every package with its tests, so a test that does not build on $goos fails here.
 		GOOS=$goos go vet ./...
-		GOOS=$goos go vet -tags connect2 ./internal/daemon/... ./internal/cmd/daemoncmd ./internal/cmd/connectcmd ./internal/cmd/machinecmd
+		GOOS=$goos go vet -tags connect2 ./internal/daemon/... ./internal/cmd/daemoncmd ./internal/cmd/connectcmd ./internal/cmd/machinecmd ./internal/cmd/sshcmd
 		GOOS=$goos golangci-lint run ./...
 	done
 
@@ -29,13 +29,13 @@ if [ "$host" != windows ]; then
 	# a target does not compile or link without waiting for a release.
 	for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
 		step "release build for $target"
-		CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -o /dev/null ./cmd/hsulab
+		CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -tags connect2 -trimpath -o /dev/null ./cmd/hsulab
 	done
 
 	step "generated files are current"
 	before=$(tree)
 	go generate ./...
-	go run ./tools/gendocs docs/commands
+	go run -tags connect2 ./tools/gendocs docs/commands
 	if [ "$(tree)" != "$before" ]; then
 		git status --short
 		echo "generated files are out of date: run mise run generate and commit the result" >&2
@@ -84,6 +84,6 @@ step "Connect 2 isolated network and signing tests"
 go test -race -tags connect2 ./internal/daemon/mesh ./pkg/connectedge
 go test -race -tags connect2 -run '^Test(Mesh|Overlay)' \
 	./internal/daemon/directory ./internal/daemon/keys ./internal/daemon/localapi ./internal/daemon/policystore \
-	./internal/daemon/sshd ./internal/cmd/connectcmd ./internal/cmd/machinecmd ./internal/cmd/daemoncmd
+	./internal/daemon/sshd ./internal/cmd/connectcmd ./internal/cmd/machinecmd ./internal/cmd/daemoncmd ./internal/cmd/sshcmd
 
 step "CI OK"

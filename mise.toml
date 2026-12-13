@@ -17,7 +17,7 @@ run = "go test -race ./..."
 
 [tasks.generate]
 description = "Regenerate API types from the vendored contracts and the command reference"
-run = ["go generate ./...", "go run ./tools/gendocs docs/commands"]
+run = ["go generate ./...", "go run -tags connect2 ./tools/gendocs docs/commands"]
 
 [tasks.sync-contracts]
 description = "Copy the API contracts and rich-text schema from sibling portal/website checkouts (or URLs), then regenerate"

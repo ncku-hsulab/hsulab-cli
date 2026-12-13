@@ -29,6 +29,8 @@ import (
 // Suffix is the DNS suffix of local forward names (design section 1, D9).
 const Suffix = "hsulab.internal"
 
+var errLegacyMount = errors.New("Connect 2 uses machine names and ports instead of local mounts")
+
 // setupTimeout bounds opening a forward: the stream, the header and the Noise handshake.
 const setupTimeout = 30 * time.Second
 
@@ -313,6 +315,11 @@ func (m *Manager) Recover(ctx context.Context) error {
 // SetAccess replaces the persistent mounts with the machines and services Connect lists for this
 // person. Services that disappear are unmounted; mounts the person turned off stay off.
 func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
+	if m.cfg.Mesh != nil {
+		// Only signed mesh views can grant network access. Reconcile the empty
+		// mount set to clean up managed hosts entries from an earlier install.
+		machines = nil
+	}
 	for _, mc := range machines {
 		if err := checkMachineNames(mc.Name, mc.Services); err != nil {
 			return err
@@ -331,6 +338,9 @@ func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
 // SetService turns one mount on or off (`hsulab connect service mount|unmount <svc>.<machine>`). key is
 // "<machineId>/<service>", or "<machineId>/*" for an any-port mount.
 func (m *Manager) SetService(ctx context.Context, key string, enabled bool) error {
+	if m.cfg.Mesh != nil && enabled {
+		return errLegacyMount
+	}
 	if err := m.state.Update(func(st *State) {
 		st.Disabled = removeString(st.Disabled, key)
 		if !enabled {
@@ -346,6 +356,9 @@ func (m *Manager) SetService(ctx context.Context, key string, enabled bool) erro
 // --port <p>`); SetService then reconciles. The service's own port stays the forward target. Port 0
 // removes the override.
 func (m *Manager) SetLocalPort(key string, port int) error {
+	if m.cfg.Mesh != nil && port != 0 {
+		return errLegacyMount
+	}
 	return m.state.Update(func(st *State) {
 		if st.LocalPorts == nil {
 			st.LocalPorts = map[string]int{}
@@ -361,6 +374,9 @@ func (m *Manager) SetLocalPort(key string, port int) error {
 // OpenPort adds a temporary any-port mount for the owner (`hsulab connect port <machine> <port>`).
 // It ends after minutes or when ClosePort runs; Run prunes it.
 func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, port, minutes int) error {
+	if m.cfg.Mesh != nil {
+		return errLegacyMount
+	}
 	if !names.ValidLabel(machineName) {
 		return errBadName("machine", machineName)
 	}

@@ -21,7 +21,7 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"account_pending":        {En: "Account %q on %s is still being created; try the login again", Zh: "%q 帳號仍在 %s 上建立中，請再登入一次"},
 	"use_ensure":             {En: "Use --ensure", Zh: "請加上 --ensure"},
 	"port_22":                {En: "HsuLab machines serve SSH on port 22", Zh: "HsuLab 機器的 SSH 在 22 埠"},
-	"bad_host":               {En: "The host must be <machine>.ssh.hsulab.internal", Zh: "主機必須是 <機器>.ssh.hsulab.internal"},
+	"bad_host":               {En: "The host must be <machine>" + HostSuffix, Zh: "主機必須是 <機器>" + HostSuffix},
 	"host_keys_not_updated":  {En: "hsulab connect ssh: host keys not updated: %v", Zh: "hsulab connect ssh：主機金鑰沒有更新：%v"},
 	"daemon_offline":         {En: "hsulabd on this computer isn't connected to HsuLab Connect. Check: hsulab daemon status", Zh: "這台電腦的 hsulabd 沒有連上 HsuLab Connect。請檢查：hsulab daemon status"},
 	"daemon_machine_unknown": {En: "hsulabd on this computer doesn't know %s yet. Run: hsulab connect sync", Zh: "這台電腦的 hsulabd 還不知道 %s。請執行：hsulab connect sync"},

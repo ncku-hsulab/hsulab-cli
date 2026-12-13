@@ -105,10 +105,9 @@ func NewConnectCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ssh",
 		Short: "SSH to HsuLab machines through HsuLab Connect",
-		Long: `Connects ssh and VS Code Remote-SSH to machines as <machine>.ssh.hsulab.internal. The
-connection goes to the relay with this computer's device key, and the HsuLab certificate is bound
-to that key; a computer without a device key goes through its hsulabd, and a login to the computer
-you are on goes to its own sshd. Host keys come from the machine's signed host-keys document, so
+		Long: `Connects ssh and VS Code Remote-SSH to machines as <machine>` + HostSuffix + `.
+Connect 2 requires a running hsulabd and an authorized login account on the target.
+Host keys come from the machine's signed host-keys document, so
 there is no trust-on-first-use prompt. Logins use a 1-hour HsuLab certificate that ssh gets and
 renews by itself.
 
@@ -137,7 +136,7 @@ func newProxyCmd(f *cmdutil.Factory) *cobra.Command {
 			if len(args) == 3 {
 				account = args[2]
 			}
-			return explain(env.Stderr, Proxy(cmd.Context(), env.proxyDeps(), args[0], args[1], account))
+			return explain(env.Stderr, productionProxy(cmd.Context(), env.proxyDeps(), args[0], args[1], account))
 		},
 	}
 }

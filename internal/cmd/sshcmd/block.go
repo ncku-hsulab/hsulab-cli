@@ -35,11 +35,11 @@ const DefaultCommand = "hsulab"
 func Block(command, keyDir string) string {
 	return strings.Join([]string{
 		beginMarker,
-		"Host *.ssh.hsulab.internal",
+		"Host *" + HostSuffix,
 		"  ProxyCommand " + command + " connect ssh proxy %h %p %r",
 		"  UserKnownHostsFile " + configPath(filepath.Join(keyDir, "known_hosts"), ""),
 		"  StrictHostKeyChecking yes",
-		`Match host *.ssh.hsulab.internal exec "` + command + ` connect ssh cert --ensure %h %r"`,
+		`Match host *` + HostSuffix + ` exec "` + command + ` connect ssh cert --ensure %h %r"`,
 		"  CertificateFile " + configPath(filepath.Join(keyDir, "certs"), "/%h-%r-cert.pub"),
 		"  IdentityFile " + configPath(filepath.Join(keyDir, "id_ed25519"), ""),
 		"  IdentitiesOnly yes",

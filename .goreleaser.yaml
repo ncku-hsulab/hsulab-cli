@@ -13,6 +13,7 @@ builds:
     binary: hsulab
     env:
       - CGO_ENABLED=0
+    tags: [connect2]
     flags:
       - -trimpath
     ldflags:

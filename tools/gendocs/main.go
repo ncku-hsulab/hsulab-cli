@@ -3,7 +3,7 @@
 // with its flags and the API operations it calls (internal/apicoverage). Releases attach the
 // manifest as hsulab-manifest.json.
 //
-//	go run ./tools/gendocs docs/commands
+//	go run -tags connect2 ./tools/gendocs docs/commands
 package main
 
 import (

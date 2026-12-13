@@ -10,7 +10,7 @@ arch=$(go env GOARCH)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -o "$work/hsulab" ./cmd/hsulab
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -tags connect2 -o "$work/hsulab" ./cmd/hsulab
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go test -tags connect2 -c -o "$work/sshd.test" ./internal/daemon/sshd
 
 for image in $images; do

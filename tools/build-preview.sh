@@ -2,13 +2,13 @@
 # Build one native preview without installing it or cleaning other release files.
 set -eu
 cd "$(dirname "$0")/.."
-tags=
+tags=connect2
 version_only=0
 out=dist/preview
 for arg do
   case "$arg" in
     --version-only) version_only=1 ;;
-    --connect2) tags=connect2; out=dist/preview-connect2 ;;
+    --connect2) out=dist/preview-connect2 ;;
     *) echo "usage: sh tools/build-preview.sh [--connect2] [--version-only]" >&2; exit 2 ;;
   esac
 done

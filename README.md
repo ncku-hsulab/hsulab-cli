@@ -136,8 +136,7 @@ Connect reaches machines that have no public address. `hsulabd` runs on each mac
 systemd or a Windows service), keeps one connection to the relay and makes the final access decision: it applies
 only policies signed by the owner's device chain, which is rooted in the owner's Passkeys.
 
-Everything goes through `hsulab connect`: `connect machine …` (your machines and what they publish), `connect service
-list|mount|unmount` (services published to you, mounted here), `connect ssh …` and `connect doctor`.
+Connect 2 uses the machine name and destination port. A configured service and a public URL have separate permissions.
 
 The relay is reached over QUIC, TLS on TCP 443 or a WebSocket, whichever connects first. Behind an egress proxy that
 inspects TLS (cloud sandboxes, some company gateways) those fail, and a fourth transport, the WebSocket tunnel to
@@ -159,40 +158,18 @@ The first time a computer manages machines it is **authorized** once (`hsulab de
 key with a Passkey or a computer you already authorized. The Portal cannot approve on your behalf. `hsulab approve`
 signs a change that a browser without a Passkey asked for, after you compare its six words.
 
-Reach machines and services:
+After updating, review and sign each enrolled machine. Signing the owner grant enables TCP, UDP and ping from other enrolled personal machines, with SSH logins set separately. Use `--no-owner-access` to omit the owner grant.
 
 ```sh
-hsulab connect machine list                 # machines you can reach, SSH-only ones too
-hsulab connect service list                 # published services you can mount
-hsulab connect service mount jupyter.gpu1   # mount one on this computer
-hsulab connect status                       # what is mounted here (e.g. jupyter.gpu1.hsulab.internal)
-hsulab connect port gpu1 5432 --for 2h      # owner: one port of your machine, through your own tunnel
-hsulab connect ssh setup                            # then: ssh gpu1.ssh.hsulab.internal (VS Code Remote-SSH too)
-hsulab connect ssh status gpu1              # what still stops a login to gpu1 (only gpu1 is checked)
-hsulab connect doctor gpu1                  # read-only: where the relay, tunnel or sshd path stops
+hsulab connect machine mesh gpu1 --owner-ssh-account alice
+hsulab connect machine mesh gpu1 --owner-ssh-account alice --sign
+hsulab connect dial gpu1.hsulab.internal 5432
+hsulab connect ssh setup gpu1
+ssh alice@gpu1.hsulab.internal
 ```
 
-Let Portal administrators in (owner; each is a signed version, off until turned on, no expiry):
-
-```sh
-hsulab connect machine admins gpu1                       # SSH, accounts, root and services for administrators
-hsulab connect machine admins ssh gpu1 --accounts alice  # administrators may log in as alice (--off: none)
-hsulab connect machine admins root gpu1 on               # also as root, when gpu1's sshd allows root
-hsulab connect machine admins forward gpu1 on            # and reach its published services
-hsulab connect service forward jupyter.gpu1 --as-admin   # administrator: reach one, until Ctrl-C
-```
-
-Administrators log in with a fresh Passkey, and every login is in the machine's activity log with its account.
-Turning a control off ends exactly the sessions it allowed. Every SSH tunnel names the account it logs in as, so
-the CLI and hsulabd must both be this release or later (rerun `hsulab connect ssh setup` once).
-
-- Forwards and SSH are end to end (Noise) between this computer and the machine; the relay carries ciphertext.
-- SSH uses the machine's own sshd with a one-hour certificate bound to this computer's device key. sshd accepts it
-  only through a tunnel that this device opened. Host keys come from the machine's signed document, so there is no
-  trust-on-first-use prompt.
-- A machine's own key reaches only the services its owner's machines declare; it never gets SSH, administrator
-  access or arbitrary ports.
-- Revoking a share, a device or a user ends live forwards and SSH sessions.
+- Both computers require hsulabd and signed mesh policies. Connections use WireGuard over a direct path or the encrypted relay.
+- SSH also requires the account to be authorized for a Connect certificate and a supported target running privileged hsulabd with OpenSSH. Rerun SSH setup after upgrading to replace the old hostname pattern.
 - `hsulabd` updates itself only to a release whose Sigstore signature verifies, once no session has been open for
   10 minutes and at the latest 24 hours after it sees the release. It runs no remote commands.
 

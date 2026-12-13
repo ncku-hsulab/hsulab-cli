@@ -111,22 +111,7 @@ hsulab connect machine add --no-service --name ci1 --yes
 
 ## Accepted risks
 
-- **A MACHINE key reaches declared services only.** Every enrolled machine is linked into its owner's
-  chain as a MACHINE key, which hsulabd opens streams with. A target gives that key:
-  - its owner's user and role grants, for service forwards;
-  - on the owner's own personal machines, forwards to the services the target's policy declares (what
-    owner mounts need; on Linux the mount serves only the owner's account and root).
-
-  Everything else is refused, even on the owner's own machines: any other port (`ownerAnyPort`), SSH,
-  administrator access and, on a lab machine, owner access. Root on one machine therefore cannot pivot
-  to its owner's other machines beyond their declared services. `hsulab connect ssh` and `hsulab connect port`
-  use the person's device key through their own tunnel; on a computer without one, hsulabd refuses
-  `connect port` with `machine_key_not_owner` and the CLI says to run `hsulab auth login`. This narrows
-  the owner-level MACHINE link accepted on 2026-12-02.
-- **Mounts on macOS and Windows are open to every local account.** On Linux hsulabd serves a mount's
-  local connection only from the owner's account or root (it reads the socket's uid from
-  `/proc/net/tcp`). macOS and Windows offer no such lookup without privileged APIs, so there any
-  local account can use the owner's mounts. Shared computers run Linux.
+- **Connect 2 treats machine access as network access.** The destination verifies the source machine and signed grants. An owner grant can allow all TCP, UDP and echo traffic from other personal machines belonging to the same owner. Shared machines require explicit machine group grants. Reserve personal enrollment for devices controlled by one person, since local users can share the host’s network identity. SSH requires a separate permitted account and Connect certificate. A network grant does not publish a service through the gateway.
 - **Portal stream keys come from the Portal origin over TLS.** hsulabd trusts exactly the key set
   `https://<portal>/` serves now, checked with the system's TLS roots (as Teleport and Headscale trust
   their control server); a key that leaves the set stops verifying at once. Someone who can get a

@@ -105,7 +105,7 @@ starts (it runs the new code after an update), it rewrites its own definition fo
 writes to its capped log file from then on. Only that user's file for that route is touched. The new definition
 takes effect at the agent's next load.
 
-For an isolated Connect 2 preview, add `--connect2` to the preview script.
-This selects the build tag and writes to `dist/preview-connect2/` (with
+Both release and preview builds include Connect 2. To keep the preview in a separate directory, add `--connect2` to the preview script.
+This writes to `dist/preview-connect2/` (with
 the platform's executable suffix). It does not install, start or sign the
-binary. See [the preview notes](../internal/daemon/mesh/README.md).
+binary. See [the Connect 2 notes](../internal/daemon/mesh/README.md).

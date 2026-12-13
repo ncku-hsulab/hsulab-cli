@@ -12,11 +12,27 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/machinecmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 )
 
-func registerMeshDial(cmd *cobra.Command, f *cmdutil.Factory) {
+func meshCommand(f *cmdutil.Factory) *cobra.Command {
+	cmd := &cobra.Command{Use: "connect"}
+	cmd.Short = "Manage and reach machines over HsuLab Connect 2"
+	cmd.Long = `Use machine names and ports with a running hsulabd on both computers.
+
+  hsulab connect machine list                    list machines
+  hsulab connect machine mesh gpu1               review the proposed access policy
+  hsulab connect machine mesh gpu1 --sign        confirm and sign the policy
+  hsulab connect dial gpu1.hsulab.internal 5432  connect stdin and stdout to a TCP service
+  hsulab connect ssh setup gpu1                  configure SSH for a permitted account
+
+Public URLs and their visitor access are managed separately.`
+	service := &cobra.Command{Use: "service", Short: "List configured services"}
+	service.AddCommand(newServiceListCmd(f))
+	cmd.AddCommand(machinecmd.NewConnectCmd(f), service, sshcmd.NewConnectCmd(f))
 	cmd.AddCommand(&cobra.Command{
 		Use:     "dial <host> <port>",
 		Short:   "Connect stdin and stdout to a TCP port on a Connect machine",
@@ -27,6 +43,7 @@ func registerMeshDial(cmd *cobra.Command, f *cmdutil.Factory) {
 			return meshDial(cmd.Context(), f, localapi.Endpoint, args[0], args[1])
 		},
 	})
+	return cmd
 }
 
 func meshDial(ctx context.Context, f *cmdutil.Factory, endpoint, host, port string) error {

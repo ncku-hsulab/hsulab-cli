@@ -14,9 +14,6 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
-// HostSuffix is the DNS suffix of HsuLab machines. A machine's SSH host is <machine>.ssh.hsulab.internal.
-const HostSuffix = ".ssh.hsulab.internal"
-
 // MachineName returns the machine name in an SSH host name.
 func MachineName(host string) (string, bool) {
 	name, ok := strings.CutSuffix(host, HostSuffix)

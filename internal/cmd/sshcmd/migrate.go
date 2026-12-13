@@ -36,6 +36,11 @@ func MigrateBlock(config []byte) ([]byte, bool) {
 	changed := false
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
+		if trimmed == "Host *.ssh.hsulab.internal" || strings.HasPrefix(trimmed, "Match host *.ssh.hsulab.internal exec ") {
+			line = strings.Replace(line, "*.ssh.hsulab.internal", "*"+HostSuffix, 1)
+			changed = changed || lines[i] != line
+			lines[i] = line
+		}
 		switch {
 		case strings.HasPrefix(trimmed, "ProxyCommand ") && strings.HasSuffix(line, oldProxyTail) && !strings.HasSuffix(line, newProxyTail):
 			lines[i] = strings.TrimSuffix(line, oldProxyTail) + newProxyTail

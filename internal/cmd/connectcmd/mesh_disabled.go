@@ -8,4 +8,4 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 )
 
-func registerMeshDial(*cobra.Command, *cmdutil.Factory) {}
+func meshCommand(*cmdutil.Factory) *cobra.Command { return nil }

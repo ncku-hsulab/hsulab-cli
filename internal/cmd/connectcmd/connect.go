@@ -42,6 +42,9 @@ const (
 
 // NewCmd returns `hsulab connect`, the one entry for HsuLab Connect: machines, services, SSH and the doctor.
 func NewCmd(f *cmdutil.Factory) *cobra.Command {
+	if cmd := meshCommand(f); cmd != nil {
+		return cmd
+	}
 	cmd := &cobra.Command{
 		Use:   "connect",
 		Short: "Reach HsuLab machines through local forwards (HsuLab Connect)",
@@ -72,7 +75,6 @@ More:
 	}
 	cmd.AddCommand(newStatusCmd(f), newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f),
 		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f))
-	registerMeshDial(cmd, f)
 	return cmd
 }
 
@@ -232,10 +234,9 @@ func newSyncCmd(f *cmdutil.Factory) *cobra.Command {
 func newServiceListCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list [machine]",
-		Short: "List the published services you can use",
-		Long: `Lists the services you can mount, from every machine or from one. Machines you reach only with SSH
-publish nothing here; see hsulab connect machine list and hsulab connect ssh status.`,
-		Args: cobra.MaximumNArgs(1),
+		Short: "List configured services",
+		Long:  `Lists configured services on all visible machines or one machine. For machines without services, use hsulab connect machine list.`,
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			machine := ""
 			if len(args) == 1 {

@@ -635,6 +635,39 @@ func TestRevocationClosesSplice(t *testing.T) {
 // The relay's access view drives the mounts end to end: a verified entry mounts and forwards, a
 // rename moves the name without moving the listener, a stale view is ignored, and an entry whose
 // genesis does not name its Noise key mounts nothing.
+type meshOnly struct{}
+
+func (meshOnly) Handles(kind controlv1.StreamHeader_Kind) bool {
+	return kind == controlv1.StreamHeader_KIND_MESH
+}
+
+func (meshOnly) ServeMesh(context.Context, transport.Stream, *controlv1.StreamHeader, func()) error {
+	panic("unexpected stream")
+}
+
+func (meshOnly) ActiveStreams() int { return 0 }
+func (meshOnly) Recheck()           {}
+
+func TestMeshReplacesLegacyMountsAndStreams(t *testing.T) {
+	m, hosts := newClient(t, Self{}, newFakeNet(), newFakeNetwork(), time.Now)
+	m.cfg.Mesh = meshOnly{}
+	ctx := t.Context()
+	if !m.acceptsKind(controlv1.StreamHeader_KIND_MESH) ||
+		m.acceptsKind(controlv1.StreamHeader_KIND_FORWARD) || m.acceptsKind(controlv1.StreamHeader_KIND_SSH) ||
+		m.acceptsKind(controlv1.StreamHeader_KIND_HTTP_ROUTE) {
+		t.Fatal("expected exclusively mesh streams")
+	}
+	if err := m.SetAccess(ctx, []Machine{{ID: "one", Name: "gpu1", Services: []Service{{Name: "app", Port: 8080}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(m.OpenPort(ctx, "one", "gpu1", 8080, 10), errLegacyMount) || len(m.Status().Mounts) != 0 {
+		t.Fatal("legacy mount accepted")
+	}
+	if data, err := os.ReadFile(hosts); err != nil || string(data) != "127.0.0.1 localhost\n" {
+		t.Fatalf("unexpected hosts file: %q, %v", data, err)
+	}
+}
+
 func TestAccessViewDrivesMounts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -1,7 +1,6 @@
-# Connect 2 preview
+# Connect 2
 
-Build with the `connect2` tag. The ordinary CLI and daemon build omits the
-preview commands and controller. The CLI pins the protocol module in go.mod.
+Release builds and native previews use the `connect2` tag. A manual Go build must include `-tags connect2` to match them. The CLI pins the protocol module in go.mod.
 From the CLI root, check the preview version without compiling or installing.
 
 ```sh
@@ -12,8 +11,7 @@ Omit `--version-only` to build a native preview in `dist/preview-connect2/`.
 Choose NEXT_VERSION if the intended stable release is not the next patch.
 The preview's prerelease version sorts before that stable release. The updater
 still requires a signed release and honors the machine's auto-update preference.
-A plain `dev` build cannot self-update. A stable binary built without
-`connect2` will no longer start this preview network after replacement.
+A plain `dev` build cannot self-update. A daemon with the mesh controller refuses legacy SSH, FORWARD and HTTP_ROUTE streams even before it receives a signed policy.
 
 ## Review and connect
 
@@ -32,7 +30,7 @@ the owner's other personal machines. A stale draft requires a fresh review.
 A successful upload confirms storage. It does not establish that a peer has
 connected. The dial command connects standard input and output to an authorized
 TCP port through the local daemon. The short name also works in this command.
-The privileged macOS preview also requests split DNS for the active utun. Other platforms currently use the CLI dial path for names.
+The privileged macOS daemon also requests split DNS for the active utun. Other platforms currently use the CLI dial path for names.
 
 ## Runtime and routing
 
@@ -45,7 +43,7 @@ WireGuard key, return-flow state and host route. A failed route deletion is
 retried before reattaching that address. The callback for an older binding
 cannot remove a replacement binding.
 
-| Platform | Device selected by the preview daemon |
+| Platform | Device selected by the daemon |
 |---|---|
 | macOS, root | A fresh kernel-named utun with one exact host route per live peer. |
 | Linux, root | A nonpersistent, exclusive hsulab0. Requires /dev/net/tun, network administration privileges and iproute2. |

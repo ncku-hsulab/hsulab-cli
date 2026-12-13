@@ -471,13 +471,10 @@ the web Portal (成員 → 總覽 → 刪除成員).
 | `hsulab connect machine service list\|add\|update\|remove` | What a machine publishes (signs its policy) |
 | `hsulab connect machine admins <machine> [ssh\|root\|forward]` | What Portal administrators may do; each change is one owner-signed version |
 | `hsulab connect service list [machine]` | Published services you can use |
-| `hsulab connect service mount\|unmount <service>.<machine>` | Your mounts on this computer only |
-| `hsulab connect service forward <service>.<machine> --as-admin` | An administrator reaches a published service, foreground |
+| `hsulab connect machine mesh <machine>` | Review a Connect 2 policy before signing |
+| `hsulab connect dial <machine> <port>` | Connect stdin and stdout to a TCP port |
 | `hsulab connect ssh status\|setup [machine]` | SSH on this computer |
-| `hsulab connect doctor [machine]` | Where a connection stops (read-only) |
 
-Never mix the two service groups: `connect service mount` changes only the person's mounts, while
-`connect machine service` changes the machine's signed policy and needs the owner's approved device.
 `connect machine list` lists machines reached only with SSH too; `connect service list` shows published
 services only, so `[]` there does not mean "no machines" (on a terminal the
 command says so on stderr; the JSON stays `[]`).
@@ -581,117 +578,13 @@ with the binary's full path.
 
 `machine rename` is not available yet.
 
-## Local forwards (`hsulab connect`)
+## Connect 2 access
 
-`hsulabd` mounts the services you can reach on this computer, for example
-`jupyter.gpu1.hsulab.internal`. It needs the daemon running and a signed-in CLI. hsulabd uses the
-machine's own key, which reaches declared services only (yours and those shared with you).
+Both computers need a running hsulabd and a signed machine policy. Use `hsulab connect machine mesh gpu1` to review the proposed grants. Confirm the target, key, IP and grants with the person before adding `--sign`. The owner grant allows the owner’s other personal machines to reach all TCP and UDP ports and ping. Use `--no-owner-access` to remove it. SSH requires separate login accounts.
 
-- `hsulab connect service list` (or `hsulab connect service list [machine]`) shows the published services you
-  can reach; a machine you reach only with SSH is not in it (see `hsulab connect machine list`).
-- `hsulab connect status` shows what is mounted, whether it listens, and any problem.
-- `hsulab connect sync` asks the daemon to request the current access view from HsuLab Connect
-  (AccessViewRequest). It needs a connected daemon and reports `relay_not_connected` otherwise.
-- `hsulab connect service unmount <service>.<machine>` and `hsulab connect service mount <service>.<machine>` (also
-  `hsulab connect service unmount|mount <service>.<machine>`) set the
-  person's mount preference in HsuLab Connect, on every device, and also apply it on this computer.
-  If Connect has no preference setting yet, only this computer changes and the command says so. Ask
-  the person before you change a mount.
-- `hsulab connect port <machine> <port> [--for 1h] [--local-port N]` opens any port of a machine the
-  person owns on 127.0.0.1, with this computer's device key through its own tunnel. It runs in the
-  foreground until `--for` ends or Ctrl-C. Ask the person first. Without a device key it fails with
-  `machine_key_not_owner`; the fix is `hsulab auth login`.
-- `hsulab connect trust <machine>` confirms a machine's changed encryption key. hsulabd stops
-  connecting to a machine whose key changed (`connect status` shows the alert) until the person
-  confirms it. Run it only when the person says they reinstalled or reset that machine. Ask first.
+Use `--group <uuid> --group-port all` to grant a machine group network access, or repeat `--group-port TCP:8080` with the required ports. Each target signs its own grant. The group does not grant SSH logins or publish URLs.
 
-A forward reaches only what the machine's signed policy publishes. A "target_key_unknown" problem
-in `status` means the machine's key is not available to this computer yet; report it, do not work
-around it. "requester_unavailable" means this computer has no device chain proof for forwards yet.
-
-## SSH to machines (`hsulab connect ssh`)
-
-`ssh <machine>.ssh.hsulab.internal`, VS Code Remote-SSH and SFTP reach a machine's own sshd
-through HsuLab Connect. The owner's existing keys and passwords keep working; Portal-certificate
-login is optional per machine and is switched on by the owner.
-
-- `hsulab connect ssh setup` writes one managed block to `~/.ssh/config`, creates the SSH key, signs in when
-  needed (browser), and checks every machine the person can reach: online, SSH on, access, signed host
-  keys (pinned), the 1-hour certificate (fetched), and the account ssh logs in as. It fixes what it can
-  and prints one line per remaining problem with the Portal page or command to fix it. It is idempotent;
-  the block goes at the top and ends with `Match all`, so the rest of the file keeps its meaning (it
-  also repairs the 0.1.19 block that did not). Changing a person's SSH config is a system change: ask
-  first.
-- `hsulab connect ssh setup <machine>` and `hsulab connect ssh status <machine>` do the same for that one machine only:
-  no other machine is listed, asked for a certificate or contacted. Without a machine they keep checking
-  every machine. The JSON is the same report with one entry in `machines`.
-- `hsulab connect ssh status` runs the same checks without changing anything. With `-o json`, each machine has
-  `ready`, `login`, `route` (`local`, `hsulabd`, `direct`) and `checks` with stable `code`s, for example
-  `no_principals` (no account for the person: their Portal username is not a usable account name, or a
-  grant narrows it away; the owner maps one under 帳號對應 on the machine's SSH page), `sshd_not_running`
-  (the machine reports sshd off), `host_keys_not_reported`, `account_missing` (the account does not exist
-  on that machine), `account_system`, `account_not_allowed`, `ssh_disabled`, `machine_offline`. Report
-  the `message` to the person; do not change their machine settings yourself.
-- Without an 帳號對應 entry, a person with SSH access logs in as the local account with the same name as
-  their Portal username. An entry replaces that default. System accounts (root, Linux uid < 1000, macOS
-  `_` accounts) are never used by default, and the default never creates an account.
-- `hsulab connect ssh uninstall` removes the block, the managed known_hosts and the certificates. The private
-  key stays; say so when you report it.
-- `hsulab connect ssh proxy <host> <port> [account]` is the ProxyCommand that `setup` configures (ssh passes
-  the login name as `account`). You do not run it by hand. It checks the machine first and, when ssh cannot
-  get through, prints one line starting with `hsulab:` that says what to do; ssh's "Connection closed"
-  follows it. It ends at once when the tunnel ends, for example after the owner cuts access; it then
-  exits non-zero without a message, which is normal. A login to the computer you are on goes to its own
-  sshd with the same host-key check. It works without the daemon: the CLI's
-  device key opens the tunnel directly, and the host keys are checked against the machine key. When
-  the login names an account that the owner mapped to the person, shared-server mode is on, and the
-  machine does not have it yet, a terminal login asks y/N before anything is created. Without a
-  terminal (VS Code) the command creates a pending confirmation, prints the dashboard link where the
-  same person approves it, and waits up to 2 minutes for the outcome. An account that already exists
-  is not created again; the login continues. A refusal reports Connect's code, for example `shared_server_disabled`
-  or `account_not_mapped`. Never answer the y/N prompt for the person.
-
-### Connection diagnosis (`hsulab connect doctor`)
-
-`hsulab connect doctor [machine]` shows where a connection stops. It is read-only: it signs nothing,
-changes no policy, mount, SSH config or SSH certificate, and uses the cached Portal access token
-for machine checks. TLS and host-key verification remain enabled. Run it when `ssh` reports `relay_unreachable`, `sshd_no_answer` or a timeout, and
-report what it found; do not change the machine, its policy or the account to work around a network
-problem.
-
-- It tests each transport on its own (`quic` on UDP 443, `tcp` on TCP 443, `ws` for
-  `wss://relay.hsulab.net/v1/ws`, `ws-tunnel` for `wss://connect.hsulab.net/v1/tunnel`), with the same
-  dial SSH uses, through `dns`, `socket` or `proxy_connect`, `tls`, `ws_upgrade` (both WebSocket
-  transports), `inner_tls` (ws-tunnel), and `relay_hello`. The WebSocket probes share the connection
-  budget used by those transports. `ws-tunnel` is the transport for networks whose egress proxy inspects TLS (cloud
-  sandboxes, company gateways): the proxy may decrypt the outer HTTPS, and the relay's own TLS with the
-  device certificate runs inside it, checked against a CA built into hsulab, never the system roots.
-  When `ws` shows `http_503` and `ws-tunnel` reaches `relay_hello`, ssh works through the tunnel. With a machine it then opens the tunnel through the
-  normal transport race (or hsulabd, or this computer's own sshd, as ssh would) — `target_tunnel` — and
-  waits for sshd's first line — `ssh_login`. It does not authenticate; `ssh_login` ok means sshd answered
-  and the read-only checks found nothing that stops the login.
-- `-o json` gives `transports` with each transport’s `proxy` (host and optional port or empty for direct)
-  and `http_status` when an upgrade response was received. The outer TLS stage can include `issuer_cn`.
-  It also gives `stages`, each with the stable fields `stage`, `transport`, `code`, `elapsed_ms`,
-  `hint` (and `detail` with the error text, never credentials). `code` is `ok`, `skipped` (the stage did
-  not run; `hint` says why) or a failure such as `dns_failed`, `dns_not_found`, `network_unreachable`,
-  `connection_refused`, `timeout`, `tls_untrusted` (a TLS-inspecting proxy), `client_cert_rejected`,
-  `http_503` (a proxy or gateway answered instead of the relay, which asks for the client certificate
-  before any HTTP), `proxy_failed`, `inner_tls_untrusted` (inside the tunnel the relay failed the pinned check: update
-  hsulab, never add a root to work around it), `tunnel_refused`, `sshd_no_answer`, or a preflight code. `result`
-  is `ok` or the code that stops the connection; the exit code is 0 only for `ok`.
-- A working Portal sign-in or a fetched certificate does not mean SSH works; only `ssh_login` says the
-  machine's sshd answered.
-
-When Portal-certificate login is off, or Connect rate-limits the certificate request, `ssh` uses the
-normal keys; set `HSULAB_DEBUG=1` to see why. Each machine has its own certificate under
-`~/.config/hsulab/ssh/certs/`, renewed by ssh itself.
-
-Host keys come from the machine's signed host-keys document, so there is no trust prompt. A host
-key problem is a signal to report, not to work around by editing known_hosts.
-
-On Windows, set `remote.SSH.useLocalServer` to `false` for VS Code Remote-SSH to HsuLab hosts.
-Portal-certificate login is not offered on Windows; key and password login still works there.
+Use `hsulab connect dial gpu1.hsulab.internal 5432` for an authorized TCP service. For owner SSH, review and sign with `--owner-ssh-account alice` to replace the account list. Check certificate eligibility too. Run `hsulab connect ssh setup gpu1` and use `ssh alice@gpu1.hsulab.internal`. The managed SSH block can be removed with `hsulab connect ssh uninstall`.
 
 ## Anything else
 
