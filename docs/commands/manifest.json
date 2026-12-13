@@ -1598,13 +1598,28 @@
       "aliases": [],
       "flags": [
         {
+          "name": "clear-gateway",
+          "usage": "Remove gateway access to this machine. External URLs will stop working.",
+          "default": "false"
+        },
+        {
           "name": "clear-owner-ssh",
           "usage": "Remove SSH logins for your other personal machines and keep network access",
           "default": "false"
         },
         {
+          "name": "clear-terminal",
+          "usage": "Remove all web terminal access to this machine. Other SSH access stays unchanged.",
+          "default": "false"
+        },
+        {
+          "name": "gateway-port",
+          "usage": "Replace gateway ports. Repeat for each HTTP service port that allows external URLs. This creates no URL.",
+          "default": "[]"
+        },
+        {
           "name": "group",
-          "usage": "Set access for one machine group by UUID. Requires --group-port.",
+          "usage": "Grant a group UUID access on this machine. Without --group-port, new grants allow all TCP/UDP ports and ping. Existing grants stay unchanged. Sign each machine separately.",
           "default": "[]"
         },
         {
@@ -1631,6 +1646,11 @@
           "name": "sign",
           "usage": "Review, confirm and sign this version",
           "default": "false"
+        },
+        {
+          "name": "terminal-account",
+          "usage": "Replace web terminal logins. Repeat for each SSH account already authorized on the machine. Connect verifies access on submission.",
+          "default": "[]"
         }
       ],
       "operations": []

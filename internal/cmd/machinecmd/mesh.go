@@ -67,6 +67,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	var sign, optOut, clearSSH bool
 	var accounts []string
 	var group meshGroupFlags
+	var ingress meshIngressFlags
 	cmd := &cobra.Command{
 		Use: "mesh <machine>", Short: meshMsg.T("review"), Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -107,6 +108,9 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err := edit.apply(&doc, time.Now()); err != nil {
 				return err
 			}
+			if err := ingress.apply(&doc, m, time.Now()); err != nil {
+				return err
+			}
 			p, err := f.Printer()
 			if err != nil {
 				return err
@@ -126,6 +130,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	cmd.Flags().BoolVar(&clearSSH, "clear-owner-ssh", false, meshMsg.T("clear"))
 	cmd.MarkFlagsMutuallyExclusive("no-owner-access", "owner-ssh-account", "clear-owner-ssh")
 	group.register(cmd)
+	ingress.register(cmd)
 	parent.AddCommand(cmd)
 }
 

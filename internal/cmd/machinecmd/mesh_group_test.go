@@ -19,7 +19,7 @@ import (
 
 func TestMeshGroupFlags(t *testing.T) {
 	id := uuid.NewString()
-	for _, flags := range [][]string{{"--group", id}, {"--group-port", "all"}, {"--remove-group", id, "--group", id, "--group-port", "TCP:443"}, {"--remove-group", id, "--group-port", "all"}} {
+	for _, flags := range [][]string{{"--remove-group", id, "--group", id}, {"--remove-group", id, "--group", id, "--group-port", "TCP:443"}, {"--remove-group", id, "--group-port", "all"}} {
 		cmd, _, err := NewConnectCmd(&cmdutil.Factory{}).Find([]string{"mesh"})
 		if err != nil {
 			t.Fatal(err)
@@ -36,9 +36,47 @@ func TestMeshGroupFlags(t *testing.T) {
 			t.Fatalf("accepted %v", args)
 		}
 	}
-	for _, group := range [][]string{{""}, {"name"}, {uuid.Nil.String()}, {id, id}} {
+	for _, group := range [][]string{nil, {""}, {"name"}, {uuid.Nil.String()}, {id, id}} {
 		if _, err := (meshGroupFlags{group: group, ports: []string{"all"}}).parse(); err == nil {
 			t.Fatalf("accepted group %v", group)
+		}
+	}
+}
+
+func TestMeshGroupDefaultPorts(t *testing.T) {
+	id := uuid.NewString()
+	cmd, _, err := NewConnectCmd(&cmdutil.Factory{}).Find([]string{"mesh"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.ParseFlags([]string{"--group", id}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.ValidateFlagGroups(); err != nil {
+		t.Fatal(err)
+	}
+	edit, err := (meshGroupFlags{group: []string{id}}).parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, doc := meshReviewFixture()
+	now := time.Unix(1800000000, 0)
+	i := len(doc.Grants)
+	if err := edit.apply(&doc, now); err != nil {
+		t.Fatal(err)
+	}
+	g := &doc.Grants[i]
+	if !g.Ports.All || len(g.SSHAccounts) != 0 || g.IdleExpiry != 30 {
+		t.Fatal("new group should allow all network ports without granting SSH")
+	}
+	for _, ports := range []docs.Ports{{}, {Ranges: []docs.Range{{Proto: "TCP", From: 22, To: 22}}}} {
+		g.Ports = ports
+		if len(ports.Ranges) > 0 {
+			g.SSHAccounts = []string{"alice"}
+		}
+		before := slices.Clone(doc.Grants)
+		if err := edit.apply(&doc, now.Add(time.Hour)); err != nil || !reflect.DeepEqual(doc.Grants, before) {
+			t.Fatal("omitting ports changed existing access", err)
 		}
 	}
 }

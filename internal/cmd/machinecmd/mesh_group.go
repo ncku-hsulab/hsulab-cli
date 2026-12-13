@@ -19,7 +19,7 @@ import (
 )
 
 var groupMsg = i18n.Register("machinecmd.mesh.group", i18n.Catalog{
-	"group":     {En: "Set access for one machine group by UUID. Requires --group-port.", Zh: "指定一個機器群組的 UUID，搭配 --group-port 設定權限"},
+	"group":     {En: "Grant a group UUID access on this machine. Without --group-port, new grants allow all TCP/UDP ports and ping. Existing grants stay unchanged. Sign each machine separately.", Zh: "指定機器群組 UUID。省略 --group-port 時，新授權預設開放所有 TCP／UDP 與 ping，既有授權維持原設定。每台機器須分別簽署"},
 	"ports":     {En: "Replace the group's ports. Repeat TCP:8080 or UDP:8000-8010, or use all for all TCP/UDP ports and ping. SSH logins stay separate.", Zh: "取代群組連接埠，可重複指定 TCP:8080、UDP:8000-8010。all 開放所有 TCP／UDP 與 ping，SSH 帳號另行授權"},
 	"remove":    {En: "Remove all grants for this group UUID from this machine", Zh: "依群組 UUID 移除這台機器給該群組的所有授權"},
 	"uuid":      {En: "Specify one group UUID with --group or --remove-group.", Zh: "請用 --group 或 --remove-group 指定一個群組 UUID。"},
@@ -38,14 +38,15 @@ func (f *meshGroupFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringArrayVar(&f.group, "group", nil, groupMsg.T("group"))
 	cmd.Flags().StringArrayVar(&f.ports, "group-port", nil, groupMsg.T("ports"))
 	cmd.Flags().StringArrayVar(&f.remove, "remove-group", nil, groupMsg.T("remove"))
-	cmd.MarkFlagsRequiredTogether("group", "group-port")
+	cmd.MarkFlagsMutuallyExclusive("group-port", "remove-group")
 	cmd.MarkFlagsMutuallyExclusive("group", "remove-group")
 }
 
 type meshGroupEdit struct {
-	id     string
-	remove bool
-	ports  docs.Ports
+	id           string
+	remove       bool
+	defaultPorts bool
+	ports        docs.Ports
 }
 
 func (f meshGroupFlags) parse() (meshGroupEdit, error) {
@@ -66,7 +67,9 @@ func (f meshGroupFlags) parse() (meshGroupEdit, error) {
 		return edit, clierr.UsageError("%s", groupMsg.T("uuid"))
 	}
 	edit.id = id.String()
-	if !edit.remove {
+	if !edit.remove && len(f.ports) == 0 {
+		edit.defaultPorts = true
+	} else if !edit.remove {
 		edit.ports, err = groupPorts(f.ports)
 	}
 	return edit, err
@@ -120,6 +123,9 @@ func (e meshGroupEdit) apply(doc *docs.Policy, now time.Time) error {
 		return nil
 	}
 	if i < 0 {
+		if e.defaultPorts {
+			e.ports = docs.Ports{All: true}
+		}
 		doc.Grants = append(doc.Grants, docs.DefaultGrant(uuid.NewString(), docs.Grantee{Type: "group", ID: e.id}, e.ports, now))
 		return nil
 	}
@@ -129,6 +135,9 @@ func (e meshGroupEdit) apply(doc *docs.Policy, now time.Time) error {
 	g := &doc.Grants[i]
 	if !policy.GrantActive(g.ExpiresAt, now) {
 		return clierr.UsageError("%s", groupMsg.T("expired"))
+	}
+	if e.defaultPorts {
+		return nil
 	}
 	if len(g.SSHAccounts) > 0 && !e.ports.All && !slices.ContainsFunc(e.ports.Ranges, func(r docs.Range) bool { return r.Proto == "TCP" && r.From <= 22 && r.To >= 22 }) {
 		return clierr.UsageError("%s", groupMsg.T("ssh"))

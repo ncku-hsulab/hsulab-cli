@@ -582,7 +582,9 @@ with the binary's full path.
 
 Both computers need a running hsulabd and a signed machine policy. Use `hsulab connect machine mesh gpu1` to review the proposed grants. Confirm the target, key, IP and grants with the person before adding `--sign`. The owner grant allows the owner’s other personal machines to reach all TCP and UDP ports and ping. Use `--no-owner-access` to remove it. SSH requires separate login accounts.
 
-Use `--group <uuid> --group-port all` to grant a machine group network access, or repeat `--group-port TCP:8080` with the required ports. Each target signs its own grant. The group does not grant SSH logins or publish URLs.
+Use `--group <uuid>` on each target. New grants default to all TCP and UDP ports and ping. Existing grants keep their ports, including read-only access. To change them, specify `--group-port all` or repeat `--group-port TCP:8080` with the required ports. Review and sign each machine separately. Group membership alone grants no access. SSH logins and public URLs remain separate.
+
+For an enrolled machine, repeat `--gateway-port 8080` for every HTTP port to keep available through the gateway. Each service must already allow external URLs. This does not create a URL. Repeat `--terminal-account alice` for every authorized SSH account to keep available in the browser. Each option replaces its own list. Use `--clear-gateway` or `--clear-terminal` to remove that access. Review the draft before signing.
 
 Use `hsulab connect dial gpu1.hsulab.internal 5432` for an authorized TCP service. For owner SSH, review and sign with `--owner-ssh-account alice` to replace the account list. Check certificate eligibility too. Run `hsulab connect ssh setup gpu1` and use `ssh alice@gpu1.hsulab.internal`. The managed SSH block can be removed with `hsulab connect ssh uninstall`.
 
