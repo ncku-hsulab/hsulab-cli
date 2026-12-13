@@ -216,7 +216,12 @@ func TestRemoveUserLinkRejectsRedirectedDirectory(t *testing.T) {
 
 func TestManagedExecutableOwnership(t *testing.T) {
 	// A system executable is a real root-owned fixture even for non-root CI.
-	if err := checkManaged("/bin/ls"); err != nil {
+	// Some distributions expose ls as a symlink to a multi-call binary.
+	exe, err := filepath.EvalSymlinks("/bin/ls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkManaged(exe); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(t.TempDir(), "link")
