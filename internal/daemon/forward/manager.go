@@ -29,7 +29,7 @@ import (
 // Suffix is the DNS suffix of local forward names (design section 1, D9).
 const Suffix = "hsulab.internal"
 
-var errLegacyMount = errors.New("Connect 2 uses machine names and ports instead of local mounts")
+var errLegacyMount = errors.New("use machine names and ports instead of local mounts in Connect 2")
 
 // setupTimeout bounds opening a forward: the stream, the header and the Noise handshake.
 const setupTimeout = 30 * time.Second
