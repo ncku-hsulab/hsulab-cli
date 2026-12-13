@@ -88,7 +88,7 @@ func TestMeshPath(t *testing.T) {
 
 	packet := []byte("wireguard ciphertext")
 	var sent []netip.AddrPort
-	err = s.Send(packet, func(ep netip.AddrPort, _ []byte) error {
+	kind, err := s.Send(packet, func(ep netip.AddrPort, _ []byte) error {
 		sent = append(sent, ep)
 		return net.ErrClosed
 	}, func(data []byte) error {
@@ -98,7 +98,7 @@ func TestMeshPath(t *testing.T) {
 		sent = append(sent, netip.AddrPort{})
 		return nil
 	})
-	if err != nil || len(sent) != 3 || sent[0] != lan || sent[1] != punch || sent[2].IsValid() {
+	if err != nil || kind != PathRelay || len(sent) != 3 || sent[0] != lan || sent[1] != punch || sent[2].IsValid() {
 		t.Fatalf("fallback %v: %v", sent, err)
 	}
 	check(PathRelay, 1280)
@@ -120,7 +120,7 @@ func TestMeshPath(t *testing.T) {
 		t.Fatal("expired binding")
 	}
 	s.Revoke()
-	if err := s.Send(packet, nil, nil); !errors.Is(err, net.ErrClosed) {
+	if _, err := s.Send(packet, nil, nil); !errors.Is(err, net.ErrClosed) {
 		t.Fatal("sent after revocation")
 	}
 }

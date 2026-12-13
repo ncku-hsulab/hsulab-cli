@@ -85,6 +85,8 @@ type Deps struct {
 	Mesh interface {
 		StartSession(context.Context, transport.Session) func()
 		HandleControl(*controlv1.Envelope) error
+		SetTrafficWatch(bool)
+		MeshTraffic() []*controlv1.MeshTraffic
 	}
 	Log      *slog.Logger
 	Identity *keys.Identity
@@ -594,6 +596,8 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 	case *controlv1.Envelope_MetricsMode:
 		if !d.deps.Sampler.SetInterval(millis(b.MetricsMode.IntervalMs)) {
 			d.deps.Log.Warn("metrics interval refused", "ms", b.MetricsMode.IntervalMs)
+		} else if d.deps.Mesh != nil {
+			d.deps.Mesh.SetTrafficWatch(b.MetricsMode.MeshWatch && millis(b.MetricsMode.IntervalMs) == metrics.WatchInterval)
 		}
 	case *controlv1.Envelope_AccessView:
 		// What this owner can reach. The forward manager verifies every entry before it mounts it.

@@ -130,6 +130,7 @@ func (n *Node) install(entry PeerStream) (*remote, error) {
 	}
 	p.Roles = slices.Clone(p.Roles)
 	l := &link{stream: entry.Stream, endpoint: netip.AddrPortFrom(addr, 1), done: make(chan struct{})}
+	l.traffic.previous.at = now
 	if entry.Direct != nil {
 		if !entry.Direct.valid(local, p.Binding) {
 			return nil, errors.New("invalid mesh direct path")

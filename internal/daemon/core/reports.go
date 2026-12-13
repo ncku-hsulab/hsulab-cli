@@ -81,8 +81,17 @@ func sshdReport(st *controlv1.SshdStatus) *controlv1.SshdStatus {
 
 // sendMetrics queues a metrics sample on out. A full queue drops the sample; the next one is 2 s or 60 s away.
 func (d *Daemon) sendMetrics(out chan<- *controlv1.Envelope, msg *controlv1.Metrics) {
+	env := reportEnvelope(msg)
+	if d.deps.Mesh != nil {
+		msg.MeshTraffic = d.deps.Mesh.MeshTraffic()
+		// Telemetry must never disconnect a control session or drop the
+		// regular machine sample when a report exceeds the framing budget.
+		if len(msg.MeshTraffic) != 0 && proto.Size(env) > MaxFrame {
+			msg.MeshTraffic = nil
+		}
+	}
 	select {
-	case out <- &controlv1.Envelope{Body: &controlv1.Envelope_Metrics{Metrics: msg}}:
+	case out <- env:
 	default:
 	}
 }

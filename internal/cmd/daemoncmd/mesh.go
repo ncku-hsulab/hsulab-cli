@@ -16,4 +16,6 @@ type meshController interface {
 	ActiveStreams() int
 	StartSession(context.Context, transport.Session) func()
 	HandleControl(*controlv1.Envelope) error
+	SetTrafficWatch(bool)
+	MeshTraffic() []*controlv1.MeshTraffic
 }

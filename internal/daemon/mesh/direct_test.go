@@ -113,10 +113,25 @@ func TestMeshPathDirectBind(t *testing.T) {
 	if out.writes.Load() == 0 || in.writes.Load() == 0 {
 		t.Fatal("handshake bypassed direct bind")
 	}
+	l := node.peers[dst].link
+	sample := func() (string, uint64, uint64) {
+		// Reading the remote TUN can finish before the local write returns.
+		l.send.Lock()
+		defer l.send.Unlock()
+		row := l.traffic.sample("peer", time.Now())
+		return row.Path, row.TxBytes, row.RxBytes
+	}
+	path, tx, rx := sample()
+	if path != "lan" || tx <= uint64(len(ping)) || rx == 0 {
+		t.Fatalf("bad direct counters: %s %d %d", path, tx, rx)
+	}
 	out.fail.Store(true)
 	transfer()
 	if p, ok := paths.Current(time.Now()); !ok || p.Kind != PathRelay {
 		t.Fatal("failed direct send did not fall back")
+	}
+	if current, total, _ := sample(); current != "relay" || total <= tx {
+		t.Fatal("relay fallback not recorded")
 	}
 	node.Revoke(dst)
 	if _, ok := paths.Current(time.Now()); ok || !out.closed.Load() {

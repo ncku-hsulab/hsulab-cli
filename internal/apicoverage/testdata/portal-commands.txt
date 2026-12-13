@@ -6,8 +6,8 @@ hsulab connect machine add --ssh user@host --name gpu1
 hsulab connect machine join-token --count 10 --expires 1h
 hsulab connect machine add --kind LAB --join-secret <token>
 hsulab connect machine reset-lock
-hsulab connect ssh setup
-hsulab connect port <machine> 5432
+hsulab connect ssh setup <machine>
+hsulab connect dial <machine>.hsulab.internal 5432
 hsulab device link
 hsulab device reset
 hsulab device approve <code>

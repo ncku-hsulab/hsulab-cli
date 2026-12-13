@@ -55,6 +55,7 @@ func (l *link) receiveDirect(packets [][]byte, sizes []int, endpoints []conn.End
 		if n <= 0 || n > len(packets[0]) || !l.direct.Selector.accepts(src, time.Now()) {
 			continue
 		}
+		l.traffic.rx.Add(uint64(n))
 		sizes[0] = n
 		endpoints[0] = &conn.StdNetEndpoint{AddrPort: l.endpoint}
 		return 1, nil
