@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -105,8 +106,16 @@ func (b *launchdBackend) Reconcile(_ context.Context, s Spec) (bool, error) {
 }
 
 func (b *launchdBackend) Uninstall(ctx context.Context) error {
-	// bootout fails when the job is not loaded; the file removal still has to happen.
-	_ = b.run(ctx, "launchctl", "bootout", "system/"+LaunchdLabel)
+	target := "system/" + LaunchdLabel
+	if err := b.run(ctx, "launchctl", "bootout", target); err != nil {
+		// A retry may find the job already unloaded. Only print's service-not-found
+		// status proves this; a failed bootout alone also covers permission errors.
+		probe := b.run(ctx, "launchctl", "print", target)
+		var status interface{ ExitCode() int }
+		if !errors.As(probe, &status) || status.ExitCode() != 113 {
+			return errors.Join(err, probe)
+		}
+	}
 	if err := os.Remove(b.layout.DefinitionPath); err != nil && !os.IsNotExist(err) {
 		return err
 	}

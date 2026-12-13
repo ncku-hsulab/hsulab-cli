@@ -27,6 +27,38 @@ it. A Windows machine with the daemon therefore has the managed copy and the use
 removes the user copy; this is an open decision (linking needs a symbolic link privilege or a machine PATH
 change).
 
+## macOS removal and replacement
+
+An existing executable or service definition blocks a new install before it can
+change the owner, Portal or ledger. A reinstall with retained settings respects
+the previous automatic update choice. The updater replaces the managed executable
+by rename. Both command links then resolve to the new file. A running process
+keeps its old image until restart.
+
+For a local, native preview use `mise exec -- sh tools/build-preview.sh`.
+The script writes only the CLI to `dist/preview/hsulab` and performs no installation.
+Check the computed version first with `mise exec -- sh tools/build-preview.sh --version-only`.
+Keep local release tags current. The default target is the next patch after the
+newest local stable tag. Set NEXT_VERSION to the planned stable tag for a minor
+or major release. A dirty checkout is marked with +dirty. The preview itself
+is a local build and is never published by this command.
+
+A preview version such as `v0.1.34-dev.529447f` sorts before `v0.1.34` and after
+`v0.1.33`. A bare `dev` build is excluded from automatic updates. A version
+comparison never bypasses verification of the release signature and checksum.
+
+Local `daemon uninstall` removes the launchd job first. If bootout fails, cleanup
+proceeds only when launchctl reports the service is absent. The command clears
+the managed hosts block, removes recorded loopback aliases created during this
+boot and removes command links pointing to the managed executable. Earlier
+versions did not record alias ownership. Those aliases and unrelated files are
+left alone. Removing a link cannot recover a standalone CLI overwritten by an
+earlier installation.
+
+If cleanup fails, correct the reported problem and retry with the retained
+managed executable. The machine key and settings survive normal uninstall.
+Use `--purge` only to discard them. Local OS accounts are retained.
+
 ## Logs
 
 Every long-running hsulab process writes its own log with a size cap and never to an unbounded file:
@@ -72,3 +104,8 @@ Agents created by an earlier release are fixed the same way, by the agent itself
 starts (it runs the new code after an update), it rewrites its own definition for its route if that differs, and
 writes to its capped log file from then on. Only that user's file for that route is touched. The new definition
 takes effect at the agent's next load.
+
+Both release and preview builds include Connect 2. To keep the preview in a separate directory, add `--connect2` to the preview script.
+This writes to `dist/preview-connect2/` (with
+the platform's executable suffix). It does not install, start or sign the
+binary. See [the Connect 2 notes](../internal/daemon/mesh/README.md).

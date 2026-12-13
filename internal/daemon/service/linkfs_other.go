@@ -14,3 +14,8 @@ func EnsureCommandLink(Layout) (bool, error) { return false, nil }
 
 // LinkUserCopy is a no-op on Windows: the per-user copy is left as install.ps1 wrote it.
 func LinkUserCopy(string, string, int) (bool, error) { return false, nil }
+
+// RemoveUserLink is a no-op where there is no per-user link.
+func RemoveUserLink(string, string, int) error { return nil }
+
+func removeCommandLink(Layout) error { return nil }

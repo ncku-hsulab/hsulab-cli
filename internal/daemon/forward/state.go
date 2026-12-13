@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"sync"
 
@@ -41,6 +42,8 @@ type Entry struct {
 	// Key is "<machineId>/<service>", or "<machineId>/*" for the owner's any-port access.
 	Key  string `json:"key"`
 	Addr string `json:"addr"`
+	// AliasBoot identifies an alias created by this daemon during this boot.
+	AliasBoot string `json:"aliasBoot,omitempty"`
 }
 
 // State is the content of forwards.json.
@@ -90,6 +93,14 @@ func OpenState(path string) (*StateStore, error) {
 	if s.st.Version != stateVersion {
 		return nil, fmt.Errorf("%s has unsupported version %d", path, s.st.Version)
 	}
+	seen := map[string]bool{}
+	for _, entry := range s.st.Entries {
+		addr, err := netip.ParseAddr(entry.Addr)
+		if err != nil || !Pool.Contains(addr) || addr.Less(indexAddr(firstIndex)) || seen[entry.Addr] {
+			return nil, fmt.Errorf("invalid forward allocation in %s", path)
+		}
+		seen[entry.Addr] = true
+	}
 	return s, nil
 }
 
@@ -106,6 +117,9 @@ func (s *StateStore) Update(f func(*State)) error {
 	defer s.mu.Unlock()
 	next := cloneState(s.st)
 	f(&next)
+	if reflect.DeepEqual(s.st, next) {
+		return nil
+	}
 	if err := writeAtomic(s.path, next); err != nil {
 		return err
 	}

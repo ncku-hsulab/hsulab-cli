@@ -3,6 +3,11 @@ package connectcmd
 import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("connectcmd", i18n.Catalog{
+	"mesh_host":           {En: "Use a machine name such as gpu1 or gpu1.hsulab.internal", Zh: "請輸入機器名稱，例如 gpu1 或 gpu1.hsulab.internal"},
+	"mesh_owner_required": {En: "Use this computer’s owner account to connect", Zh: "請用這台電腦的擁有者帳號連線"},
+	"mesh_unavailable":    {En: "Check that the machine is online and the port is shared with you", Zh: "請確認機器已上線，且已分享這個連接埠給你"},
+	"mesh_unsupported":    {En: "Update hsulabd to a version with Connect 2", Zh: "請將 hsulabd 更新到支援 Connect 2 的版本"},
+	"mesh_disconnected":   {En: "The Connect session ended unexpectedly", Zh: "Connect 連線中斷"},
 	// adminforward.go (PROTOCOL.md 12.28)
 	"forward_as_admin_only":   {En: "Only --as-admin is supported; mount services shared with you with hsulab connect service mount", Zh: "目前只支援 --as-admin；分享給你的服務請用 hsulab connect service mount"},
 	"forward_needs_device":    {En: "This computer has no device key, which an administrator's connection is bound to", Zh: "這台電腦沒有裝置金鑰，管理員連線需要它"},

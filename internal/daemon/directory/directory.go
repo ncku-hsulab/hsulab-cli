@@ -254,15 +254,8 @@ func decodeKey(j JWK) (ed25519.PublicKey, error) {
 // Verify checks the proof's signature over the body bytes as received, with a key of the trusted set, and parses the
 // snapshot.
 func (k *KeySet) Verify(p Proof) (Snapshot, error) {
-	k.mu.Lock()
-	pub, ok := k.keys[p.KID]
-	k.mu.Unlock()
-	if !ok {
-		return Snapshot{}, ErrUntrustedKey
-	}
-	sig, err := policy.DecodeBase64URL(p.Signature)
-	if err != nil || !ed25519.Verify(pub, []byte(p.Body), sig) {
-		return Snapshot{}, errors.New("directory: snapshot signature does not verify")
+	if err := k.verifySignature(p); err != nil {
+		return Snapshot{}, err
 	}
 	var snap Snapshot
 	if err := json.Unmarshal([]byte(p.Body), &snap); err != nil {
@@ -272,6 +265,20 @@ func (k *KeySet) Verify(p Proof) (Snapshot, error) {
 		return Snapshot{}, errors.New("directory: snapshot format or key does not match")
 	}
 	return snap, nil
+}
+
+func (k *KeySet) verifySignature(p Proof) error {
+	k.mu.Lock()
+	pub, ok := k.keys[p.KID]
+	k.mu.Unlock()
+	if !ok {
+		return ErrUntrustedKey
+	}
+	sig, err := policy.DecodeBase64URL(p.Signature)
+	if err != nil || policy.EncodeBase64URL(sig) != p.Signature || !ed25519.Verify(pub, []byte(p.Body), sig) {
+		return errors.New("directory: stream signature does not verify")
+	}
+	return nil
 }
 
 // saveLocked persists keys as the trusted set. The caller holds k.mu.
@@ -307,6 +314,9 @@ type Cache struct {
 	// verifier checks the key revocation documents.
 	verifier policy.Verifier
 	log      *slog.Logger
+	// Shared live trust sources, installed before mesh proofs are accepted.
+	streamKeys  *KeySet
+	revokedKeys func() map[string]policy.RevokedKey
 	// snapSigned are the verified-candidate documents of the held snapshot (see SnapshotRevocation).
 	snapSigned []policy.Envelope
 	// warned records the unsigned revocations already logged (see NoteUnsigned).
@@ -544,11 +554,15 @@ func (c *Cache) PasskeyKeyIDs(userID string) (ids []string, fresh bool) {
 // snapshot. Directory-derived rights (roles, administrator status) apply to a chain only when its root is bound
 // like this, so a self-made chain that merely names a user ID gets none (PROTOCOL.md 12.7, 12.8).
 func (c *Cache) PasskeyBound(userID, rootKeyID string) bool {
-	if rootKeyID == "" {
-		return false
-	}
-	ids, fresh := c.PasskeyKeyIDs(userID)
-	return fresh && slices.Contains(ids, rootKeyID) && c.ChainRootCurrent(userID, rootKeyID)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.freshLocked() && c.passkeyBoundLocked(userID, rootKeyID)
+}
+
+func (c *Cache) passkeyBoundLocked(userID, rootKeyID string) bool {
+	u := c.userLocked(userID)
+	root, ok := c.chainRootLocked(userID)
+	return rootKeyID != "" && ok && root == rootKeyID && u != nil && u.Status == "ACTIVE" && slices.Contains(u.PasskeyKeyIDs, rootKeyID)
 }
 
 // ChainRootCurrent reports whether rootKeyID is userID's current chain root in a fresh snapshot (its chainRoots).

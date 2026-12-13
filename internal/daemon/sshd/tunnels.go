@@ -59,6 +59,7 @@ type TunnelFile struct {
 // hsulabd's connection to sshd: it is the client endpoint sshd reports in %C. Server is the sshd
 // endpoint hsulabd dialed. The requester fields are the identity hsulabd verified for the tunnel.
 type TunnelEntry struct {
+	Mesh        *MeshLogin     `json:"mesh,omitempty"`
 	Client      netip.AddrPort `json:"client"`
 	Server      netip.AddrPort `json:"server"`
 	UserID      string         `json:"userId"`
@@ -274,4 +275,11 @@ func parseAddrPort(addr, port string) (netip.AddrPort, bool) {
 		return netip.AddrPort{}, false
 	}
 	return netip.AddrPortFrom(a.Unmap(), uint16(p)), true
+}
+
+// MeshLogin restricts a single private OpenSSH socket to the intersection
+// of the signed owner grant and the live principals index.
+type MeshLogin struct {
+	Keys     []string `json:"keys"`
+	Accounts []string `json:"accounts"`
 }

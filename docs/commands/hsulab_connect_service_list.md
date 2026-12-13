@@ -1,11 +1,10 @@
 ## hsulab connect service list
 
-List the published services you can use
+List configured services
 
 ### Synopsis
 
-Lists the services you can mount, from every machine or from one. Machines you reach only with SSH
-publish nothing here; see hsulab connect machine list and hsulab connect ssh status.
+Lists configured services on all visible machines or one machine. For machines without services, use hsulab connect machine list.
 
 ```
 hsulab connect service list [machine] [flags]
@@ -26,5 +25,5 @@ hsulab connect service list [machine] [flags]
 
 ### SEE ALSO
 
-* [hsulab connect service](hsulab_connect_service.md)	 - Published services you can use, and their mounts on this computer
+* [hsulab connect service](hsulab_connect_service.md)	 - List configured services
 

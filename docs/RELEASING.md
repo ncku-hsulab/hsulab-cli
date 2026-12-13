@@ -1,5 +1,9 @@
 # Releasing
 
+## Connect 2 cutover
+
+GoReleaser, native previews, the command manifest and cross-platform release checks use the `connect2` build tag. Deploy compatible control, gateway and web terminal services before replacing clients. Keep LAN management available while owners sign each machine policy. An update alone grants no mesh access. Rerun `hsulab connect ssh setup` on clients to migrate managed SSH names.
+
 ## Continuous integration
 
 `mise run ci` runs on Linux and Windows for pull requests, with macOS added on `main` and releases.

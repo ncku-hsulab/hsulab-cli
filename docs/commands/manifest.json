@@ -1313,15 +1313,15 @@
     {
       "path": "hsulab connect",
       "use": "connect",
-      "short": "Reach HsuLab machines through local forwards (HsuLab Connect)",
+      "short": "Manage and reach machines over HsuLab Connect 2",
       "aliases": [],
       "flags": [],
       "operations": []
     },
     {
-      "path": "hsulab connect doctor",
-      "use": "doctor [machine]",
-      "short": "Find where a connection to the relay, a machine or its sshd stops (read-only)",
+      "path": "hsulab connect dial",
+      "use": "dial \u003chost\u003e \u003cport\u003e",
+      "short": "Connect stdin and stdout to a TCP port on a Connect machine",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -1592,6 +1592,70 @@
       ]
     },
     {
+      "path": "hsulab connect machine mesh",
+      "use": "mesh \u003cmachine\u003e",
+      "short": "Review Connect 2 access without signing",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "clear-gateway",
+          "usage": "Remove gateway access to this machine. External URLs will stop working.",
+          "default": "false"
+        },
+        {
+          "name": "clear-owner-ssh",
+          "usage": "Remove SSH logins for your other personal machines and keep network access",
+          "default": "false"
+        },
+        {
+          "name": "clear-terminal",
+          "usage": "Remove all web terminal access to this machine. Other SSH access stays unchanged.",
+          "default": "false"
+        },
+        {
+          "name": "gateway-port",
+          "usage": "Replace gateway ports. Repeat for each HTTP service port that allows external URLs. This creates no URL.",
+          "default": "[]"
+        },
+        {
+          "name": "group",
+          "usage": "Grant a group UUID access on this machine. Without --group-port, new grants allow all TCP/UDP ports and ping. Existing grants stay unchanged. Sign each machine separately.",
+          "default": "[]"
+        },
+        {
+          "name": "group-port",
+          "usage": "Replace the group's ports. Repeat TCP:8080 or UDP:8000-8010, or use all for all TCP/UDP ports and ping. SSH logins stay separate.",
+          "default": "[]"
+        },
+        {
+          "name": "no-owner-access",
+          "usage": "Remove grants for the owner's other machines from the proposed policy",
+          "default": "false"
+        },
+        {
+          "name": "owner-ssh-account",
+          "usage": "Replace SSH logins for your other personal machines (repeat or comma-separate)",
+          "default": "[]"
+        },
+        {
+          "name": "remove-group",
+          "usage": "Remove all grants for this group UUID from this machine",
+          "default": "[]"
+        },
+        {
+          "name": "sign",
+          "usage": "Review, confirm and sign this version",
+          "default": "false"
+        },
+        {
+          "name": "terminal-account",
+          "usage": "Replace web terminal logins. Repeat for each SSH account already authorized on the machine. Connect verifies access on submission.",
+          "default": "[]"
+        }
+      ],
+      "operations": []
+    },
+    {
       "path": "hsulab connect machine remove",
       "use": "remove \u003cmachine\u003e",
       "short": "Remove a machine and revoke everything it granted",
@@ -1792,82 +1856,17 @@
       "operations": []
     },
     {
-      "path": "hsulab connect port",
-      "use": "port \u003cmachine\u003e \u003cport\u003e",
-      "short": "Owner: open any port of a machine for a while",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "close",
-          "usage": "close a port hsulabd opened earlier",
-          "default": "false"
-        },
-        {
-          "name": "for",
-          "usage": "how long the port stays open, for example 30m or 2h (default 1h)",
-          "default": "0s"
-        },
-        {
-          "name": "local-port",
-          "usage": "listen on this local port instead (default: the same port)",
-          "default": "0"
-        }
-      ],
-      "operations": []
-    },
-    {
       "path": "hsulab connect service",
       "use": "service",
-      "short": "Published services you can use, and their mounts on this computer",
+      "short": "List configured services",
       "aliases": [],
       "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab connect service forward",
-      "use": "forward \u003cservice\u003e.\u003cmachine\u003e --as-admin [--port N]",
-      "short": "Reach a published service as a Portal administrator, until Ctrl-C",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "as-admin",
-          "usage": "reach the service as a Portal administrator",
-          "default": "false"
-        },
-        {
-          "name": "port",
-          "usage": "listen on this local port (default: the service's port, else any free port)",
-          "default": "0"
-        }
-      ],
       "operations": []
     },
     {
       "path": "hsulab connect service list",
       "use": "list [machine]",
-      "short": "List the published services you can use",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab connect service mount",
-      "use": "mount \u003cservice\u003e.\u003cmachine\u003e",
-      "short": "Mount a published service on this computer",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "port",
-          "usage": "listen on this local port instead of the service's port (for example when a local program already uses it)",
-          "default": "0"
-        }
-      ],
-      "operations": []
-    },
-    {
-      "path": "hsulab connect service unmount",
-      "use": "unmount \u003cservice\u003e.\u003cmachine\u003e",
-      "short": "Stop mounting a service on this computer",
+      "short": "List configured services",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -1912,39 +1911,6 @@
       "short": "Remove the managed block and the files it uses",
       "aliases": [],
       "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab connect status",
-      "use": "status",
-      "short": "Show what is mounted on this computer",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
-      "path": "hsulab connect sync",
-      "use": "sync",
-      "short": "Refresh the mounts from HsuLab Connect now",
-      "aliases": [],
-      "flags": [],
-      "operations": [
-        "POST /api/v1/me/connect-token"
-      ]
-    },
-    {
-      "path": "hsulab connect trust",
-      "use": "trust \u003cmachine\u003e",
-      "short": "Trust a machine's new encryption key after you reinstalled it",
-      "aliases": [],
-      "flags": [
-        {
-          "name": "yes",
-          "shorthand": "y",
-          "usage": "do not ask for confirmation",
-          "default": "false"
-        }
-      ],
       "operations": []
     },
     {

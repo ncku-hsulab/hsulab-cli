@@ -82,7 +82,9 @@ type Problem struct {
 }
 
 // Handler serves /v1/... for backend.
-func Handler(b Backend) http.Handler {
+func Handler(b Backend) http.Handler { return handlerWithMesh(b, nil) }
+
+func handlerWithMesh(b Backend, mesh []MeshDialConfig) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 		st, err := b.Status(r.Context())
@@ -131,6 +133,9 @@ func Handler(b Backend) http.Handler {
 		mux.HandleFunc("POST /v1/connect/sync", func(w http.ResponseWriter, r *http.Request) {
 			respond(w, nil, sb.ConnectSync(r.Context()))
 		})
+	}
+	if len(mesh) == 1 && mesh[0].DialContext != nil {
+		registerMeshDial(mux, mesh[0])
 	}
 	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not_found", "no such API endpoint: "+r.URL.Path)

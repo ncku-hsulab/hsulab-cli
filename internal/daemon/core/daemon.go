@@ -82,6 +82,10 @@ func retryableGoodbye(g *controlv1.Goodbye) bool {
 
 // Deps are the daemon's collaborators. Tests replace Dialer and the sampler.
 type Deps struct {
+	Mesh interface {
+		StartSession(context.Context, transport.Session) func()
+		HandleControl(*controlv1.Envelope) error
+	}
 	Log      *slog.Logger
 	Identity *keys.Identity
 	Settings *SettingsStore
@@ -353,6 +357,9 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 		PolicyHeadHash:  head,
 		PathId:          d.pathID,
 	}
+	if d.deps.Mesh != nil {
+		hello.Caps = append(hello.Caps, "mesh")
+	}
 	send(&controlv1.Envelope{Body: &controlv1.Envelope_Hello{Hello: hello}})
 
 	welcome, err := readWelcome(ctx, ctrl)
@@ -381,6 +388,10 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	// The daemon says what it runs and which policy it applies: a Hello after Welcome is the daemon_hello report.
 	d.sendReport(send, hello)
 	d.deps.Log.Info("connected to relay", "transport", sess.Kind())
+	if d.deps.Mesh != nil {
+		stopMesh := d.deps.Mesh.StartSession(ctx, sess)
+		defer stopMesh()
+	}
 	// Hook: data streams (forward). They end with the session, through ctx.
 	if d.deps.Streams != nil {
 		go d.deps.Streams.Serve(ctx, sess)
@@ -663,7 +674,11 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 		d.deps.Log.Info("relay said goodbye", "reason", b.Goodbye.Reason)
 		return true, nil
 	default:
-		// Client-only messages from the relay are ignored.
+		if d.deps.Mesh != nil && !d.catchingUp {
+			if err := d.deps.Mesh.HandleControl(env); err != nil {
+				d.deps.Log.Warn("mesh directory refused")
+			}
+		}
 	}
 	return false, nil
 }

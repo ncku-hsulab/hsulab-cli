@@ -116,3 +116,25 @@ func TestConcurrentUpdateRefused(t *testing.T) {
 		t.Fatalf("update after the first ended: err=%v applied=%d", err, applied)
 	}
 }
+
+func TestInstalledMacPreviewToStable(t *testing.T) {
+	const current = "v0.1.34-dev.529447f"
+	const stable = "v0.1.34"
+	if update.Newer(current, "v0.1.33") {
+		t.Fatal("older stable would downgrade preview")
+	}
+	applied := 0
+	u := fakeUpdater(stable, true, nil, &applied)
+	u.Current = current
+	u.Check = func(_ context.Context, _ *http.Client, from string) (*update.Plan, error) {
+		return &update.Plan{Current: from, Latest: stable, Available: update.Newer(from, stable)}, nil
+	}
+	plan, err := u.Available(t.Context())
+	if err != nil || plan == nil || plan.Latest != stable {
+		t.Fatalf("stable not offered: %v", err)
+	}
+	result, err := u.ApplyVersion(t.Context(), plan.Latest)
+	if err != nil || result.From != current || result.To != stable || applied != 1 {
+		t.Fatalf("unexpected transition: %+v %v", result, err)
+	}
+}

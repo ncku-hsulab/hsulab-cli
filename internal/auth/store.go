@@ -20,6 +20,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/automation"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
 const keyringService = "hsulab-cli"
@@ -234,7 +235,7 @@ func (s *fileStore) Location() string {
 }
 
 func (s *fileStore) all() (map[string]*Credentials, error) {
-	data, err := os.ReadFile(s.path)
+	data, err := fsutil.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]*Credentials{}, nil
 	}

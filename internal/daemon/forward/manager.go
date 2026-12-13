@@ -29,6 +29,8 @@ import (
 // Suffix is the DNS suffix of local forward names (design section 1, D9).
 const Suffix = "hsulab.internal"
 
+var errLegacyMount = errors.New("use machine names and ports instead of local mounts in Connect 2")
+
 // setupTimeout bounds opening a forward: the stream, the header and the Noise handshake.
 const setupTimeout = 30 * time.Second
 
@@ -120,6 +122,14 @@ type Machine struct {
 
 // Config wires the manager. Zero values pick production defaults where one exists.
 type Config struct {
+	// Mesh shares the authenticated session and both pre-authentication limits.
+	// A legacy daemon has no handler and rejects unknown stream kinds.
+	Mesh interface {
+		Handles(controlv1.StreamHeader_Kind) bool
+		ServeMesh(context.Context, transport.Stream, *controlv1.StreamHeader, func()) error
+		Recheck()
+		ActiveStreams() int
+	}
 	GOOS     string
 	Root     string
 	StateDir string
@@ -194,6 +204,7 @@ type Manager struct {
 	routes    map[string]routeRef // public routes attached by the relay, by route ID
 	listeners map[string]*listener
 	problems  map[string]string // mount key -> problem
+	bootID    string
 	used      map[netip.Addr]bool
 
 	sessMu sync.Mutex
@@ -304,6 +315,11 @@ func (m *Manager) Recover(ctx context.Context) error {
 // SetAccess replaces the persistent mounts with the machines and services Connect lists for this
 // person. Services that disappear are unmounted; mounts the person turned off stay off.
 func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
+	if m.cfg.Mesh != nil {
+		// Only signed mesh views can grant network access. Reconcile the empty
+		// mount set to clean up managed hosts entries from an earlier install.
+		machines = nil
+	}
 	for _, mc := range machines {
 		if err := checkMachineNames(mc.Name, mc.Services); err != nil {
 			return err
@@ -322,6 +338,9 @@ func (m *Manager) SetAccess(ctx context.Context, machines []Machine) error {
 // SetService turns one mount on or off (`hsulab connect service mount|unmount <svc>.<machine>`). key is
 // "<machineId>/<service>", or "<machineId>/*" for an any-port mount.
 func (m *Manager) SetService(ctx context.Context, key string, enabled bool) error {
+	if m.cfg.Mesh != nil && enabled {
+		return errLegacyMount
+	}
 	if err := m.state.Update(func(st *State) {
 		st.Disabled = removeString(st.Disabled, key)
 		if !enabled {
@@ -337,6 +356,9 @@ func (m *Manager) SetService(ctx context.Context, key string, enabled bool) erro
 // --port <p>`); SetService then reconciles. The service's own port stays the forward target. Port 0
 // removes the override.
 func (m *Manager) SetLocalPort(key string, port int) error {
+	if m.cfg.Mesh != nil && port != 0 {
+		return errLegacyMount
+	}
 	return m.state.Update(func(st *State) {
 		if st.LocalPorts == nil {
 			st.LocalPorts = map[string]int{}
@@ -352,6 +374,9 @@ func (m *Manager) SetLocalPort(key string, port int) error {
 // OpenPort adds a temporary any-port mount for the owner (`hsulab connect port <machine> <port>`).
 // It ends after minutes or when ClosePort runs; Run prunes it.
 func (m *Manager) OpenPort(ctx context.Context, machineID, machineName string, port, minutes int) error {
+	if m.cfg.Mesh != nil {
+		return errLegacyMount
+	}
 	if !names.ValidLabel(machineName) {
 		return errBadName("machine", machineName)
 	}
@@ -541,7 +566,8 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		if m.used[d.addr] {
 			continue
 		}
-		if err := m.cfg.Net.AddAlias(ctx, d.addr); err != nil {
+		if err := m.ensureAlias(ctx, d.addr); err != nil {
+			delete(usedAddrs, d.addr)
 			problems[d.key] = "alias_failed"
 			firstErr = errors.Join(firstErr, err)
 		}
@@ -557,6 +583,9 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		delete(m.listeners, lkey)
 	}
 	for lkey, d := range want {
+		if !usedAddrs[d.addr] {
+			continue
+		}
 		if _, ok := m.listeners[lkey]; ok {
 			continue
 		}
@@ -599,13 +628,8 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	}
 
 	// Aliases no longer used are removed after their names are gone.
-	for addr := range m.used {
-		if usedAddrs[addr] {
-			continue
-		}
-		if err := m.cfg.Net.RemoveAlias(ctx, addr); err != nil {
-			firstErr = errors.Join(firstErr, err)
-		}
+	if err == nil {
+		firstErr = errors.Join(firstErr, m.releaseAliases(ctx, usedAddrs))
 	}
 	m.used = usedAddrs
 	m.problems = problems
@@ -752,12 +776,21 @@ func (m *Manager) serveLimited(ctx context.Context, st transport.Stream) {
 
 // ActiveStreams counts FORWARD streams currently spliced on this machine (target side). The
 // updater reads it to decide whether an update may install now.
-func (m *Manager) ActiveStreams() int { return int(m.active.Load()) }
+func (m *Manager) ActiveStreams() int {
+	n := int(m.active.Load())
+	if m.cfg.Mesh != nil {
+		n += m.cfg.Mesh.ActiveStreams()
+	}
+	return n
+}
 
 // Recheck closes target-side streams that the current policy no longer allows. Called after
 // revocations and policy changes, and periodically. Each stream's requester is recomputed from its proven
 // identity first, so a demoted administrator loses the admin and root rights of an open stream (PROTOCOL.md 12.7).
 func (m *Manager) Recheck() {
+	if m.cfg.Mesh != nil {
+		m.cfg.Mesh.Recheck()
+	}
 	m.mu.Lock()
 	reapply, view := m.awaitingDirectory, m.lastView
 	m.mu.Unlock()

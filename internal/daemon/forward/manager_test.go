@@ -40,11 +40,13 @@ type fakeNet struct {
 
 func newFakeNet() *fakeNet { return &fakeNet{aliases: map[string]bool{}} }
 
-func (f *fakeNet) AddAlias(_ context.Context, a netip.Addr) error {
+func (f *fakeNet) AliasBoot(context.Context) (string, error) { return "test-boot", nil }
+func (f *fakeNet) AddAlias(_ context.Context, a netip.Addr) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	created := !f.aliases[a.String()]
 	f.aliases[a.String()] = true
-	return nil
+	return created, nil
 }
 
 func (f *fakeNet) RemoveAlias(_ context.Context, a netip.Addr) error {
@@ -633,6 +635,39 @@ func TestRevocationClosesSplice(t *testing.T) {
 // The relay's access view drives the mounts end to end: a verified entry mounts and forwards, a
 // rename moves the name without moving the listener, a stale view is ignored, and an entry whose
 // genesis does not name its Noise key mounts nothing.
+type meshOnly struct{}
+
+func (meshOnly) Handles(kind controlv1.StreamHeader_Kind) bool {
+	return kind == controlv1.StreamHeader_KIND_MESH
+}
+
+func (meshOnly) ServeMesh(context.Context, transport.Stream, *controlv1.StreamHeader, func()) error {
+	panic("unexpected stream")
+}
+
+func (meshOnly) ActiveStreams() int { return 0 }
+func (meshOnly) Recheck()           {}
+
+func TestMeshReplacesLegacyMountsAndStreams(t *testing.T) {
+	m, hosts := newClient(t, Self{}, newFakeNet(), newFakeNetwork(), time.Now)
+	m.cfg.Mesh = meshOnly{}
+	ctx := t.Context()
+	if !m.acceptsKind(controlv1.StreamHeader_KIND_MESH) ||
+		m.acceptsKind(controlv1.StreamHeader_KIND_FORWARD) || m.acceptsKind(controlv1.StreamHeader_KIND_SSH) ||
+		m.acceptsKind(controlv1.StreamHeader_KIND_HTTP_ROUTE) {
+		t.Fatal("expected exclusively mesh streams")
+	}
+	if err := m.SetAccess(ctx, []Machine{{ID: "one", Name: "gpu1", Services: []Service{{Name: "app", Port: 8080}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(m.OpenPort(ctx, "one", "gpu1", 8080, 10), errLegacyMount) || len(m.Status().Mounts) != 0 {
+		t.Fatal("legacy mount accepted")
+	}
+	if data, err := os.ReadFile(hosts); err != nil || string(data) != "127.0.0.1 localhost\n" {
+		t.Fatalf("unexpected hosts file: %q, %v", data, err)
+	}
+}
+
 func TestAccessViewDrivesMounts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -1057,5 +1092,62 @@ func TestHostileNamesNeverReachHostsFile(t *testing.T) {
 	}
 	if err := m.ConnectSetAccess(ctx, localapi.ConnectAccess{Machines: []localapi.ConnectMachine{{ID: "x", Name: evil}}}); err == nil {
 		t.Fatal("ConnectSetAccess accepted a hostile machine name")
+	}
+}
+
+func TestOfflineCleanupOwnership(t *testing.T) {
+	for _, mode := range []string{"created", "existing", "previousBoot"} {
+		t.Run(mode, func(t *testing.T) {
+			fn, nw := newFakeNet(), newFakeNetwork()
+			m, hosts := newClient(t, Self{}, fn, nw, time.Now)
+			original := []byte("127.0.0.1 localhost")
+			if err := os.WriteFile(hosts, original, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			const addr = "127.77.0.2"
+			if mode == "existing" {
+				fn.aliases[addr] = true
+			}
+			if err := m.SetAccess(t.Context(), []Machine{{ID: "m", Name: "gpu1", Services: []Service{{Name: "web", Port: 8080}}}}); err != nil {
+				t.Fatal(err)
+			}
+			m.closeAll()
+			if mode == "previousBoot" {
+				if err := m.state.Update(func(s *State) { s.Entries[0].AliasBoot = "old-boot" }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 2 {
+				if err := Cleanup(t.Context(), m.cfg); err != nil {
+					t.Fatal(err)
+				}
+				got, err := os.ReadFile(hosts)
+				if err != nil || !bytes.Equal(got, original) || fn.hasAlias(addr) != (mode != "created") {
+					t.Fatalf("unexpected cleanup hosts=%q alias=%v err=%v", got, fn.hasAlias(addr), err)
+				}
+			}
+		})
+	}
+}
+
+func TestRepeatedAllocationSkipsRewrite(t *testing.T) {
+	path := stateFile(t.TempDir())
+	store, err := OpenState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Address("m/app"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Address("m/app"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("unchanged allocation was rewritten")
 	}
 }

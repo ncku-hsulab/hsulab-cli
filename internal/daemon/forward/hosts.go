@@ -43,6 +43,9 @@ func HostsPath(goos, root string) string {
 		}
 		return filepath.Join(sysRoot, "System32", "drivers", "etc", "hosts")
 	}
+	if root == "" {
+		return "/etc/hosts"
+	}
 	return filepath.Join(root, "etc", "hosts")
 }
 
@@ -72,7 +75,7 @@ func EditHosts(content []byte, lines []HostLine, eolAdded bool, defaultEOL strin
 	}
 	if len(lines) == 0 {
 		// Undo the line ending this tool appended, so uninstall restores the original bytes.
-		if eolAdded && bytes.HasSuffix(base, []byte(eol)) {
+		if eolAdded && len(base) < len(content) && bytes.HasSuffix(bytes.TrimSpace(content), []byte(EndMarker)) && bytes.HasSuffix(base, []byte(eol)) {
 			base = base[:len(base)-len(eol)]
 		}
 		return base, false, nil

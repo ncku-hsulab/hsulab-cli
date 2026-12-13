@@ -19,6 +19,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/forward"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/service"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
@@ -84,6 +85,9 @@ until you run ` + "`hsulab connect machine add`" + `.`,
 				return err
 			}
 			ctx := cmd.Context()
+			if err := layout.CheckInstall(); err != nil {
+				return &clierr.Error{Exit: clierr.ExitError, Code: "install_failed", Message: msg.T("install_failed", err), Err: err}
+			}
 			if err := os.MkdirAll(layout.StateDir, 0o700); err != nil {
 				return err
 			}
@@ -159,17 +163,11 @@ ledger entries). Local accounts the daemon created are never deleted by this com
 			if err != nil {
 				return err
 			}
-			if err := mgr.Uninstall(cmd.Context()); err != nil {
+			cfg := forward.Config{GOOS: h.GOOS, Root: h.Root, StateDir: layout.StateDir}
+			if err := uninstall(cmd.Context(), mgr, purge, func() error {
+				return forward.Cleanup(cmd.Context(), cfg)
+			}, ownerHome); err != nil {
 				return &clierr.Error{Exit: clierr.ExitError, Code: "uninstall_failed", Message: err.Error(), Err: err}
-			}
-			ledger := service.NewLedger(layout.LedgerPath())
-			if purge {
-				// The state directory holds the key, so keys go too; the ledger goes with it.
-				if err := os.RemoveAll(layout.StateDir); err != nil {
-					return err
-				}
-			} else if err := dropUninstalled(ledger, layout); err != nil {
-				return err
 			}
 			return printResult(f, map[string]any{"uninstalled": true, "purged": purge}, msg.T("uninstalled"))
 		},
@@ -348,7 +346,7 @@ func recordOwner(layout service.Layout, owner OwnerIdentity) error {
 	}
 	return st.Update(func(s *core.Settings) {
 		s.OwnerAccount, s.OwnerUID, s.OwnerSID = owner.Account, owner.UID, owner.SID
-		s.AutoUpdate = true
+		// OpenSettings defaults new installs to automatic updates. Preserve an existing opt-out.
 	})
 }
 
@@ -365,14 +363,48 @@ func recordPortal(layout service.Layout, origin string) error {
 	return st.Update(func(s *core.Settings) { s.PortalOrigin = origin })
 }
 
-// dropUninstalled removes the ledger entries that uninstall just undid (binary and definition).
+// Keep settings and the ledger until cleanup succeeds, even for --purge. A retry
+// may be run by a different administrator, so only use the recorded owner.
+func uninstall(ctx context.Context, mgr *service.Manager, purge bool, cleanup func() error, lookup func(OwnerIdentity) (string, error)) error {
+	layout := mgr.Layout
+	err := mgr.UninstallWithCleanup(ctx, func() error {
+		if err := cleanup(); err != nil {
+			return fmt.Errorf("clean up forwards: %w", err)
+		}
+		if layout.CommandLinkPath == "" {
+			return nil
+		}
+		settings, err := core.OpenSettings(layout.SettingsPath())
+		if err != nil {
+			return err
+		}
+		s := settings.Get()
+		if s.OwnerUID <= 0 {
+			return nil
+		}
+		home, err := lookup(OwnerIdentity{Account: s.OwnerAccount, UID: s.OwnerUID})
+		if err != nil {
+			return fmt.Errorf("look up installation owner's home: %w", err)
+		}
+		return service.RemoveUserLink(layout.BinaryPath, home, s.OwnerUID)
+	})
+	if err != nil {
+		return err
+	}
+	if purge {
+		return os.RemoveAll(layout.StateDir)
+	}
+	return dropUninstalled(service.NewLedger(layout.LedgerPath()), layout)
+}
+
+// dropUninstalled removes the ledger entries that uninstall just undid (binary, links and definition).
 func dropUninstalled(ledger *service.Ledger, layout service.Layout) error {
 	entries, err := ledger.Entries()
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if e.Kind == service.KindService || (e.Kind == service.KindFile && (e.Path == layout.BinaryPath || e.Path == layout.DefinitionPath)) {
+		if e.Kind == service.KindService || (e.Kind == service.KindFile && (e.Path == layout.BinaryPath || e.Path == layout.DefinitionPath || (layout.CommandLinkPath != "" && e.Path == layout.CommandLinkPath))) {
 			if err := ledger.Drop(e); err != nil {
 				return err
 			}

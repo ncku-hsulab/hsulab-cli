@@ -52,6 +52,13 @@ func (s *splice) kill() {
 	})
 }
 
+func (m *Manager) acceptsKind(kind controlv1.StreamHeader_Kind) bool {
+	if m.cfg.Mesh != nil {
+		return m.cfg.Mesh.Handles(kind)
+	}
+	return kind == controlv1.StreamHeader_KIND_FORWARD || kind == controlv1.StreamHeader_KIND_SSH || kind == controlv1.StreamHeader_KIND_HTTP_ROUTE
+}
+
 // serveTarget answers one FORWARD stream from the relay. The order is fixed: read the header and
 // the requester's chain proof, run the Noise responder, and inside the handshake (before the
 // responder answers) prove the requester from its chain, check it against the header and the
@@ -61,7 +68,10 @@ func (s *splice) kill() {
 func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready func()) {
 	_ = st.SetDeadline(time.Now().Add(headerDeadline))
 	hdr, err := clientstream.ReadHeader(st)
-	if err != nil || (hdr.GetKind() != controlv1.StreamHeader_KIND_FORWARD && hdr.GetKind() != controlv1.StreamHeader_KIND_SSH && hdr.GetKind() != controlv1.StreamHeader_KIND_HTTP_ROUTE) {
+	// A mesh-enabled target must never fall back to an earlier grant, even
+	// before its first signed mesh view arrives or while it is offline.
+	mesh := m.cfg.Mesh != nil
+	if err != nil || !m.acceptsKind(hdr.GetKind()) {
 		_ = st.Close()
 		return
 	}
@@ -77,6 +87,12 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready fu
 	defer releasePeer()
 	held := ready
 	ready = func() { releasePeer(); held() }
+	if mesh {
+		if err := m.cfg.Mesh.ServeMesh(ctx, st, hdr, ready); err != nil {
+			m.refused(slog.LevelInfo, "mesh stream closed")
+		}
+		return
+	}
 	if hdr.GetKind() == controlv1.StreamHeader_KIND_HTTP_ROUTE {
 		m.serveHTTPRoute(ctx, st, hdr, ready)
 		return
