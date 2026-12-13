@@ -213,3 +213,17 @@ func TestRemoveUserLinkRejectsRedirectedDirectory(t *testing.T) {
 		t.Fatalf("link changed: %q, %v", target, err)
 	}
 }
+
+func TestManagedExecutableOwnership(t *testing.T) {
+	// A system executable is a real root-owned fixture even for non-root CI.
+	if err := checkManaged("/bin/ls"); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink("/bin/ls", p); err != nil {
+		t.Fatal(err)
+	}
+	if checkManaged(p) == nil {
+		t.Fatal("accepted a replaceable link")
+	}
+}

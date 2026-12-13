@@ -46,7 +46,7 @@ cannot remove a replacement binding.
 | Platform | Device selected by the daemon |
 |---|---|
 | macOS, root | A fresh kernel-named utun with one exact host route per live peer. |
-| Linux, root | A nonpersistent, exclusive hsulab0. Requires /dev/net/tun, network administration privileges and iproute2. |
+| Linux, root | A nonpersistent, exclusive hsulab0. Requires /dev/net/tun, network administration privileges and iproute2. With no /dev/net/tun (for example, a restricted LXC), the daemon uses a private WireGuard stack for CLI dial and authorized SSH including the browser terminal. It does not install host routes or publish host ports in this mode. |
 | Windows | A new hsulab0 Wintun adapter with nonpersistent IP Helper configuration. Requires elevation and a trusted architecture-matched wintun.dll in the application directory or System32. The Go dependency does not supply the DLL. |
 | macOS or Linux, unprivileged | An isolated gVisor stack. Applications use the daemon dial path. No system interface or host route is created. |
 
