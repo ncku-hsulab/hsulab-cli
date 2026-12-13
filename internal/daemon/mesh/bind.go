@@ -19,6 +19,7 @@ import (
 // Each peer owns one bidirectional relay stream. Endpoints are local routing
 // labels only. WireGuard authenticates the peer and enforces its exact host route.
 type link struct {
+	traffic  linkTraffic
 	stream   Stream
 	direct   Direct
 	endpoint netip.AddrPort
@@ -46,6 +47,7 @@ func (l *link) receive(packets [][]byte, sizes []int, endpoints []conn.Endpoint)
 		l.close()
 		return 0, net.ErrClosed
 	}
+	l.traffic.rx.Add(uint64(len(data)))
 	sizes[0] = len(data)
 	endpoints[0] = &conn.StdNetEndpoint{AddrPort: l.endpoint}
 	return 1, nil
@@ -122,13 +124,17 @@ func (b *relayBind) Send(bufs [][]byte, ep conn.Endpoint) error {
 	l.send.Lock()
 	defer l.send.Unlock()
 	for _, buf := range bufs {
+		path := PathRelay
+		var err error
 		if l.direct.Selector != nil {
-			if err := l.direct.Selector.Send(buf, l.direct.write, l.writeRelay); err != nil {
-				return err
-			}
-		} else if err := l.writeRelay(buf); err != nil {
+			path, err = l.direct.Selector.Send(buf, l.direct.write, l.writeRelay)
+		} else {
+			err = l.writeRelay(buf)
+		}
+		if err != nil {
 			return err
 		}
+		l.traffic.sent(path, uint64(len(buf)))
 	}
 	return nil
 }

@@ -79,6 +79,7 @@ fi
 
 step "tests (race)"
 go test -race ./...
+go test -tags connect2 ./internal/apicoverage -run "^TestPortalCommandsParse$"
 
 step "Connect 2 isolated network and signing tests"
 go test -race -tags connect2 ./internal/daemon/mesh ./pkg/connectedge

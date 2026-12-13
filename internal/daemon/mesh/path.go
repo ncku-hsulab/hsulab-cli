@@ -152,18 +152,18 @@ func (s *PathSelector) Fail(p Path) {
 }
 
 // Send retries the same WireGuard ciphertext on the next usable route.
-// The bind owns stream framing, serialization and cancellation of in-flight I/O.
-func (s *PathSelector) Send(packet []byte, direct func(netip.AddrPort, []byte) error, relay func([]byte) error) error {
+// The returned kind describes the successful write, including a fallback.
+func (s *PathSelector) Send(packet []byte, direct func(netip.AddrPort, []byte) error, relay func([]byte) error) (PathKind, error) {
 	for {
 		p, ok := s.Current(time.Now())
 		if !ok {
-			return net.ErrClosed
+			return 0, net.ErrClosed
 		}
 		if p.Kind == PathRelay {
-			return relay(packet)
+			return PathRelay, relay(packet)
 		}
 		if err := direct(p.Endpoint, packet); err == nil {
-			return nil
+			return p.Kind, nil
 		}
 		s.Fail(p)
 	}

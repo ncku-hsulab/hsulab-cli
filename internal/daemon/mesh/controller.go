@@ -50,12 +50,13 @@ type Controller struct {
 	STUNServer string
 	Device     func(context.Context, protocol.Binding, []protocol.Binding) (tun.Device, error)
 
-	mu      sync.Mutex
-	session transport.Session
-	ctx     context.Context
-	view    *controlv1.MeshView
-	heads   map[string]docs.Head
-	active  *generation
+	mu           sync.Mutex
+	session      transport.Session
+	ctx          context.Context
+	view         *controlv1.MeshView
+	heads        map[string]docs.Head
+	active       *generation
+	watchTraffic bool
 }
 
 type generation struct {
@@ -101,6 +102,7 @@ func (c *Controller) StartSession(ctx context.Context, s transport.Session) func
 	defer c.mu.Unlock()
 	c.shutdown()
 	c.ctx, c.session, c.view = ctx, s, nil
+	c.watchTraffic = false
 	return func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()

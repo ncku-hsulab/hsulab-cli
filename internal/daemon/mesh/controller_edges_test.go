@@ -162,12 +162,20 @@ func testEdgeController(t *testing.T, kind string, port uint16) {
 	if _, err = io.ReadFull(server, buf); err != nil || string(buf) != "GET" {
 		t.Fatalf("delivery: %v", err)
 	}
+	c.SetTrafficWatch(true)
+	rows := c.MeshTraffic()
+	if len(rows) != 1 || rows[0].PeerId != kind || rows[0].Path != "relay" || rows[0].RxBytes <= 3 || rows[0].TxBytes == 0 {
+		t.Fatalf("missing encrypted edge traffic: %+v", rows)
+	}
 	view.Edges = nil
 	if err = c.ApplyMeshView(view); err != nil || c.active.stack.connected(ip) {
 		t.Fatalf("withdrawal: %v", err)
 	}
 	select {
 	case <-u.Done():
+		if len(c.MeshTraffic()) != 0 {
+			t.Fatal("edge telemetry survived withdrawal")
+		}
 	case <-ctx.Done():
 		t.Fatal("service remained open after withdrawal")
 	}

@@ -14,7 +14,7 @@ import (
 // real commands and flags, with values the flags accept. A Portal page once showed
 // `machine join-token --lab`, which the CLI never had.
 func TestPortalCommandsParse(t *testing.T) {
-	f, err := os.Open("testdata/portal-commands.txt")
+	f, err := os.Open(portalCommandFixture)
 	if err != nil {
 		t.Fatal(err)
 	}

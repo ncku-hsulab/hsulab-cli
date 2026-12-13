@@ -169,6 +169,7 @@ ssh alice@gpu1.hsulab.internal
 ```
 
 - Both computers require hsulabd and signed mesh policies. Connections use WireGuard over a direct path or the encrypted relay.
+- Signed-in members can see the network map. While the map is open, machines report each connected peer's identifier, last successful send path, and encrypted byte totals and rates every two seconds. Totals restart when the link reconnects. These live samples include WireGuard handshakes and exclude relay framing, discovery probes, and packet contents. No peer history is saved.
 - SSH also requires the account to be authorized for a Connect certificate and a supported target running privileged hsulabd with OpenSSH. Rerun SSH setup after upgrading to replace the old hostname pattern.
 - `hsulabd` updates itself only to a release whose Sigstore signature verifies, once no session has been open for
   10 minutes and at the latest 24 hours after it sees the release. It runs no remote commands.
