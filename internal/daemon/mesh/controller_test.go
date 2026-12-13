@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -25,53 +24,6 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 )
-
-func TestGenerationDialSlots(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		ctx, shutdown := context.WithCancel(t.Context())
-		defer shutdown()
-		g := &generation{handshakes: make(chan struct{}, maxDialHandshakes)}
-		complete := make(chan struct{})
-		var started, established atomic.Int32
-		dial := func(ready func()) {
-			started.Add(1)
-			select {
-			case <-ctx.Done():
-				return
-			case <-complete:
-				ready()
-				established.Add(1)
-				<-ctx.Done()
-			}
-		}
-		for range 16 {
-			go g.dialPeer(ctx, dial)
-		}
-		synctest.Wait()
-		peer, revoke := context.WithCancel(ctx)
-		go g.dialPeer(peer, func(func()) { t.Error("revoked peer dialed") })
-		synctest.Wait()
-		revoke()
-		synctest.Wait()
-		for range 2 {
-			go g.dialPeer(ctx, dial)
-		}
-		synctest.Wait()
-		if started.Load() != 16 {
-			t.Fatal("handshake limit not respected")
-		}
-		complete <- struct{}{}
-		synctest.Wait()
-		if established.Load() != 1 || started.Load() != 17 {
-			t.Fatal("established link held a handshake slot")
-		}
-		shutdown()
-		synctest.Wait()
-		if len(g.handshakes) != 0 || started.Load() != 17 {
-			t.Fatal("shutdown leaked a slot or started a queued dial")
-		}
-	})
-}
 
 type controllerDirectory struct {
 	local      string

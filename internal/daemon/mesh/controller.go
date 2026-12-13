@@ -58,15 +58,12 @@ type Controller struct {
 	active  *generation
 }
 
-const maxDialHandshakes = 16
-
 type generation struct {
 	pairTimer  *time.Timer
 	pairExpiry time.Time
 	dns        atomic.Pointer[dnsTable]
 	logins     atomic.Pointer[loginView]
 	sessions   sync.WaitGroup
-	handshakes chan struct{}
 	ctx        context.Context
 	stop       context.CancelFunc
 	activity   *Activity
@@ -194,7 +191,7 @@ func (c *Controller) refresh() (err error) {
 	if err != nil {
 		return err
 	}
-	g := &generation{peers: map[string]*controllerPeer{}, handshakes: make(chan struct{}, maxDialHandshakes)}
+	g := &generation{peers: map[string]*controllerPeer{}}
 	target := meshTarget(m, snap.Groups, revoked)
 	g.target.Store(&target)
 	a, err := OpenActivity(c.StateDir, id, func() authz.Target { return *g.target.Load() })
@@ -250,42 +247,14 @@ func (c *Controller) refresh() (err error) {
 	return nil
 }
 
-// Runtime.Dial calls ready synchronously before it waits for the link to
-// close. Only the handshake occupies a slot, even on a long-lived link.
-func (g *generation) dialPeer(ctx context.Context, dial func(ready func())) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case g.handshakes <- struct{}{}:
-	}
-	connected := false
-	if ctx.Err() == nil {
-		dial(func() {
-			connected = true
-			<-g.handshakes
-		})
-	}
-	if !connected {
-		<-g.handshakes
-	}
-	return connected
-}
-
-func (g *generation) redial(ctx context.Context, s transport.Session, r *Runtime) {
+func redial(ctx context.Context, s transport.Session, r *Runtime) {
 	delay := time.Second
 	for ctx.Err() == nil && r.valid() {
-		if g.dialPeer(ctx, func(ready func()) { _ = r.Dial(ctx, s, ready) }) {
-			delay = time.Second
-		}
-		if ctx.Err() != nil {
-			return
-		}
-		// Keep the first retry at least a second out and the maximum at 30s.
-		jitter := time.Duration(rand.Int64N(int64(delay/2) + 1)) //nolint:gosec // retry timing only
+		_ = r.Dial(ctx, s, func() { delay = time.Second })
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(delay + jitter):
+		case <-time.After(delay + time.Duration(rand.Int64N(int64(delay/2)+1))): //nolint:gosec // spread retries only
 		}
 		delay = min(delay*2, 20*time.Second)
 	}

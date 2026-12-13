@@ -85,7 +85,8 @@ func TestMeshIngressInvalidInput(t *testing.T) {
 		{accounts: []string{"alice", "alice"}},
 		{accounts: []string{"alice,bob"}},
 		{accounts: []string{"alice"}, clearTerminal: true},
-		{clearGateway: true}, {clearTerminal: true},
+		{clearGateway: true},
+		{clearTerminal: true},
 	} {
 		if err := flags.apply(&doc, m, now); err == nil || !reflect.DeepEqual(doc.Grants, original) {
 			t.Fatal("invalid input accepted or draft partially changed")

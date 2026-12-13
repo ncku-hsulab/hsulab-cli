@@ -150,7 +150,7 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 	for key, p := range want {
 		if p.dial && g.peers[key] != p {
 			session := c.session
-			p.wg.Go(func() { g.redial(p.ctx, session, p.runtime) })
+			p.wg.Go(func() { redial(p.ctx, session, p.runtime) })
 		}
 	}
 	g.peers = want
