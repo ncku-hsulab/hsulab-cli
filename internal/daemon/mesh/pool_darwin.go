@@ -58,6 +58,39 @@ func CreateMacTUN(ctx context.Context, local protocol.Binding, peers []protocol.
 	return m, nil
 }
 
+// A utun whose address points at itself hands the daemon every packet this Mac sends to its own
+// Mesh address, and no peer owns that address. Give those packets back to the kernel as input, which
+// is what Linux and Windows do without asking, so the machine can ping and reach itself by its own
+// address and name. They never enter WireGuard or the peer filter.
+func (m *macTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
+	local := m.local.Address()
+	for {
+		n, err := m.Device.Read(bufs, sizes, offset)
+		if err != nil {
+			return n, err
+		}
+		kept := 0
+		for i := 0; i < n && i < len(bufs) && i < len(sizes); i++ {
+			buf, size := bufs[i], sizes[i]
+			if offset < 0 || size < 0 || offset+size > len(buf) {
+				continue
+			}
+			if selfAddressed(buf[offset:offset+size], local) {
+				_, _ = m.Write([][]byte{buf[:offset+size]}, offset)
+				continue
+			}
+			if kept != i {
+				copy(bufs[kept][offset:], buf[offset:offset+size])
+				sizes[kept] = size
+			}
+			kept++
+		}
+		if kept > 0 {
+			return kept, nil
+		}
+	}
+}
+
 func macRouteAvailable(ctx context.Context, run macRunner, addr netip.Addr) error {
 	dst, _, err := inspectMacRoute(ctx, run, addr)
 	if err != nil {

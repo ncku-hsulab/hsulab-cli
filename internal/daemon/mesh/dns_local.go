@@ -18,6 +18,8 @@ type dnsEntry struct {
 	ip      netip.Addr
 	link    *controllerPeer
 	allowed func() bool
+	// self is this machine's own name. It needs no link and no grant.
+	self bool
 }
 type dnsTable map[string]dnsEntry
 
@@ -25,6 +27,8 @@ func (g *generation) publishDNS(id string) {
 	index := make(dnsTable, len(g.peers))
 	for name, m := range g.snapshot.Machines {
 		if name == id {
+			own := m.Policy.Enrollment()
+			index[own.Name] = dnsEntry{ip: own.Address, self: true}
 			continue
 		}
 		link := g.peers[m.Pin.ID]
@@ -34,7 +38,7 @@ func (g *generation) publishDNS(id string) {
 		b := m.Policy.Enrollment()
 		target := meshTarget(m, link.groups, g.revoked)
 		self := g.facts[id]
-		index[b.Name] = dnsEntry{b.Address, link, func() bool { return target.DialGrant(self, id, time.Now()) != "" }}
+		index[b.Name] = dnsEntry{ip: b.Address, link: link, allowed: func() bool { return target.DialGrant(self, id, time.Now()) != "" }}
 	}
 	for _, link := range g.peers {
 		if link.external == nil || (!link.dial && !link.external.reciprocal) {
@@ -42,7 +46,10 @@ func (g *generation) publishDNS(id string) {
 		}
 		b := link.external.card.Enrollment
 		if b.Name != "" {
-			index[b.Name] = dnsEntry{b.Address, link, nil}
+			// Another account's machine may share this machine's name. The local name stays local.
+			if !index[b.Name].self {
+				index[b.Name] = dnsEntry{ip: b.Address, link: link}
+			}
 		}
 	}
 	g.dns.Store(&index)
@@ -54,6 +61,12 @@ func (g *generation) lookupDNS(label string) netip.Addr {
 		return netip.Addr{}
 	}
 	e := (*table)[label]
+	if e.self {
+		if g.stack.Binding().Valid(time.Now()) && g.stack.Binding().Address() == e.ip {
+			return e.ip
+		}
+		return netip.Addr{}
+	}
 	if e.link == nil || !e.link.runtime.valid() {
 		return netip.Addr{}
 	}

@@ -62,6 +62,13 @@ func answerDNS(query []byte, lookup func(string) netip.Addr) ([]byte, error) {
 		return reply.Pack()
 	}
 	reply.Authoritative = true
+	// Without an SOA a resolver picks its own negative lifetime, a minute on macOS, and keeps saying
+	// "unknown host" after the peer's link is back. One second is the shortest a resolver accepts.
+	zone := dnsmessage.MustNewName("hsulab.internal.")
+	reply.Authorities = []dnsmessage.Resource{{
+		Header: dnsmessage.ResourceHeader{Name: zone, Class: dnsmessage.ClassINET, Type: dnsmessage.TypeSOA, TTL: 1},
+		Body:   &dnsmessage.SOAResource{NS: zone, MBox: zone, Serial: 1, Refresh: 60, Retry: 60, Expire: 60, MinTTL: 1},
+	}}
 	var ip netip.Addr
 	if names.ValidLabel(label) {
 		ip = lookup(label)
@@ -82,6 +89,6 @@ func answerDNS(query []byte, lookup func(string) netip.Addr) ([]byte, error) {
 	default:
 		return reply.Pack()
 	}
-	reply.Answers = []dnsmessage.Resource{record}
+	reply.Answers, reply.Authorities = []dnsmessage.Resource{record}, nil
 	return reply.Pack()
 }

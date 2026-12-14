@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.zx2c4.com/wireguard/tun"
 
 	protocol "github.com/ncku-hsulab/hsulab-connect-protocol/pkg/mesh"
 )
@@ -154,5 +157,49 @@ func TestMeshMacMTU(t *testing.T) {
 	want := []string{"/sbin/ifconfig utun42 mtu 1420", "/sbin/ifconfig utun42 mtu 1280", "/sbin/ifconfig utun42 mtu 1420"}
 	if !slices.Equal(calls, want) {
 		t.Fatalf("unexpected commands: %v", calls)
+	}
+}
+
+// scriptedTUN returns one queued packet per Read, as a utun does, and records what is written back.
+type scriptedTUN struct {
+	tun.Device
+	queue   [][]byte
+	written [][]byte
+}
+
+func (s *scriptedTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
+	if len(s.queue) == 0 {
+		return 0, net.ErrClosed
+	}
+	sizes[0] = copy(bufs[0][offset:], s.queue[0])
+	s.queue = s.queue[1:]
+	return 1, nil
+}
+
+func (s *scriptedTUN) Write(bufs [][]byte, offset int) (int, error) {
+	for _, b := range bufs {
+		s.written = append(s.written, slices.Clone(b[offset:]))
+	}
+	return len(bufs), nil
+}
+
+// Packets this Mac sends to its own address go back to the kernel. Everything else reaches WireGuard.
+func TestMeshMacSelfTraffic(t *testing.T) {
+	a := makeEndpoint(t, "local", "10.77.2.1")
+	own, peer := ipv4Packet(a.peer.Binding.Address()), ipv4Packet(netip.MustParseAddr("10.77.2.2"))
+	own[27], peer[27] = 1, 2
+	nic := &scriptedTUN{queue: [][]byte{own, own, peer, own}}
+	m := &macTUN{Device: nic, name: "utun42", local: a.peer.Binding}
+	const offset = 16
+	bufs, sizes := [][]byte{make([]byte, offset+1500)}, []int{0}
+	n, err := m.Read(bufs, sizes, offset)
+	if err != nil || n != 1 || !slices.Equal(bufs[0][offset:offset+sizes[0]], peer) {
+		t.Fatalf("peer packet not delivered: %d %v", n, err)
+	}
+	if len(nic.written) != 2 || !slices.Equal(nic.written[0], own) || !slices.Equal(nic.written[1], own) {
+		t.Fatalf("own packets not returned to the kernel: %d", len(nic.written))
+	}
+	if _, err = m.Read(bufs, sizes, offset); !errors.Is(err, net.ErrClosed) || len(nic.written) != 3 {
+		t.Fatalf("closed device: %v, %d returned", err, len(nic.written))
 	}
 }
