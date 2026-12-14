@@ -139,6 +139,9 @@ func TestMeshCrossOwnerController(t *testing.T) {
 	if origin.lookupDNS("server") != right.local || receiver.lookupDNS("workstation").IsValid() {
 		t.Fatal("invalid directional DNS visibility")
 	}
+	if origin.lookupDNS("workstation") != left.local || receiver.lookupDNS("server") != right.local {
+		t.Fatal("a machine does not resolve its own name")
+	}
 	listener, err := right.ListenTCP(8080)
 	if err != nil {
 		t.Fatal(err)

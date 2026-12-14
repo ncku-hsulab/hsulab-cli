@@ -12,8 +12,9 @@ import (
 )
 
 // directoryCheckInterval is how often the daemon looks at the directory snapshot's age. The
-// snapshot expires after directory.CacheTTL (5 min) counted from its issuedAt, so a check every 30 s
-// asks for a fresh proof in time and never more than once per check.
+// snapshot expires after directory.CacheTTL (5 min) counted from its issuedAt. A check every 30 s asks
+// for the next proof directory.RefreshBefore ahead of that, never more than once per check, so the
+// held snapshot is replaced while it is still fresh.
 const directoryCheckInterval = 30 * time.Second
 
 // FirstSnapshotWindow is how long after start the daemon waits for its first directory snapshot before it logs a
@@ -52,7 +53,7 @@ const portalKeysRetry = time.Minute
 const portalKeysTimeout = 30 * time.Second
 
 // directoryWatch asks the relay for Portal's directory proof at session start and whenever the held
-// snapshot is stale (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). The Portal keys come from
+// snapshot is about to go stale (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). The Portal keys come from
 // the Portal origin before the first proof, and again when a proof is signed by a key not yet trusted.
 func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelope)) {
 	if d.deps.Directory == nil || d.deps.PortalKeys == nil {
@@ -72,7 +73,7 @@ func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelo
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !d.deps.Directory.Fresh() {
+			if d.deps.Directory.RefreshDue() {
 				request()
 			}
 		case <-keysTicker.C:

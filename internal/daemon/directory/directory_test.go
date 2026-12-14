@@ -254,6 +254,42 @@ func TestSnapshotFreshnessComesFromIssuedAt(t *testing.T) {
 	}
 }
 
+// The next proof is requested while the held snapshot is still fresh, so no decision meets a stale directory.
+func TestRefreshIsDueBeforeTheSnapshotGoesStale(t *testing.T) {
+	portal := newPortalKey(t)
+	var ks KeySet
+	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	c := NewCache(func() time.Time { return now })
+	if !c.RefreshDue() {
+		t.Fatal("an empty cache does not ask for a proof")
+	}
+	snap, err := ks.Verify(portal.sign(t, withIssuedAt(t, portal.jwk.KID, 1, now)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Put(snap); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		age        time.Duration
+		due, fresh bool
+	}{
+		{0, false, true},
+		{CacheTTL - RefreshBefore, false, true},
+		{CacheTTL - RefreshBefore + time.Second, true, true},
+		{CacheTTL, true, true},
+		{CacheTTL + time.Second, true, false},
+	} {
+		now = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC).Add(step.age)
+		if c.RefreshDue() != step.due || c.Fresh() != step.fresh {
+			t.Fatalf("at %v: due=%v fresh=%v", step.age, c.RefreshDue(), c.Fresh())
+		}
+	}
+}
+
 // A replayed earlier generation is refused, also after a restart: the watermark is on disk (H1).
 func TestWatermarkRefusesOlderGenerationAfterRestart(t *testing.T) {
 	portal := newPortalKey(t)

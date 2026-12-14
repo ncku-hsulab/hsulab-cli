@@ -44,7 +44,18 @@ func TestMeshDNS(t *testing.T) {
 			if len(got.Answers) != 0 {
 				t.Fatalf("%s leaked an answer", name)
 			}
+			// A negative answer inside the zone carries its own one-second lifetime.
+			soa := 0
+			if code != dnsmessage.RCodeRefused {
+				soa = 1
+			}
+			if len(got.Authorities) != soa || soa == 1 && got.Authorities[0].Header.TTL != 1 {
+				t.Fatalf("%s: unexpected authority %+v", name, got.Authorities)
+			}
 			return
+		}
+		if len(got.Authorities) != 0 {
+			t.Fatalf("%s: positive answer with authority", name)
 		}
 		if len(got.Answers) != 1 || got.Answers[0].Header.TTL != 0 {
 			t.Fatalf("%s: unexpected answers %+v", name, got.Answers)

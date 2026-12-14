@@ -49,3 +49,17 @@ func (routes platformRoutes) release(peer protocol.Binding, remove func(netip.Ad
 	delete(routes, ip)
 	return nil
 }
+
+// selfAddressed reports whether an IP packet's destination is the local Mesh address.
+func selfAddressed(packet []byte, local netip.Addr) bool {
+	if len(packet) == 0 {
+		return false
+	}
+	switch packet[0] >> 4 {
+	case 4:
+		return len(packet) >= 20 && local.Is4() && netip.AddrFrom4([4]byte(packet[16:20])) == local
+	case 6:
+		return len(packet) >= 40 && local.Is6() && netip.AddrFrom16([16]byte(packet[24:40])) == local
+	}
+	return false
+}

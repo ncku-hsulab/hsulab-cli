@@ -38,6 +38,11 @@ import (
 // CacheTTL is how long a verified snapshot is trusted for role decisions, counted from its issuedAt.
 const CacheTTL = 5 * time.Minute
 
+// RefreshBefore is how long before CacheTTL runs out the daemon asks for the next proof. Connect renews Portal's
+// signature every minute, so a proof requested this early is always newer than the one held, and three more
+// checks fit before the held snapshot would lapse.
+const RefreshBefore = 2 * time.Minute
+
 // maxClockSkew is how far a snapshot's issuedAt may lie ahead of this machine's clock.
 const maxClockSkew = 2 * time.Minute
 
@@ -438,6 +443,15 @@ func (c *Cache) Fresh() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.have && c.now().Sub(c.at) <= CacheTTL
+}
+
+// RefreshDue reports whether it is time to ask for a new proof: none is held, or the held one is within
+// RefreshBefore of going stale. Waiting until it is stale leaves a gap in which every role, membership and
+// Mesh decision fails closed.
+func (c *Cache) RefreshDue() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.have || c.now().Sub(c.at) > CacheTTL-RefreshBefore
 }
 
 // saveLocked writes the whole directory state to the watermark file. The caller holds c.mu.

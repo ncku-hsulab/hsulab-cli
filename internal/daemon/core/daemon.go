@@ -680,7 +680,7 @@ func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(
 	default:
 		if d.deps.Mesh != nil && !d.catchingUp {
 			if err := d.deps.Mesh.HandleControl(env); err != nil {
-				d.deps.Log.Warn("mesh directory refused")
+				d.deps.Log.Warn("mesh directory refused", "error", err.Error())
 			}
 		}
 	}

@@ -44,3 +44,37 @@ func TestMeshPlatformRouteReattach(t *testing.T) {
 		t.Fatal("stale removal after reconnect", err)
 	}
 }
+
+func ipv4Packet(dst netip.Addr) []byte {
+	p := make([]byte, 28)
+	p[0] = 0x45
+	d := dst.As4()
+	copy(p[16:20], d[:])
+	return p
+}
+
+func TestSelfAddressed(t *testing.T) {
+	v4, v6 := netip.MustParseAddr("10.77.4.9"), netip.MustParseAddr("fd68:7375:6c61::409")
+	six := make([]byte, 48)
+	six[0] = 0x60
+	d := v6.As16()
+	copy(six[24:40], d[:])
+	for _, tc := range []struct {
+		name   string
+		packet []byte
+		local  netip.Addr
+		want   bool
+	}{
+		{"own IPv4", ipv4Packet(v4), v4, true},
+		{"peer IPv4", ipv4Packet(netip.MustParseAddr("10.77.4.10")), v4, false},
+		{"own IPv6", six, v6, true},
+		{"IPv6 against an IPv4 address", six, v4, false},
+		{"truncated", ipv4Packet(v4)[:19], v4, false},
+		{"empty", nil, v4, false},
+		{"not IP", []byte{0x10, 0, 0, 0}, v4, false},
+	} {
+		if got := selfAddressed(tc.packet, tc.local); got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
+		}
+	}
+}
