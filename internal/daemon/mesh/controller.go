@@ -175,9 +175,9 @@ func (c *Controller) refresh() (err error) {
 		}
 	}
 	c.heads = snap.Heads
-	local := Enrollment{id, m.Pin, m.Policy.Enrollment().Address}
+	local := Enrollment{id, m.Pin, m.Address}
 	if g := c.active; g != nil && g.ctx.Err() == nil && g.stack.Binding().Node() == id && g.stack.Binding().Valid(time.Now()) &&
-		g.snapshot.Machines[id].Policy.Enrollment() == m.Policy.Enrollment() && reflect.DeepEqual(g.facts[id], facts[id]) && reflect.DeepEqual(g.snapshot.Groups, snap.Groups) {
+		g.snapshot.Machines[id].Policy.Enrollment() == m.Policy.Enrollment() && g.snapshot.Machines[id].Address == m.Address && reflect.DeepEqual(g.facts[id], facts[id]) && reflect.DeepEqual(g.snapshot.Groups, snap.Groups) {
 		c.reconcile(g, local, snap, facts, revoked, pairs)
 		if c.SSH != nil {
 			g.updateLogins(c.view, m)
@@ -368,11 +368,11 @@ func (c *Controller) dialTarget(network, address string) (*Userspace, context.Co
 		if link.external == nil || (!link.dial && !link.external.reciprocal) || !link.runtime.valid() {
 			continue
 		}
-		b := link.external.card.Enrollment
-		if b.Name != name && b.Address.String() != host {
+		ip := link.runtime.Handshake.Remote.IP.String()
+		if link.external.card.Enrollment.Name != name && ip != host {
 			continue
 		}
-		dst, e := netip.ParseAddrPort(net.JoinHostPort(b.Address.String(), port))
+		dst, e := netip.ParseAddrPort(net.JoinHostPort(ip, port))
 		if e != nil || dst.Port() == 0 || dst.Port() == 22 {
 			return nil, nil, "", errHandshake
 		}
@@ -380,8 +380,8 @@ func (c *Controller) dialTarget(network, address string) (*Userspace, context.Co
 	}
 	id := g.stack.Binding().Node()
 	for other, member := range g.snapshot.Machines {
-		b := member.Policy.Enrollment()
-		if other == id || (b.Name != name && b.Address.String() != host) {
+		ip := member.Address.String()
+		if other == id || (member.Policy.Enrollment().Name != name && ip != host) {
 			continue
 		}
 		link := g.peers[member.Pin.ID]
@@ -389,7 +389,7 @@ func (c *Controller) dialTarget(network, address string) (*Userspace, context.Co
 			return nil, nil, "", errHandshake
 		}
 		target := meshTarget(member, link.groups, g.revoked)
-		dst, err := netip.ParseAddrPort(net.JoinHostPort(b.Address.String(), port))
+		dst, err := netip.ParseAddrPort(net.JoinHostPort(ip, port))
 		if err != nil || dst.Port() == 0 {
 			return nil, nil, "", errHandshake
 		}

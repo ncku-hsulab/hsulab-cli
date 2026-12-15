@@ -52,7 +52,8 @@ func testEdgeController(t *testing.T, kind string, port uint16) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	b := docs.Enrollment{Name: "server", Kind: "PERSONAL", Owner: "alice", Address: netip.MustParseAddr("10.77.5.3"), KeyID: pin.ID}
+	b := docs.Enrollment{Name: "server", Kind: "PERSONAL", Owner: "alice", KeyID: pin.ID}
+	lease := netip.MustParseAddr("10.77.5.3")
 	grant := docs.DefaultGrant(kind+"-access", docs.Grantee{Type: kind}, docs.Ports{Ranges: []docs.Range{{Proto: "TCP", From: port, To: port}}}, now.Add(-time.Minute))
 	human, env := signed(t, docs.Policy{Type: docs.PolicyType, Machine: b.Name, Version: 1, Enrollment: &b, Grants: []docs.Grant{grant}})
 	wire, err := env.Canonical()
@@ -75,7 +76,7 @@ func testEdgeController(t *testing.T, kind string, port uint16) {
 	dir := &edgeTestDirectory{&controllerDirectory{local: b.Name, trust: trust}, edgePin, kind}
 	c := &Controller{Directory: dir, Local: func() string { return b.Name }, Keys: &keys.MeshKeys{Identity: machine}, Direct: true}
 	defer c.StartSession(ctx, &controllerCarrier{})()
-	view := &controlv1.MeshView{Machines: []*controlv1.MeshMachine{{MachineId: b.Name, PublicKey: pin.Public, Policies: [][]byte{wire}}}, Edges: []*controlv1.MeshEdge{{Kind: kind, SignerProof: []byte("invalid")}}}
+	view := &controlv1.MeshView{Machines: []*controlv1.MeshMachine{{MachineId: b.Name, Address: lease.String(), PublicKey: pin.Public, Policies: [][]byte{wire}}}, Edges: []*controlv1.MeshEdge{{Kind: kind, SignerProof: []byte("invalid")}}}
 	if err = c.ApplyMeshView(view); err != nil || len(c.active.peers) != 0 {
 		t.Fatalf("invalid proof: %v", err)
 	}
@@ -85,7 +86,7 @@ func testEdgeController(t *testing.T, kind string, port uint16) {
 	}
 	carrier := &controllerCarrier{target: c, sourceKey: edgePin.ID, grant: grant.ID, completed: make(chan error, 1)}
 	deadline, _ := ctx.Deadline()
-	target := Enrollment{Machine: b.Name, Pin: pin, IP: b.Address}
+	target := Enrollment{Machine: b.Name, Pin: pin, IP: lease}
 	for _, bad := range []struct {
 		kind, grant string
 		ports       []uint16
@@ -106,7 +107,7 @@ func testEdgeController(t *testing.T, kind string, port uint16) {
 		t.Fatal("invalid scope opened a stream")
 	}
 	ports := []uint16{port}
-	dest := netip.AddrPortFrom(b.Address, port).String()
+	dest := netip.AddrPortFrom(lease, port).String()
 	u, err := OpenEdgeClient(ctx, carrier, edgeKeys, kind, target, grant.ID, ports)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +115,7 @@ func testEdgeController(t *testing.T, kind string, port uint16) {
 	defer u.Close()
 	ports[0] = 8081
 	for _, bad := range []struct{ network, dst string }{
-		{"tcp", b.Address.String() + ":8081"},
+		{"tcp", lease.String() + ":8081"},
 		{"tcp", "10.77.5.4:8080"},
 		{"tcp", "server:8080"},
 		{"udp", dest},
@@ -124,7 +125,7 @@ func testEdgeController(t *testing.T, kind string, port uint16) {
 			t.Fatal("destination outside service route reached")
 		}
 	}
-	if _, _, err = edgeKeys.Binding("ordinary", edgePin.ID, b.Address, now); err == nil {
+	if _, _, err = edgeKeys.Binding("ordinary", edgePin.ID, ip, now); err == nil {
 		t.Fatal("service key reused as machine")
 	}
 	otherKind := "web-terminal"

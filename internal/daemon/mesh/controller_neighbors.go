@@ -75,7 +75,7 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 	ids, names, ips, keys := map[string]bool{}, map[string]bool{}, map[netip.Addr]bool{}, map[string]bool{}
 	for id, m := range snap.Machines {
 		b := m.Policy.Enrollment()
-		ids[id], names[b.Name], ips[b.Address], keys[m.Pin.ID] = true, true, true, true
+		ids[id], names[b.Name], ips[m.Address], keys[m.Pin.ID] = true, true, true, true
 	}
 	lookup := dir.MeshNeighbor
 	if paired, ok := dir.(pairDirectory); ok && len(pairs) != 0 {
@@ -86,7 +86,8 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 	for _, n := range c.view.GetNeighbors() {
 		card, pin, peer, until, err := lookup(n, now)
 		id, key, b, grant, dial := card.Machine, pin.ID, card.Enrollment, n.GetGrantId(), n.GetDial()
-		if err != nil || !now.Before(until) || revoked[key] || revoked[grant] || grant == "" || ids[id] || keys[key] || names[b.Name] || ips[b.Address] {
+		ip, leased := protocol.ParseNodeIP(n.GetAddress())
+		if err != nil || !leased || !now.Before(until) || revoked[key] || revoked[grant] || grant == "" || ids[id] || keys[key] || names[b.Name] || ips[ip] {
 			continue
 		}
 		var groups []docs.VerifiedGroup
@@ -100,8 +101,8 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		if !dial && !incoming.AllowsDialGrant(peer, id, grant, now) {
 			continue
 		}
-		ids[id], names[b.Name], ips[b.Address], keys[key] = true, true, true, true
-		if old := g.peers[key]; old != nil && old.external != nil && old.external.card == card && old.external.reciprocal == n.GetReciprocal() && old.ctx.Err() == nil && old.dial == dial && old.runtime.Handshake.GrantID == grant && reflect.DeepEqual(old.runtime.Handshake.Peer, peer) &&
+		ids[id], names[b.Name], ips[ip], keys[key] = true, true, true, true
+		if old := g.peers[key]; old != nil && old.external != nil && old.external.card == card && old.runtime.Handshake.Remote.IP == ip && old.external.reciprocal == n.GetReciprocal() && old.ctx.Err() == nil && old.dial == dial && old.runtime.Handshake.GrantID == grant && reflect.DeepEqual(old.runtime.Handshake.Peer, peer) &&
 			reflect.DeepEqual(old.groups, groups) && reflect.DeepEqual(relevantGrants(g.snapshot.Machines[local.Machine], key, g.revoked), relevantGrants(snap.Machines[local.Machine], key, revoked)) {
 			old.refreshDeadline(until)
 			want[key] = old
@@ -109,7 +110,7 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		}
 		ctx, stop := context.WithCancel(g.ctx)
 		ext := &neighbor{card: card, reciprocal: n.GetReciprocal()}
-		h := Handshake{Local: local, Remote: Enrollment{id, pin, b.Address}, Peer: peer, GrantID: grant, Revoked: func(k string) bool { return revoked[k] }}
+		h := Handshake{Local: local, Remote: Enrollment{id, pin, ip}, Peer: peer, GrantID: grant, Revoked: func(k string) bool { return revoked[k] }}
 		r := &Runtime{Keys: c.Keys, Handshake: h, shared: g.activity, CrossOwner: true, Allowed: func() bool {
 			at := time.Now()
 			return ctx.Err() == nil && at.Unix() < ext.expires.Load() && (dial || g.activity.Target().AllowsDialGrant(peer, id, grant, at))

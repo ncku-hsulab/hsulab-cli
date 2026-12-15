@@ -4,7 +4,6 @@ package policystore
 
 import (
 	"crypto/ed25519"
-	"net/netip"
 	"testing"
 	"time"
 
@@ -92,7 +91,7 @@ func TestMeshGroupPairs(t *testing.T) {
 
 	doc := docs.Policy{
 		Type: docs.PolicyType, Machine: g2ID, Version: 1, Salt: policy.EncodeBase64URL(make([]byte, 32)), Grants: []docs.Grant{},
-		Enrollment: &docs.Enrollment{Owner: registrar.userID, Kind: KindLabMachine, Name: "gpu", KeyID: machine.pin.ID, Address: netip.MustParseAddr("10.77.1.42")},
+		Enrollment: &docs.Enrollment{Owner: registrar.userID, Kind: KindLabMachine, Name: "gpu", KeyID: machine.pin.ID},
 	}
 	c, err := docs.CommitmentFor(doc)
 	if err != nil {

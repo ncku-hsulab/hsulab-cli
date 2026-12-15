@@ -4,7 +4,6 @@ package policystore
 
 import (
 	"crypto/ed25519"
-	"net/netip"
 	"testing"
 	"time"
 
@@ -42,7 +41,7 @@ func TestMeshVerifyEdgeTarget(t *testing.T) {
 	}
 	doc := docs.Policy{
 		Type: docs.PolicyType, Machine: g2ID, Version: 1, Salt: policy.EncodeBase64URL(make([]byte, 32)), Grants: []docs.Grant{},
-		Enrollment: &docs.Enrollment{Owner: owner.userID, Name: "server", Kind: "PERSONAL", KeyID: machine.pin.ID, Address: netip.MustParseAddr("10.77.1.50")},
+		Enrollment: &docs.Enrollment{Owner: owner.userID, Name: "server", Kind: "PERSONAL", KeyID: machine.pin.ID},
 	}
 	commitment, err := docs.CommitmentFor(doc)
 	if err != nil {

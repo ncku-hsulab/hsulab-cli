@@ -3,7 +3,6 @@
 package policystore
 
 import (
-	"net/netip"
 	"path/filepath"
 	"testing"
 	"time"
@@ -28,7 +27,7 @@ func TestMeshEnrollmentTrust(t *testing.T) {
 		g := baseDoc(signer, 1, "", now)
 		g.MachineID, g.MachineKeyID = id, policy.KeyIDFor(pub)
 		approval := signer.approvalWith(t, g, pub, make([]byte, 32))
-		d := docs.Policy{Type: docs.PolicyType, Version: 1, Machine: id, Grants: []docs.Grant{}, Enrollment: &docs.Enrollment{Address: netip.MustParseAddr(addr), Owner: signer.userID, Kind: g.Kind, Name: label, KeyID: g.MachineKeyID}}
+		d := docs.Policy{Type: docs.PolicyType, Version: 1, Machine: id, Grants: []docs.Grant{}, Enrollment: &docs.Enrollment{Owner: signer.userID, Kind: g.Kind, Name: label, KeyID: g.MachineKeyID}}
 		raw, err := jcs.Marshal(d)
 		if err != nil {
 			t.Fatal(err)
@@ -43,7 +42,7 @@ func TestMeshEnrollmentTrust(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return &controlv1.MeshMachine{MachineId: id, PublicKey: pub, GenesisPolicy: approval, Policies: [][]byte{signed}}
+		return &controlv1.MeshMachine{MachineId: id, Address: addr, PublicKey: pub, GenesisPolicy: approval, Policies: [][]byte{signed}}
 	}
 	local := makeEntry(machineID, "laptop", "10.77.1.10", make([]byte, 32), owner)
 	other := makeEntry(g2ID, "desktop", "10.77.1.11", newSigner(t).pub, owner)

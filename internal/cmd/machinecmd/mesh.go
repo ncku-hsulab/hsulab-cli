@@ -17,7 +17,6 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/docs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
-	protocol "github.com/ncku-hsulab/hsulab-connect-protocol/pkg/mesh"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
@@ -39,7 +38,6 @@ var meshMsg = i18n.Register("machinecmd.mesh", i18n.Catalog{
 	"terminal":        {En: "Use --sign in an interactive terminal to review the permissions.", Zh: "請在互動式終端機使用 --sign 檢視並確認權限。"},
 	"invalid":         {En: "The draft does not match this machine or policy version. Nothing was signed.", Zh: "草案與機器或政策版本不符，未簽署。"},
 	"again":           {En: "The policy changed. Review the new draft before signing again.", Zh: "政策已變更，請重新檢視草案再簽署。"},
-	"lease":           {En: "Machine address", Zh: "機器位址"},
 	"key":             {En: "Machine key ID", Zh: "機器金鑰識別碼"},
 	"owner":           {En: "Owner / enrolling user", Zh: "擁有者／加入者"},
 	"grants":          {En: "Grants", Zh: "授權筆數"},
@@ -185,7 +183,7 @@ func meshDraft(id connectapi.Id, m *connectapi.MachineDetail, d *connectapi.Poli
 	}
 	b := doc.Enrollment
 	if b == nil || !validMachineName(b.Name) || b.Name != m.Name || b.Kind != string(m.Kind) || m.OwnerUserId == nil || b.Owner != m.OwnerUserId.String() ||
-		b.KeyID == "" || b.KeyID != deref(m.MachineKeyId) || !protocol.NodeIP(b.Address) {
+		b.KeyID == "" || b.KeyID != deref(m.MachineKeyId) || b.LeasedAddress.IsValid() {
 		return docs.Policy{}, invalid
 	}
 	// A successor may be based on a previously salted policy. Its salt has
@@ -226,7 +224,6 @@ func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDet
 		}
 		t.Field(msg.T("label_name"), b.Name+" ("+b.Kind+") · "+doc.Machine)
 		t.Field(meshMsg.T("owner"), b.Owner)
-		t.Field(meshMsg.T("lease"), b.Address.String())
 		t.Field(meshMsg.T("key"), b.KeyID)
 		t.Field(msg.T("label_policy"), strconv.FormatUint(doc.Version, 10)+" "+doc.PrevHash)
 		t.Field(meshMsg.T("grants"), strconv.Itoa(len(doc.Grants)))

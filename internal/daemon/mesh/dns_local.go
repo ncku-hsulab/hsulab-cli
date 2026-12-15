@@ -27,28 +27,26 @@ func (g *generation) publishDNS(id string) {
 	index := make(dnsTable, len(g.peers))
 	for name, m := range g.snapshot.Machines {
 		if name == id {
-			own := m.Policy.Enrollment()
-			index[own.Name] = dnsEntry{ip: own.Address, self: true}
+			index[m.Policy.Enrollment().Name] = dnsEntry{ip: m.Address, self: true}
 			continue
 		}
 		link := g.peers[m.Pin.ID]
 		if link == nil {
 			continue
 		}
-		b := m.Policy.Enrollment()
+		name := m.Policy.Enrollment().Name
 		target := meshTarget(m, link.groups, g.revoked)
 		self := g.facts[id]
-		index[b.Name] = dnsEntry{ip: b.Address, link: link, allowed: func() bool { return target.DialGrant(self, id, time.Now()) != "" }}
+		index[name] = dnsEntry{ip: m.Address, link: link, allowed: func() bool { return target.DialGrant(self, id, time.Now()) != "" }}
 	}
 	for _, link := range g.peers {
 		if link.external == nil || (!link.dial && !link.external.reciprocal) {
 			continue
 		}
-		b := link.external.card.Enrollment
-		if b.Name != "" {
+		if name := link.external.card.Enrollment.Name; name != "" {
 			// Another account's machine may share this machine's name. The local name stays local.
-			if !index[b.Name].self {
-				index[b.Name] = dnsEntry{ip: b.Address, link: link}
+			if !index[name].self {
+				index[name] = dnsEntry{ip: link.runtime.Handshake.Remote.IP, link: link}
 			}
 		}
 	}
