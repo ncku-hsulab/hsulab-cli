@@ -3,7 +3,6 @@
 package mesh
 
 import (
-	"net/netip"
 	"testing"
 	"time"
 
@@ -48,7 +47,7 @@ func TestMeshPairWithdrawal(t *testing.T) {
 	}
 	remote, _ := signed(t, "peer")
 	now := time.Now()
-	local := docs.Enrollment{Owner: "registrar", Kind: "LAB", Name: "server", KeyID: pin.ID, Address: netip.MustParseAddr("10.77.1.4")}
+	local := docs.Enrollment{Owner: "registrar", Kind: "LAB", Name: "server", KeyID: pin.ID}
 	grant := docs.DefaultGrant("lab-grant", docs.Grantee{Type: "group", ID: "lab"}, docs.Ports{All: true}, now.Add(-time.Minute))
 	owner := docs.DefaultGrant("owner", docs.Grantee{Type: "owner-machines"}, docs.Ports{All: true}, now.Add(-time.Minute))
 	admin, env := signed(t, docs.Policy{Type: docs.PolicyType, Machine: local.Name, Enrollment: &local, Version: 1, Grants: []docs.Grant{grant, owner}})
@@ -60,12 +59,12 @@ func TestMeshPairWithdrawal(t *testing.T) {
 		controllerDirectory: &controllerDirectory{local: local.Name, trust: docs.Trust{Machine: func(string, []byte, policy.PinnedKey) (identity.Authority, error) {
 			return identity.Authority{Keys: []policy.PinnedKey{admin}}, nil
 		}}},
-		pin: remote, card: docs.Card{Type: docs.CardType, Machine: "client", Enrollment: docs.Enrollment{Kind: "LAB", Name: "client", KeyID: remote.ID, Address: netip.MustParseAddr("10.77.1.5")}},
+		pin: remote, card: docs.Card{Type: docs.CardType, Machine: "client", Enrollment: docs.Enrollment{Kind: "LAB", Name: "client", KeyID: remote.ID}},
 	}}
 	c := &Controller{Directory: d, Keys: &keys.MeshKeys{Identity: machine}, Local: func() string { return local.Name }}
 	defer c.StartSession(t.Context(), &controllerCarrier{})()
-	n := &controlv1.MeshNeighbor{GrantId: grant.ID, Reciprocal: true, PublicKey: remote.Public}
-	v := &controlv1.MeshView{Machines: []*controlv1.MeshMachine{{MachineId: local.Name, PublicKey: pin.Public, Policies: [][]byte{raw}}}, Neighbors: []*controlv1.MeshNeighbor{n}}
+	n := &controlv1.MeshNeighbor{Address: "10.77.1.5", GrantId: grant.ID, Reciprocal: true, PublicKey: remote.Public}
+	v := &controlv1.MeshView{Machines: []*controlv1.MeshMachine{{MachineId: local.Name, Address: "10.77.1.4", PublicKey: pin.Public, Policies: [][]byte{raw}}}, Neighbors: []*controlv1.MeshNeighbor{n}}
 	// Create a verified group using the ordinary durable signature fixture.
 	id := "lab"
 	signer, err := keys.Generate()

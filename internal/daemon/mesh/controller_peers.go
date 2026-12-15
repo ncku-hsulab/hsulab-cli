@@ -76,6 +76,9 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 	sameRevocations := maps.Equal(g.revoked, revoked)
 	samePermissions := func(machine, device string) bool {
 		before, after := g.snapshot.Machines[machine], snap.Machines[machine]
+		if before.Address != after.Address {
+			return false
+		}
 		if sameRevocations && before.Policy.Head() == after.Policy.Head() {
 			return true
 		}
@@ -88,7 +91,7 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 			continue
 		}
 		peer := facts[other]
-		remote := Enrollment{other, member.Pin, member.Policy.Enrollment().Address}
+		remote := Enrollment{other, member.Pin, member.Address}
 		groups := enabledGroups(pairs[other], snap, incoming, id, other, facts[id], peer, now)
 		outgoing := meshTarget(member, groups, revoked)
 		incoming.Groups = groups

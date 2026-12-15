@@ -108,14 +108,14 @@ func TestMeshControllerOneWay(t *testing.T) {
 		}
 		human, env := signed(t, docs.Policy{
 			Type: docs.PolicyType, Machine: id, Version: 1, Grants: grants,
-			Enrollment: &docs.Enrollment{Name: id, Kind: "PERSONAL", Owner: "owner", Address: netip.MustParseAddr(ip), KeyID: pin.ID},
+			Enrollment: &docs.Enrollment{Name: id, Kind: "PERSONAL", Owner: "owner", KeyID: pin.ID},
 		})
 		signers[id], pins[id] = human, pin.ID
 		wire, err := env.Canonical()
 		if err != nil {
 			t.Fatal(err)
 		}
-		view.Machines = append(view.Machines, &controlv1.MeshMachine{MachineId: id, PublicKey: pin.Public, Policies: [][]byte{wire}})
+		view.Machines = append(view.Machines, &controlv1.MeshMachine{MachineId: id, Address: ip, PublicKey: pin.Public, Policies: [][]byte{wire}})
 		return &Controller{Keys: &keys.MeshKeys{Identity: machine}, Directory: &controllerDirectory{local: id, trust: trust}, Local: func() string { return id }}
 	}
 

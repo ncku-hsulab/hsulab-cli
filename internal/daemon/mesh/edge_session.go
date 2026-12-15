@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/clientstream"
+	protocol "github.com/ncku-hsulab/hsulab-connect-protocol/pkg/mesh"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
@@ -62,7 +63,11 @@ func NewEdgeSession(kind string, key *keys.MeshKeys, s transport.Session, origin
 	}
 	return &EdgeSession{kind: kind, keys: key, session: s, verify: func(n *controlv1.MeshNeighbor, now time.Time) (Enrollment, time.Time, error) {
 		card, pin, until, e := policystore.VerifyEdgeTarget(n, local.ID, origin, v, now)
-		return Enrollment{card.Machine, pin, card.Enrollment.Address}, until, e
+		ip, ok := protocol.ParseNodeIP(n.GetAddress())
+		if e == nil && !ok {
+			e = errHandshake
+		}
+		return Enrollment{card.Machine, pin, ip}, until, e
 	}}, nil
 }
 

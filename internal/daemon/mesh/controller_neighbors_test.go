@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"net/netip"
 	"testing"
 	"time"
 
@@ -40,7 +39,7 @@ func (d *crossOwnerDirectory) MeshNeighbor(n *controlv1.MeshNeighbor, now time.T
 }
 
 func TestMeshCrossOwnerController(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	type endpoint struct {
 		c    *Controller
@@ -60,7 +59,7 @@ func TestMeshCrossOwnerController(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b := docs.Enrollment{Name: id, Kind: "PERSONAL", Owner: owner, Address: netip.MustParseAddr(address), KeyID: pin.ID}
+		b := docs.Enrollment{Name: id, Kind: "PERSONAL", Owner: owner, KeyID: pin.ID}
 		human, env := signed(t, docs.Policy{Type: docs.PolicyType, Machine: id, Version: 1, Enrollment: &b, Grants: grants})
 		wire, err := env.Canonical()
 		if err != nil {
@@ -77,7 +76,7 @@ func TestMeshCrossOwnerController(t *testing.T) {
 			c:   &Controller{Keys: &keys.MeshKeys{Identity: machine}, Directory: d, Local: func() string { return id }},
 			dir: d, pin: pin, root: human.ID,
 			card: docs.Card{Type: docs.CardType, Machine: id, Enrollment: b},
-			view: &controlv1.MeshView{Machines: []*controlv1.MeshMachine{{MachineId: id, PublicKey: pin.Public, Policies: [][]byte{wire}}}},
+			view: &controlv1.MeshView{Machines: []*controlv1.MeshMachine{{MachineId: id, Address: address, PublicKey: pin.Public, Policies: [][]byte{wire}}}},
 		}
 	}
 	src := makeSide("workstation", "alice", "10.77.5.1", []docs.Grant{})
@@ -86,7 +85,7 @@ func TestMeshCrossOwnerController(t *testing.T) {
 	dst := makeSide("server", "bob", "10.77.5.2", []docs.Grant{grant})
 	link := func(side, remote endpoint, dial bool) {
 		side.dir.card, side.dir.pin, side.dir.root = remote.card, remote.pin, remote.root
-		side.view.Neighbors = []*controlv1.MeshNeighbor{{GrantId: grant.ID, Dial: dial, PublicKey: remote.pin.Public, RootKeyId: remote.root}}
+		side.view.Neighbors = []*controlv1.MeshNeighbor{{Address: remote.view.Machines[0].Address, GrantId: grant.ID, Dial: dial, PublicKey: remote.pin.Public, RootKeyId: remote.root}}
 	}
 	link(src, dst, true)
 	link(dst, src, false)
@@ -181,6 +180,39 @@ func TestMeshCrossOwnerController(t *testing.T) {
 	}
 	if _, _, _, err := dst.c.dialTarget("tcp", "workstation:8080"); err == nil {
 		t.Fatal("one-way authorization permitted a reverse dial")
+	}
+	// The server moves the destination. Nobody signs again: until the
+	// destination vouches for the new address itself, it must not connect.
+	const moved = "10.77.201.9"
+	src.view.Neighbors[0].Address = moved
+	apply(src, src.view, true)
+	for left.connected(right.local) && ctx.Err() == nil {
+		time.Sleep(time.Millisecond)
+	}
+	select {
+	case err := <-out.completed:
+		if err == nil {
+			t.Fatal("accepted an address the machine had not signed")
+		}
+	case <-ctx.Done():
+		t.Fatal("the old address stayed connected")
+	}
+	if origin.lookupDNS("server").IsValid() {
+		t.Fatal("resolved an address the machine had not signed")
+	}
+	dst.view.Machines[0].Address = moved
+	right = apply(dst, dst.view, true)
+	if right.local.String() != moved {
+		t.Fatalf("machine kept its old address %s", right.local)
+	}
+	for !left.connected(right.local) || !right.connected(left.local) {
+		if ctx.Err() != nil {
+			t.Fatal("a moved machine did not reconnect")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if origin.lookupDNS("server") != right.local {
+		t.Fatal("the name does not follow the new address")
 	}
 	start := time.Now()
 	dst.dir.revoked.Store(true)

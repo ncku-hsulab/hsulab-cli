@@ -4,7 +4,6 @@ package policystore
 
 import (
 	"crypto/ed25519"
-	"net/netip"
 	"slices"
 	"testing"
 	"time"
@@ -61,7 +60,7 @@ func TestMeshNeighbor(t *testing.T) {
 	attestation := directory.MeshSignerProof{KID: portal.pin.ID, Body: string(body), Signature: policy.EncodeBase64URL(ed25519.Sign(portal.priv, body))}
 	doc := docs.Policy{
 		Type: docs.PolicyType, Machine: g2ID, Version: 1, Salt: policy.EncodeBase64URL(make([]byte, 32)), Grants: []docs.Grant{},
-		Enrollment: &docs.Enrollment{Owner: owner.userID, Name: "desktop", Address: netip.MustParseAddr("10.77.1.20"), Kind: "PERSONAL", KeyID: machine.pin.ID},
+		Enrollment: &docs.Enrollment{Owner: owner.userID, Name: "desktop", Kind: "PERSONAL", KeyID: machine.pin.ID},
 	}
 	commitment, err := docs.CommitmentFor(doc)
 	if err != nil {

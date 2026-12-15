@@ -3,7 +3,6 @@
 package policystore
 
 import (
-	"net/netip"
 	"slices"
 	"testing"
 
@@ -21,7 +20,7 @@ func TestMeshLoginKeys(t *testing.T) {
 	peer := newSigner(t)
 	g := baseDoc(owner, 1, "", f.now)
 	g.MachineID, g.MachineKeyID, g.NoiseKeyID = g2ID, peer.pin.ID, policy.KeyIDFor(f.noise)
-	entry := &controlv1.MeshMachine{MachineId: g2ID, PublicKey: peer.pub, GenesisPolicy: owner.approvalWith(t, g, peer.pub, f.noise)}
+	entry := &controlv1.MeshMachine{MachineId: g2ID, Address: "10.77.1.16", PublicKey: peer.pub, GenesisPolicy: owner.approvalWith(t, g, peer.pub, f.noise)}
 	encode := func(doc any, proof []policy.Envelope, who signer) []byte {
 		t.Helper()
 		raw, err := jcs.Marshal(doc)
@@ -52,7 +51,7 @@ func TestMeshLoginKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	links := append(slices.Clone(f.proof), link)
-	d := docs.Policy{Type: docs.PolicyType, Version: 1, Machine: g2ID, Grants: []docs.Grant{}, Enrollment: &docs.Enrollment{KeyID: peer.pin.ID, Kind: "PERSONAL", Owner: owner.userID, Name: "laptop", Address: netip.MustParseAddr("10.77.1.16")}}
+	d := docs.Policy{Type: docs.PolicyType, Version: 1, Machine: g2ID, Grants: []docs.Grant{}, Enrollment: &docs.Enrollment{KeyID: peer.pin.ID, Kind: "PERSONAL", Owner: owner.userID, Name: "laptop"}}
 	entry.Policies = [][]byte{encode(d, links, owner)}
 	get := func() []string { return f.st.MeshLoginKeys(entry, owner.userID, owner.pin.ID) }
 	if got := get(); !slices.Equal(got, []string{owner.pin.ID, device}) {

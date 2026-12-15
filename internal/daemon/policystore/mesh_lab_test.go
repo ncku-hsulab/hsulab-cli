@@ -4,7 +4,6 @@ package policystore
 
 import (
 	"crypto/ed25519"
-	"net/netip"
 	"path/filepath"
 	"testing"
 	"time"
@@ -58,11 +57,11 @@ func TestMeshLabHistory(t *testing.T) {
 	cache.SetMeshSignerTrust(&keys, nil)
 	s.SetDirectory(cache)
 	s.state.RevokedKeys = map[string]policy.RevokedKey{enroller.pin.ID: {}, old.pin.ID: {}}
-	m := &controlv1.MeshMachine{MachineId: machineID, GenesisPolicy: genesis, PublicKey: make([]byte, 32)}
+	m := &controlv1.MeshMachine{MachineId: machineID, Address: "10.77.1.4", GenesisPolicy: genesis, PublicKey: make([]byte, 32)}
 	view := &controlv1.MeshView{Machines: []*controlv1.MeshMachine{m}}
 	p := docs.Policy{
 		Type: docs.PolicyType, Machine: machineID, Grants: []docs.Grant{}, Salt: policy.EncodeBase64URL(make([]byte, 32)),
-		Enrollment: &docs.Enrollment{Owner: g.OwnerUserID, Kind: g.Kind, Name: "gpu", KeyID: machineKeyID, Address: netip.MustParseAddr("10.77.1.4")},
+		Enrollment: &docs.Enrollment{Owner: g.OwnerUserID, Kind: g.Kind, Name: "gpu", KeyID: machineKeyID},
 	}
 	for _, admin := range []signer{old, active} {
 		p.Version++
@@ -131,7 +130,7 @@ func TestMeshLabNeighbor(t *testing.T) {
 	s.SetDirectory(cache)
 	p := docs.Policy{
 		Type: docs.PolicyType, Machine: g2ID, Version: 1, Grants: []docs.Grant{}, Salt: policy.EncodeBase64URL(make([]byte, 32)),
-		Enrollment: &docs.Enrollment{Owner: registrar.userID, Kind: KindLabMachine, Name: "gpu", KeyID: machine.pin.ID, Address: netip.MustParseAddr("10.77.1.4")},
+		Enrollment: &docs.Enrollment{Owner: registrar.userID, Kind: KindLabMachine, Name: "gpu", KeyID: machine.pin.ID},
 	}
 	commitment, err := docs.CommitmentFor(p)
 	if err != nil {

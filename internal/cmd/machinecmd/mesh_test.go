@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"net/netip"
 	"reflect"
 	"strings"
 	"testing"
@@ -31,7 +30,7 @@ func meshReviewFixture() (*connectapi.MachineDetail, docs.Policy) {
 	now := time.Unix(1800000000, 0)
 	doc := docs.Policy{
 		Type: docs.PolicyType, Machine: id.String(), Version: 1,
-		Enrollment: &docs.Enrollment{KeyID: key, Kind: string(m.Kind), Owner: owner.String(), Name: m.Name, Address: netip.MustParseAddr("10.77.1.1")},
+		Enrollment: &docs.Enrollment{KeyID: key, Kind: string(m.Kind), Owner: owner.String(), Name: m.Name},
 		Grants: []docs.Grant{
 			docs.DefaultGrant("mine", docs.Grantee{Type: "owner-machines"}, docs.Ports{}, now),
 			docs.DefaultGrant("status-id", docs.Grantee{Type: "role", ID: "readers"}, docs.Ports{Ranges: []docs.Range{}}, now),
@@ -73,7 +72,7 @@ func TestMeshReview(t *testing.T) {
 	if out.Len() != 0 {
 		t.Fatal("confirmation leaked into structured output")
 	}
-	for _, text := range []string{m.Name, key, owner.String(), id.String(), "10.77.1.1", meshMsg.T("owner-machines"), meshMsg.T("all"), "status-id", "readers", meshMsg.T("status"), "alice", "TCP 22", "UDP 8090-8100", "alice-local", "test-root", "laptop-key", meshMsg.T("idle", 30)} {
+	for _, text := range []string{m.Name, key, owner.String(), id.String(), meshMsg.T("owner-machines"), meshMsg.T("all"), "status-id", "readers", meshMsg.T("status"), "alice", "TCP 22", "UDP 8090-8100", "alice-local", "test-root", "laptop-key", meshMsg.T("idle", 30)} {
 		if !strings.Contains(review.String(), text) {
 			t.Errorf("review omitted %q", text)
 		}
