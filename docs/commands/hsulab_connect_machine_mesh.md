@@ -19,6 +19,9 @@ hsulab connect machine mesh <machine> [flags]
       --no-owner-access[=true|false]    Remove grants for the owner's other machines from the proposed policy
       --owner-ssh-account stringArray   Replace SSH logins for your other personal machines (repeat or comma-separate)
       --remove-group stringArray        Remove all grants for this group UUID from this machine
+      --remove-role string              Remove all grants for this role from this machine
+      --role string                     Let everyone with this Portal role connect, by role name or UUID (for example Member). Needs --role-port.
+      --role-port stringArray           Replace the role's ports. Repeat TCP:445 or UDP:8000-8010, or use all for all TCP/UDP ports and ping. SSH logins stay separate.
       --sign[=true|false]               Review, confirm and sign this version
       --terminal-account stringArray    Replace web terminal logins. Repeat for each SSH account already authorized on the machine. Connect verifies access on submission.
 ```

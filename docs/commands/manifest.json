@@ -1643,6 +1643,21 @@
           "default": "[]"
         },
         {
+          "name": "remove-role",
+          "usage": "Remove all grants for this role from this machine",
+          "default": ""
+        },
+        {
+          "name": "role",
+          "usage": "Let everyone with this Portal role connect, by role name or UUID (for example Member). Needs --role-port.",
+          "default": ""
+        },
+        {
+          "name": "role-port",
+          "usage": "Replace the role's ports. Repeat TCP:445 or UDP:8000-8010, or use all for all TCP/UDP ports and ping. SSH logins stay separate.",
+          "default": "[]"
+        },
+        {
           "name": "sign",
           "usage": "Review, confirm and sign this version",
           "default": "false"

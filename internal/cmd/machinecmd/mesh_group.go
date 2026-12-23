@@ -24,8 +24,8 @@ var groupMsg = i18n.Register("machinecmd.mesh.group", i18n.Catalog{
 	"remove":    {En: "Remove all grants for this group UUID from this machine", Zh: "依群組 UUID 移除這台機器給該群組的所有授權"},
 	"uuid":      {En: "Specify one group UUID with --group or --remove-group.", Zh: "請用 --group 或 --remove-group 指定一個群組 UUID。"},
 	"invalid":   {En: "Use --group-port TCP:8080 or UDP:8000-8010 with ports 1–65535. Use all alone.", Zh: "請用 --group-port TCP:8080 或 UDP:8000-8010，連接埠限 1–65535。all 必須單獨使用。"},
-	"missing":   {En: "This machine has no grants for that group.", Zh: "這台機器尚未授權給該群組。"},
-	"ambiguous": {En: "This group has multiple grants. Review them separately before making changes.", Zh: "該群組有多筆授權，請先逐筆檢視。"},
+	"missing":   {En: "This machine has no grant for that group or role.", Zh: "這台機器尚未授權給該對象。"},
+	"ambiguous": {En: "This group or role has multiple grants. Review them separately before making changes.", Zh: "該對象有多筆授權，請先逐筆檢視。"},
 	"expired":   {En: "This grant has expired. Remove it before granting access again.", Zh: "這筆授權已到期，請先移除再重新授權。"},
 	"ssh":       {En: "This grant has SSH accounts. Keep TCP 22 or remove the grant before changing access.", Zh: "這筆授權已有 SSH 帳號，請保留 TCP 22 或先移除授權。"},
 })
@@ -42,15 +42,17 @@ func (f *meshGroupFlags) register(cmd *cobra.Command) {
 	cmd.MarkFlagsMutuallyExclusive("group", "remove-group")
 }
 
-type meshGroupEdit struct {
+// meshGrantEdit changes the ports of the one grant for a group or a role.
+type meshGrantEdit struct {
+	kind         string
 	id           string
 	remove       bool
 	defaultPorts bool
 	ports        docs.Ports
 }
 
-func (f meshGroupFlags) parse() (meshGroupEdit, error) {
-	var edit meshGroupEdit
+func (f meshGroupFlags) parse() (meshGrantEdit, error) {
+	edit := meshGrantEdit{kind: "group"}
 	if len(f.group)+len(f.remove)+len(f.ports) == 0 {
 		return edit, nil
 	}
@@ -109,11 +111,11 @@ func groupPorts(values []string) (docs.Ports, error) {
 
 // An edit changes ports only. Keeping the ID and activation time preserves
 // the target's idle clock. Only an explicit removal retires an existing ID.
-func (e meshGroupEdit) apply(doc *docs.Policy, now time.Time) error {
+func (e meshGrantEdit) apply(doc *docs.Policy, now time.Time) error {
 	if e.id == "" {
 		return nil
 	}
-	matches := func(g docs.Grant) bool { return g.Grantee.Type == "group" && g.Grantee.ID == e.id }
+	matches := func(g docs.Grant) bool { return g.Grantee.Type == e.kind && g.Grantee.ID == e.id }
 	i := slices.IndexFunc(doc.Grants, matches)
 	if e.remove {
 		if i < 0 {
@@ -126,7 +128,7 @@ func (e meshGroupEdit) apply(doc *docs.Policy, now time.Time) error {
 		if e.defaultPorts {
 			e.ports = docs.Ports{All: true}
 		}
-		doc.Grants = append(doc.Grants, docs.DefaultGrant(uuid.NewString(), docs.Grantee{Type: "group", ID: e.id}, e.ports, now))
+		doc.Grants = append(doc.Grants, docs.DefaultGrant(uuid.NewString(), docs.Grantee{Type: e.kind, ID: e.id}, e.ports, now))
 		return nil
 	}
 	if slices.ContainsFunc(doc.Grants[i+1:], matches) {
