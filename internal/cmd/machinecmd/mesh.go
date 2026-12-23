@@ -86,15 +86,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err != nil {
 				return err
 			}
-			format := connectapi.Mesh
-			resp, err := api.GetMachinePolicyDraftWithResponse(ctx, id, &connectapi.GetMachinePolicyDraftParams{Format: &format})
-			if err != nil {
-				return err
-			}
-			if resp.JSON200 == nil {
-				return apiError(resp.StatusCode(), resp.Body)
-			}
-			doc, err := meshDraft(id, m, resp.JSON200, optOut)
+			doc, _, err := readMeshDraft(ctx, api, m, optOut)
 			if err != nil {
 				return err
 			}
@@ -119,7 +111,18 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err := confirmMesh(ctx, f, doc, m); err != nil {
 				return err
 			}
-			return submitMesh(ctx, f, api, p, id, doc)
+			if err := ensureSigner(ctx, f); err != nil {
+				return err
+			}
+			key, err := enrollmentKey(f)
+			if err != nil {
+				return err
+			}
+			head, err := uploadMesh(ctx, api, key, id, doc)
+			if err != nil {
+				return err
+			}
+			return p.Print(head, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
 		},
 	}
 	cmd.Flags().BoolVar(&sign, "sign", false, meshMsg.T("sign"))
@@ -165,6 +168,22 @@ func editOwnerSSH(doc *docs.Policy, accounts []string, clearSSH bool) error {
 	}
 	owner.SSHAccounts = next
 	return nil
+}
+
+// readMeshDraft reads the machine's next Mesh policy. review is true when signing it grants more than the
+// caller's own edit: the machine has no Mesh policy yet, or the signed one names an outdated identity and
+// counts for nothing until it is signed again.
+func readMeshDraft(ctx context.Context, api *connectapi.ClientWithResponses, m *connectapi.MachineDetail, optOut bool) (doc docs.Policy, review bool, err error) {
+	format := connectapi.Mesh
+	resp, err := api.GetMachinePolicyDraftWithResponse(ctx, m.Id, &connectapi.GetMachinePolicyDraftParams{Format: &format})
+	if err != nil {
+		return docs.Policy{}, false, err
+	}
+	if resp.JSON200 == nil {
+		return docs.Policy{}, false, apiError(resp.StatusCode(), resp.Body)
+	}
+	doc, err = meshDraft(m.Id, m, resp.JSON200, optOut)
+	return doc, doc.Version == 1 || resp.JSON200.EnrollmentChanged != nil && *resp.JSON200.EnrollmentChanged, err
 }
 
 // Reject hidden fields, coercions and inconsistent identities before showing a draft.
@@ -299,47 +318,41 @@ func signMeshDraft(key *deviceKey, doc docs.Policy) (policy.Envelope, error) {
 	return env, nil
 }
 
-func submitMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, p *output.Printer, id connectapi.Id, doc docs.Policy) error {
-	if err := ensureSigner(ctx, f); err != nil {
-		return err
-	}
-	key, err := enrollmentKey(f)
-	if err != nil {
-		return err
-	}
+// uploadMesh signs doc and makes it the machine's Mesh policy. It never retries: a successor may include
+// changes that were never reviewed.
+func uploadMesh(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey, id connectapi.Id, doc docs.Policy) (*connectapi.PolicyHead, error) {
 	_, chains, err := chainProof(ctx, api)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	env, err := signMeshDraft(key, doc)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	env.Chains = chains
 	raw, err := env.Canonical()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	// No automatic retry. A successor may include changes that were never reviewed.
 	resp, err := api.UploadMachinePolicyWithBodyWithResponse(ctx, id, "application/json", bytes.NewReader(raw))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode() == http.StatusConflict {
 		e := clierr.AsError(apiError(resp.StatusCode(), resp.Body))
 		e.Hint = meshMsg.T("again")
-		return e
+		return nil, e
 	}
 	if resp.JSON201 == nil {
-		return explainSignRefused(apiError(resp.StatusCode(), resp.Body))
+		return nil, explainSignRefused(apiError(resp.StatusCode(), resp.Body))
 	}
 	head := resp.JSON201
 	payload, err := policy.DecodeBase64URL(env.Payload)
 	if err != nil || head.MachineId != id || head.Version < 1 || uint64(head.Version) != doc.Version || head.HeadHash != policy.HashBase64URL(payload) {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "mesh_head_mismatch", Message: meshMsg.T("unexpected")}
+		return nil, &clierr.Error{Exit: clierr.ExitError, Code: "mesh_head_mismatch", Message: meshMsg.T("unexpected")}
 	}
-	return p.Print(resp.JSON201, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
+	return head, nil
 }

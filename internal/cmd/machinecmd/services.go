@@ -36,7 +36,8 @@ func newServiceCmd(f *cmdutil.Factory) *cobra.Command {
 		Short:   "List and change the services a machine publishes",
 		Long: `A service is a port on the machine that HsuLab Connect may reach: people you grant access
 mount it, and with --public-route an app route (hsulab service, hsulab app create --via connect)
-may send public web traffic to it.
+may send public web traffic to it once the gateway may reach the port
+(hsulab connect machine mesh <machine> --add-gateway-port <port> --sign; hsulab service does both).
 
 Each change signs the machine's next policy version with this computer's device key, like the
 dashboard does. It works on the machine itself and on any other computer you authorized; the
@@ -488,51 +489,100 @@ type PublicService struct {
 	Created bool `json:"created"`
 	// Opened is true when an existing service had publicRoute turned on for this exposure.
 	Opened bool `json:"opened"`
+	// GatewayAdded is true when this exposure added the port to the machine's Mesh policy.
+	GatewayAdded bool `json:"gatewayAdded"`
+}
+
+// signerKey returns this computer's device key when a document is about to be signed.
+type signerKey func(context.Context) (*deviceKey, error)
+
+// publicHTTP reports whether the gateway may serve s now: an HTTP service open to public routes, with no
+// pending reduction that closes it. The gateway serves no other protocol.
+func publicHTTP(m *connectapi.MachineDetail, s connectapi.ServiceView) bool {
+	if !s.PublicRoute || s.Protocol != connectapi.ServiceViewProtocolHTTP {
+		return false
+	}
+	return m.Reductions == nil || !slices.ContainsFunc(*m.Reductions, func(r connectapi.Reduction) bool {
+		return r.Target == s.Name && (r.Kind == connectapi.ReductionKindRemoveService || r.Kind == connectapi.ReductionKindUnpublishRoute)
+	})
 }
 
 // ExposePrefix starts the names of services that hsulab service adds; such a service is removed again
 // when no route uses it any more.
 const ExposePrefix = "expose-"
 
-// PublishService makes port on machineID reachable by a public app route: it reuses a service on that
-// port (turning publicRoute on when needed) or adds one named expose-<port>, and signs the change with
-// this computer's device key. Nothing is signed when the service is already public.
+// PublishService makes port on machineID reachable by a public app route. Two signed documents must allow
+// it: the machine policy (a public HTTP service on the port, reused or added as expose-<port>) and the Mesh
+// policy (the gateway may reach the port). It signs with this computer's device key only what is missing,
+// and takes the service back when the Mesh policy cannot be signed.
 func PublishService(ctx context.Context, f *cmdutil.Factory, machineID string, port int) (PublicService, error) {
-	name := fmt.Sprintf("%s%d", ExposePrefix, port)
-	out := PublicService{MachineID: machineID, Port: port}
 	api, err := newConnect(f)
 	if err != nil {
-		return out, err
+		return PublicService{}, err
 	}
 	id, err := parseID(machineID)
 	if err != nil {
-		return out, err
+		return PublicService{}, err
 	}
+	return publishService(ctx, f, api, func(ctx context.Context) (*deviceKey, error) {
+		if err := ensureSigner(ctx, f); err != nil {
+			return nil, err
+		}
+		return enrollmentKey(f)
+	}, id, port)
+}
+
+func publishService(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, signer signerKey, id connectapi.Id, port int) (PublicService, error) {
+	out := PublicService{MachineID: id.String(), Port: port}
 	m, err := getMachine(ctx, api, id)
 	if err != nil {
 		return out, err
 	}
 	out.MachineName = m.Name
-	for _, s := range m.Services {
-		if s.Port == port && s.Protocol != connectapi.ServiceViewProtocolUDP && s.PublicRoute {
-			out.Service, out.Created = s.Name, strings.HasPrefix(s.Name, ExposePrefix)
-			return out, nil
-		}
-	}
-	if err := ensureSigner(ctx, f); err != nil {
-		return out, err
-	}
-	key, err := enrollmentKey(f)
+	// Connect accepts the gateway port only once the service is public, but whether the person can and
+	// wants to sign it is settled before anything changes.
+	allowGateway, err := planGateway(ctx, f, api, signer, m, port)
 	if err != nil {
 		return out, err
 	}
-	out.Version, _, err = editServices(ctx, api, key, id, func(services []policy.Service) ([]policy.Service, error) {
-		out.Service, out.Created, out.Opened = "", false, false
+	i := slices.IndexFunc(m.Services, func(s connectapi.ServiceView) bool { return s.Port == port && publicHTTP(m, s) })
+	if i >= 0 {
+		out.Service, out.Created = m.Services[i].Name, strings.HasPrefix(m.Services[i].Name, ExposePrefix)
+	} else if err := publishPort(ctx, api, signer, id, &out); err != nil {
+		return out, err
+	}
+	if allowGateway == nil {
+		return out, nil
+	}
+	if err := allowGateway(ctx); err != nil {
+		if out.Version > 0 {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			defer cancel()
+			if undo := out.unpublish(cleanup, f, api, signer, id, ""); undo != nil {
+				cmdutil.Status(f.IOStreams, "%s", msg.T("publish_undo_failed", out.Service, m.Name, clierr.AsError(undo).Error()))
+			}
+		}
+		return out, err
+	}
+	out.GatewayAdded = true
+	cmdutil.Status(f.IOStreams, "%s", msg.T("gateway_allowed", port, m.Name))
+	return out, nil
+}
+
+// publishPort signs a public HTTP service on p.Port into the machine policy and records in p what changed.
+func publishPort(ctx context.Context, api *connectapi.ClientWithResponses, signer signerKey, id connectapi.Id, p *PublicService) error {
+	key, err := signer(ctx)
+	if err != nil {
+		return err
+	}
+	name := fmt.Sprintf("%s%d", ExposePrefix, p.Port)
+	p.Version, _, err = editServices(ctx, api, key, id, func(services []policy.Service) ([]policy.Service, error) {
+		p.Service, p.Created, p.Opened = "", false, false
 		for i, s := range services {
-			if s.Port == port && s.Protocol != "UDP" {
-				out.Service = s.Name
-				out.Created = strings.HasPrefix(s.Name, ExposePrefix)
-				out.Opened = !s.PublicRoute
+			if s.Port == p.Port && s.Protocol == "HTTP" {
+				p.Service = s.Name
+				p.Created = strings.HasPrefix(s.Name, ExposePrefix)
+				p.Opened = !s.PublicRoute
 				services[i].PublicRoute = true
 				return services, nil
 			}
@@ -540,17 +590,17 @@ func PublishService(ctx context.Context, f *cmdutil.Factory, machineID string, p
 		if slices.ContainsFunc(services, func(s policy.Service) bool { return s.Name == name }) {
 			return nil, &clierr.Error{Exit: clierr.ExitConflict, Code: "service_exists", Message: msg.T("service_exists", name), Hint: msg.T("hint_service_exists", name)}
 		}
-		out.Service, out.Created = name, true
-		return append(services, policy.Service{Name: name, Protocol: "HTTP", Port: port, PublicRoute: true}), nil
+		p.Service, p.Created = name, true
+		return append(services, policy.Service{Name: name, Protocol: "HTTP", Port: p.Port, PublicRoute: true}), nil
 	})
-	return out, err
+	return err
 }
 
-// Unpublish undoes PublishService once the exposure's route is gone: it removes a service expose added,
-// or turns publicRoute back off on one it opened. It leaves the service alone while a route other than
-// ownHost still uses it, and when it was already public before.
+// Unpublish undoes PublishService once the exposure's route is gone: it withdraws the gateway port, then
+// removes a service expose added or turns publicRoute back off on one it opened. It changes nothing while a
+// route other than ownHost still uses the service, and leaves a service that was already public before.
 func (p PublicService) Unpublish(ctx context.Context, f *cmdutil.Factory, ownHost string) error {
-	if !p.Created && !p.Opened {
+	if !p.Created && !p.Opened && !p.GatewayAdded {
 		return nil
 	}
 	api, err := newConnect(f)
@@ -561,6 +611,10 @@ func (p PublicService) Unpublish(ctx context.Context, f *cmdutil.Factory, ownHos
 	if err != nil {
 		return err
 	}
+	return p.unpublish(ctx, f, api, func(context.Context) (*deviceKey, error) { return enrollmentKey(f) }, id, ownHost)
+}
+
+func (p PublicService) unpublish(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, signer signerKey, id connectapi.Id, ownHost string) error {
 	m, err := getMachine(ctx, api, id)
 	if err != nil {
 		return err
@@ -570,7 +624,16 @@ func (p PublicService) Unpublish(ctx context.Context, f *cmdutil.Factory, ownHos
 	if len(others) > 0 {
 		return nil
 	}
-	key, err := enrollmentKey(f)
+	// The service is still closed when this fails: without a public service the port grants nothing.
+	if removed, err := withdrawGateway(ctx, api, signer, m, p.Service, p.Port); err != nil {
+		cmdutil.Status(f.IOStreams, "%s", msg.T("gateway_withdraw_failed", p.Port, m.Name, clierr.AsError(err).Error()))
+	} else if removed {
+		cmdutil.Status(f.IOStreams, "%s", msg.T("gateway_withdrawn", p.Port, m.Name))
+	}
+	if !p.Created && !p.Opened {
+		return nil
+	}
+	key, err := signer(ctx)
 	if err != nil {
 		return err
 	}
