@@ -95,7 +95,7 @@ var errMeshReview = errors.New("the Mesh policy needs a review")
 
 func reviewNeeded(m *connectapi.MachineDetail) error {
 	return &clierr.Error{
-		Exit: clierr.ExitInvalid, Code: "mesh_review_required", Err: errMeshReview,
+		Exit: clierr.ExitInvalid, Code: "mesh_signature_required", Err: errMeshReview,
 		Message: gatewayMsg.T("unattended", m.Name), Hint: gatewayMsg.T("review_hint", m.Name),
 	}
 }

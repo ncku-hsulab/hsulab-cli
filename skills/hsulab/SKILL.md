@@ -292,7 +292,7 @@ directly. Use `--via direct` to force the old path; `--via connect` fails with `
 on a computer that is not an enrolled machine. `--yes` is accepted and does nothing. `service` asks in one
 case: the machine has no Connect 2 permissions in force, and signing them allows more than this port. It
 then shows all of them for a person to confirm. Without a terminal it changes nothing and fails with
-`mesh_review_required` (exit 6): have the person run `hsulab connect machine mesh <machine> --sign`, then
+`mesh_signature_required` (exit 6): have the person run `hsulab connect machine mesh <machine> --sign`, then
 retry. `not_a_signer` (exit 4) means only the named owner or a lab administrator can allow it.
 
 Direct: `service` first checks that this machine has an address in an approved network, whether the port

@@ -325,7 +325,7 @@ func TestMeshGatewayFirstPolicyIsReviewed(t *testing.T) {
 				}
 			}
 			_, err := g.publish(8888)
-			if e := clierr.AsError(err); e.Code != "mesh_review_required" || !strings.Contains(e.Hint, "hsulab connect machine mesh gpu1 --sign") {
+			if e := clierr.AsError(err); e.Code != "mesh_signature_required" || !strings.Contains(e.Hint, "hsulab connect machine mesh gpu1 --sign") {
 				t.Fatalf("unattended: %v", err)
 			}
 			unchanged()
@@ -362,6 +362,24 @@ func TestMeshGatewayFailureTakesServiceBack(t *testing.T) {
 	}
 	if len(g.services()) != 0 {
 		t.Fatalf("services left: %+v", g.services())
+	}
+}
+
+// A route already waiting on a closed service must not keep it open after a failed publish.
+func TestMeshGatewayFailureClosesReopenedService(t *testing.T) {
+	for _, name := range []string{"web", "expose-8000"} {
+		g := newGatewayRun(t, web(name, 8000, false))
+		g.joined()
+		if err := json.Unmarshal([]byte(`[{"name":"`+name+`","routes":[{"host":"waiting.example"}]}]`), &g.machine.Services); err != nil {
+			t.Fatal(err)
+		}
+		g.uploadCode = "mesh_policy_invalid"
+		if _, err := g.publish(8000); clierr.AsError(err).Code != "mesh_policy_invalid" {
+			t.Fatal(err)
+		}
+		if s := g.services(); len(s) != 1 || s[0].Name != name || s[0].PublicRoute {
+			t.Fatalf("%s: services %+v", name, s)
+		}
 	}
 }
 

@@ -558,7 +558,7 @@ func publishService(ctx context.Context, f *cmdutil.Factory, api *connectapi.Cli
 		if out.Version > 0 {
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 			defer cancel()
-			if undo := out.unpublish(cleanup, f, api, signer, id, ""); undo != nil {
+			if undo := out.undo(cleanup, f, api, signer, m); undo != nil {
 				cmdutil.Status(f.IOStreams, "%s", msg.T("publish_undo_failed", out.Service, m.Name, clierr.AsError(undo).Error()))
 			}
 		}
@@ -624,15 +624,32 @@ func (p PublicService) unpublish(ctx context.Context, f *cmdutil.Factory, api *c
 	if len(others) > 0 {
 		return nil
 	}
-	// The service is still closed when this fails: without a public service the port grants nothing.
+	p.withdrawGateway(ctx, f, api, signer, m)
+	if !p.Created && !p.Opened {
+		return nil
+	}
+	return p.closeService(ctx, api, signer, id, p.Created)
+}
+
+// undo puts the service back as it was before a publish that failed halfway. Unlike unpublish it does not
+// spare the service for other routes: they were not served before either.
+func (p PublicService) undo(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, signer signerKey, m *connectapi.MachineDetail) error {
+	p.withdrawGateway(ctx, f, api, signer, m) // the upload may have landed although its answer was lost
+	return p.closeService(ctx, api, signer, m.Id, !p.Opened)
+}
+
+// withdrawGateway takes the gateway port back and says so. A failure is only reported, so the service is
+// still closed: without a public service the port grants nothing.
+func (p PublicService) withdrawGateway(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, signer signerKey, m *connectapi.MachineDetail) {
 	if removed, err := withdrawGateway(ctx, api, signer, m, p.Service, p.Port); err != nil {
 		cmdutil.Status(f.IOStreams, "%s", msg.T("gateway_withdraw_failed", p.Port, m.Name, clierr.AsError(err).Error()))
 	} else if removed {
 		cmdutil.Status(f.IOStreams, "%s", msg.T("gateway_withdrawn", p.Port, m.Name))
 	}
-	if !p.Created && !p.Opened {
-		return nil
-	}
+}
+
+// closeService signs the service out of the machine policy, or only turns its publicRoute off.
+func (p PublicService) closeService(ctx context.Context, api *connectapi.ClientWithResponses, signer signerKey, id connectapi.Id, remove bool) error {
 	key, err := signer(ctx)
 	if err != nil {
 		return err
@@ -642,7 +659,7 @@ func (p PublicService) unpublish(ctx context.Context, f *cmdutil.Factory, api *c
 		switch {
 		case i < 0:
 			return nil, errNothingToUndo
-		case p.Created:
+		case remove:
 			return slices.Delete(services, i, i+1), nil
 		default:
 			services[i].PublicRoute = false
