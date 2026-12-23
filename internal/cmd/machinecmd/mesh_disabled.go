@@ -21,3 +21,7 @@ func planGateway(context.Context, *cmdutil.Factory, *connectapi.ClientWithRespon
 func withdrawGateway(context.Context, *connectapi.ClientWithResponses, signerKey, *connectapi.MachineDetail, string, int) (bool, error) {
 	return false, nil
 }
+
+func joinMesh(context.Context, *cmdutil.Factory, *connectapi.ClientWithResponses, string) (bool, error) {
+	return false, nil
+}

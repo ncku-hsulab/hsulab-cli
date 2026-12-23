@@ -65,11 +65,16 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	var sign, optOut, clearSSH bool
 	var accounts []string
 	var group meshGroupFlags
+	var role meshRoleFlags
 	var ingress meshIngressFlags
 	cmd := &cobra.Command{
 		Use: "mesh <machine>", Short: meshMsg.T("review"), Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			edit, err := group.parse()
+			if err != nil {
+				return err
+			}
+			roleEdit, err := role.parse()
 			if err != nil {
 				return err
 			}
@@ -79,6 +84,10 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 				return err
 			}
 			id, err := resolveMachine(ctx, api, args[0])
+			if err != nil {
+				return err
+			}
+			named, err := resolveRole(ctx, api, &roleEdit)
 			if err != nil {
 				return err
 			}
@@ -98,6 +107,9 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err := edit.apply(&doc, time.Now()); err != nil {
 				return err
 			}
+			if err := roleEdit.apply(&doc, time.Now()); err != nil {
+				return err
+			}
 			if err := ingress.apply(&doc, m, time.Now()); err != nil {
 				return err
 			}
@@ -106,19 +118,12 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 				return err
 			}
 			if !sign {
-				return printMeshDraft(p, doc, m)
+				return printMeshDraft(p, doc, m, named)
 			}
-			if err := confirmMesh(ctx, f, doc, m); err != nil {
+			if err := confirmMesh(ctx, f, doc, m, named); err != nil {
 				return err
 			}
-			if err := ensureSigner(ctx, f); err != nil {
-				return err
-			}
-			key, err := enrollmentKey(f)
-			if err != nil {
-				return err
-			}
-			head, err := uploadMesh(ctx, api, key, id, doc)
+			head, err := signMesh(ctx, f, api, id, doc)
 			if err != nil {
 				return err
 			}
@@ -131,6 +136,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	cmd.Flags().BoolVar(&clearSSH, "clear-owner-ssh", false, meshMsg.T("clear"))
 	cmd.MarkFlagsMutuallyExclusive("no-owner-access", "owner-ssh-account", "clear-owner-ssh")
 	group.register(cmd)
+	role.register(cmd)
 	ingress.register(cmd)
 	parent.AddCommand(cmd)
 }
@@ -232,7 +238,7 @@ func meshAccess(g docs.Grant) string {
 	return strings.Join(ports, ", ")
 }
 
-func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDetail) error {
+func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
 	return p.Print(doc, func(t *output.Table) {
 		b := doc.Enrollment
 		// Use existing, matching directory labels for readability. The ID
@@ -240,6 +246,9 @@ func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDet
 		names := map[string]string{}
 		for _, grant := range m.Grants {
 			names[string(grant.Grantee.Type)+"/"+grant.Grantee.Id.String()] = deref(grant.GranteeName)
+		}
+		for _, role := range roles {
+			names["role/"+role.ID] = role.Name
 		}
 		t.Field(msg.T("label_name"), b.Name+" ("+b.Kind+") · "+doc.Machine)
 		t.Field(meshMsg.T("owner"), b.Owner)
@@ -278,7 +287,7 @@ func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDet
 	})
 }
 
-func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *connectapi.MachineDetail) error {
+func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
 	if !f.IOStreams.CanPrompt() {
 		return clierr.UsageError("%s", meshMsg.T("terminal"))
 	}
@@ -288,7 +297,7 @@ func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *co
 	if err != nil {
 		return err
 	}
-	if err := printMeshDraft(review, doc, m); err != nil {
+	if err := printMeshDraft(review, doc, m, roles...); err != nil {
 		return err
 	}
 	return cmdutil.ConfirmCtx(ctx, f.IOStreams, false, meshMsg.T("confirm"))
@@ -316,6 +325,37 @@ func signMeshDraft(key *deviceKey, doc docs.Policy) (policy.Envelope, error) {
 	}
 	env.Payload = policy.EncodeBase64URL(raw)
 	return env, nil
+}
+
+// joinMesh gives a machine that was just added its Mesh address, in the same step the person started. It signs only
+// the defaults of adding a machine; a draft with anything more is left for `machine mesh --sign`.
+func joinMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, machine string) (bool, error) {
+	id, err := parseID(machine)
+	if err != nil {
+		return false, err
+	}
+	m, err := getMachine(ctx, api, id)
+	if err != nil {
+		return false, err
+	}
+	doc, _, err := readMeshDraft(ctx, api, m, false)
+	if err != nil || !joinsWithDefaults(doc) {
+		return false, err
+	}
+	_, err = signMesh(ctx, f, api, id, doc)
+	return err == nil, err
+}
+
+// signMesh uploads doc signed with this computer's device key, setting the key up first when needed.
+func signMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, id connectapi.Id, doc docs.Policy) (*connectapi.PolicyHead, error) {
+	if err := ensureSigner(ctx, f); err != nil {
+		return nil, err
+	}
+	key, err := enrollmentKey(f)
+	if err != nil {
+		return nil, err
+	}
+	return uploadMesh(ctx, api, key, id, doc)
 }
 
 // uploadMesh signs doc and makes it the machine's Mesh policy. It never retries: a successor may include
