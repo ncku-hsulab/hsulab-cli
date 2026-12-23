@@ -9,6 +9,7 @@ hsulab connect machine mesh <machine> [flags]
 ### Options
 
 ```
+      --add-gateway-port stringArray    Add one HTTP service port to the gateway ports and keep the others. Repeat for more.
       --clear-gateway[=true|false]      Remove gateway access to this machine. External URLs will stop working.
       --clear-owner-ssh[=true|false]    Remove SSH logins for your other personal machines and keep network access
       --clear-terminal[=true|false]     Remove all web terminal access to this machine. Other SSH access stays unchanged.

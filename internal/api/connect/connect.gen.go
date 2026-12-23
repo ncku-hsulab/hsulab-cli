@@ -1163,6 +1163,111 @@ func (e MachineDetailTransport) Valid() bool {
 	}
 }
 
+// Defines values for MeshNetworkGrantsPorts0.
+const (
+	MeshNetworkGrantsPorts0All MeshNetworkGrantsPorts0 = "all"
+)
+
+// Valid indicates whether the value is a known member of the MeshNetworkGrantsPorts0 enum.
+func (e MeshNetworkGrantsPorts0) Valid() bool {
+	switch e {
+	case MeshNetworkGrantsPorts0All:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeshNetworkGrantsPorts1Proto.
+const (
+	MeshNetworkGrantsPorts1ProtoTCP MeshNetworkGrantsPorts1Proto = "TCP"
+	MeshNetworkGrantsPorts1ProtoUDP MeshNetworkGrantsPorts1Proto = "UDP"
+)
+
+// Valid indicates whether the value is a known member of the MeshNetworkGrantsPorts1Proto enum.
+func (e MeshNetworkGrantsPorts1Proto) Valid() bool {
+	switch e {
+	case MeshNetworkGrantsPorts1ProtoTCP:
+		return true
+	case MeshNetworkGrantsPorts1ProtoUDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeshNetworkNodesKind.
+const (
+	MeshNetworkNodesKindLAB      MeshNetworkNodesKind = "LAB"
+	MeshNetworkNodesKindPERSONAL MeshNetworkNodesKind = "PERSONAL"
+)
+
+// Valid indicates whether the value is a known member of the MeshNetworkNodesKind enum.
+func (e MeshNetworkNodesKind) Valid() bool {
+	switch e {
+	case MeshNetworkNodesKindLAB:
+		return true
+	case MeshNetworkNodesKindPERSONAL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeshNetworkSelectorsType.
+const (
+	MeshNetworkSelectorsTypeGateway       MeshNetworkSelectorsType = "gateway"
+	MeshNetworkSelectorsTypeGroup         MeshNetworkSelectorsType = "group"
+	MeshNetworkSelectorsTypeOwnerMachines MeshNetworkSelectorsType = "owner-machines"
+	MeshNetworkSelectorsTypeRole          MeshNetworkSelectorsType = "role"
+	MeshNetworkSelectorsTypeUser          MeshNetworkSelectorsType = "user"
+	MeshNetworkSelectorsTypeWebTerminal   MeshNetworkSelectorsType = "web-terminal"
+)
+
+// Valid indicates whether the value is a known member of the MeshNetworkSelectorsType enum.
+func (e MeshNetworkSelectorsType) Valid() bool {
+	switch e {
+	case MeshNetworkSelectorsTypeGateway:
+		return true
+	case MeshNetworkSelectorsTypeGroup:
+		return true
+	case MeshNetworkSelectorsTypeOwnerMachines:
+		return true
+	case MeshNetworkSelectorsTypeRole:
+		return true
+	case MeshNetworkSelectorsTypeUser:
+		return true
+	case MeshNetworkSelectorsTypeWebTerminal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeshNetworkTrafficItemsPath.
+const (
+	Direct  MeshNetworkTrafficItemsPath = "direct"
+	Lan     MeshNetworkTrafficItemsPath = "lan"
+	Relay   MeshNetworkTrafficItemsPath = "relay"
+	Unknown MeshNetworkTrafficItemsPath = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the MeshNetworkTrafficItemsPath enum.
+func (e MeshNetworkTrafficItemsPath) Valid() bool {
+	switch e {
+	case Direct:
+		return true
+	case Lan:
+		return true
+	case Relay:
+		return true
+	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PasskeyLinkDraftRequestKind.
 const (
 	PasskeyLinkDraftRequestKindPASSKEY PasskeyLinkDraftRequestKind = "PASSKEY"
@@ -1495,16 +1600,16 @@ func (e Healthz200JSONResponseBodyOk) Valid() bool {
 
 // Defines values for ListMachinesParamsScope.
 const (
-	All  ListMachinesParamsScope = "all"
-	Mine ListMachinesParamsScope = "mine"
+	ListMachinesParamsScopeAll  ListMachinesParamsScope = "all"
+	ListMachinesParamsScopeMine ListMachinesParamsScope = "mine"
 )
 
 // Valid indicates whether the value is a known member of the ListMachinesParamsScope enum.
 func (e ListMachinesParamsScope) Valid() bool {
 	switch e {
-	case All:
+	case ListMachinesParamsScopeAll:
 		return true
-	case Mine:
+	case ListMachinesParamsScopeMine:
 		return true
 	default:
 		return false
@@ -1625,6 +1730,21 @@ func (e CreateReductionJSONBodyKind) Valid() bool {
 	case CreateReductionJSONBodyKindRemoveService:
 		return true
 	case CreateReductionJSONBodyKindUnpublishRoute:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SaveMeshGroupJSONBodyGroupType.
+const (
+	HsulabMachineGroup1 SaveMeshGroupJSONBodyGroupType = "hsulab.machine-group/1"
+)
+
+// Valid indicates whether the value is a known member of the SaveMeshGroupJSONBodyGroupType enum.
+func (e SaveMeshGroupJSONBodyGroupType) Valid() bool {
+	switch e {
+	case HsulabMachineGroup1:
 		return true
 	default:
 		return false
@@ -2879,6 +2999,99 @@ type MachineSettingsRequest struct {
 	AutoUpdate bool `json:"autoUpdate"`
 }
 
+// MeshGroupSummary defines model for MeshGroupSummary.
+type MeshGroupSummary struct {
+	GroupId  openapi_types.UUID   `json:"groupId"`
+	HeadHash string               `json:"headHash"`
+	Members  []openapi_types.UUID `json:"members"`
+	Name     string               `json:"name"`
+	Version  int64                `json:"version"`
+}
+
+// MeshNetwork defines model for MeshNetwork.
+type MeshNetwork struct {
+	Grants []struct {
+		// Ports all allows TCP, UDP and echo. An empty array means status only.
+		Ports    MeshNetwork_Grants_Ports `json:"ports"`
+		Selector string                   `json:"selector"`
+
+		// Ssh An SSH account scope exists. Account names and actual login authorization remain separate.
+		Ssh bool               `json:"ssh"`
+		To  openapi_types.UUID `json:"to"`
+	} `json:"grants"`
+	Nodes []struct {
+		// Address Current Mesh IPv4, or null until enrolled.
+		Address *string `json:"address"`
+
+		// CanOpen The existing full detail view is accessible.
+		CanOpen bool                 `json:"canOpen"`
+		Id      openapi_types.UUID   `json:"id"`
+		Kind    MeshNetworkNodesKind `json:"kind"`
+		Name    string               `json:"name"`
+		Online  bool                 `json:"online"`
+
+		// Owner Portal username. Empty for a LAB machine.
+		Owner string `json:"owner"`
+	} `json:"nodes"`
+	Selectors []struct {
+		// Id Opaque identifier within this response.
+		Id    string `json:"id"`
+		Label string `json:"label"`
+
+		// Members Eligible source IDs, possibly gateway or web-terminal. Skip self and for user or role grants skip same-owner personal pairs.
+		Members []string                 `json:"members"`
+		Type    MeshNetworkSelectorsType `json:"type"`
+	} `json:"selectors"`
+}
+
+// MeshNetworkGrantsPorts0 defines model for MeshNetwork.Grants.Ports.0.
+type MeshNetworkGrantsPorts0 string
+
+// MeshNetworkGrantsPorts1 defines model for MeshNetwork.Grants.Ports.1.
+type MeshNetworkGrantsPorts1 = []struct {
+	From  int                          `json:"from"`
+	Proto MeshNetworkGrantsPorts1Proto `json:"proto"`
+	To    int                          `json:"to"`
+}
+
+// MeshNetworkGrantsPorts1Proto defines model for MeshNetwork.Grants.Ports.1.Proto.
+type MeshNetworkGrantsPorts1Proto string
+
+// MeshNetwork_Grants_Ports all allows TCP, UDP and echo. An empty array means status only.
+type MeshNetwork_Grants_Ports struct {
+	union json.RawMessage
+}
+
+// MeshNetworkNodesKind defines model for MeshNetwork.Nodes.Kind.
+type MeshNetworkNodesKind string
+
+// MeshNetworkSelectorsType defines model for MeshNetwork.Selectors.Type.
+type MeshNetworkSelectorsType string
+
+// MeshNetworkTraffic defines model for MeshNetworkTraffic.
+type MeshNetworkTraffic struct {
+	Items []struct {
+		At   time.Time                   `json:"at"`
+		From openapi_types.UUID          `json:"from"`
+		Path MeshNetworkTrafficItemsPath `json:"path"`
+
+		// RxBps Bytes per second received.
+		RxBps   float32 `json:"rxBps"`
+		RxBytes uint64  `json:"rxBytes"`
+
+		// To Machine ID, gateway or web-terminal.
+		To string `json:"to"`
+
+		// TxBps Bytes per second sent.
+		TxBps   float32 `json:"txBps"`
+		TxBytes uint64  `json:"txBytes"`
+	} `json:"items"`
+	Truncated *bool `json:"truncated,omitempty"`
+}
+
+// MeshNetworkTrafficItemsPath defines model for MeshNetworkTraffic.Items.Path.
+type MeshNetworkTrafficItemsPath string
+
 // MetricsSample defines model for MetricsSample.
 type MetricsSample struct {
 	CpuPercent float32 `json:"cpuPercent"`
@@ -2988,14 +3201,20 @@ type Person struct {
 
 // PolicyDraft defines model for PolicyDraft.
 type PolicyDraft struct {
+	// Address The machine's current Mesh IPv4. The server assigns it and the machine signs it, so it is not in the payload.
+	Address *string `json:"address,omitempty"`
+
 	// Chains The caller's chain proof, present when the caller signs for a pinned chain.
 	Chains *[]struct {
 		Links []Envelope `json:"links"`
 	} `json:"chains,omitempty"`
 
 	// Challenge base64url(SHA-256(payload bytes)), the WebAuthn challenge.
-	Challenge string             `json:"challenge"`
-	MachineId openapi_types.UUID `json:"machineId"`
+	Challenge string `json:"challenge"`
+
+	// EnrollmentChanged The signed Connect 2 policy names an outdated machine identity. Sign again even with unchanged grants.
+	EnrollmentChanged *bool              `json:"enrollmentChanged,omitempty"`
+	MachineId         openapi_types.UUID `json:"machineId"`
 
 	// Payload base64url of the JCS bytes the client must check and sign.
 	Payload  string        `json:"payload"`
@@ -3521,6 +3740,28 @@ type PutMountJSONBody struct {
 	Enabled bool `json:"enabled"`
 }
 
+// SaveMeshGroupJSONBody defines body for SaveMeshGroup for application/json ContentType.
+type SaveMeshGroupJSONBody struct {
+	// Envelope Signed envelope (PROTOCOL.md section 3). The payload is the signed document; `chains` prove signing keys belong to pinned chains (section 3.1).
+	Envelope Envelope `json:"envelope"`
+	Group    struct {
+		GroupId  openapi_types.UUID             `json:"groupId"`
+		Members  []openapi_types.UUID           `json:"members"`
+		Name     string                         `json:"name"`
+		PrevHash *string                        `json:"prevHash,omitempty"`
+		Signers  []string                       `json:"signers"`
+		Type     SaveMeshGroupJSONBodyGroupType `json:"type"`
+		Version  int64                          `json:"version"`
+	} `json:"group"`
+	Salts struct {
+		Members map[string]string `json:"members"`
+		Name    string            `json:"name"`
+	} `json:"salts"`
+}
+
+// SaveMeshGroupJSONBodyGroupType defines model for SaveMeshGroupJSONBody.Group.Type.
+type SaveMeshGroupJSONBodyGroupType string
+
 // SearchPeopleParams defines parameters for SearchPeople.
 type SearchPeopleParams struct {
 	// Q 1 to 64 characters. Matches usernames and names of people, and role names when include=roles.
@@ -3614,6 +3855,9 @@ type PatchMachineSettingsJSONRequestBody = MachineSettingsRequest
 
 // PutMountJSONRequestBody defines body for PutMount for application/json ContentType.
 type PutMountJSONRequestBody PutMountJSONBody
+
+// SaveMeshGroupJSONRequestBody defines body for SaveMeshGroup for application/json ContentType.
+type SaveMeshGroupJSONRequestBody SaveMeshGroupJSONBody
 
 // CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONRequestBody = CreateAccessRequest
@@ -3723,6 +3967,68 @@ func (t Envelope_Signatures_Item) MarshalJSON() ([]byte, error) {
 }
 
 func (t *Envelope_Signatures_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsMeshNetworkGrantsPorts0 returns the union data inside the MeshNetwork_Grants_Ports as a MeshNetworkGrantsPorts0
+func (t MeshNetwork_Grants_Ports) AsMeshNetworkGrantsPorts0() (MeshNetworkGrantsPorts0, error) {
+	var body MeshNetworkGrantsPorts0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMeshNetworkGrantsPorts0 overwrites any union data inside the MeshNetwork_Grants_Ports as the provided MeshNetworkGrantsPorts0
+func (t *MeshNetwork_Grants_Ports) FromMeshNetworkGrantsPorts0(v MeshNetworkGrantsPorts0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMeshNetworkGrantsPorts0 performs a merge with any union data inside the MeshNetwork_Grants_Ports, using the provided MeshNetworkGrantsPorts0
+func (t *MeshNetwork_Grants_Ports) MergeMeshNetworkGrantsPorts0(v MeshNetworkGrantsPorts0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsMeshNetworkGrantsPorts1 returns the union data inside the MeshNetwork_Grants_Ports as a MeshNetworkGrantsPorts1
+func (t MeshNetwork_Grants_Ports) AsMeshNetworkGrantsPorts1() (MeshNetworkGrantsPorts1, error) {
+	var body MeshNetworkGrantsPorts1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromMeshNetworkGrantsPorts1 overwrites any union data inside the MeshNetwork_Grants_Ports as the provided MeshNetworkGrantsPorts1
+func (t *MeshNetwork_Grants_Ports) FromMeshNetworkGrantsPorts1(v MeshNetworkGrantsPorts1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeMeshNetworkGrantsPorts1 performs a merge with any union data inside the MeshNetwork_Grants_Ports, using the provided MeshNetworkGrantsPorts1
+func (t *MeshNetwork_Grants_Ports) MergeMeshNetworkGrantsPorts1(v MeshNetworkGrantsPorts1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t MeshNetwork_Grants_Ports) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *MeshNetwork_Grants_Ports) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -4765,6 +5071,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /me/mounts/{machineId}/{service} (the `PutMount` operationId).
 	PutMount(ctx context.Context, machineId openapi_types.UUID, service string, body PutMountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMeshGroups List current machine groups for a lab administrator.
+	//
+	// Corresponds with GET /mesh-groups (the `ListMeshGroups` operationId).
+	ListMeshGroups(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveMeshGroupWithBody Submit a signed group commitment as a current lab administrator.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+	SaveMeshGroupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveMeshGroup Submit a signed group commitment as a current lab administrator.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+	SaveMeshGroup(ctx context.Context, body SaveMeshGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMeshNetwork Show the configured network to every authenticated member without granting access.
+	//
+	// Corresponds with GET /mesh-network (the `GetMeshNetwork` operationId).
+	GetMeshNetwork(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StreamMeshNetwork Watch the latest per-peer network observations without recording history.
+	//
+	// Corresponds with GET /mesh-network/live (the `StreamMeshNetwork` operationId).
+	StreamMeshNetwork(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchPeople Search active directory users by username or name (at most 20 results); optionally directory roles by name.
 	//
@@ -6457,6 +6792,85 @@ func (c *Client) PutMountWithBody(ctx context.Context, machineId openapi_types.U
 // Corresponds with PUT /me/mounts/{machineId}/{service} (the `PutMount` operationId).
 func (c *Client) PutMount(ctx context.Context, machineId openapi_types.UUID, service string, body PutMountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutMountRequest(c.Server, machineId, service, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMeshGroups List current machine groups for a lab administrator.
+//
+// Corresponds with GET /mesh-groups (the `ListMeshGroups` operationId).
+func (c *Client) ListMeshGroups(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMeshGroupsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveMeshGroupWithBody Submit a signed group commitment as a current lab administrator.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+func (c *Client) SaveMeshGroupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveMeshGroupRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveMeshGroup Submit a signed group commitment as a current lab administrator.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+func (c *Client) SaveMeshGroup(ctx context.Context, body SaveMeshGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveMeshGroupRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMeshNetwork Show the configured network to every authenticated member without granting access.
+//
+// Corresponds with GET /mesh-network (the `GetMeshNetwork` operationId).
+func (c *Client) GetMeshNetwork(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMeshNetworkRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamMeshNetwork Watch the latest per-peer network observations without recording history.
+//
+// Corresponds with GET /mesh-network/live (the `StreamMeshNetwork` operationId).
+func (c *Client) StreamMeshNetwork(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamMeshNetworkRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -9265,6 +9679,127 @@ func NewPutMountRequestWithBody(server string, machineId openapi_types.UUID, ser
 	return req, nil
 }
 
+// NewListMeshGroupsRequest constructs an http.Request for the ListMeshGroups method
+func NewListMeshGroupsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/mesh-groups"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSaveMeshGroupRequest calls the generic SaveMeshGroup builder with application/json body
+func NewSaveMeshGroupRequest(server string, body SaveMeshGroupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSaveMeshGroupRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSaveMeshGroupRequestWithBody constructs an http.Request for the SaveMeshGroup method, with any body, and a specified content type
+func NewSaveMeshGroupRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/mesh-groups"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetMeshNetworkRequest constructs an http.Request for the GetMeshNetwork method
+func NewGetMeshNetworkRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/mesh-network"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStreamMeshNetworkRequest constructs an http.Request for the StreamMeshNetwork method
+func NewStreamMeshNetworkRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/mesh-network/live"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSearchPeopleRequest constructs an http.Request for the SearchPeople method
 func NewSearchPeopleRequest(server string, params *SearchPeopleParams) (*http.Request, error) {
 	var err error
@@ -10780,6 +11315,41 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /me/mounts/{machineId}/{service} (the `PutMount` operationId).
 	PutMountWithResponse(ctx context.Context, machineId openapi_types.UUID, service string, body PutMountJSONRequestBody, reqEditors ...RequestEditorFn) (*PutMountResponse, error)
+
+	// ListMeshGroupsWithResponse List current machine groups for a lab administrator.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /mesh-groups (the `ListMeshGroups` operationId).
+	ListMeshGroupsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMeshGroupsResponse, error)
+
+	// SaveMeshGroupWithBodyWithResponse Submit a signed group commitment as a current lab administrator.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+	SaveMeshGroupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveMeshGroupResponse, error)
+
+	// SaveMeshGroupWithResponse Submit a signed group commitment as a current lab administrator.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+	SaveMeshGroupWithResponse(ctx context.Context, body SaveMeshGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveMeshGroupResponse, error)
+
+	// GetMeshNetworkWithResponse Show the configured network to every authenticated member without granting access.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /mesh-network (the `GetMeshNetwork` operationId).
+	GetMeshNetworkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeshNetworkResponse, error)
+
+	// StreamMeshNetworkWithResponse Watch the latest per-peer network observations without recording history.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /mesh-network/live (the `StreamMeshNetwork` operationId).
+	StreamMeshNetworkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StreamMeshNetworkResponse, error)
 
 	// SearchPeopleWithResponse Search active directory users by username or name (at most 20 results); optionally directory roles by name.
 	//
@@ -15187,6 +15757,258 @@ func (r PutMountResponse) ContentType() string {
 	return ""
 }
 
+type ListMeshGroupsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Items []MeshGroupSummary `json:"items"`
+	}
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMeshGroupsResponse) GetJSON200() *struct {
+	Items []MeshGroupSummary `json:"items"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListMeshGroupsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMeshGroupsResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMeshGroupsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMeshGroupsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMeshGroupsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMeshGroupsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SaveMeshGroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *MeshGroupSummary
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SaveMeshGroupResponse) GetJSON201() *MeshGroupSummary {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SaveMeshGroupResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SaveMeshGroupResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SaveMeshGroupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SaveMeshGroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SaveMeshGroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SaveMeshGroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMeshNetworkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MeshNetwork
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMeshNetworkResponse) GetJSON200() *MeshNetwork {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMeshNetworkResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetMeshNetworkResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMeshNetworkResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMeshNetworkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMeshNetworkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMeshNetworkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMeshNetworkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StreamMeshNetworkResponse429Headers the declared response headers of an HTTP 429 response for StreamMeshNetwork
+type StreamMeshNetworkResponse429Headers struct {
+	RetryAfter int
+}
+
+type StreamMeshNetworkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StreamMeshNetworkResponse429Headers
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StreamMeshNetworkResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StreamMeshNetworkResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StreamMeshNetworkResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StreamMeshNetworkResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StreamMeshNetworkResponse) GetApplicationproblemJSONDefault() *Error {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamMeshNetworkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamMeshNetworkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamMeshNetworkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamMeshNetworkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SearchPeopleResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -17819,6 +18641,71 @@ func (c *ClientWithResponses) PutMountWithResponse(ctx context.Context, machineI
 		return nil, err
 	}
 	return ParsePutMountResponse(rsp)
+}
+
+// ListMeshGroupsWithResponse List current machine groups for a lab administrator.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /mesh-groups (the `ListMeshGroups` operationId).
+func (c *ClientWithResponses) ListMeshGroupsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMeshGroupsResponse, error) {
+	rsp, err := c.ListMeshGroups(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMeshGroupsResponse(rsp)
+}
+
+// SaveMeshGroupWithBodyWithResponse Submit a signed group commitment as a current lab administrator.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+func (c *ClientWithResponses) SaveMeshGroupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveMeshGroupResponse, error) {
+	rsp, err := c.SaveMeshGroupWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveMeshGroupResponse(rsp)
+}
+
+// SaveMeshGroupWithResponse Submit a signed group commitment as a current lab administrator.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /mesh-groups (the `SaveMeshGroup` operationId).
+func (c *ClientWithResponses) SaveMeshGroupWithResponse(ctx context.Context, body SaveMeshGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveMeshGroupResponse, error) {
+	rsp, err := c.SaveMeshGroup(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveMeshGroupResponse(rsp)
+}
+
+// GetMeshNetworkWithResponse Show the configured network to every authenticated member without granting access.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /mesh-network (the `GetMeshNetwork` operationId).
+func (c *ClientWithResponses) GetMeshNetworkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeshNetworkResponse, error) {
+	rsp, err := c.GetMeshNetwork(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMeshNetworkResponse(rsp)
+}
+
+// StreamMeshNetworkWithResponse Watch the latest per-peer network observations without recording history.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /mesh-network/live (the `StreamMeshNetwork` operationId).
+func (c *ClientWithResponses) StreamMeshNetworkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StreamMeshNetworkResponse, error) {
+	rsp, err := c.StreamMeshNetwork(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamMeshNetworkResponse(rsp)
 }
 
 // SearchPeopleWithResponse Search active directory users by username or name (at most 20 results); optionally directory roles by name.
@@ -21504,6 +22391,202 @@ func ParsePutMountResponse(rsp *http.Response) (*PutMountResponse, error) {
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseListMeshGroupsResponse parses an HTTP response from a ListMeshGroupsWithResponse call
+func ParseListMeshGroupsResponse(rsp *http.Response) (*ListMeshGroupsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMeshGroupsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []MeshGroupSummary `json:"items"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSaveMeshGroupResponse parses an HTTP response from a SaveMeshGroupWithResponse call
+func ParseSaveMeshGroupResponse(rsp *http.Response) (*SaveMeshGroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SaveMeshGroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest MeshGroupSummary
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMeshNetworkResponse parses an HTTP response from a GetMeshNetworkWithResponse call
+func ParseGetMeshNetworkResponse(rsp *http.Response) (*GetMeshNetworkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMeshNetworkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MeshNetwork
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamMeshNetworkResponse parses an HTTP response from a StreamMeshNetworkWithResponse call
+func ParseStreamMeshNetworkResponse(rsp *http.Response) (*StreamMeshNetworkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamMeshNetworkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers StreamMeshNetworkResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil

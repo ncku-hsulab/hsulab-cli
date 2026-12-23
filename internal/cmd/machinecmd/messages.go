@@ -94,9 +94,14 @@ var msg = i18n.Register("machinecmd", i18n.Catalog{
 	"daemon_not_running_hint_windows": {En: "Open PowerShell with “Run as administrator” and run: hsulab connect machine add --code", Zh: "用「以系統管理員身分執行」開啟 PowerShell，再執行：hsulab connect machine add --code"},
 	"too_many_tries":                  {En: "Too many tries. Wait a minute and try again", Zh: "嘗試次數太多，請等一分鐘再試"},
 	"code_open_link":                  {En: "Open this link on a signed-in computer, or scan the QR code:\n%s\nDevice code: %s\n", Zh: "請在已登入的電腦打開這個連結，或掃描 QR code：\n%s\n裝置代碼: %s\n"},
-	"code_machine_words":              {En: "Machine key: %s\nMachine words: %s\nCompare these six words with the approval page before approving.\n", Zh: "機器金鑰: %s\n機器六個字: %s\n核准前請先與核准頁面的六個字核對。\n"},
-	"signer_words":                    {En: "Signing chain words: %s\n", Zh: "簽署鏈的六個字: %s\n"},
-	"signer_words_question":           {En: "Do the signing chain words match the approval page?", Zh: "簽署鏈的六個字與核准頁面一致嗎？"},
+	"code_machine_words":              {En: "Machine key: %s\nThe machine's 6 words: %s\nCompare them with the approval page before approving.\n", Zh: "機器金鑰: %s\n機器的 6 個字: %s\n核准前請先與核准頁面的 6 個字核對。\n"},
+	"signer_words":                    {En: "Your 6 words: %s\nThe first check was that this is the right machine. This one lets the machine confirm it is you.\n", Zh: "你的 6 個字: %s\n第一次確認是這台機器，這次讓機器確認是你。\n"},
+	"signer_words_question":           {En: "Does the approval page show the same words?", Zh: "核准頁面上也是這 6 個字嗎？"},
+	"signer_words_lab":                {En: "The administrator's 6 words: %s\nThe first check was that this is the right machine. This one lets the machine confirm it is a lab administrator.\n", Zh: "管理員的 6 個字: %s\n第一次確認是這台機器，這次讓機器確認是實驗室的管理員。\n"},
+	"gateway_allowed":                 {En: "Allowed the gateway to reach TCP %d on %s.", Zh: "已允許閘道連到 TCP %d（機器 %s）。"},
+	"gateway_withdrawn":               {En: "The gateway may no longer reach TCP %d on %s.", Zh: "已移除閘道到 TCP %d 的權限（機器 %s）。"},
+	"gateway_withdraw_failed":         {En: "Couldn't remove the gateway's access to TCP %d on %s: %s", Zh: "無法移除閘道到 TCP %d 的權限（機器 %s）：%s"},
+	"publish_undo_failed":             {En: "Service %s is still public on %s: %s. Remove it with hsulab connect machine service remove.", Zh: "服務 %s 仍在 %s 上公開：%s。請用 hsulab connect machine service remove 移除。"},
 	// chainproof.go
 	"chain_too_long": {En: "Your signing chain has %d links, over the provable limit of %d", Zh: "你的簽署鏈有 %d 個連結，超過可證明的上限 %d"},
 	// name.go

@@ -13,6 +13,15 @@ import (
 
 func registerMesh(*cobra.Command, *cmdutil.Factory) {}
 
+// This build signs no Mesh policy.
+func planGateway(context.Context, *cmdutil.Factory, *connectapi.ClientWithResponses, signerKey, *connectapi.MachineDetail, int) (func(context.Context) error, error) {
+	return nil, nil
+}
+
+func withdrawGateway(context.Context, *connectapi.ClientWithResponses, signerKey, *connectapi.MachineDetail, string, int) (bool, error) {
+	return false, nil
+}
+
 func joinMesh(context.Context, *cmdutil.Factory, *connectapi.ClientWithResponses, string) (bool, error) {
 	return false, nil
 }

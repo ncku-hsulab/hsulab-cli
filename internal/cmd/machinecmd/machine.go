@@ -55,9 +55,9 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			scope := connectapi.Mine
+			scope := connectapi.ListMachinesParamsScopeMine
 			if all {
-				scope = connectapi.All
+				scope = connectapi.ListMachinesParamsScopeAll
 			}
 			resp, err := api.ListMachinesWithResponse(cmd.Context(), &connectapi.ListMachinesParams{Scope: &scope})
 			if err != nil {

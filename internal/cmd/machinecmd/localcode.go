@@ -39,7 +39,11 @@ func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind, joinSecret string
 	}
 	// The daemon pins version 1 only after this local confirmation (PROTOCOL.md 12.1, S5 follow-ups).
 	confirm := func(signerWords string) error {
-		fmt.Fprint(f.IOStreams.ErrOut, msg.T("signer_words", signerWords))
+		text := "signer_words"
+		if kind == string(connectapi.MachineDetailKindLAB) {
+			text = "signer_words_lab" // a lab machine answers to every administrator
+		}
+		fmt.Fprint(f.IOStreams.ErrOut, msg.T(text, signerWords))
 		return cmdutil.Confirm(f.IOStreams, yes, msg.T("signer_words_question"))
 	}
 	pin := func(ctx contextT, signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) error {

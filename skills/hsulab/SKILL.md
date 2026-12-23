@@ -283,14 +283,17 @@ hsulab service stop jupyter                   # delete the route, stop/uninstall
 How the gateway reaches the service (`--via`, default `auto`): on a computer enrolled with HsuLab
 Connect (`hsulab connect machine add`, hsulabd running) and without `--host`, `service` goes **through
 Connect**. It signs the port as a public service in the machine's policy (an `expose-<port>`
-service, or an existing service on that port with public routes turned on) with this computer's
-device key, waits for hsulabd to load it, and targets the route at that service. This works behind
+service, or an existing HTTP service on that port with public routes turned on) and allows the gateway to
+reach that port in the machine's Connect 2 permissions, both with this computer's device key, waits for hsulabd to load it, and targets the route at that service. This works behind
 NAT and for a service bound to `127.0.0.1`, needs no approved network and skips the gateway probe.
-When the exposure stops (Ctrl-C, `service stop`, or the agent removing itself) the service is taken
-back unless another route still uses it. Connect forwards plain HTTP: an `https` upstream goes
+When the exposure stops (Ctrl-C, `service stop`, or the agent removing itself) the service and
+the gateway port are taken back unless another route still uses them. Connect forwards plain HTTP: an `https` upstream goes
 directly. Use `--via direct` to force the old path; `--via connect` fails with `not_enrolled` (exit 6)
-on a computer that is not an enrolled machine. `--yes` is accepted and does nothing: `service`
-never asks.
+on a computer that is not an enrolled machine. `--yes` is accepted and does nothing. `service` asks in one
+case: the machine has no Connect 2 permissions in force, and signing them allows more than this port. It
+then shows all of them for a person to confirm. Without a terminal it changes nothing and fails with
+`mesh_signature_required` (exit 6): have the person run `hsulab connect machine mesh <machine> --sign`, then
+retry. `not_a_signer` (exit 4) means only the named owner or a lab administrator can allow it.
 
 Direct: `service` first checks that this machine has an address in an approved network, whether the port
 accepts connections on that address (not only `127.0.0.1`: bind the service to `0.0.0.0` or that
@@ -584,7 +587,7 @@ Both computers need a running hsulabd and a signed machine policy. Use `hsulab c
 
 Use `--group <uuid>` on each target. New grants default to all TCP and UDP ports and ping. Existing grants keep their ports, including read-only access. To change them, specify `--group-port all` or repeat `--group-port TCP:8080` with the required ports. Review and sign each machine separately. Group membership alone grants no access. SSH logins and public URLs remain separate.
 
-For an enrolled machine, repeat `--gateway-port 8080` for every HTTP port to keep available through the gateway. Each service must already allow external URLs. This does not create a URL. Repeat `--terminal-account alice` for every authorized SSH account to keep available in the browser. Each option replaces its own list. Use `--clear-gateway` or `--clear-terminal` to remove that access. Review the draft before signing.
+For an enrolled machine, repeat `--gateway-port 8080` for every HTTP port to keep available through the gateway. Each service must already allow external URLs. This does not create a URL. Repeat `--terminal-account alice` for every authorized SSH account to keep available in the browser. Each of these replaces its own list. Use `--add-gateway-port 8080` to add one port and keep the others. Use `--clear-gateway` or `--clear-terminal` to remove that access. Review the draft before signing.
 
 Use `hsulab connect dial gpu1.hsulab.internal 5432` for an authorized TCP service. For owner SSH, review and sign with `--owner-ssh-account alice` to replace the account list. Check certificate eligibility too. Run `hsulab connect ssh setup gpu1` and use `ssh alice@gpu1.hsulab.internal`. The managed SSH block can be removed with `hsulab connect ssh uninstall`.
 

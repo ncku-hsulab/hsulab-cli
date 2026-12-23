@@ -463,7 +463,7 @@ func listHandovers(ctx context.Context, f *cmdutil.Factory) error {
 	for _, c := range offers {
 		rows = append(rows, row{ID: c.Id.String(), Role: msg.T("handover_role_offer"), Machine: deref(c.MachineName), Target: handoverTargetLabel(c.Target), Status: handoverStatusLabel(string(c.Status))})
 	}
-	scope := connectapi.All
+	scope := connectapi.ListMachinesParamsScopeAll
 	list, err := api.ListMachinesWithResponse(ctx, &connectapi.ListMachinesParams{Scope: &scope})
 	if err != nil {
 		return err
@@ -508,7 +508,7 @@ func listOffers(ctx context.Context, api *connectapi.ClientWithResponses) ([]con
 
 // findOpenChange finds an open change on the machines the caller can see, by full ID or unique prefix.
 func findOpenChange(ctx context.Context, api *connectapi.ClientWithResponses, ref string) (connectapi.Id, connectapi.AuthorityChange, error) {
-	scope := connectapi.All
+	scope := connectapi.ListMachinesParamsScopeAll
 	list, err := api.ListMachinesWithResponse(ctx, &connectapi.ListMachinesParams{Scope: &scope})
 	if err != nil {
 		return connectapi.Id{}, connectapi.AuthorityChange{}, err

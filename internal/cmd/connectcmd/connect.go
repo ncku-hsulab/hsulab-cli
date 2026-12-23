@@ -126,7 +126,7 @@ func readAccess(ctx context.Context, f *cmdutil.Factory) (access, error) {
 	if err != nil {
 		return access{}, err
 	}
-	scope := connectapi.Mine
+	scope := connectapi.ListMachinesParamsScopeMine
 	list, err := api.ListMachinesWithResponse(ctx, &connectapi.ListMachinesParams{Scope: &scope})
 	if err != nil {
 		return access{}, err

@@ -226,7 +226,7 @@ func (c *nameChooser) ask(ctx context.Context, def string, taken map[string]bool
 // listedMachineNames reads the names of the caller's own machines from Connect.
 func listedMachineNames(api *connectapi.ClientWithResponses) func(context.Context) (map[string]bool, error) {
 	return func(ctx context.Context) (map[string]bool, error) {
-		scope := connectapi.Mine
+		scope := connectapi.ListMachinesParamsScopeMine
 		resp, err := api.ListMachinesWithResponse(ctx, &connectapi.ListMachinesParams{Scope: &scope})
 		if err != nil {
 			return nil, err

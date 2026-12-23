@@ -1598,6 +1598,11 @@
       "aliases": [],
       "flags": [
         {
+          "name": "add-gateway-port",
+          "usage": "Add one HTTP service port to the gateway ports and keep the others. Repeat for more.",
+          "default": "[]"
+        },
+        {
           "name": "clear-gateway",
           "usage": "Remove gateway access to this machine. External URLs will stop working.",
           "default": "false"

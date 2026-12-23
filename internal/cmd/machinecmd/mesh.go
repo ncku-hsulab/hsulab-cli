@@ -91,7 +91,11 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err != nil {
 				return err
 			}
-			m, doc, err := readMeshDraft(ctx, api, id, optOut)
+			m, err := getMachine(ctx, api, id)
+			if err != nil {
+				return err
+			}
+			doc, _, err := readMeshDraft(ctx, api, m, optOut)
 			if err != nil {
 				return err
 			}
@@ -119,7 +123,11 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err := confirmMesh(ctx, f, doc, m, named); err != nil {
 				return err
 			}
-			return submitMesh(ctx, f, api, p, id, doc)
+			head, err := signMesh(ctx, f, api, id, doc)
+			if err != nil {
+				return err
+			}
+			return p.Print(head, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
 		},
 	}
 	cmd.Flags().BoolVar(&sign, "sign", false, meshMsg.T("sign"))
@@ -166,6 +174,22 @@ func editOwnerSSH(doc *docs.Policy, accounts []string, clearSSH bool) error {
 	}
 	owner.SSHAccounts = next
 	return nil
+}
+
+// readMeshDraft reads the machine's next Mesh policy. review is true when signing it grants more than the
+// caller's own edit: the machine has no Mesh policy yet, or the signed one names an outdated identity and
+// counts for nothing until it is signed again.
+func readMeshDraft(ctx context.Context, api *connectapi.ClientWithResponses, m *connectapi.MachineDetail, optOut bool) (doc docs.Policy, review bool, err error) {
+	format := connectapi.Mesh
+	resp, err := api.GetMachinePolicyDraftWithResponse(ctx, m.Id, &connectapi.GetMachinePolicyDraftParams{Format: &format})
+	if err != nil {
+		return docs.Policy{}, false, err
+	}
+	if resp.JSON200 == nil {
+		return docs.Policy{}, false, apiError(resp.StatusCode(), resp.Body)
+	}
+	doc, err = meshDraft(m.Id, m, resp.JSON200, optOut)
+	return doc, doc.Version == 1 || resp.JSON200.EnrollmentChanged != nil && *resp.JSON200.EnrollmentChanged, err
 }
 
 // Reject hidden fields, coercions and inconsistent identities before showing a draft.
@@ -303,23 +327,6 @@ func signMeshDraft(key *deviceKey, doc docs.Policy) (policy.Envelope, error) {
 	return env, nil
 }
 
-func readMeshDraft(ctx context.Context, api *connectapi.ClientWithResponses, id connectapi.Id, optOut bool) (*connectapi.MachineDetail, docs.Policy, error) {
-	m, err := getMachine(ctx, api, id)
-	if err != nil {
-		return nil, docs.Policy{}, err
-	}
-	format := connectapi.Mesh
-	resp, err := api.GetMachinePolicyDraftWithResponse(ctx, id, &connectapi.GetMachinePolicyDraftParams{Format: &format})
-	if err != nil {
-		return nil, docs.Policy{}, err
-	}
-	if resp.JSON200 == nil {
-		return nil, docs.Policy{}, apiError(resp.StatusCode(), resp.Body)
-	}
-	doc, err := meshDraft(id, m, resp.JSON200, optOut)
-	return m, doc, err
-}
-
 // joinMesh gives a machine that was just added its Mesh address, in the same step the person started. It signs only
 // the defaults of adding a machine; a draft with anything more is left for `machine mesh --sign`.
 func joinMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, machine string) (bool, error) {
@@ -327,23 +334,20 @@ func joinMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWit
 	if err != nil {
 		return false, err
 	}
-	_, doc, err := readMeshDraft(ctx, api, id, false)
+	m, err := getMachine(ctx, api, id)
+	if err != nil {
+		return false, err
+	}
+	doc, _, err := readMeshDraft(ctx, api, m, false)
 	if err != nil || !joinsWithDefaults(doc) {
 		return false, err
 	}
-	_, err = uploadMesh(ctx, f, api, id, doc)
+	_, err = signMesh(ctx, f, api, id, doc)
 	return err == nil, err
 }
 
-func submitMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, p *output.Printer, id connectapi.Id, doc docs.Policy) error {
-	head, err := uploadMesh(ctx, f, api, id, doc)
-	if err != nil {
-		return err
-	}
-	return p.Print(head, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
-}
-
-func uploadMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, id connectapi.Id, doc docs.Policy) (any, error) {
+// signMesh uploads doc signed with this computer's device key, setting the key up first when needed.
+func signMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, id connectapi.Id, doc docs.Policy) (*connectapi.PolicyHead, error) {
 	if err := ensureSigner(ctx, f); err != nil {
 		return nil, err
 	}
@@ -351,6 +355,12 @@ func uploadMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientW
 	if err != nil {
 		return nil, err
 	}
+	return uploadMesh(ctx, api, key, id, doc)
+}
+
+// uploadMesh signs doc and makes it the machine's Mesh policy. It never retries: a successor may include
+// changes that were never reviewed.
+func uploadMesh(ctx context.Context, api *connectapi.ClientWithResponses, key *deviceKey, id connectapi.Id, doc docs.Policy) (*connectapi.PolicyHead, error) {
 	_, chains, err := chainProof(ctx, api)
 	if err != nil {
 		return nil, err
@@ -367,7 +377,6 @@ func uploadMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientW
 	if err != nil {
 		return nil, err
 	}
-	// No automatic retry. A successor may include changes that were never reviewed.
 	resp, err := api.UploadMachinePolicyWithBodyWithResponse(ctx, id, "application/json", bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
@@ -385,5 +394,5 @@ func uploadMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientW
 	if err != nil || head.MachineId != id || head.Version < 1 || uint64(head.Version) != doc.Version || head.HeadHash != policy.HashBase64URL(payload) {
 		return nil, &clierr.Error{Exit: clierr.ExitError, Code: "mesh_head_mismatch", Message: meshMsg.T("unexpected")}
 	}
-	return resp.JSON201, nil
+	return head, nil
 }

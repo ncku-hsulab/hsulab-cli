@@ -21,6 +21,7 @@ import (
 
 var ingressMsg = i18n.Register("machinecmd.mesh.ingress", i18n.Catalog{
 	"ports":    {En: "Replace gateway ports. Repeat for each HTTP service port that allows external URLs. This creates no URL.", Zh: "取代閘道連接埠清單。每個允許使用對外網址的 HTTP 連接埠指定一次。網址需另外建立"},
+	"add_port": {En: "Add one HTTP service port to the gateway ports and keep the others. Repeat for more.", Zh: "新增一個閘道連接埠並保留其他連接埠，可重複指定"},
 	"accounts": {En: "Replace web terminal logins. Repeat for each SSH account already authorized on the machine. Connect verifies access on submission.", Zh: "取代網頁終端機帳號清單。每個已授權的 SSH 帳號指定一次，送出時由 Connect 核對權限"},
 	"clear_gw": {En: "Remove gateway access to this machine. External URLs will stop working.", Zh: "移除閘道連線權限，這台機器的對外網址將無法使用"},
 	"clear_wt": {En: "Remove all web terminal access to this machine. Other SSH access stays unchanged.", Zh: "移除這台機器的所有網頁終端機登入權限，保留其他 SSH 權限"},
@@ -31,23 +32,24 @@ var ingressMsg = i18n.Register("machinecmd.mesh.ingress", i18n.Catalog{
 })
 
 type meshIngressFlags struct {
-	ports, accounts             []string
+	ports, addPorts, accounts   []string
 	clearGateway, clearTerminal bool
 }
 
 func (f *meshIngressFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringArrayVar(&f.ports, "gateway-port", nil, ingressMsg.T("ports"))
+	cmd.Flags().StringArrayVar(&f.addPorts, "add-gateway-port", nil, ingressMsg.T("add_port"))
 	cmd.Flags().StringArrayVar(&f.accounts, "terminal-account", nil, ingressMsg.T("accounts"))
 	cmd.Flags().BoolVar(&f.clearGateway, "clear-gateway", false, ingressMsg.T("clear_gw"))
 	cmd.Flags().BoolVar(&f.clearTerminal, "clear-terminal", false, ingressMsg.T("clear_wt"))
-	cmd.MarkFlagsMutuallyExclusive("gateway-port", "clear-gateway")
+	cmd.MarkFlagsMutuallyExclusive("gateway-port", "add-gateway-port", "clear-gateway")
 	cmd.MarkFlagsMutuallyExclusive("terminal-account", "clear-terminal")
 }
 
 // Explicit inputs replace only the selected ingress. The server rechecks the
 // live service and SSH mappings (including reductions) at upload time.
 func (f meshIngressFlags) apply(doc *docs.Policy, m *connectapi.MachineDetail, now time.Time) error {
-	if !f.clearGateway && !f.clearTerminal && len(f.ports)+len(f.accounts) == 0 {
+	if !f.clearGateway && !f.clearTerminal && len(f.ports)+len(f.addPorts)+len(f.accounts) == 0 {
 		return nil
 	}
 	next := *doc
@@ -55,18 +57,26 @@ func (f meshIngressFlags) apply(doc *docs.Policy, m *connectapi.MachineDetail, n
 	if f.clearGateway || len(f.ports) > 0 {
 		var ports []docs.Range
 		for _, value := range f.ports {
-			n, err := strconv.ParseUint(value, 10, 16)
-			if f.clearGateway || err != nil || n == 0 || n == clientstream.SSHPort || strconv.FormatUint(n, 10) != value {
-				return clierr.UsageError("%s", ingressMsg.T("port"))
+			port, err := gatewayPort(m, value)
+			if err != nil {
+				return err
 			}
-			port := uint16(n)
 			r := docs.Range{Proto: "TCP", From: port, To: port}
-			if slices.Contains(ports, r) || !gatewayPortAllowed(m, int(port)) {
+			if f.clearGateway || slices.Contains(ports, r) {
 				return clierr.UsageError("%s", ingressMsg.T("port"))
 			}
 			ports = append(ports, r)
 		}
 		if err := replaceIngress(&next, "gateway", ports, nil, now); err != nil {
+			return err
+		}
+	}
+	for _, value := range f.addPorts {
+		port, err := gatewayPort(m, value)
+		if err != nil {
+			return err
+		}
+		if _, err := addGatewayPort(&next, port, now); err != nil {
 			return err
 		}
 	}
@@ -88,15 +98,15 @@ func (f meshIngressFlags) apply(doc *docs.Policy, m *connectapi.MachineDetail, n
 	return nil
 }
 
-func gatewayPortAllowed(m *connectapi.MachineDetail, port int) bool {
-	return slices.ContainsFunc(m.Services, func(s connectapi.ServiceView) bool {
-		if !s.PublicRoute || s.Protocol != "HTTP" || s.Port != port {
-			return false
-		}
-		return m.Reductions == nil || !slices.ContainsFunc(*m.Reductions, func(r connectapi.Reduction) bool {
-			return r.Target == s.Name && (r.Kind == connectapi.ReductionKindRemoveService || r.Kind == connectapi.ReductionKindUnpublishRoute)
-		})
-	})
+// gatewayPort reads a port the gateway may be allowed to reach: one of the machine's public HTTP services.
+func gatewayPort(m *connectapi.MachineDetail, value string) (uint16, error) {
+	n, err := strconv.ParseUint(value, 10, 16)
+	port := uint16(n) // #nosec G115 -- parsed as 16 bits.
+	if err != nil || n == 0 || n == clientstream.SSHPort || strconv.FormatUint(n, 10) != value ||
+		!slices.ContainsFunc(m.Services, func(s connectapi.ServiceView) bool { return s.Port == int(port) && publicHTTP(m, s) }) {
+		return 0, clierr.UsageError("%s", ingressMsg.T("port"))
+	}
+	return port, nil
 }
 
 // Preserve the original ID and lifetime on replacement, even when narrowing.
