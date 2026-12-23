@@ -65,11 +65,16 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	var sign, optOut, clearSSH bool
 	var accounts []string
 	var group meshGroupFlags
+	var role meshRoleFlags
 	var ingress meshIngressFlags
 	cmd := &cobra.Command{
 		Use: "mesh <machine>", Short: meshMsg.T("review"), Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			edit, err := group.parse()
+			if err != nil {
+				return err
+			}
+			roleEdit, err := role.parse()
 			if err != nil {
 				return err
 			}
@@ -82,19 +87,11 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err != nil {
 				return err
 			}
-			m, err := getMachine(ctx, api, id)
+			named, err := resolveRole(ctx, api, &roleEdit)
 			if err != nil {
 				return err
 			}
-			format := connectapi.Mesh
-			resp, err := api.GetMachinePolicyDraftWithResponse(ctx, id, &connectapi.GetMachinePolicyDraftParams{Format: &format})
-			if err != nil {
-				return err
-			}
-			if resp.JSON200 == nil {
-				return apiError(resp.StatusCode(), resp.Body)
-			}
-			doc, err := meshDraft(id, m, resp.JSON200, optOut)
+			m, doc, err := readMeshDraft(ctx, api, id, optOut)
 			if err != nil {
 				return err
 			}
@@ -106,6 +103,9 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err := edit.apply(&doc, time.Now()); err != nil {
 				return err
 			}
+			if err := roleEdit.apply(&doc, time.Now()); err != nil {
+				return err
+			}
 			if err := ingress.apply(&doc, m, time.Now()); err != nil {
 				return err
 			}
@@ -114,9 +114,9 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 				return err
 			}
 			if !sign {
-				return printMeshDraft(p, doc, m)
+				return printMeshDraft(p, doc, m, named)
 			}
-			if err := confirmMesh(ctx, f, doc, m); err != nil {
+			if err := confirmMesh(ctx, f, doc, m, named); err != nil {
 				return err
 			}
 			return submitMesh(ctx, f, api, p, id, doc)
@@ -128,6 +128,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	cmd.Flags().BoolVar(&clearSSH, "clear-owner-ssh", false, meshMsg.T("clear"))
 	cmd.MarkFlagsMutuallyExclusive("no-owner-access", "owner-ssh-account", "clear-owner-ssh")
 	group.register(cmd)
+	role.register(cmd)
 	ingress.register(cmd)
 	parent.AddCommand(cmd)
 }
@@ -213,7 +214,7 @@ func meshAccess(g docs.Grant) string {
 	return strings.Join(ports, ", ")
 }
 
-func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDetail) error {
+func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
 	return p.Print(doc, func(t *output.Table) {
 		b := doc.Enrollment
 		// Use existing, matching directory labels for readability. The ID
@@ -221,6 +222,9 @@ func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDet
 		names := map[string]string{}
 		for _, grant := range m.Grants {
 			names[string(grant.Grantee.Type)+"/"+grant.Grantee.Id.String()] = deref(grant.GranteeName)
+		}
+		for _, role := range roles {
+			names["role/"+role.ID] = role.Name
 		}
 		t.Field(msg.T("label_name"), b.Name+" ("+b.Kind+") · "+doc.Machine)
 		t.Field(meshMsg.T("owner"), b.Owner)
@@ -259,7 +263,7 @@ func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDet
 	})
 }
 
-func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *connectapi.MachineDetail) error {
+func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
 	if !f.IOStreams.CanPrompt() {
 		return clierr.UsageError("%s", meshMsg.T("terminal"))
 	}
@@ -269,7 +273,7 @@ func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *co
 	if err != nil {
 		return err
 	}
-	if err := printMeshDraft(review, doc, m); err != nil {
+	if err := printMeshDraft(review, doc, m, roles...); err != nil {
 		return err
 	}
 	return cmdutil.ConfirmCtx(ctx, f.IOStreams, false, meshMsg.T("confirm"))
@@ -299,47 +303,87 @@ func signMeshDraft(key *deviceKey, doc docs.Policy) (policy.Envelope, error) {
 	return env, nil
 }
 
+func readMeshDraft(ctx context.Context, api *connectapi.ClientWithResponses, id connectapi.Id, optOut bool) (*connectapi.MachineDetail, docs.Policy, error) {
+	m, err := getMachine(ctx, api, id)
+	if err != nil {
+		return nil, docs.Policy{}, err
+	}
+	format := connectapi.Mesh
+	resp, err := api.GetMachinePolicyDraftWithResponse(ctx, id, &connectapi.GetMachinePolicyDraftParams{Format: &format})
+	if err != nil {
+		return nil, docs.Policy{}, err
+	}
+	if resp.JSON200 == nil {
+		return nil, docs.Policy{}, apiError(resp.StatusCode(), resp.Body)
+	}
+	doc, err := meshDraft(id, m, resp.JSON200, optOut)
+	return m, doc, err
+}
+
+// joinMesh gives a machine that was just added its Mesh address, in the same step the person started. It signs only
+// the defaults of adding a machine; a draft with anything more is left for `machine mesh --sign`.
+func joinMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, machine string) (bool, error) {
+	id, err := parseID(machine)
+	if err != nil {
+		return false, err
+	}
+	_, doc, err := readMeshDraft(ctx, api, id, false)
+	if err != nil || !joinsWithDefaults(doc) {
+		return false, err
+	}
+	_, err = uploadMesh(ctx, f, api, id, doc)
+	return err == nil, err
+}
+
 func submitMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, p *output.Printer, id connectapi.Id, doc docs.Policy) error {
-	if err := ensureSigner(ctx, f); err != nil {
+	head, err := uploadMesh(ctx, f, api, id, doc)
+	if err != nil {
 		return err
+	}
+	return p.Print(head, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
+}
+
+func uploadMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, id connectapi.Id, doc docs.Policy) (any, error) {
+	if err := ensureSigner(ctx, f); err != nil {
+		return nil, err
 	}
 	key, err := enrollmentKey(f)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, chains, err := chainProof(ctx, api)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	env, err := signMeshDraft(key, doc)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	env.Chains = chains
 	raw, err := env.Canonical()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// No automatic retry. A successor may include changes that were never reviewed.
 	resp, err := api.UploadMachinePolicyWithBodyWithResponse(ctx, id, "application/json", bytes.NewReader(raw))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode() == http.StatusConflict {
 		e := clierr.AsError(apiError(resp.StatusCode(), resp.Body))
 		e.Hint = meshMsg.T("again")
-		return e
+		return nil, e
 	}
 	if resp.JSON201 == nil {
-		return explainSignRefused(apiError(resp.StatusCode(), resp.Body))
+		return nil, explainSignRefused(apiError(resp.StatusCode(), resp.Body))
 	}
 	head := resp.JSON201
 	payload, err := policy.DecodeBase64URL(env.Payload)
 	if err != nil || head.MachineId != id || head.Version < 1 || uint64(head.Version) != doc.Version || head.HeadHash != policy.HashBase64URL(payload) {
-		return &clierr.Error{Exit: clierr.ExitError, Code: "mesh_head_mismatch", Message: meshMsg.T("unexpected")}
+		return nil, &clierr.Error{Exit: clierr.ExitError, Code: "mesh_head_mismatch", Message: meshMsg.T("unexpected")}
 	}
-	return p.Print(resp.JSON201, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
+	return resp.JSON201, nil
 }

@@ -237,6 +237,16 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 		return err
 	}
 	cmdutil.Status(streams, "%s", msg.T("added", res.Name))
+	// A join token's holder is not a signer, so an administrator finishes that machine in the Portal.
+	if req.joinSecret == "" {
+		if joined, err := joinMesh(ctx, f, api, res.MachineID); err != nil || !joined {
+			cmdutil.Status(streams, "%s", msg.T("mesh_not_joined", res.Name))
+		} else if req.kind == "LAB" {
+			cmdutil.Status(streams, "%s", msg.T("mesh_joined_lab", res.Name))
+		} else {
+			cmdutil.Status(streams, "%s", msg.T("mesh_joined", res.Name))
+		}
+	}
 	printer, err := f.Printer()
 	if err != nil {
 		return err
