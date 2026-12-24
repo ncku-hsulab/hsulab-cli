@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -283,7 +284,7 @@ func tunnelRefusal(e IndexEntry, deviceKeyID, user string, c Carrier) string {
 
 // WriteIndex stores the index atomically, readable by root and the helper's group only (writeHelperFile).
 func WriteIndex(path string, idx Index) (bool, error) {
-	if info, err := os.Stat(path); err == nil && info.Mode().Perm() == helperFileMode {
+	if info, err := os.Stat(path); err == nil && (runtime.GOOS == "windows" || info.Mode().Perm() == helperFileMode) {
 		if old, err := ReadIndex(path); err == nil && stillCovers(old, idx, time.Now()) {
 			return false, nil
 		}

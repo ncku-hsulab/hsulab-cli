@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -22,6 +23,10 @@ type fakeLinux struct {
 }
 
 func newFakeLinux(t *testing.T) *fakeLinux {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fstab holds POSIX paths and modes, which a Windows temporary directory has not")
+	}
 	return &fakeLinux{calls: calls{t: t}, dir: t.TempDir(), mounts: map[string]string{}, password: secret}
 }
 
