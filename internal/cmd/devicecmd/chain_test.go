@@ -200,3 +200,19 @@ func TestDecideRelinkLeavesOtherErrorsAlone(t *testing.T) {
 		t.Fatalf("got %v, %v", again, err)
 	}
 }
+
+// A command that signs and has nobody to ask must not wait for an approval.
+func TestUnattendedSignerNeedsAnAuthorizedComputer(t *testing.T) {
+	env := &fakeChain{keys: []string{"mine"}}
+	if err := checkChain(t.Context(), env, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	err := checkChain(t.Context(), env, "other")
+	e := clierr.AsError(err)
+	if err == nil || e.Code != "device_not_authorized" || e.Exit != clierr.ExitForbidden || !strings.Contains(e.Hint, "hsulab device link") {
+		t.Fatalf("got %+v", e)
+	}
+	if hasCall(env.calls, "link") || hasCall(env.calls, "needPasskey") {
+		t.Fatalf("started an approval: %v", env.calls)
+	}
+}

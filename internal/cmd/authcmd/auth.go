@@ -350,6 +350,10 @@ func EnsureSignedIn(ctx context.Context, f *cmdutil.Factory) error {
 	if err != nil {
 		return err
 	}
+	// Nobody sees the sign-in link of a program that runs hsulab: say what to run instead of waiting for a person.
+	if !usable && !automation.Requested() && !f.IOStreams.CanPrompt() {
+		return clierr.ErrNotLoggedIn
+	}
 	return ensureSignedInWith(f.IOStreams, usable, func() error { return LoginInline(ctx, f) })
 }
 

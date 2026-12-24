@@ -51,6 +51,8 @@ var msg = i18n.Register("devicecmd", i18n.Catalog{
 	"passkey_root_opened":      {En: "Opened the Passkey page in the browser: %s", Zh: "已在瀏覽器開啟 Passkey 頁面：%s"},
 	"passkey_root":             {En: "Your account has a Passkey, so approve this computer with it", Zh: "你的帳號有 Passkey，請用它核准這台電腦"},
 	"chain_failed":             {En: "Couldn't authorize this computer: %s", Zh: "無法授權這台電腦：%s"},
+	"not_authorized":           {En: "This computer isn't authorized to sign changes to your Connect machines", Zh: "這台電腦還沒授權，不能簽署你的 Connect 機器變更"},
+	"not_authorized_hint":      {En: "a person runs `hsulab device link` in a terminal and approves it in the browser; then try again", Zh: "請由本人在終端機執行 hsulab device link 並在瀏覽器核准，再重試一次"},
 	"steps_lead":               {En: "Let this computer manage your Connect machines too", Zh: "讓這台電腦也能管理你的 Connect 機器"},
 	"step_sign_in":             {En: "1 · Sign in to your account", Zh: "1 · 登入帳號"},
 	"step_sign_in_done":        {En: "1 · Sign in to your account  ✓", Zh: "1 · 登入帳號　✓"},
