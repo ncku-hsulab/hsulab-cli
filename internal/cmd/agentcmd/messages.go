@@ -13,6 +13,8 @@ var msg = i18n.Register("agentcmd", i18n.Catalog{
 	"no_home":          {En: "Can't find your home folder (%v); pass --dir", Zh: "找不到家目錄（%v），請加上 --dir"},
 	"skill_exists":     {En: "A different version of the skill is already installed: %s", Zh: "已安裝不同版本的 skill：%s"},
 	"hint_force":       {En: "pass --force to replace it with this version", Zh: "加上 --force 以這個版本取代"},
+	"status_outdated":  {En: "Outdated", Zh: "不是最新"},
+	"not_remembered":   {En: "Installed, but hsulab update won't refresh it: %v", Zh: "已安裝，但 hsulab update 不會更新它：%v"},
 	"status_created":   {En: "Created", Zh: "已建立"},
 	"status_updated":   {En: "Updated", Zh: "已更新"},
 	"status_unchanged": {En: "Unchanged", Zh: "未變更"},

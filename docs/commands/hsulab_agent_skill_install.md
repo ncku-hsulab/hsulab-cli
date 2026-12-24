@@ -9,8 +9,8 @@ agents load it automatically. --target picks a user-level directory:
   claude  ~/.claude/skills (Claude Code, the default)
   codex   ~/.agents/skills (Codex)
 --dir writes into any skills directory instead, such as a repository's .claude/skills.
-A different existing file is kept unless --force is given; run this again after
-`hsulab update` to refresh the skill.
+A different existing file is kept unless --force is given. `hsulab update` refreshes
+the installed copies that nobody has edited.
 
 ```
 hsulab agent skill install [flags]
