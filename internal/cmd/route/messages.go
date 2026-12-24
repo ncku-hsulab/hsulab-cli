@@ -207,6 +207,7 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"hint_request_list":           {En: "see the requests: hsulab route requests list <route>", Zh: "查看申請：hsulab route requests list <route>"},
 	"hint_pattern_list":           {En: "see the rules: hsulab route externals show <route>", Zh: "查看規則：hsulab route externals show <route>"},
 	"hint_machine_list":           {En: "see the names: hsulab connect machine list", Zh: "查看機器名稱：hsulab connect machine list"},
+	"older_revisions":             {En: "Older revisions exist; list them with a higher --limit.", Zh: "還有更早的版本，可調高 --limit 列出。"},
 	"no_route":                    {En: "No route %q that you can manage", Zh: "沒有你能管理的路由 %q"},
 	"col_hostname":                {En: "HOSTNAME", Zh: "主機名稱"},
 	"col_access":                  {En: "ACCESS", Zh: "存取保護"},

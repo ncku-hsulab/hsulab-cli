@@ -125,6 +125,19 @@ func TestHistoryPagesAndRevertSendsTheRevision(t *testing.T) {
 	if len(out.Revisions) != 3 || len(p.sent("GET "+history)) != 2 {
 		t.Fatalf("limit 3 over two pages: %d revisions, %d requests", len(out.Revisions), len(p.sent("GET "+history)))
 	}
+	for limit, want := range map[string]bool{"1": true, "2": true, "3": true, "4": false, "20": false} {
+		if err := env.Run(NewCmd, "history", "lab-gpu", "--limit", limit); err != nil {
+			t.Fatal(err)
+		}
+		var cut struct{ More *bool }
+		if err := json.Unmarshal(env.Out.Bytes(), &cut); err != nil {
+			t.Fatal(err)
+		}
+		if cut.More == nil || *cut.More != want || strings.Contains(env.ErrOut.String(), "--limit") != want {
+			t.Errorf("--limit %s: more %v, stderr %q", limit, cut.More, env.ErrOut)
+		}
+	}
+
 	if err := env.Run(NewCmd, "revert", "lab-gpu", "--to", "5", "--yes"); err == nil || err.Exit != clierr.ExitUsage {
 		t.Fatalf("reverting to the current revision: %v", err)
 	}

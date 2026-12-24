@@ -42,7 +42,7 @@ which settings changed. Undo a change with ` + "`hsulab route revert <route> --t
 			if err != nil {
 				return err
 			}
-			revisions, err := svc.history(cmd.Context(), r.Id.String(), limit)
+			revisions, more, err := svc.history(cmd.Context(), r.Id.String(), limit)
 			if err != nil {
 				return err
 			}
@@ -50,7 +50,10 @@ which settings changed. Undo a change with ` + "`hsulab route revert <route> --t
 			if err != nil {
 				return err
 			}
-			return printer.Print(map[string]any{"route": r.Id, "current": r.Revision, "revisions": revisions}, func(t *output.Table) {
+			if more {
+				cmdutil.Status(f.IOStreams, "%s", msg.T("older_revisions"))
+			}
+			return printer.Print(map[string]any{"route": r.Id, "current": r.Revision, "revisions": revisions, "more": more}, func(t *output.Table) {
 				t.Header(msg.T("col_revision"), msg.T("col_when"), msg.T("col_who"), msg.T("col_source"), msg.T("col_changed"))
 				for _, rev := range revisions {
 					who := "-"
@@ -70,9 +73,8 @@ which settings changed. Undo a change with ` + "`hsulab route revert <route> --t
 	return cmd
 }
 
-// history pages through a route's revisions until limit are collected.
-func (s service) history(ctx context.Context, id string, limit int) ([]portal.AppRouteRevision, error) {
-	var out []portal.AppRouteRevision
+// history pages through a route's revisions until limit are collected. more says that older ones exist.
+func (s service) history(ctx context.Context, id string, limit int) (out []portal.AppRouteRevision, more bool, err error) {
 	var cursor *int
 	for len(out) < limit {
 		query := url.Values{}
@@ -81,18 +83,19 @@ func (s service) history(ctx context.Context, id string, limit int) ([]portal.Ap
 		}
 		page := &portal.AppRouteHistory{}
 		if err := s.client.Do(ctx, api.Request{Method: http.MethodGet, Path: basePath + "/" + id + "/history", Query: query}, page); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		out = append(out, page.Revisions...)
-		if page.NextCursor == nil || len(page.Revisions) == 0 {
+		more = page.NextCursor != nil && len(page.Revisions) > 0
+		if !more {
 			break
 		}
 		cursor = page.NextCursor
 	}
 	if len(out) > limit {
-		out = out[:limit]
+		return out[:limit], true, nil
 	}
-	return out, nil
+	return out, more, nil
 }
 
 func newRevertCmd(f *cmdutil.Factory) *cobra.Command {

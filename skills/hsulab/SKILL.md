@@ -191,7 +191,7 @@ hsulab route get notebook                     # ID, hostname, app slug or label
 hsulab route update notebook --access roles --role member
 hsulab route update notebook --rule /api=token --rule /admin=sso@members
 hsulab route check notebook --anonymous --path /api   # what the gateway decides, and why
-hsulab route history notebook                 # who changed what
+hsulab route history notebook                 # who changed what; "more": true means --limit cut it
 hsulab route revert notebook --to 12          # asks
 hsulab route delete notebook                  # asks; for a route of this computer use `service stop`
 ```
