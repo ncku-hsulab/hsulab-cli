@@ -473,14 +473,15 @@ the web Portal (成員 → 總覽 → 刪除成員).
 | `hsulab connect machine list\|show\|add\|requests\|…` | Machines you own or that are shared with you |
 | `hsulab connect machine service list\|add\|update\|remove` | What a machine publishes (signs its policy) |
 | `hsulab connect machine admins <machine> [ssh\|root\|forward]` | What Portal administrators may do; each change is one owner-signed version |
-| `hsulab connect service list [machine]` | Published services you can use |
+| `hsulab connect service list [machine]` | Every service you can use, with its address and `open` command or URL |
+| `hsulab connect open <machine> [service]` | Open one; without a terminal, name it when there are several |
+| `hsulab connect smb setup\|status\|uninstall` | A machine's shared folders on this computer. Scripts: `--username`, `--password-stdin`, folder names. Let the person type the password |
 | `hsulab connect machine mesh <machine>` | Review a Connect 2 policy before signing |
 | `hsulab connect dial <machine> <port>` | Connect stdin and stdout to a TCP port |
 | `hsulab connect ssh status\|setup [machine]` | SSH on this computer |
 
-`connect machine list` lists machines reached only with SSH too; `connect service list` shows published
-services only, so `[]` there does not mean "no machines" (on a terminal the
-command says so on stderr; the JSON stays `[]`).
+`connect service list` also has shared ports nobody named. `[]` there does not mean "no machines": see
+`connect machine list`.
 
 A machine runs `hsulabd`, the daemon that keeps the machine's key and connects it to HsuLab
 Connect. Machines are enrolled by a person, not by you.

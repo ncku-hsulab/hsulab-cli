@@ -163,6 +163,9 @@ After updating, review and sign each enrolled machine. Signing the owner grant e
 ```sh
 hsulab connect machine mesh gpu1 --owner-ssh-account alice
 hsulab connect machine mesh gpu1 --owner-ssh-account alice --sign
+hsulab connect service list               # what you can use, and how to open it
+hsulab connect open gpu1 jupyter
+hsulab connect smb setup nas              # shared folders, also after the next login
 hsulab connect dial gpu1.hsulab.internal 5432
 hsulab connect ssh setup gpu1
 ssh alice@gpu1.hsulab.internal

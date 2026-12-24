@@ -24,6 +24,7 @@ import (
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/machinecmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/smbcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
@@ -58,7 +59,9 @@ Machines:
   hsulab connect machine service list gpu1        what gpu1 publishes; add, update and remove sign its policy
 
 Services you can use, mounted on this computer as <service>.<machine>.hsulab.internal (hsulabd must run):
-  hsulab connect service list [gpu1]              published services you can use
+  hsulab connect service list [gpu1]              services you can use
+  hsulab connect open gpu1 [jupyter]              open one
+  hsulab connect smb setup nas                    connect shared folders
   hsulab connect service mount jupyter.gpu1       mount one here
   hsulab connect service unmount jupyter.gpu1     stop mounting it here
   hsulab connect status                           what is mounted here and whether it listens
@@ -74,7 +77,7 @@ More:
   hsulab connect trust gpu1                       after you reinstalled gpu1: trust its new encryption key`,
 	}
 	cmd.AddCommand(newStatusCmd(f), newPortCmd(f), newSyncCmd(f), newTrustCmd(f), sshcmd.NewDoctorCmd(f),
-		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f))
+		machinecmd.NewConnectCmd(f), newServiceCmd(f), sshcmd.NewConnectCmd(f), newOpenCmd(f), smbcmd.NewCmd(f))
 	return cmd
 }
 
@@ -229,66 +232,6 @@ func newSyncCmd(f *cmdutil.Factory) *cobra.Command {
 			})
 		},
 	}
-}
-
-func newServiceListCmd(f *cmdutil.Factory) *cobra.Command {
-	return &cobra.Command{
-		Use:   "list [machine]",
-		Short: "List configured services",
-		Long:  `Lists configured services on all visible machines or one machine. For machines without services, use hsulab connect machine list.`,
-		Args:  cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			machine := ""
-			if len(args) == 1 {
-				machine = args[0]
-				if !names.ValidLabel(machine) {
-					return clierr.UsageError("%s", msg.T("bad_machine_name"))
-				}
-			}
-			return listServices(cmd, f, machine)
-		},
-	}
-}
-
-// listServices prints the services the person can mount, from every machine or only from machine. An empty list
-// stays [] in JSON; on a terminal stderr says where SSH-only machines are.
-func listServices(cmd *cobra.Command, f *cmdutil.Factory, machine string) error {
-	a, err := readAccess(cmd.Context(), f)
-	if err != nil {
-		return err
-	}
-	type row struct {
-		Name    string `json:"name"`
-		Machine string `json:"machine"`
-		Service string `json:"service,omitempty"`
-		Port    int    `json:"port"`
-		Owner   bool   `json:"owner"`
-	}
-	rows := []row{}
-	for _, m := range a.machines {
-		if machine != "" && m.name != machine {
-			continue
-		}
-		for _, s := range m.services {
-			rows = append(rows, row{Name: s.name + "." + m.name + "." + suffix, Machine: m.name, Service: s.name, Port: s.port, Owner: m.owner})
-		}
-	}
-	printer, err := f.Printer()
-	if err != nil {
-		return err
-	}
-	if err := printer.Print(rows, func(t *output.Table) {
-		t.Header("NAME", "PORT", "OWNER")
-		for _, r := range rows {
-			t.Row(r.Name, strconv.Itoa(r.Port), yesNo(r.Owner))
-		}
-	}); err != nil {
-		return err
-	}
-	if len(rows) == 0 && f.IOStreams.IsStderrTTY() {
-		fmt.Fprintln(f.IOStreams.ErrOut, msg.T("no_services_hint"))
-	}
-	return nil
 }
 
 func newStatusCmd(f *cmdutil.Factory) *cobra.Command {

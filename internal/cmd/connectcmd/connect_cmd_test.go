@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,8 @@ const (
 type fakeConnect struct {
 	mu     sync.Mutex
 	empty  bool
+	ssh    bool // the owner's grant names SSH accounts
+	ports  any  // the ports the owner's grant opens
 	mounts []string
 }
 
@@ -50,6 +53,9 @@ func machineDetail(id, name string, mine bool, perms []string, services []map[st
 }
 
 func (c *fakeConnect) handler() http.Handler {
+	if c.ports == nil {
+		c.ports = []any{}
+	}
 	jupyter := []map[string]any{{"name": "jupyter", "port": 8888, "protocol": "HTTP", "publicRoute": false, "routes": []any{}, "users": 1, "mounted": nil}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/machines", func(w http.ResponseWriter, _ *http.Request) {
@@ -69,6 +75,18 @@ func (c *fakeConnect) handler() http.Handler {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"code":"not_found"}`)
 		}
+	})
+	mux.HandleFunc("GET /api/v1/mesh-network", func(w http.ResponseWriter, _ *http.Request) {
+		nodes := []any{}
+		if !c.empty {
+			for i, m := range [][2]string{{gpu1ID, "gpu1"}, {labID, "lab-ssh"}} {
+				nodes = append(nodes, map[string]any{"id": m[0], "name": m[1], "owner": "me", "kind": "PERSONAL", "online": true, "canOpen": true, "address": "10.77.0." + strconv.Itoa(i+1)})
+			}
+		}
+		writeJSON(w, map[string]any{
+			"nodes": nodes, "selectors": []any{map[string]any{"id": "mine", "type": "owner-machines", "label": "me", "members": []string{gpu1ID}}},
+			"grants": []any{map[string]any{"to": gpu1ID, "selector": "mine", "ssh": c.ssh, "ports": c.ports}},
+		})
 	})
 	mux.HandleFunc("PUT /api/v1/me/mounts/{machine}/{service}", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -195,7 +213,7 @@ func TestEmptyListHintOnlyOnATerminal(t *testing.T) {
 	if err := env.Run(NewCmd, "service", "list"); err != nil || strings.TrimSpace(env.Out.String()) != "[]" {
 		t.Fatalf("terminal: out %q, %v", env.Out, err)
 	}
-	if hint := env.ErrOut.String(); !strings.Contains(hint, "connect machine list") || !strings.Contains(hint, "connect ssh status") {
+	if hint := env.ErrOut.String(); !strings.Contains(hint, "connect machine list") {
 		t.Fatalf("hint = %q", hint)
 	}
 }
@@ -224,6 +242,10 @@ func TestConnectIsTheOnlySurface(t *testing.T) {
 		{"service", "list"},
 		{"service", "mount"},
 		{"service", "unmount"},
+		{"open"},
+		{"smb", "setup"},
+		{"smb", "status"},
+		{"smb", "uninstall"},
 		{"ssh", "setup"},
 		{"ssh", "status"},
 		{"ssh", "uninstall"},
