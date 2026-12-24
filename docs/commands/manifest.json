@@ -1633,6 +1633,11 @@
           "default": "[]"
         },
         {
+          "name": "no-idle-expiry",
+          "usage": "Keep the role's access until it is removed, instead of ending it after 30 days without use",
+          "default": "false"
+        },
+        {
           "name": "no-owner-access",
           "usage": "Remove grants for the owner's other machines from the proposed policy",
           "default": "false"
