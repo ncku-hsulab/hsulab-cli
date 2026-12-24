@@ -25,4 +25,5 @@ func configureLinuxDevice(c *mesh.Controller, uid int, path string) {
 		return
 	}
 	c.Device = mesh.CreateLinuxTUN
+	c.DNS = mesh.LinuxDNS
 }

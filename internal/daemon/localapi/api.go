@@ -32,6 +32,8 @@ type Status struct {
 	AutoUpdate    bool   `json:"autoUpdate"`
 	Removed       bool   `json:"removed"`
 	Problem       string `json:"problem,omitempty"`
+	// NamesProblem is why hsulab.internal names do not resolve in other programs. Connect itself still works.
+	NamesProblem string `json:"namesProblem,omitempty"`
 }
 
 // Identity is GET /v1/identity: public material only, used by `machine add --ssh`.

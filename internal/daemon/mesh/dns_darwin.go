@@ -39,7 +39,7 @@ func MacDNS(ctx context.Context, iface string, lookup func(string) netip.Addr) e
 	if _, err := os.Lstat("/etc/resolver/hsulab.internal"); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("existing hsulab.internal resolver or inaccessible resolver directory")
 	}
-	return serveDNS(ctx, lookup, func(ctx context.Context, port uint16) error {
+	return serveDNS(ctx, netip.MustParseAddr("127.0.0.1"), lookup, func(ctx context.Context, port uint16) error {
 		key, script, err := macDNSConfig(iface, port)
 		if err != nil {
 			return err

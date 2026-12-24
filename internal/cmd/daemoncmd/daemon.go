@@ -195,7 +195,11 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 				return printResult(f, map[string]any{"running": false, "installed": installed, "reason": err.Error()},
 					map[bool]string{true: msg.T("installed_not_running"), false: msg.T("not_installed")}[installed])
 			}
-			return printResult(f, st, msg.T("status_line", st.DaemonVersion, boolText(st.Connected)))
+			line := msg.T("status_line", st.DaemonVersion, boolText(st.Connected))
+			if st.NamesProblem != "" {
+				line += "\n" + msg.T("names_unavailable", st.NamesProblem)
+			}
+			return printResult(f, st, line)
 		},
 	}
 }
