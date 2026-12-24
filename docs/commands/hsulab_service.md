@@ -54,6 +54,14 @@ approved for upstreams, checks that the port accepts connections on that address
 bound only to 127.0.0.1 cannot be reached: bind it to 0.0.0.0), and asks the gateway to
 connect. WebSocket upgrades are proxied; --protocol ws also checks the upgrade handshake.
 
+The gateway passes the public hostname as the Host header, which development servers and frameworks with
+a host allowlist refuse. When the service answers, the CLI asks it for / with that hostname and warns with
+the setting to change; it never edits your project. A temporary service is asked again after a restart.
+
+JSON output has "warnings" (code, message, fix, docs) and "app": the host, public URL, and the issuer,
+audience and key URL for verifying the signed X-HsuLab-Identity header. With --access public nobody has
+to sign in, so most requests have no identity.
+
 --test starts a small web server on a free port and publishes it temporarily. Its page shows
 who the gateway says you are, the identity headers your service would receive, and whether
 the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JSON.

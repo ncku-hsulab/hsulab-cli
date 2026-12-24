@@ -38,8 +38,13 @@ type exposeTarget struct {
 	hostname string
 	host     netip.Addr
 	port     int
+	scheme   string
 	// connect is set when the route goes through HsuLab Connect to this machine's hsulabd.
 	connect *connectService
+}
+
+func (t exposeTarget) local() localService {
+	return localService{scheme: t.scheme, host: t.host, port: t.port}
 }
 
 func (t exposeTarget) address() string {
@@ -121,6 +126,8 @@ type portWatch struct {
 	local  bool // the upstream is this machine, so a 127.0.0.1-only listener can be explained
 	up     *bool
 	say    func(format string, args ...any)
+	// started runs when the service begins to answer.
+	started func(ctx context.Context)
 }
 
 func (w *portWatch) check(ctx context.Context) {
@@ -133,6 +140,9 @@ func (w *portWatch) check(ctx context.Context) {
 	switch {
 	case up:
 		w.say("%s", msg.T("service_up", w.target.address()))
+		if w.started != nil {
+			w.started(ctx)
+		}
 	case w.local && netcheck.ListeningLoopbackOnly(ctx, w.target.host, w.target.port):
 		w.say("%s", msg.T("loopback_only_waiting", w.target.port, w.target.host))
 	case first:
@@ -159,6 +169,12 @@ func runTemporary(ctx context.Context, f *cmdutil.Factory, svc service, target e
 	defer func() { _ = removeRecord(target.routeID) }()
 
 	watch := &portWatch{target: target, local: local, say: say}
+	if local {
+		watch.started = func(ctx context.Context) {
+			_, found := checkHost(ctx, target.local(), target.hostname)
+			sayWarnings(say, found)
+		}
+	}
 	if listening {
 		up := true
 		watch.up = &up

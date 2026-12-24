@@ -135,6 +135,13 @@ it can itself be undone. It fails with exit status 5 when someone changed the ro
 	return cmd
 }
 
+// checkedAccess is the Portal's answer and, for a service on this computer, the host check.
+type checkedAccess struct {
+	portal.AccessPreview
+	HostCheck string    `json:"hostCheck"`
+	Warnings  []warning `json:"warnings,omitempty"`
+}
+
 func newCheckCmd(f *cmdutil.Factory) *cobra.Command {
 	var user, email, path, method string
 	var anonymous bool
@@ -143,7 +150,10 @@ func newCheckCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Ask what the gateway decides for a person, path and method, and why",
 		Long: `Run the gateway's own rule matcher without sending a request: whether the person (a member by
 user ID, an external person by email, or someone not signed in) would be let in to --path with
---method, which rule matched and why. Nothing is changed.`,
+--method, which rule matched and why. Nothing is changed.
+
+For a service that this computer publishes, it also asks the service itself whether it accepts the
+public hostname, and names the setting to change when it does not.`,
 		Example: `  hsulab route check notebook --anonymous --path /api/health
   hsulab route check notebook --email ada@example.edu
   hsulab route check notebook --user 5f0c…`,
@@ -167,13 +177,14 @@ user ID, an external person by email, or someone not signed in) would be let in 
 			if err != nil {
 				return err
 			}
-			preview := &portal.AccessPreview{}
+			preview := &checkedAccess{}
 			if err := svc.client.Do(cmd.Context(), api.Request{
 				Method: http.MethodPost, Path: basePath + "/" + r.Id.String() + "/access-preview",
 				Body: map[string]any{"who": who, "path": path, "method": strings.ToUpper(method)},
-			}, preview); err != nil {
+			}, &preview.AccessPreview); err != nil {
 				return err
 			}
+			preview.HostCheck, preview.Warnings = checkRouteHost(cmd.Context(), r)
 			printer, err := f.Printer()
 			if err != nil {
 				return err
@@ -187,6 +198,7 @@ user ID, an external person by email, or someone not signed in) would be let in 
 				for i, reason := range preview.Reasons {
 					t.Field(msg.T("label_reason", i+1), reason)
 				}
+				warningFields(t, preview.Warnings)
 			})
 		},
 	}
