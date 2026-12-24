@@ -5,6 +5,7 @@ package mesh
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -85,13 +86,16 @@ func (g *generation) lookupDNS(label string) netip.Addr {
 	return e.ip
 }
 
-// Both transports bind the same ephemeral loopback port. DNS registration
-// lives only while publish is active and cannot outlive the listener.
-func serveDNS(ctx context.Context, lookup func(string) netip.Addr, publish func(context.Context, uint16) error) error {
+// Both transports bind the same ephemeral port of one IPv4 loopback address. DNS
+// registration lives only while publish is active and cannot outlive the listener.
+func serveDNS(ctx context.Context, at netip.Addr, lookup func(string) netip.Addr, publish func(context.Context, uint16) error) error {
+	if !at.Is4() || !at.IsLoopback() {
+		return errors.New("the resolver listens on loopback only")
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp4", "127.0.0.1:0")
+	ln, err := lc.Listen(ctx, "tcp4", netip.AddrPortFrom(at, 0).String())
 	if err != nil {
 		return err
 	}

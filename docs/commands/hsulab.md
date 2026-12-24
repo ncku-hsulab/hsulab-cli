@@ -1,15 +1,18 @@
 ## hsulab
 
-Work with HsuLab Portal and website from the command line
+Work with HsuLab Portal, Connect machines and website from the command line
 
 ### Synopsis
 
-hsulab manages HsuLab Portal resources (app routes, SSO applications, accounts)
-and website content through the same APIs and permissions as the web interface.
+hsulab manages HsuLab Portal resources (app routes, SSO applications, accounts),
+HsuLab Connect machines and website content, through the same APIs and permissions as
+the web interface.
 
 Output is a table on a terminal and JSON otherwise; use --output and --jq to choose.
 Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 6 invalid input, 7 not found, 8 rate limited, 130 canceled.
+
+Coding agents: read `hsulab agent guide` first.
 
 ### Options
 
@@ -37,6 +40,6 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 * [hsulab site](hsulab_site.md)	 - Write and manage website content
 * [hsulab token](hsulab_token.md)	 - Manage your API tokens (API 權杖) for scripts and CI
 * [hsulab update](hsulab_update.md)	 - Install the latest release of the CLI
-* [hsulab user](hsulab_user.md)	 - Manage Portal accounts and roles (administrators)
+* [hsulab user](hsulab_user.md)	 - Manage Portal accounts and their roles (administrators)
 * [hsulab version](hsulab_version.md)	 - Show the CLI version
 

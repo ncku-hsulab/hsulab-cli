@@ -197,13 +197,18 @@ func Ask(ctx context.Context, streams *iostreams.IOStreams, question string, def
 	}
 }
 
+// NeedsYes is the refusal of a change that nobody can confirm here, because there is no terminal.
+func NeedsYes(message string) error {
+	return &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: message, Hint: msg.T("hint_needs_yes")}
+}
+
 // ConfirmCtx is Confirm, and it stops at Ctrl-C.
 func ConfirmCtx(ctx context.Context, streams *iostreams.IOStreams, yes bool, question string) error {
 	if yes {
 		return nil
 	}
 	if !streams.CanPrompt() {
-		return clierr.UsageError("%s", msg.T("confirm_needs_yes", question))
+		return NeedsYes(msg.T("confirm_needs_yes", question))
 	}
 	answer, err := Answer(ctx, streams, func() {
 		_, _ = fmt.Fprintf(streams.ErrOut, "%s [y/N] ", question)

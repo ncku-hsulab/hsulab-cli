@@ -28,7 +28,7 @@ func newSkillCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "skill",
 		Short: "Install the hsulab Agent Skill for coding agents",
 	}
-	cmd.AddCommand(newSkillInstallCmd(f))
+	cmd.AddCommand(newSkillInstallCmd(f), newSkillRefreshCmd(f))
 	return cmd
 }
 
@@ -43,8 +43,8 @@ agents load it automatically. --target picks a user-level directory:
   claude  ~/.claude/skills (Claude Code, the default)
   codex   ~/.agents/skills (Codex)
 --dir writes into any skills directory instead, such as a repository's .claude/skills.
-A different existing file is kept unless --force is given; run this again after
-` + "`hsulab update`" + ` to refresh the skill.`,
+A different existing file is kept unless --force is given. ` + "`hsulab update`" + ` refreshes
+the installed copies that nobody has edited.`,
 		Example: `  hsulab agent skill install
   hsulab agent skill install --target codex
   hsulab agent skill install --dir .claude/skills --force`,
@@ -60,6 +60,10 @@ A different existing file is kept unless --force is given; run this again after
 			result, err := install(skills.Skill(), filepath.Join(root, skills.Name), force)
 			if err != nil {
 				return err
+			}
+			// Without the record the skill works; only `hsulab update` will not refresh it.
+			if err := remember(result.Files); err != nil {
+				cmdutil.Status(f.IOStreams, "%s", msg.T("not_remembered", err))
 			}
 			printer, err := f.Printer()
 			if err != nil {

@@ -72,7 +72,7 @@ it can be revoked. Tokens are kept in the OS keychain, or in a `0600` file where
 ## Publish a local service
 
 ```sh
-hsulab service 8080 --temporary                      # https://heron-0c41f7aa.apps.hsulab.net, until Ctrl-C
+hsulab service 8080 --temporary                      # https://heron-0c41f7aa.<username>.apps.hsulab.net, until Ctrl-C
 hsulab expose 8080                                   # the same: expose is service --temporary
 hsulab service 8080 --temporary --ingress internal   # lab network / VPN only: *.int.hsulab.net
 hsulab service 3000 --subdomain notebook --access roles --role member
@@ -150,7 +150,7 @@ hsulab connect machine add --ssh user@host --name gpu1
 hsulab connect machine add --code                   # on the machine: a code and six words to approve elsewhere
 hsulab connect machine list
 hsulab connect machine show gpu1
-hsulab connect machine requests                     # review, approve or deny access requests
+hsulab connect machine requests list                # access requests to approve or deny
 hsulab connect machine handover gpu1 --to lab       # hand a machine to the lab (or --to <username>)
 ```
 
@@ -163,6 +163,9 @@ After updating, review and sign each enrolled machine. Signing the owner grant e
 ```sh
 hsulab connect machine mesh gpu1 --owner-ssh-account alice
 hsulab connect machine mesh gpu1 --owner-ssh-account alice --sign
+hsulab connect service list               # what you can use, and how to open it
+hsulab connect open gpu1 jupyter
+hsulab connect smb setup nas              # shared folders, also after the next login
 hsulab connect dial gpu1.hsulab.internal 5432
 hsulab connect ssh setup gpu1
 ssh alice@gpu1.hsulab.internal

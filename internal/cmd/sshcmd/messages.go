@@ -24,7 +24,7 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"bad_host":               {En: "The host must be <machine>" + HostSuffix, Zh: "主機必須是 <機器>" + HostSuffix},
 	"host_keys_not_updated":  {En: "hsulab connect ssh: host keys not updated: %v", Zh: "hsulab connect ssh：主機金鑰沒有更新：%v"},
 	"daemon_offline":         {En: "hsulabd on this computer isn't connected to HsuLab Connect. Check: hsulab daemon status", Zh: "這台電腦的 hsulabd 沒有連上 HsuLab Connect。請檢查：hsulab daemon status"},
-	"daemon_machine_unknown": {En: "hsulabd on this computer doesn't know %s yet. Run: hsulab connect sync", Zh: "這台電腦的 hsulabd 還不知道 %s。請執行：hsulab connect sync"},
+	"daemon_machine_unknown": {En: "hsulabd on this computer doesn't know %s yet. Check the name with hsulab connect machine list, then try again in a minute", Zh: "這台電腦的 hsulabd 還不知道 %s。請用 hsulab connect machine list 確認名稱，一分鐘後再試"},
 	"daemon_unavailable":     {En: "hsulabd isn't running and no direct path is set up", Zh: "hsulabd 沒有在執行，也沒有設定直連路徑"},
 	"no_access":              {En: "No access to %s", Zh: "沒有 %s 的存取權"},
 	"relay_unreachable":      {En: "Can't reach the HsuLab relay", Zh: "無法連到 HsuLab 中繼站"},

@@ -89,7 +89,7 @@ func RegisterHosted(cmd *cobra.Command) *Hosted {
 	flags := cmd.Flags()
 	flags.StringVar(&h.via, "via", "", "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)")
 	flags.StringVar(&h.upstream, "upstream", "", "hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc")
-	flags.StringVar(&h.machine, "machine", "", "hosted --via connect: machine name or ID (see `hsulab connect machine list`)")
+	flags.StringVar(&h.machine, "machine", "", "hosted --via connect: machine name or ID (see hsulab connect machine list)")
 	flags.StringVar(&h.service, "service", "", "hosted --via connect: the service name the machine declares")
 	flags.StringVar(&h.connectMode, "connect-mode", "auto", "hosted --via connect: auto (自動), direct (直連) or relay (經中繼)")
 	flags.StringVar(&h.subdomain, "subdomain", "", "hosted: hostname label (default: --slug)")
@@ -232,7 +232,7 @@ func (h *Hosted) machineTarget(ctx context.Context, f *cmdutil.Factory) (*portal
 			return nil, err
 		}
 		if resp.JSON200 == nil {
-			return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("no_machine", h.machine)}
+			return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("no_machine", h.machine), Hint: msg.T("hint_machine_list")}
 		}
 		id = resp.JSON200.Id
 	}
@@ -241,7 +241,7 @@ func (h *Hosted) machineTarget(ctx context.Context, f *cmdutil.Factory) (*portal
 		return nil, err
 	}
 	if detail.JSON200 == nil {
-		return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("no_machine", h.machine)}
+		return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("no_machine", h.machine), Hint: msg.T("hint_machine_list")}
 	}
 	names := make([]string, 0, len(detail.JSON200.Services))
 	for _, s := range detail.JSON200.Services {

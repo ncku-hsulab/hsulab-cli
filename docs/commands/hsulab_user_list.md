@@ -9,7 +9,7 @@ hsulab user list [flags]
 ### Options
 
 ```
-      --all[=true|false]    fetch every page
+      --all[=true|false]    every account; without it only the first page
   -h, --help[=true|false]   help for list
       --query string        filter by username, name or email
 ```
@@ -23,5 +23,5 @@ hsulab user list [flags]
 
 ### SEE ALSO
 
-* [hsulab user](hsulab_user.md)	 - Manage Portal accounts and roles (administrators)
+* [hsulab user](hsulab_user.md)	 - Manage Portal accounts and their roles (administrators)
 

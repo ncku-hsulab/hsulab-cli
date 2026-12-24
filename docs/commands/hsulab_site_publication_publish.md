@@ -2,6 +2,11 @@
 
 Publish a publication
 
+### Synopsis
+
+Publish a publication. It takes effect at once and does not ask first.
+`hsulab site publication list` shows the IDs.
+
 ```
 hsulab site publication publish <id> [flags]
 ```

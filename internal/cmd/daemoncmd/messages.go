@@ -22,6 +22,7 @@ var msg = i18n.Register("daemon", i18n.Catalog{
 	"installed_not_running": {En: "hsulabd is installed but not running", Zh: "hsulabd 已安裝，但沒有在執行"},
 	"not_installed":         {En: "hsulabd isn't installed", Zh: "尚未安裝 hsulabd"},
 	"status_line":           {En: "hsulabd %s, connected: %s", Zh: "hsulabd %s，已連線：%s"},
+	"names_unavailable":     {En: "hsulab.internal names do not work in other programs (%s). `hsulab connect dial` and Connect addresses still work.", Zh: "其他程式無法使用 hsulab.internal 名稱（%s）。`hsulab connect dial` 與 Connect 位址仍可使用。"},
 	"log_location":          {En: "log: %s", Zh: "日誌：%s"},
 	"machine_key":           {En: "machine key %s", Zh: "機器金鑰 %s"},
 	"bad_genesis":           {En: "Can't read the genesis request: %v", Zh: "無法讀取 genesis 請求：%v"},

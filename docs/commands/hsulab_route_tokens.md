@@ -6,8 +6,8 @@ Service tokens: let a program call a route's token rules (shown once)
 
 Service tokens belong to the route, not to a person: a program presents one where a path rule
 is token or sso-or-token (`--rule /api=token`), in Authorization: Bearer or the route's
---token-header. The token is shown once. Creating and rotating need a recent sign-in
-(`hsulab auth login --step-up`).
+--token-header. The token is shown once. Creating and rotating need a recent identity
+check (`hsulab auth verify`).
 
 ### Examples
 

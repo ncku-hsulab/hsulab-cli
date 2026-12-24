@@ -13,8 +13,18 @@ changes signed by devices you approved, and the Portal can't approve on your beh
 computer does this once. Installing hsulabd on this computer asks for administrator rights through sudo
 (on Windows, run it from an elevated PowerShell).
 
+Run it in a terminal: a person signs in, approves and types the sudo password.
+
 ```
 hsulab connect machine add [flags]
+```
+
+### Examples
+
+```
+  hsulab connect machine add
+  hsulab connect machine add --name gpu1 --ssh user@host
+  hsulab connect machine add --code
 ```
 
 ### Options

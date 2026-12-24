@@ -70,8 +70,9 @@ route about two minutes after the last heartbeat. If someone deletes the route o
 the command says so and exits with status 7; it never creates the route again.
 
 Where the URL works (--ingress):
-  wan (default)       https://<name>.apps.hsulab.net, on the public internet
-  internal            https://<name>.int.hsulab.net, only on the lab network or VPN
+  wan (default)       https://<name>.<prefix>.apps.hsulab.net, on the public internet
+  internal            https://<name>.<prefix>.int.hsulab.net, only on the lab network or VPN
+<prefix> is your personal prefix, your username by default.
 (When the Portal has no public entrypoint, the default falls back to internal and says so.)
 
 Who may open it (--access):
@@ -79,7 +80,7 @@ Who may open it (--access):
   roles --role X      only people with role X (repeat --role for more)
   public              anyone, without signing in
 
-The hostname comes from --subdomain: --subdomain notebook gives notebook.apps.hsulab.net.
+The hostname comes from --subdomain: --subdomain notebook gives notebook.<prefix>.apps.hsulab.net.
 Without it the hostname is random, a "<word>-<8 hex>" label such as heron-0c41f7aa. --name sets
 only the display name shown in the Portal and the app directory, never the URL.
 
@@ -96,6 +97,14 @@ Direct: before creating anything, the CLI picks this computer's address inside a
 approved for upstreams, checks that the port accepts connections on that address (a service
 bound only to 127.0.0.1 cannot be reached: bind it to 0.0.0.0), and asks the gateway to
 connect. WebSocket upgrades are proxied; --protocol ws also checks the upgrade handshake.
+
+The gateway passes the public hostname as the Host header, which development servers and frameworks with
+a host allowlist refuse. When the service answers, the CLI asks it for / with that hostname and warns with
+the setting to change; it never edits your project. A temporary service is asked again after a restart.
+
+JSON output has "warnings" (code, message, fix, docs) and "app": the host, public URL, and the issuer,
+audience and key URL for verifying the signed X-HsuLab-Identity header. With --access public nobody has
+to sign in, so most requests have no identity.
 
 --test starts a small web server on a free port and publishes it temporarily. Its page shows
 who the gateway says you are, the identity headers your service would receive, and whether
@@ -153,7 +162,7 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	cmd.AddCommand(newExposeListCmd(f), newExposeStopCmd(f), newExposeAgentCmd(f))
 	flags := cmd.Flags()
 	flags.StringVar(&opts.protocol, "protocol", "http", "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)")
-	flags.StringVar(&opts.subdomain, "subdomain", "", "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)")
+	flags.StringVar(&opts.subdomain, "subdomain", "", "name in the URL, e.g. notebook → notebook.<prefix>.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)")
 	flags.StringVar(&opts.host, "host", "", "upstream IP address (default: this machine's address in an approved network)")
 	flags.StringVar(&opts.name, "name", "", "display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)")
 	flags.StringVar(&opts.path, "probe-path", "/", "path requested when probing the service")
@@ -165,7 +174,7 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	flags.BoolVar(&opts.temporary, "temporary", false, "stay in the foreground and delete the route on Ctrl-C instead of keeping it with a background agent (hsulab expose)")
 	flags.BoolVar(&opts.test, "test", false, "publish a built-in \"who am I\" test page (no port needed; temporary)")
 	flags.StringVar(&opts.via, "via", "auto", "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct")
-	flags.BoolVarP(&opts.yes, "yes", "y", false, "accepted for scripts; service never asks")
+	flags.BoolVarP(&opts.yes, "yes", "y", false, "no effect: service does not ask, except to have a person review a machine's Connect permissions")
 	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"auto", "connect", "direct"}, cobra.ShellCompDirectiveNoFileComp))
 	opts.access.register(cmd, true)
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"http", "https", "ws", "wss"}, cobra.ShellCompDirectiveNoFileComp))
@@ -186,6 +195,10 @@ type exposeResult struct {
 	Connect   *connectService       `json:"connect,omitempty"`
 	// HostnameGenerated is true when the hostname label was random because --subdomain was not given.
 	HostnameGenerated bool `json:"hostnameGenerated"`
+	// App is what the app itself may need to be configured with.
+	App appSettings `json:"app"`
+	// Warnings are problems that did not stop publishing.
+	Warnings []warning `json:"warnings"`
 }
 
 type publishOutcome struct {
@@ -199,6 +212,8 @@ type reachability struct {
 	LoopbackOnly   bool                 `json:"loopbackOnly,omitempty"`
 	GatewayProbe   *portal.GatewayProbe `json:"gatewayProbe,omitempty"`
 	ProbeSkipped   string               `json:"probeSkipped,omitempty"`
+	// HostCheck says whether the service accepts the public hostname: ok, not_allowed, unknown or not_run.
+	HostCheck string `json:"hostCheck"`
 }
 
 func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) error {
@@ -320,11 +335,17 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 			return withHostnameHint(err, suffix)
 		}
 	}
-	result := exposeResult{Route: created.AppRoute, URL: routeURL(created.AppRoute), Lease: string(lease), Checks: checks, Gateway: overview.Gateways, Published: applied(created), Via: via, Connect: published, HostnameGenerated: opts.subdomain == ""}
+	result := exposeResult{Route: created.AppRoute, URL: routeURL(created.AppRoute), Lease: string(lease), Checks: checks, Gateway: overview.Gateways, Published: applied(created), Via: via, Connect: published, HostnameGenerated: opts.subdomain == "", App: svc.appSettings(created.AppRoute), Warnings: []warning{}}
 	if via == viaDirect {
 		result.Network = &candidate
 	}
-	target := exposeTarget{routeID: created.Id.String(), host: candidate.Address, port: opts.port, hostname: created.Hostname, connect: published}
+	target := exposeTarget{routeID: created.Id.String(), host: candidate.Address, port: opts.port, hostname: created.Hostname, scheme: string(scheme), connect: published}
+	checks.HostCheck = hostCheckNotRun
+	if checks.LocalListening && test == nil {
+		var found []warning
+		checks.HostCheck, found = checkHost(ctx, target.local(), created.Hostname)
+		result.Warnings = append(result.Warnings, found...)
+	}
 	if test != nil {
 		test.server.SetAudience(created.Hostname)
 	}
@@ -352,20 +373,21 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 	}
 	if err := printer.Print(result, func(t *output.Table) {
 		t.Field(msg.T("label_url"), result.URL)
-		if result.HostnameGenerated {
-			t.Field(msg.T("label_hostname"), msg.T("hostname_random", created.HostnameLabel))
+		t.Field(msg.T("label_access"), describeAccess(created.AppRoute))
+		if !result.App.IdentityAvailable {
+			t.Field(msg.T("label_identity"), msg.T("identity_public"))
 		}
+		t.Field(msg.T("label_works_on"), reachableFrom(created.Ingress))
 		if published != nil {
 			t.Field(msg.T("label_upstream"), msg.T("upstream_connect", published.MachineName, published.Service, opts.port))
 		} else {
 			t.Field(msg.T("label_upstream"), fmt.Sprintf("%s://%s:%d", scheme, candidate.Address, opts.port))
 		}
-		t.Field(msg.T("label_works_on"), reachableFrom(created.Ingress))
-		t.Field(msg.T("label_access"), describeAccess(created.AppRoute))
-		printApplied(t, result.Published)
+		if !result.Published.Done {
+			printApplied(t, result.Published)
+		}
 		if result.Agent != nil {
 			t.Field(msg.T("label_kind"), msg.T("kind_permanent", result.Agent.Manager, result.Agent.Name))
-			t.Field(msg.T("label_agent_file"), result.Agent.Path)
 			t.Field(msg.T("label_stop"), "hsulab service stop "+created.HostnameLabel)
 		} else {
 			t.Field(msg.T("label_kind"), msg.T("kind_temporary"))
@@ -374,7 +396,7 @@ func runExpose(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions) err
 		if test != nil {
 			t.Field(msg.T("label_test_page"), result.URL+"/  (JSON: "+result.URL+"/api/whoami)")
 		}
-		t.Field(msg.T("label_route_id"), created.Id.String())
+		warningFields(t, result.Warnings)
 	}); err != nil {
 		return err
 	}

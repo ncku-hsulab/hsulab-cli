@@ -96,7 +96,7 @@ and the name are shown first, and you confirm before anything is signed.`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host, _ := os.Hostname()
-			if err := EnsureChain(cmd.Context(), f, s, sanitize(host), false); err != nil {
+			if err := EnsureSigner(cmd.Context(), f, s, sanitize(host)); err != nil {
 				return err
 			}
 			return runApprove(cmd.Context(), f, args[0], yes)

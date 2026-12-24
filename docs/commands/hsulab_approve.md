@@ -36,5 +36,5 @@ hsulab approve [request-id] [flags]
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 

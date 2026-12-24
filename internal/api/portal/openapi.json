@@ -4091,6 +4091,53 @@
           "lastUsedAt"
         ]
       },
+      "MachineAccount": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "smb"
+            ]
+          },
+          "username": {
+            "type": "string"
+          },
+          "passwordUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "folders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NasFolder"
+            }
+          }
+        },
+        "required": [
+          "service",
+          "username",
+          "passwordUrl",
+          "folders"
+        ]
+      },
+      "MachineAccounts": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineAccount"
+            }
+          }
+        },
+        "required": [
+          "accounts"
+        ]
+      },
       "Me": {
         "allOf": [
           {
@@ -4191,6 +4238,43 @@
           "version",
           "passwordSetAt",
           "errorCode"
+        ]
+      },
+      "NasFolder": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "READ_WRITE",
+              "READ_ONLY"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "access"
+        ]
+      },
+      "NasFolders": {
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NasFolder"
+            }
+          }
+        },
+        "required": [
+          "folders"
         ]
       },
       "NasPasswordChange": {
@@ -6413,6 +6497,7 @@
                 "/mailbox",
                 "/announcements",
                 "/services/apps",
+                "/nas",
                 "/connect",
                 "/cli",
                 "/status",
@@ -6469,6 +6554,7 @@
                     "/mailbox",
                     "/announcements",
                     "/services/apps",
+                    "/nas",
                     "/connect",
                     "/cli",
                     "/status",
@@ -8242,7 +8328,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8357,7 +8443,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8489,7 +8575,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8595,7 +8681,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8679,7 +8765,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8752,7 +8838,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8834,7 +8920,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8914,7 +9000,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -8994,7 +9080,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -9067,7 +9153,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -9194,7 +9280,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -9284,7 +9370,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -9682,7 +9768,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -10242,7 +10328,7 @@
         "x-hsulab-scope": "guests:write"
       },
       "post": {
-        "description": "Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：每小時 20 次（每人）；每天 50 次（每個路由）",
+        "description": "Adds people to the guest list, or invites them (`notify`: an email with the app's address). Someone already listed keeps their entry; a revoked one stays revoked until restored.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`guests:write`）　**限流**：每小時 20 次（每人）；每天 50 次（每個自架服務）",
         "parameters": [
           {
             "schema": {
@@ -10969,7 +11055,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -11060,7 +11146,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -11194,7 +11280,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -11816,7 +11902,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -11926,7 +12012,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -11999,7 +12085,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -14402,7 +14488,7 @@
     },
     "/api/v1/admin/apps/{id}/position": {
       "put": {
-        "description": "Places the app in its 應用目錄 section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
+        "description": "Places the app in its 「應用」 page section (its category, 成員的應用 or 未分類) and renumbers that section 10, 20, 30… in one transaction, so the order holds whatever the names. Whoever manages the app may place it; the other apps only change order.\n\n**呼叫方式**：瀏覽器、CLI、API 權杖（`apps:write`）　**限流**：不限",
         "parameters": [
           {
             "schema": {
@@ -16034,7 +16120,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -16121,7 +16207,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -16180,7 +16266,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -16279,7 +16365,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -16389,7 +16475,7 @@
           }
         },
         "tags": [
-          "路由與閘道"
+          "自架服務與閘道"
         ],
         "security": [
           {
@@ -18079,7 +18165,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -18182,7 +18268,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -18261,7 +18347,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -18344,7 +18430,7 @@
           }
         },
         "tags": [
-          "應用目錄 API"
+          "目錄 API"
         ],
         "security": [
           {
@@ -20790,6 +20876,150 @@
         "description": "**呼叫方式**：瀏覽器、CLI　**限流**：不限"
       }
     },
+    "/api/v1/me/machine-accounts/{machineId}": {
+      "get": {
+        "description": "The caller's own accounts on a HsuLab Connect machine that Portal manages. Empty for any other machine, known or not, and when the caller has no active account there. `folders` is null when the machine does not answer.\n\n**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "machineId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAccounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ]
+      }
+    },
     "/api/v1/me/mfa": {
       "get": {
         "responses": {
@@ -20955,6 +21185,139 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NasStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "被限流：等 `Retry-After` 秒後再試。",
+            "headers": {
+              "Retry-After": {
+                "description": "幾秒後可以再試。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "rate_limited"
+                    },
+                    "retryAfter": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "retryAfter"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "帳號"
+        ],
+        "security": [
+          {
+            "portalSession": []
+          },
+          {
+            "cliOAuth": []
+          }
+        ],
+        "x-hsulab-callers": [
+          "browser",
+          "cli"
+        ],
+        "x-hsulab-rate-limits": [
+          {
+            "name": "nas-request",
+            "limit": 12,
+            "windowSeconds": 60,
+            "per": "user"
+          }
+        ],
+        "description": "**呼叫方式**：瀏覽器、CLI　**限流**：每分鐘 12 次（每人）"
+      }
+    },
+    "/api/v1/me/nas/folders": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NasFolders"
                 }
               }
             }

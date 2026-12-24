@@ -277,6 +277,7 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	dial := localapi.MeshDialConfig{OwnerUID: owner.OwnerUID, OwnerSID: owner.OwnerSID}
 	if meshControl != nil {
 		dial.DialContext = meshControl.DialContext
+		api.NamesProblem = meshControl.DNSProblem
 	}
 	go func() {
 		if err := localapi.Serve(ctx, ln, api, dial); err != nil {

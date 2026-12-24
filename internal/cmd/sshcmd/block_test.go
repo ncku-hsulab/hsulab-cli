@@ -20,6 +20,8 @@ func TestBlockGolden(t *testing.T) {
 	} else if err != nil {
 		t.Fatalf("golden: %v (run with UPDATE_GOLDEN=1)", err)
 	}
+	// The golden file is written for the build without connect2; a release build only names its hosts differently.
+	want = bytes.ReplaceAll(want, []byte("*.ssh.hsulab.internal"), []byte("*"+HostSuffix))
 	if string(want) != Block(DefaultCommand, testKeyDir) {
 		t.Fatalf("managed block differs from golden:\n%s", Block(DefaultCommand, testKeyDir))
 	}

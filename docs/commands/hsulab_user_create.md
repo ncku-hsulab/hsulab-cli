@@ -37,5 +37,5 @@ hsulab user create [flags]
 
 ### SEE ALSO
 
-* [hsulab user](hsulab_user.md)	 - Manage Portal accounts and roles (administrators)
+* [hsulab user](hsulab_user.md)	 - Manage Portal accounts and their roles (administrators)
 

@@ -31,7 +31,7 @@ compare the words on both screens.
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab device approve](hsulab_device_approve.md)	 - Approve a pending device from this computer
 * [hsulab device link](hsulab_device_link.md)	 - Authorize this computer to manage your Connect machines
 * [hsulab device reset](hsulab_device_reset.md)	 - Reset signing so only this computer signs

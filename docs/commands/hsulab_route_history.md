@@ -15,7 +15,7 @@ hsulab route history <route> [flags]
 
 ```
   hsulab route history notebook
-  hsulab route history notebook --limit 50 --json
+  hsulab route history notebook --limit 50 -o json
 ```
 
 ### Options

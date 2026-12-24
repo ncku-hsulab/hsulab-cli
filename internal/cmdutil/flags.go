@@ -33,6 +33,11 @@ func ReadInput(streams *iostreams.IOStreams, value string) ([]byte, error) {
 	return []byte(value), nil
 }
 
+// MorePages says on stderr that a list stops at its first page; the output itself has no room for it.
+func MorePages(streams *iostreams.IOStreams) {
+	Status(streams, "%s", msg.T("more_pages"))
+}
+
 // Status prints a progress line to stderr for people; machine output stays clean on stdout.
 // Control characters in what servers or other people wrote are not passed to the terminal.
 func Status(streams *iostreams.IOStreams, format string, args ...any) {

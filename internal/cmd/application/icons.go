@@ -130,7 +130,7 @@ type presetFlags struct {
 }
 
 func (p *presetFlags) register(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&p.icon, "icon", "", "Hugeicons free icon name, e.g. Home01Icon (find one with `hsulab app icon search`)")
+	cmd.Flags().StringVar(&p.icon, "icon", "", "Hugeicons free icon name, e.g. Home01Icon (find one with hsulab app icon search)")
 	cmd.Flags().StringVar(&p.color, "color", "", "the tile's background as RRGGBB or \"#RRGGBB\"; the glyph color is derived from it")
 	_ = cmd.MarkFlagRequired("icon")
 	if p.link {

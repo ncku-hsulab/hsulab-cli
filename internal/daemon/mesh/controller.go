@@ -50,6 +50,7 @@ type Controller struct {
 	STUNServer string
 	Device     func(context.Context, protocol.Binding, []protocol.Binding) (tun.Device, error)
 
+	dnsProblem   atomic.Pointer[string]
 	mu           sync.Mutex
 	session      transport.Session
 	ctx          context.Context
@@ -170,7 +171,7 @@ func (c *Controller) refresh() (err error) {
 		if e != nil {
 			return e
 		}
-		if e = fsutil.WriteFileAtomic(file, raw, 0o600); e != nil {
+		if e = fsutil.WriteFileDurable(file, raw, 0o600); e != nil {
 			return e
 		}
 	}
@@ -239,14 +240,26 @@ func (c *Controller) refresh() (err error) {
 		c.SSH.start(g)
 	}
 	if c.DNS != nil && iface != "" {
+		c.dnsProblem.Store(nil)
 		g.sessions.Go(func() {
 			if err := c.DNS(g.ctx, iface, g.lookupDNS); err != nil && g.ctx.Err() == nil {
-				slog.Warn("Connect DNS unavailable, use hsulab connect dial", "error", err)
+				problem := err.Error()
+				c.dnsProblem.Store(&problem)
+				slog.Warn("Connect names are unavailable to other programs on this machine; hsulab connect dial and Connect addresses still work", "error", err)
 			}
 		})
 	}
 	go c.watch(g)
 	return nil
+}
+
+// DNSProblem says why the system resolver does not answer Connect names, or "" when nothing failed. It never
+// takes the controller lock.
+func (c *Controller) DNSProblem() string {
+	if p := c.dnsProblem.Load(); p != nil {
+		return *p
+	}
+	return ""
 }
 
 func redial(ctx context.Context, s transport.Session, r *Runtime) {
@@ -278,7 +291,7 @@ func (c *Controller) watch(g *generation) {
 			c.mu.Unlock()
 			return
 		case <-timer.C:
-			_ = g.activity.Flush()
+			_ = g.activity.Checkpoint()
 			c.mu.Lock()
 			if c.active == g {
 				_ = c.refresh()

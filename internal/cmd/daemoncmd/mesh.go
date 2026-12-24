@@ -14,6 +14,7 @@ type meshController interface {
 	ServeMesh(context.Context, transport.Stream, *controlv1.StreamHeader, func()) error
 	Recheck()
 	ActiveStreams() int
+	DNSProblem() string
 	StartSession(context.Context, transport.Session) func()
 	HandleControl(*controlv1.Envelope) error
 	SetTrafficWatch(bool)

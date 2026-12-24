@@ -2,8 +2,20 @@
 
 Create the other-language draft of a post
 
+### Synopsis
+
+Create the other-language draft of a post. It takes effect at once and does not ask first.
+<kind> is blog, news or page; `hsulab site content list` shows the IDs.
+
 ```
 hsulab site content translate <kind> <id> [flags]
+```
+
+### Examples
+
+```
+  hsulab site content translate blog <id>
+  hsulab site content translate blog <id> --version 7
 ```
 
 ### Options

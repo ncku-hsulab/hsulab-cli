@@ -32,7 +32,7 @@ func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
 		accessDefault, ingressDefault = "sso", "wan"
 	}
 	flags.StringVar(&a.access, "access", accessDefault, "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)")
-	flags.BoolVar(&a.externals, "externals", false, "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)")
+	flags.BoolVar(&a.externals, "externals", false, "also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and hsulab route guests)")
 	flags.StringSliceVar(&a.roles, "role", nil, "role allowed when --access roles (repeatable)")
 	flags.StringSliceVar(&a.allow, "allow", nil, "source IP or CIDR allowed to connect (repeatable; default anywhere)")
 	flags.BoolVar(&a.listed, "listed", false, "顯示在應用目錄: show it in the app directory")

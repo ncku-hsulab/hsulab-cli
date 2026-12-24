@@ -41,7 +41,7 @@ needs a recent identity check (hsulab auth verify).
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab token create](hsulab_token_create.md)	 - Create an API token; the secret is shown once
 * [hsulab token list](hsulab_token_list.md)	 - List your API tokens, active and ended
 * [hsulab token revoke](hsulab_token_revoke.md)	 - Revoke a token; it stops working at once

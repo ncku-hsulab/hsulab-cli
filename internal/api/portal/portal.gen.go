@@ -1883,6 +1883,21 @@ func (e LinkedIdentityProvider) Valid() bool {
 	}
 }
 
+// Defines values for MachineAccountService.
+const (
+	Smb MachineAccountService = "smb"
+)
+
+// Valid indicates whether the value is a known member of the MachineAccountService enum.
+func (e MachineAccountService) Valid() bool {
+	switch e {
+	case Smb:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeKind.
 const (
 	MeKindAUTOMATION MeKind = "AUTOMATION"
@@ -1979,6 +1994,24 @@ func (e NasAccountTier) Valid() bool {
 	case NasAccountTierADMIN:
 		return true
 	case NasAccountTierMEMBER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NasFolderAccess.
+const (
+	READONLY  NasFolderAccess = "READ_ONLY"
+	READWRITE NasFolderAccess = "READ_WRITE"
+)
+
+// Valid indicates whether the value is a known member of the NasFolderAccess enum.
+func (e NasFolderAccess) Valid() bool {
+	switch e {
+	case READONLY:
+		return true
+	case READWRITE:
 		return true
 	default:
 		return false
@@ -2804,6 +2837,7 @@ const (
 	TabBarWorkspaceDocs          TabBarWorkspace = "/docs"
 	TabBarWorkspaceEmpty         TabBarWorkspace = "/"
 	TabBarWorkspaceMailbox       TabBarWorkspace = "/mailbox"
+	TabBarWorkspaceNas           TabBarWorkspace = "/nas"
 	TabBarWorkspaceServicesapps  TabBarWorkspace = "/services/apps"
 	TabBarWorkspaceStatus        TabBarWorkspace = "/status"
 )
@@ -2824,6 +2858,8 @@ func (e TabBarWorkspace) Valid() bool {
 	case TabBarWorkspaceEmpty:
 		return true
 	case TabBarWorkspaceMailbox:
+		return true
+	case TabBarWorkspaceNas:
 		return true
 	case TabBarWorkspaceServicesapps:
 		return true
@@ -2858,6 +2894,7 @@ const (
 	TabBarUpdate0TabsDocs          TabBarUpdate0Tabs = "/docs"
 	TabBarUpdate0TabsEmpty         TabBarUpdate0Tabs = "/"
 	TabBarUpdate0TabsMailbox       TabBarUpdate0Tabs = "/mailbox"
+	TabBarUpdate0TabsNas           TabBarUpdate0Tabs = "/nas"
 	TabBarUpdate0TabsServicesapps  TabBarUpdate0Tabs = "/services/apps"
 	TabBarUpdate0TabsStatus        TabBarUpdate0Tabs = "/status"
 )
@@ -2878,6 +2915,8 @@ func (e TabBarUpdate0Tabs) Valid() bool {
 	case TabBarUpdate0TabsEmpty:
 		return true
 	case TabBarUpdate0TabsMailbox:
+		return true
+	case TabBarUpdate0TabsNas:
 		return true
 	case TabBarUpdate0TabsServicesapps:
 		return true
@@ -5047,6 +5086,22 @@ type LinkedIdentity struct {
 // LinkedIdentityProvider defines model for LinkedIdentity.Provider.
 type LinkedIdentityProvider string
 
+// MachineAccount defines model for MachineAccount.
+type MachineAccount struct {
+	Folders     *[]NasFolder          `json:"folders"`
+	PasswordUrl string                `json:"passwordUrl"`
+	Service     MachineAccountService `json:"service"`
+	Username    string                `json:"username"`
+}
+
+// MachineAccountService defines model for MachineAccount.Service.
+type MachineAccountService string
+
+// MachineAccounts defines model for MachineAccounts.
+type MachineAccounts struct {
+	Accounts []MachineAccount `json:"accounts"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	AdminStepUp      bool                `json:"adminStepUp"`
@@ -5096,6 +5151,21 @@ type NasAccountStatus string
 
 // NasAccountTier defines model for NasAccount.Tier.
 type NasAccountTier string
+
+// NasFolder defines model for NasFolder.
+type NasFolder struct {
+	Access      NasFolderAccess `json:"access"`
+	Description string          `json:"description"`
+	Name        string          `json:"name"`
+}
+
+// NasFolderAccess defines model for NasFolder.Access.
+type NasFolderAccess string
+
+// NasFolders defines model for NasFolders.
+type NasFolders struct {
+	Folders []NasFolder `json:"folders"`
+}
 
 // NasPasswordChange defines model for NasPasswordChange.
 type NasPasswordChange struct {

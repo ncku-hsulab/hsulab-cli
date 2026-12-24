@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
 // Settings are the daemon's own choices, kept next to the key and policy. They are set at
@@ -120,11 +122,7 @@ func (st *SettingsStore) Update(f func(*Settings)) error {
 	if err := os.MkdirAll(filepath.Dir(st.path), 0o700); err != nil {
 		return err
 	}
-	tmp := st.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, st.path); err != nil {
+	if err := fsutil.WriteFileDurable(st.path, data, 0o600); err != nil {
 		return err
 	}
 	st.s = next

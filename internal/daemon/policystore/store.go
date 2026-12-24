@@ -24,6 +24,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sysaccount"
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
 // Kind is the kind of stream or action being authorized.
@@ -1459,23 +1460,7 @@ func (s *Store) saveLocked() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".policy-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer func() { _ = os.Remove(name) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(name, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(name, s.path)
+	return fsutil.WriteFileDurable(s.path, data, 0o600)
 }
 
 func sortedKeys[M ~map[string]V, V any](m M) []string {

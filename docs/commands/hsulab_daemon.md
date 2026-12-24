@@ -26,7 +26,7 @@ The daemon's key and policy live in /var/lib/hsulabd (macOS and Linux) or Progra
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab daemon genesis](hsulab_daemon_genesis.md)	 - Pin the enrolling signers and accept the first machine policy
 * [hsulab daemon identity](hsulab_daemon_identity.md)	 - Print the machine's public keys (used by machine add --ssh)
 * [hsulab daemon install](hsulab_daemon_install.md)	 - Install hsulabd as a system service and start it

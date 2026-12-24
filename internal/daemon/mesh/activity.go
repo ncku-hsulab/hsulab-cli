@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -57,15 +58,24 @@ func OpenActivity(dir, machine string, source func() authz.Target) (*Activity, e
 	}
 	var restored activitySnapshot
 	if err := json.Unmarshal(raw, &restored); err != nil || restored.Machine != machine || restored.LastUse == nil {
-		return nil, errors.New("invalid mesh activity snapshot")
-	}
-	now := time.Now()
-	for grant, last := range restored.LastUse {
-		if grant == "" || last.IsZero() || last.After(now) {
-			return nil, errors.New("invalid mesh activity timestamp")
-		}
+		// Without it a grant's idle time counts from its start, so an old one ends until it is signed again.
+		// Refusing to start would cut every connection.
+		slog.Warn("mesh activity unreadable, starting over", "file", a.path)
+		return a, nil //nolint:nilerr // see above
 	}
 	a.current, a.saved = &restored, &restored
+	now := time.Now()
+	for grant, last := range restored.LastUse {
+		switch {
+		case grant == "" || last.IsZero():
+			delete(restored.LastUse, grant)
+		case last.After(now):
+			// The clock was set back since. The next checkpoint writes the corrected time, so that opening the
+			// file again never counts as another use.
+			restored.LastUse[grant] = now.UTC().Truncate(time.Second)
+			a.saved = state
+		}
+	}
 	return a, nil
 }
 
@@ -105,8 +115,28 @@ func (a *Activity) record(machine, id string, now time.Time) {
 	a.current = &activitySnapshot{Machine: machine, LastUse: next}
 }
 
-// Flush checkpoints changes since the last successful write. Call periodically
-// outside the packet path. A crash loses at most the unflushed activity.
+// checkpointAge is how much newer a grant's last use must be before it is worth a write. Grants end after 30 idle
+// days, so an hour is exact enough; a busy machine writes once an hour and not once a minute.
+const checkpointAge = time.Hour
+
+// Checkpoint is the periodic Flush: it writes only when a grant was first used, or used checkpointAge after what the
+// file says. A crash loses at most that hour, which ends an idle grant sooner and never later.
+func (a *Activity) Checkpoint() error {
+	a.flushMu.Lock()
+	saved := a.saved
+	a.flushMu.Unlock()
+	a.mu.Lock()
+	current := a.current
+	a.mu.Unlock()
+	for id, last := range current.LastUse {
+		if before, ok := saved.LastUse[id]; !ok || last.Sub(before) >= checkpointAge {
+			return a.Flush()
+		}
+	}
+	return nil
+}
+
+// Flush writes changes since the last successful write, outside the packet path.
 func (a *Activity) Flush() error {
 	a.flushMu.Lock()
 	defer a.flushMu.Unlock()
@@ -123,7 +153,7 @@ func (a *Activity) Flush() error {
 	if err := os.MkdirAll(filepath.Dir(a.path), 0o700); err != nil {
 		return err
 	}
-	if err := fsutil.WriteFileAtomic(a.path, raw, 0o600); err != nil {
+	if err := fsutil.WriteFileDurable(a.path, raw, 0o600); err != nil {
 		return err
 	}
 	a.saved = s

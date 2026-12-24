@@ -171,7 +171,7 @@ func (r *Runtime) run(ctx context.Context, st transport.Stream, h *controlv1.Str
 		case <-life.Done():
 			return life.Err()
 		case <-flush.C:
-			if err := a.Flush(); err != nil {
+			if err := a.Checkpoint(); err != nil {
 				return err
 			}
 		}

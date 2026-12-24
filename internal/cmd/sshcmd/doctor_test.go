@@ -335,7 +335,7 @@ func TestDoctorSSHDAnswersWithoutALogin(t *testing.T) {
 	}
 	rep := Doctor(context.Background(), e, "gpu1")
 	login := stage(t, rep, "ws", StageSSHLogin)
-	if login.Code != CodeOK || !strings.Contains(login.Hint, "ssh gpu1.ssh.hsulab.internal hostname") || login.Detail != "sshd: SSH-2.0-OpenSSH_9.6" {
+	if login.Code != CodeOK || !strings.Contains(login.Hint, "ssh gpu1"+HostSuffix+" hostname") || login.Detail != "sshd: SSH-2.0-OpenSSH_9.6" {
 		t.Fatalf("login = %+v", login)
 	}
 	if w := <-wrote; len(w) != 0 {
@@ -531,7 +531,7 @@ func TestSingleMachineModeUnknownMachine(t *testing.T) {
 }
 
 func TestMachineArg(t *testing.T) {
-	for in, want := range map[string]string{"gpu1": "gpu1", "gpu1.ssh.hsulab.internal": "gpu1"} {
+	for in, want := range map[string]string{"gpu1": "gpu1", "gpu1" + HostSuffix: "gpu1"} {
 		if got, err := machineArg([]string{in}); err != nil || got != want {
 			t.Errorf("machineArg(%q) = %q, %v", in, got, err)
 		}

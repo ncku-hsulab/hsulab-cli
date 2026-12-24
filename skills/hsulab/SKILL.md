@@ -1,126 +1,337 @@
 ---
 name: hsulab
-description: Use the `hsulab` CLI to work on the HsuLab lab website and Portal. Use it when the user asks to write, edit, publish or delete website content (blog posts, news, custom pages, publications/papers), to update their own public profile page (bio, contact details, photos), to expose a local service or manage Portal app routes, gateway probes and upstream networks, to manage Portal applications and their OIDC/SAML single sign-on, or to administer Portal user accounts and roles.
+description: Use the `hsulab` CLI for the HsuLab Portal, HsuLab Connect machines and the lab website. Use it to publish, deploy or expose a site or local port (public URL, tunnel, share a port), to add HsuLab single sign-on to an app (identity header, OIDC, SAML), to manage app routes, guests and applications, to list or share lab machines and their services, SSH to a lab machine, mount a shared NAS or SMB folder, manage API tokens, accounts and roles, and to write, edit, publish or delete website content (blog posts, news, pages, publications, the user's own public profile).
 ---
 
 # hsulab CLI
 
-`hsulab` talks to the same APIs as the HsuLab Portal and website and has exactly the
-permissions of the signed-in person in the web interface. The servers decide what is allowed;
-a `forbidden` error means the user's account may not do it, not that you should find another way.
+`hsulab` uses the same APIs as the HsuLab Portal and website, with exactly the permissions of the
+signed-in person. A `forbidden` error means their account may not do it; do not look for a way around.
 
-The command reference is generated from the binary: run `hsulab <command> --help`, or read
-<https://github.com/ncku-hsulab/hsulab-cli/tree/main/docs/commands>. More depth:
-[CONTENT.md](https://github.com/ncku-hsulab/hsulab-cli/blob/main/docs/CONTENT.md) (content files,
-rich text) and [AUTHENTICATION.md](https://github.com/ncku-hsulab/hsulab-cli/blob/main/docs/AUTHENTICATION.md).
+`hsulab <command> --help` has the flags and examples of every command. Reference:
+<https://github.com/ncku-hsulab/hsulab-cli/tree/main/docs/commands>.
+
+## Which command
+
+| The user wants to | Command |
+| --- | --- |
+| publish or deploy a site from this computer, until Ctrl-C | `hsulab service <port> --temporary` (same as `hsulab expose <port>`) |
+| give it a URL that stays | `hsulab service <port> --subdomain <name>` |
+| see or stop what this computer publishes | `hsulab service list`, `hsulab service stop <name>` |
+| change a URL's access, address or path rules | `hsulab route update <route>` |
+| let someone without an account in | `hsulab route guests add <route> <email>` |
+| find out why a URL refuses someone | `hsulab route check <route> --email <address>` |
+| add an app, bookmark or SSO client to the Portal | `hsulab app create --kind hosted\|bookmark\|sso` |
+| see lab machines | `hsulab connect machine list`, `hsulab connect machine show <machine>` |
+| see or change who may connect to a machine | `hsulab connect machine mesh <machine>` (`--sign` applies it) |
+| see what machines publish privately | `hsulab connect service list [machine]` |
+| change what a machine publishes privately | `hsulab connect machine service add\|update\|remove` |
+| log in to a machine | `hsulab connect ssh setup <machine>`, then `ssh <account>@<machine>.hsulab.internal` |
+| use a shared service, or mount a NAS folder | `hsulab connect service list`, `hsulab connect smb setup <machine>` |
+| reach a machine's TCP port | `hsulab connect dial <machine> <port>` |
+| write a post, news or page | `hsulab site content create --file post.md` |
+| add a paper | `hsulab site publication create --file paper.md` |
+| edit the user's public page | `hsulab site profile update profile.md` |
+| manage people, or team roles | `hsulab user …`, `hsulab role …` |
+| make a credential for a script or CI | `hsulab token create` |
+
+Names that look alike:
+
+- `hsulab service` makes a **URL** (a route). `hsulab connect machine service` changes the ports a machine
+  publishes on the **private network**. `hsulab connect service list` only reads those.
+- A **route** is a hostname on the gateway. An **app** is an entry in the Portal; a self-hosted app has a route,
+  and `hsulab route …` accepts the app's slug. There is no `route create`: use `service` or `app create`.
+- Three kinds of token: `hsulab token` (scripts call the Portal API), `hsulab route tokens` (a program calls one
+  route), `hsulab app token` (a program calls routes as the user).
+- Machines are under `hsulab connect machine`.
 
 ## Rules
 
-1. **Ask before changes others will see or that are hard to undo.** Before any of the following,
-   show the user exactly what will change (item, fields, who is affected) and wait for an explicit
-   OK in chat:
-   - publishing or unpublishing (`site content publish|publish-update|unpublish|discard`, `site
-     publication publish|unpublish|showcase`, `--publish` on create/update), deleting anything;
-   - saving the user's public profile (`site profile update`, `site profile photo set|remove`):
-     it is public at once, there is no draft;
-   - letting external people in: `--externals`, `--access external`, `route externals allow`,
-     `route guests add` (`--invite` emails them), `route requests approve`;
-   - access changes: `--access public`, roles, `--allow`, path `--rule`s, `user update` roles or
-     `--nas`, `user disable|enable|reset-mfa`, `user delete`, `user create` (sends an invitation email);
-   - SSO changes: `app sso set-oidc|set-saml|secret|rotate|revoke`, `route sso link|unlink`,
-     `app create --kind sso` with `--redirect-uri` or `--metadata`;
-   - handing an app on (`app owner set`), `route revert`, `route sign-out-all`, and creating,
-     rotating or revoking tokens (`app token …`, `route tokens …`);
-   - anything on the public internet: `hsulab service` without `--ingress internal` (the default
-     is public, `*.apps.hsulab.net`), and `route update --ingress wan`;
-   - deleting apps or routes (`app delete`, `route delete`, `service stop`): they stop working at once.
-2. **Confirmation flags.** Destructive commands confirm on a terminal and refuse without one
-   unless `--yes` is given. Pass `--yes` only after the user approved that specific action.
-   `publish`, `unpublish` and `--publish` do not prompt at all, so ask first yourself.
-3. **Show impact first.** `site content delete` and `site publication delete` print what goes
-   with the item before asking; run without `--yes` first (it stops with exit 2 when there is no
-   terminal and shows the question), or read the item with `get`, and relay that to the user.
-4. **Never handle secrets.** Do not ask for, type or store passwords, sign-in codes, passkeys or
-   tokens. Do not run `hsulab auth token` or print its output. `hsulab app sso secret`,
-   `app token create|rotate` and `route tokens create|rotate` print a secret once: let the user
-   run them in their own terminal.
-5. **Work in drafts.** Create content as a draft, validate it, and let the user review it before it
-   is published.
-6. **Prefer dedicated commands**; use `hsulab api` only for endpoints without one, and never to get
-   around a refusal.
+1. **Ask before changes others will see or that are hard to undo.** Show exactly what will change (item,
+   fields, who is affected) and wait for an explicit OK in chat before:
+   - publishing or unpublishing (`site content publish|publish-update|unpublish|discard`, `site publication
+     publish|unpublish|showcase`, `--publish`), and deleting anything;
+   - saving the public profile (`site profile update`, `site profile photo set|remove`): it is live at once;
+   - anything on the public internet: `hsulab service` without `--ingress internal`, `route update --ingress wan`;
+   - access: `--access public|external`, `--externals`, `--role`, `--allow`, `--rule`, `route externals`, `route
+     guests add` (`--invite` sends email), `route requests approve`, `route sign-out-all`, `route revert`;
+   - machines: anything under `connect machine` except `list`, `show`, `service list`, `requests list` and `mesh`
+     without `--sign`;
+   - accounts, roles, tokens, SSO settings (`app sso`, `route sso`) and handing an app on (`app owner set`).
+     `user create` and `user invite` send email.
+2. **`--yes` is the user's answer, not yours.** Without a terminal, commands that confirm stop with exit 2 and
+   change nothing. Most deletions show their impact first, so run them without `--yes`, relay the impact, and add
+   `--yes` only after the user approved that action. `publish`, `unpublish`, `discard`, `route update` and `app
+   update` never ask: ask yourself first.
+3. **Never handle secrets.** Do not ask for, type or store passwords, codes, Passkeys or tokens. Do not run
+   `hsulab auth token`. `app sso secret`, `token create|rotate`, `app token create|rotate` and `route tokens
+   create|rotate` print a secret once: let the user run them in their own terminal.
+4. **People sign and approve.** Leave Passkey approvals, six-word comparisons and sudo passwords to the person.
+   Never put `sudo` in front of `hsulab`: commands that need root ask for it themselves.
+5. **Work in drafts** and let the user review before publishing.
+6. **Prefer dedicated commands** to `hsulab api`, and never use it to get around a refusal.
 
-## Setup
+## Sign-in
 
 ```sh
-hsulab version              # missing? see Install below
-hsulab auth status          # exit 3 when not signed in or the sign-in ended
+hsulab version
+hsulab auth status      # exit 3 when not signed in
 ```
 
-If `auth status` exits 3 (`not_logged_in`, `session_ended`), ask the user to run
-`hsulab auth login` themselves (`hsulab auth login --device` on a machine without a browser).
-`hsulab auth login --scope connect` makes a Connect-only sign-in for a shared server; `auth status` then shows
-"僅限 Connect" as the access. Use it only when the user asks for it.
-A person approves the sign-in in the Portal; you cannot do it for them.
-A browser sign-in can also add this computer's key to the person's signed devices. The person
-chooses that on the sign-in page; `--device` never offers it, so tell them to approve it on the web later.
+These wait minutes for a person in a browser. Ask the user to run them in their own terminal:
 
-Some Portal actions (OIDC/SAML settings, client secrets, NAS access) need an identity check from
-the last five minutes and fail with `recent_login_required` (exit 4). Ask the user to run
-`hsulab auth verify`, then retry within five minutes.
+| Command | When |
+| --- | --- |
+| `hsulab auth login` (`--device` without a browser) | exit 3: `not_logged_in`, `session_ended` |
+| `hsulab auth verify` | `recent_login_required` (exit 4); then retry within five minutes |
+| `hsulab device link` | `device_not_authorized` (exit 4): this computer may not sign machine changes yet |
 
-Scripts and CI use an API 權杖 instead of a sign-in: with `HSULAB_TOKEN=hsp_…` set, the CLI sends it to the
-Portal API (`auth status` shows `credential: api_token`). It works only for Portal API commands within the
-token's scopes; the website API (`site …`), HsuLab Connect (`machine`, `connect`, `ssh`), Passkey signing and
-`auth verify` need the signed-in session and fail with `session_required` (exit 3). `insufficient_scope`
-(exit 4) names the missing scope. Never print or log a token.
-
-```sh
-hsulab token scopes                           # what a token may be allowed to do
-hsulab token create --name ci-deploy --scope apps:read --scope apps:write --expires 90d   # secret shown once
-hsulab token list                             # --all: everyone's (administrators)
-hsulab token rotate ci-deploy                 # new secret; the old works 24 more hours (--overlap 0–24)
-hsulab token revoke-previous ci-deploy        # asks; ends the old secret now, once scripts use the new one
-hsulab token revoke ci-deploy                 # asks; stops working at once
-```
-
-A token lasts at most a year (the Portal reminds its owner 7 days before), never has administrator rights,
-and automation accounts can't have one. Creating or rotating needs `hsulab auth verify` within five minutes;
-managing tokens needs the session, not a token. Ask the user before creating one, and tell them to store the
-secret in their CI's secret store: it is shown only once. Route access tokens for a hosted service are
-`hsulab route tokens …`, not API 權杖.
-
-Install, if missing:
+Install, if `hsulab` is missing:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.sh | sh   # macOS/Linux
 irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.ps1 | iex        # Windows PowerShell
 ```
 
-`hsulab update --check` reports a newer release; installing it (`hsulab update`) is the user's call.
+Updating (`hsulab update`) and shell completion (`hsulab completion install`) are the user's call. `hsulab agent guide`
+prints this guide for the installed version: read it when a command here does not exist.
 
 ## Output and errors
 
-- Use `-o json` (the default when stdout is not a terminal) and `--jq '<expr>'` to extract fields,
-  e.g. `hsulab route list --jq '.routes[].hostname'`. `-o yaml` and `-o table` also exist.
-- Results go to stdout; progress lines and errors go to stderr.
-- With JSON output an error is one line on stderr:
-  `{"error":{"code":"…","message":"…","hint":"…","details":…,"exitCode":N}}`. `code` is stable
-  (often the server's own code, such as `content_rejected` or `recent_login_required`); follow
-  `hint` when present. `message` and `hint` follow the user's locale (English or 繁體中文); branch
-  on `code` and the exit status, never on message text. Set `HSULAB_LANG=en` for English text.
+- Output is JSON when stdout is not a terminal; `-o json|yaml|table` chooses. `--jq '<expr>'` filters it and
+  prints strings without quotes: `hsulab route list --jq '.routes[].hostname'`. There is no `--json` flag.
+- Results go to stdout; progress, notes and errors go to stderr. Read stderr even when the exit status is 0: a
+  draft that was not applied and a list cut at its first page (`--all` gets the rest) are reported there.
+- An error is one JSON line: `{"error":{"code":"…","message":"…","hint":"…","details":…,"exitCode":N}}`. Follow
+  `hint`. Branch on `code` and the exit status, not on `message`, which follows the user's language
+  (`HSULAB_LANG=en` for English).
 
 | Exit | Meaning | What to do |
 | --- | --- | --- |
 | 0 | success | |
-| 1 | error (network, server) | report it; retry once if it looks transient |
-| 2 | usage, or a confirmation was needed without a terminal | fix flags; ask the user before adding `--yes` |
-| 3 | not signed in / sign-in ended | ask the user to run `hsulab auth login` |
-| 4 | forbidden, or `recent_login_required` | tell the user; for the latter ask for `hsulab auth verify` |
-| 5 | conflict: changed by someone else meanwhile | re-read (`get --export`), reapply the edit, retry |
-| 6 | invalid input (local check or server) | fix the input using `details` |
-| 7 | not found | check the ID, kind or slug |
+| 1 | network or server error | follow `hint`; retry once if it looks transient |
+| 2 | wrong command line (`unknown_command`, `unknown_flag`, `missing_argument`, `unexpected_argument`, `usage`), or a confirmation without a terminal | nothing ran: follow `hint`; ask before adding `--yes` |
+| 3 | not signed in | ask the user to run `hsulab auth login` |
+| 4 | forbidden, or a person must verify or authorize first | see `code` above; otherwise tell the user |
+| 5 | changed by someone else meanwhile | read again, reapply the edit, retry |
+| 6 | invalid input | fix it using `details` |
+| 7 | not found | list the items and check the name |
 | 8 | rate limited | wait, then retry |
 | 130 | canceled | the user declined; stop |
+
+## Publish a web app
+
+Agree on three things with the user first; the defaults are public and kept.
+
+| Decide | Choices |
+| --- | --- |
+| How long | `--temporary`: until Ctrl-C. Without it the route stays and a background agent is added to this computer |
+| Where | public internet (`--ingress wan`), or lab network and VPN only (`--ingress internal`) |
+| Who | any HsuLab account (default), `--access roles --role <role>`, `--externals` for guests, `--access public` for anyone |
+
+```sh
+hsulab service 3000 --temporary --ingress internal
+hsulab service 3000 --subdomain notebook --access roles --role member
+```
+
+- `--temporary` keeps running: start it in the background of your session. The result comes first, then progress
+  on stderr. Exit 7 `route_deleted` means someone deleted it on the web: tell the user, do not run it again unasked.
+- `--subdomain notebook` gives `notebook.<prefix>.apps.hsulab.net` (the username by default). `--name` is only the
+  display name.
+- `mesh_signature_required` (exit 6): the user runs `hsulab connect machine mesh <machine> --sign`, then retry.
+  `not_a_signer` (exit 4): only the named owner or an administrator can allow it.
+
+Then work through this list with the values in the JSON result (`url`, `app`, `warnings`):
+
+1. **Warnings.** `warnings[]` has `code`, `message`, `fix` and `docs`. `host_not_allowed` means the framework refuses
+   the public hostname and the URL shows an error: make the `fix` in the project, restart it, and run `hsulab route
+   check <route> --anonymous`. `checks.hostCheck` is `ok` when the service accepts the hostname, and `not_run` when
+   nothing was listening yet: start the service and run the same check.
+2. **Listen address.** On a Connect machine (`"via": "connect"`) `127.0.0.1` works. Otherwise the service must listen
+   on `0.0.0.0` or the machine's lab address.
+3. **Public URL.** Set the app's base URL, OAuth callback URLs and CSRF trusted origin to `app.publicUrl`. TLS ends at
+   the gateway and the app receives plain HTTP with `X-Forwarded-Proto: https`: make it trust that header, and
+   mark its cookies `Secure`.
+4. **WebSocket and live reload** pass through the gateway. If the project sets its own live-reload host or port, point
+   it at the public host, port 443, `wss`.
+5. **Who the visitor is.** Do not build a login; see the next section.
+6. **Test.** `curl -i -H "Host: <app.host>" http://127.0.0.1:3000/` is what the gateway sends. `hsulab service --test`
+   publishes a page that shows the identity a service receives. Do not hide a failing check with `--skip-probe`.
+
+Stop it with `hsulab service stop <name>` (asks), or Ctrl-C when temporary. `hsulab service list` shows what runs.
+
+## Configure single sign-on
+
+| The app | Use |
+| --- | --- |
+| is published with `hsulab service` or as a hosted app, and only needs to know the visitor | the gateway's identity header |
+| has its own accounts or sessions and supports OIDC or SAML, or runs outside the gateway | an SSO app: `hsulab app create --kind sso` |
+
+**Gateway identity.** The gateway signs the visitor in and sends `X-HsuLab-Identity`, a JWT valid for 60 seconds. On
+every request the app must:
+
+1. verify the signature with the keys at `app.jwksUrl`, accepting only `ES256` (cache the keys; fetch again for an
+   unknown `kid`);
+2. check `iss` = `app.issuer` and `aud` = `app.audience`, both from its configuration, never from the request;
+3. use `sub` as the user ID. `kind` is `member` or `external`; `roles` are Portal roles; service tokens have no `sub`.
+
+`X-Auth-Request-*` headers are unsigned: ignore them unless the token was verified. Without a valid token the visitor
+is anonymous. `app.identityAvailable` is false with `--access public`: nobody has to sign in, so most requests have
+no identity. Use a JWT library; examples for Node.js, Python and Go are on
+<https://docs.hsulab.net> under 在服務裡讀取身分 (the user must sign in there).
+
+**OIDC app.** Create it with `--redirect-uri` set to the app's callback, then `hsulab app sso get <app>` prints the issuer,
+discovery URL and client ID. The user runs `hsulab app sso secret <app>` and stores the secret themselves.
+
+## Routes
+
+```sh
+hsulab route list                             # --zone member|lab|infra
+hsulab route get notebook                     # ID, hostname, app slug or label
+hsulab route update notebook --access roles --role member
+hsulab route update notebook --rule /api=token --rule /admin=sso@members
+hsulab route check notebook --anonymous --path /api   # what the gateway decides, and why
+hsulab route history notebook                 # who changed what; "more": true means --limit cut it
+hsulab route revert notebook --to 12          # asks
+hsulab route delete notebook                  # asks; for a route of this computer use `service stop`
+```
+
+Changes take effect when saved. A label that several routes share is refused as `ambiguous`: use the hostname.
+`--role` and `--rule` replace the whole list.
+
+People without a HsuLab account sign in with an email code when the route lets them in (`--externals` next to
+members, `--access external` for them only) and they are on the guest list or match an allow rule. Deny rules win.
+
+```sh
+hsulab route update notebook --externals
+hsulab route externals show notebook
+hsulab route externals allow notebook '*@ncku.edu.tw'
+hsulab route guests list notebook
+hsulab route guests add notebook ada@example.edu --expires 30d --invite
+hsulab route guests revoke notebook ada@example.edu     # ends access everywhere
+hsulab route requests list notebook                     # then approve or decline
+hsulab route externals settings notebook --request-access --contact lab@example.edu
+```
+
+## Applications and SSO
+
+```sh
+hsulab app list --mine                        # --kind bookmark|sso|hosted|nas|gateway
+hsulab app get wiki
+hsulab app categories                         # values for --category
+hsulab app create --kind bookmark --slug wiki --name Wiki --url https://wiki.example.org --category 文件 --role member
+hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --category 監控 \
+  --url https://grafana.apps.hsulab.net --role member \
+  --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
+hsulab app create --kind hosted --via direct --slug notebook --name Notebook --upstream 10.70.20.15:8888
+hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" --machine gpu-01 --service jupyter
+hsulab app sso get grafana                    # issuer, discovery URL, client ID or SAML metadata
+hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth --enable
+hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username --enable
+hsulab app update grafana --listed --category 監控 --directory-role member
+hsulab app owner set grafana --person ada     # or --role <key|name>; see `app owner candidates grafana`
+hsulab app delete grafana                     # shows what goes with it, then asks
+```
+
+- A new SSO app is always disabled, and other apps may be. `app create` prints `enabled` and `next`: finish with
+  `set-oidc` or `set-saml` and `--enable`, or with `hsulab app enable <slug>`.
+- `--upstream` takes an IP address or a cluster Service (`grafana.monitoring.svc:80`). A Service that does not
+  exist yet is saved and works about 30 seconds after it appears. `blocked_target` means the address is refused.
+- `--via connect` needs the machine's service to be public first: `hsulab connect machine service update
+  <machine> --name <service> --public-route`.
+- `app update` changes only the given flags; `--role` and `--directory-role` replace the whole list.
+- A new app belongs to its creator (`--zone member`). Administrators can choose `--zone lab` or `infra`.
+- An owner is one person or one role; everyone with the role manages the app. A hosted app and the SSO app linked
+  to its route share one owner.
+- Icons, extra links and order: `hsulab app icon --help`, `hsulab app links --help`, `hsulab app order --help`.
+
+## Machines (HsuLab Connect)
+
+Read these freely:
+
+```sh
+hsulab connect machine list                   # [] in `connect service list` does not mean there are no machines
+hsulab connect machine show gpu1
+hsulab connect machine mesh gpu1              # who may connect: prints a draft, changes nothing
+hsulab connect machine service list gpu1
+hsulab connect machine requests list          # access requests to decide; --outgoing: the user's own
+hsulab connect ssh status gpu1                # what still stops an SSH login
+hsulab daemon status                          # hsulabd on this computer
+```
+
+`<machine>` is a name from the list, or an ID. Reaching a machine needs hsulabd running on both computers and a
+grant in the target's access policy.
+
+### Change who may connect
+
+`mesh` with flags prints the changed policy as a draft and exits 0. **Nothing is applied until a person runs the same
+command with `--sign` in a terminal**; there is no `--yes`. The JSON says `"draft": true` and has the `signCommand` to give them. Work this way:
+
+```sh
+hsulab connect machine mesh gpu1 --role Member --role-port TCP:445          # you: check the draft
+hsulab connect machine mesh gpu1 --role Member --role-port TCP:445 --sign   # the user: review and sign
+hsulab connect machine mesh gpu1                                            # you: confirm that the grant is there
+```
+
+- `--role` takes the role's name or UUID and needs `--role-port`. Access ends after 30 days without use unless
+  `--no-idle-expiry` is given. `--remove-role` ends it.
+- `--group <uuid>` is for the machines in a machine group. A new grant without `--group-port` allows every port.
+- The owner's other personal machines reach all ports by default. `--owner-ssh-account alice` adds SSH logins
+  for them; `--no-owner-access` removes the grant.
+- `--gateway-port` replaces the ports the gateway may reach, `--add-gateway-port` adds one. Neither creates a
+  URL; `hsulab service` does both steps.
+- `--terminal-account` replaces the accounts of the web terminal.
+- An open port gives no SSH login, and SSH gives no ports.
+
+### Other changes
+
+Ask first. They are signed with this computer's key.
+
+| Command | What it does |
+| --- | --- |
+| `hsulab connect machine service add gpu1 --name web --port 8000 --public-route` | publish a port; `--public-route` lets an app route use it |
+| `hsulab connect machine service remove gpu1 --name web` | also deletes the routes that use it |
+| `hsulab connect machine requests approve <request-id>` | grant a request; one for SSH stops with `request_needs_share` and the Portal page to use |
+| `hsulab connect machine admins ssh gpu1 --accounts alice` | let Portal administrators log in; also `root`, `forward` |
+| `hsulab connect machine accounts remove gpu1 alice --keep-home` | delete a local account; without `--keep-home` its files too |
+| `hsulab connect machine handover gpu1 --to ada` | offer the machine to someone (`--to lab` applies at once) |
+| `hsulab connect machine remove gpu1` | end all access to it; local accounts stay |
+
+Only the person runs these, in a terminal: `hsulab connect machine add` (enroll this computer; `--ssh user@host` for
+another, `--code` without a browser), `hsulab connect machine reset-lock`, `hsulab connect machine handover accept`,
+`hsulab device link|approve|reset`, `hsulab approve`, `hsulab daemon install|uninstall`.
+
+The user renames a machine in the Portal (HsuLab Connect, the machine's settings) and confirms its connections there
+with a Passkey; it is unreachable until then. Never remove and add a machine to rename it: that ends its grants and URLs.
+
+### Share a machine or service
+
+1. `hsulab connect machine service add nas --name files --port 445 --protocol tcp` registers the service (ask first).
+2. The user signs who may reach the port: `hsulab connect machine mesh nas --role Member --role-port TCP:445 --sign`.
+3. The people it is for need a computer enrolled with `hsulab connect machine add`. A web app for people without one
+   gets a URL instead: see "Publish a web app".
+
+### Use a shared service
+
+```sh
+hsulab connect service list             # services the user can use, their addresses and how to open them
+hsulab connect service list nas         # one machine
+hsulab connect open nas                 # opens it by type; asks when there are several
+hsulab connect smb setup nas            # the user runs it: asks for the SMB account and password, then mounts
+hsulab connect smb setup nas projects   # one folder
+hsulab connect smb status               # what is mounted, and what stops it
+hsulab connect smb uninstall nas        # unmounts and deletes the stored password
+```
+
+`smb setup` reconnects at sign-in; `--once` mounts one time. Never ask for the SMB password: the user types it, or a
+script of theirs pipes it with `--password-stdin`. Without a terminal these commands fail at once with a code and the
+next step. All take `-o json`.
+
+### SSH
+
+`hsulab connect ssh setup gpu1` writes one managed block to `~/.ssh/config` and checks the machine; then
+`ssh alice@gpu1.hsulab.internal` works with a certificate that renews itself. `hsulab connect ssh status gpu1` says what is
+missing. `hsulab connect ssh uninstall` removes the block.
 
 ## Website content
 
@@ -165,7 +376,7 @@ The other-language version: `hsulab site content translate blog <id>` creates a 
 ### Edit existing content
 
 ```sh
-hsulab site content list --kind blog --query gpu       # find the ID (--mine, --status DRAFT|PUBLISHED)
+hsulab site content list --kind blog --query gpu       # find the ID (--mine, --status DRAFT|PUBLISHED, --all)
 hsulab site content get blog <id> --export post.html   # front matter includes id and version
 # edit post.html
 hsulab site validate post.html --remote
@@ -266,334 +477,44 @@ hsulab site profile photo remove --kind portrait     # asks first; --yes after t
 4. Works (publications, blog posts) follow authorship; change them with `site publication` and
    `site content`. Directory listing and the page address are set by administrators.
 
-## Portal: routes and gateway
+## Users and roles (administrators)
 
 ```sh
-hsulab route network list                     # networks approved for upstreams
-hsulab service 8080 --temporary               # temporary public route (*.apps.hsulab.net), sign-in required; `hsulab service 8080` is the same
-hsulab service 8080 --temporary --ingress internal   # lab network / VPN only (*.int.hsulab.net)
-hsulab service --test                         # built-in "who am I" page: shows the identity headers
-hsulab service 3000 --temporary --subdomain notebook --access roles --role member
-hsulab service 8888 --subdomain jupyter       # kept route + background agent (ask first)
-hsulab service 8000 --temporary --via direct  # on a Connect machine: skip Connect, gateway connects directly
-hsulab service list                           # what this computer publishes
-hsulab service stop jupyter                   # delete the route, stop/uninstall the agent (asks)
-```
-
-How the gateway reaches the service (`--via`, default `auto`): on a computer enrolled with HsuLab
-Connect (`hsulab connect machine add`, hsulabd running) and without `--host`, `service` goes **through
-Connect**. It signs the port as a public service in the machine's policy (an `expose-<port>`
-service, or an existing HTTP service on that port with public routes turned on) and allows the gateway to
-reach that port in the machine's Connect 2 permissions, both with this computer's device key, waits for hsulabd to load it, and targets the route at that service. This works behind
-NAT and for a service bound to `127.0.0.1`, needs no approved network and skips the gateway probe.
-When the exposure stops (Ctrl-C, `service stop`, or the agent removing itself) the service and
-the gateway port are taken back unless another route still uses them. Connect forwards plain HTTP: an `https` upstream goes
-directly. Use `--via direct` to force the old path; `--via connect` fails with `not_enrolled` (exit 6)
-on a computer that is not an enrolled machine. `--yes` is accepted and does nothing. `service` asks in one
-case: the machine has no Connect 2 permissions in force, and signing them allows more than this port. It
-then shows all of them for a person to confirm. Without a terminal it changes nothing and fails with
-`mesh_signature_required` (exit 6): have the person run `hsulab connect machine mesh <machine> --sign`, then
-retry. `not_a_signer` (exit 4) means only the named owner or a lab administrator can allow it.
-
-Direct: `service` first checks that this machine has an address in an approved network, whether the port
-accepts connections on that address (not only `127.0.0.1`: bind the service to `0.0.0.0` or that
-address), and asks the gateway to connect. It creates the route and publishes the gateway
-configuration unless `--no-publish`. Defaults: public internet (`--ingress wan`) with sign-in
-required (`--access sso`). Ask before exposing anything, and suggest `--ingress internal` when the
-user only needs it on the lab network; also ask before `--access public`, path `--rule`s or
-`--listed`. Do not use `--skip-probe` to hide a failing check; report it. Bare `hsulab service`
-(no port) prints examples and exits 2. `--subdomain` takes a name (`notebook`); a full hostname is
-accepted only under the Portal's route domain, anything else exits 2 with `invalid_hostname` before
-a request is sent, and the hint names the domain.
-
-- **Temporary (`--temporary`, or `hsulab service`)** stays in the foreground until Ctrl-C, which deletes the route. Run it in
-  the background of your session (and stop it with Ctrl-C or `hsulab service stop <name>`), not
-  as a command you wait for: it never returns on its own while things work. It prints the URL
-  first (a table on a terminal, JSON with `-o json` or when piped), then progress on stderr; if nothing listens yet it waits ("Waiting
-  for …") instead of failing. If the process dies, the Portal deletes the route about two
-  minutes later. Exit 7 `route_deleted` means someone deleted the route on the web: tell the
-  user, do not re-run it unasked.
-- **Kept (the default, without `--temporary`)** keeps the route and installs a per-user background
-  agent on this computer (launchd, systemd user unit or Task Scheduler). Ask before using it: it
-  changes the computer's startup items and leaves a lasting route. It returns right away.
-
-Debug reachability with `hsulab route probe <host:port>` (an IP or a cluster Service name) (`--protocol https`, `--path`,
-`--websocket`, `--insecure`).
-
-```sh
-hsulab app create --kind hosted …             # --zone member (default for everyone, admins too: <name>.<prefix>.apps under your personal prefix, owned by you) | lab | infra (admins; admin role owns them; infra is always wan)
-hsulab route list                             # routes, zone (歸屬: member (<prefix>), lab, infra) and where they forward to; --zone lab|infra|member filters
-hsulab route get <id|hostname|app|label.prefix|label>   # a label several routes share (kartsim.apps, kartsim.ada.apps) is refused as `ambiguous`: use the hostname
-hsulab route update notebook --access roles --role member   # takes effect when saved
-hsulab route delete notebook                  # removed from the gateway at once; --delete-sso also removes the linked app
-hsulab app delete grafana                     # shows what goes with it, then asks; a route-backed app takes its route along; first-party apps (NAS, Portal, deployment-configured) show warnings and need the slug typed
-```
-
-External people (people without a HsuLab account) sign in to a route by an email code when it
-lets them in: `--externals` next to members, or `--access external` for them only. Who may sign
-in is the guest list plus allow rules; the route's owner (or an administrator) manages both.
-
-```sh
-hsulab route update notebook --externals               # members and external people
-hsulab route externals show notebook                   # on/off, allow/deny rules, counts
-hsulab route externals allow notebook '*@ncku.edu.tw'  # deny rules win over allow rules
-hsulab route guests list notebook --status active
-hsulab route guests add notebook ada@example.edu --expires 30d --invite
-hsulab route guests revoke notebook ada@example.edu    # ends access, signs them out everywhere
-hsulab route requests list notebook
-hsulab route requests approve notebook cy@example.edu --expires 2w
-```
-
-Path rules can target one group: `--rule /admin=sso@members`, `--rule /share=sso@externals`.
-
-Creating, changing and deleting a route (or a route-backed app) takes effect when saved. For a
-route this computer exposes, use `hsulab service stop`.
-
-## Shell completion
-
-`hsulab completion install` (detected shell, or `--shell zsh|bash|fish|powershell`) edits the
-user's rc file (one marked block); only run it when the user asks. `hsulab completion status`
-shows what is installed; `hsulab completion uninstall` removes it.
-
-## Portal: applications and SSO
-
-Apps come in three kinds: `bookmark` (書籤, a link), `sso` (單一登入應用, OIDC or SAML) and
-`hosted` (自架服務: a route, reached `--via direct` at an address or `--via connect` through a
-HsuLab Connect machine's service). `app list` shows the kind (`hosted/connect`, `sso/oidc`, …).
-
-```sh
-hsulab app list --mine                        # --kind bookmark|sso|hosted|nas|gateway; --directory: 我的應用
-hsulab app get <id|slug>
-hsulab app categories                         # values for --category
-hsulab app create --kind bookmark --slug wiki --name Wiki --url https://wiki.example.org --category 文件 --role member
-hsulab app create --kind sso --protocol oidc --slug grafana --name Grafana --category 監控 \
-  --url https://grafana.apps.hsulab.net --role member \
-  --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth
-hsulab app create --kind hosted --via direct --slug notebook --name Notebook --upstream 10.70.20.15:8888
-hsulab app create --kind hosted --via direct --slug grafana-ui --name Grafana --upstream grafana.monitoring.svc:80   # a Service in the cluster
-hsulab app create --kind hosted --via connect --slug lab-gpu --name "GPU Jupyter" \
-  --machine gpu-01 --service jupyter --access roles --role member
-hsulab app sso set-oidc grafana --redirect-uri https://grafana.apps.hsulab.net/login/generic_oauth --enable
-hsulab app sso set-saml nas --metadata @sp-metadata.xml --name-id username --enable
-hsulab app enable wiki                        # bookmarks and others, once they are ready
-hsulab app sso get grafana                    # issuer, discovery URL, client ID or SAML metadata
-hsulab app update grafana --listed --category 監控 --directory-role member
-hsulab app order grafana notebook wiki        # each after the previous in its section (one change per app; reports what moved)
-hsulab app owner candidates grafana           # people and team roles it can be handed to
-hsulab app owner set grafana --person ada     # asks; --role <key|name> hands it to a role (every holder manages it; admin = 管理員)
-hsulab app icon set grafana logo.png          # PNG, JPEG or WebP
-hsulab app icon search server                 # 圖示庫 names (Hugeicons free icons, list ships with the CLI)
-hsulab app icon set-preset grafana --icon ServerStackIcon --color 1D5FD1   # glyph on a tile; color with or without #
-hsulab app links icon set-preset grafana 文件 --icon BookOpen01Icon --no-background [--glyph-color C62A36]   # or --color; `links icon upload`/`remove` too
-hsulab app links add grafana --label 文件 --url https://grafana.com/docs [--role admin]
-hsulab app links order grafana 管理 文件
-hsulab app favorite grafana                   # pin in your 我的應用 (--off to unpin)
-hsulab app token create --name backup --route notebook --expires 720h   # personal access token, shown once
-hsulab app token list                         # --admin: every token, scopes, rate limits, rotate
-```
-
-New applications may start disabled; an SSO app always does, and while disabled every sign-in
-lands on the Portal's generic "invalid or expired request" page. `app create` prints the status
-and `next` (both also in JSON): an SSO app without settings is finished with
-`set-oidc`/`set-saml … --enable`, anything else with `app enable`. `--enable` does nothing when the
-app is already enabled; if enabling fails the settings are still saved and the hint is
-`hsulab app enable <slug>`.
-
-`set-oidc`, `set-saml`, `secret`, `rotate` and `revoke` change how a service signs people in and may
-break existing integrations: ask first, and expect `recent_login_required` (the hint says to run
-`hsulab auth login --step-up`; tokens need it too). `app update` changes only the given flags;
-`--role` and `--directory-role` replace the whole list. A hosted app's address, access and path
-rules are changed with `hsulab route …` (it accepts the app slug; `hsulab app route …` is the
-same). There is no per-app role mapping: an SSO app gets the person's roles in `hsulab_roles`.
-
-The owner (負責人) is always one person or one role: everyone holding the role manages the app;
-lab apps belong to the admin role (管理員). There is no "no owner". An owner can hand it only to
-an active member or a team role they hold (`role_not_held` otherwise). A self-hosted service and
-the single sign-on app linked to its route are one entry with one owner: `app list` shows the
-linked app in SIGN-IN, either slug works in commands, and handing on one hands on both.
-`app list --mine` is what you own, yourself or through a role. A 直接連線 `--upstream` (and `route probe`) takes an IP
-address or an in-cluster Service `<svc>.<ns>.svc[.cluster.local]`. A Service that doesn't exist yet
-is saved but not served: the CLI says 「找不到叢集內服務」 and the route starts working about 30
-seconds after the Service appears. `blocked_target` means the name resolves somewhere refused
-(ExternalName, outside the cluster's Service range, or kube-system).
-
-Team roles (administrators):
-
-```sh
-hsulab role list                              # team roles (key team:xxxxxxxx), then system roles
-hsulab role create 影像組
-hsulab role members add 影像組 ada bob         # username, email or ID
-hsulab role members remove 影像組 bob          # asks; names the apps they stop managing
-hsulab role get 影像組                         # members and the apps it owns
-hsulab role rename team:0a1b2c3d 影像處理組
-hsulab role delete 影像處理組                  # shows everything that uses it, then asks
-```
-
-System roles can't be renamed, deleted or given members with `hsulab role`; change a person's system
-roles with `hsulab user update`. Deleting a role is irreversible: show the preview and ask first.
-
-Route history and diagnosis:
-
-```sh
-hsulab route history notebook                 # who changed what, newest first
-hsulab route revert notebook --to 12          # saved as a new revision; asks
-hsulab route check notebook --anonymous --path /api   # what the gateway decides, and why
-hsulab route check notebook --email ada@example.edu
-hsulab route sign-out-all notebook            # ends every session on it; asks
-hsulab route tokens create notebook --name ci --scope gateway   # service token for token rules, shown once
-hsulab route externals settings notebook --request-access --max-session 168h --contact lab@example.edu
-hsulab route network remove 10.70.20.0/24     # lists the routes that stop working, then asks
-```
-
-## Portal: users (administrators)
-
-```sh
-hsulab user list --query alice
+hsulab user list --query alice                # first page; --all for everyone
 hsulab user get alice
 hsulab user security alice                    # sign-in methods and sessions
 hsulab user create --username alice --email alice@example.edu --name "Alice Chen" --role member
 hsulab user update alice --add-role website:editor
+hsulab user delete alice --dry-run            # what goes with the account
+hsulab role list                              # team roles (key team:xxxxxxxx), then system roles
+hsulab role create 影像組
+hsulab role members add 影像組 ada bob
+hsulab role delete 影像組                      # shows everything that uses it, then asks
 ```
 
-`user create` and `user invite` send email. `--role` on `update` replaces all roles; prefer
-`--add-role` / `--remove-role`. `disable`, `enable` and `reset-mfa --reason …` end sessions or
-force re-enrolment: describe the effect and get an OK first.
-`user delete` removes the account, its Passkeys and sessions, and hands its apps and mailboxes
-to the administrators; the NAS account goes too. It shows the Portal's preview first; run
-`user delete <name> --dry-run` and get an OK before the real run. A CLI or API token can't
-complete it (the Portal asks for a recent Passkey check): tell the person to delete the member in
-the web Portal (成員 → 總覽 → 刪除成員).
+- `user update --role` replaces all roles; prefer `--add-role` and `--remove-role`.
+- `user disable` ends the person's sessions and `user reset-mfa --reason …` forces re-enrolment.
+- The CLI can only preview `user delete`. The person deletes the member in the Portal: 成員 → 總覽 → 刪除成員.
+- `hsulab role` changes team roles only. System roles are changed with `hsulab user update`.
 
-## Machines (HsuLab Connect)
+## Tokens for scripts and CI
 
-`hsulab connect` is the only entry for Connect:
+With `HSULAB_TOKEN=hsp_…` set, commands use that API token instead of the sign-in. It works for the Portal API only,
+within its scopes. `site`, `connect` and `auth verify` fail with `session_required` (exit 3);
+`insufficient_scope` (exit 4) names the missing scope.
 
-| Command | What it does |
-|---|---|
-| `hsulab connect machine list\|show\|add\|requests\|…` | Machines you own or that are shared with you |
-| `hsulab connect machine service list\|add\|update\|remove` | What a machine publishes (signs its policy) |
-| `hsulab connect machine admins <machine> [ssh\|root\|forward]` | What Portal administrators may do; each change is one owner-signed version |
-| `hsulab connect service list [machine]` | Published services you can use |
-| `hsulab connect machine mesh <machine>` | Review a Connect 2 policy before signing |
-| `hsulab connect dial <machine> <port>` | Connect stdin and stdout to a TCP port |
-| `hsulab connect ssh status\|setup [machine]` | SSH on this computer |
+```sh
+hsulab token scopes
+hsulab token list
+hsulab token create --name ci-deploy --scope apps:read --expires 90d   # the user runs it: the secret is shown once
+hsulab token rotate ci-deploy                 # the old secret works 24 more hours (--overlap 0–24)
+hsulab token revoke ci-deploy                 # asks; stops working at once
+```
 
-`connect machine list` lists machines reached only with SSH too; `connect service list` shows published
-services only, so `[]` there does not mean "no machines" (on a terminal the
-command says so on stderr; the JSON stays `[]`).
-
-A machine runs `hsulabd`, the daemon that keeps the machine's key and connects it to HsuLab
-Connect. Machines are enrolled by a person, not by you.
-
-Never put `sudo` in front of `hsulab`. hsulab is usually in `~/.local/bin`, which is not in sudo's
-`secure_path`, so `sudo hsulab …` fails with "command not found". The commands that need root
-(`machine add`, `machine reset-lock`, `daemon install|uninstall`) ask sudo themselves for that one step,
-with the binary's full path.
-
-- `hsulab connect machine list` and `hsulab connect machine show <machine>` read the machines you can see.
-- `hsulab connect machine add` with no flags is guided. It signs the person in through the browser if needed,
-  asks "which machine" (this computer, or another one over SSH), proposes a name from the computer or
-  remote host name, and makes sure this computer is in the person's device chain (the browser may ask the
-  person to approve this computer with a passkey). It then installs hsulabd and enrolls with the
-  computer's device key. Installing on this computer asks for sudo; the person types the password at
-  sudo's own prompt. Never supply passwords. On Windows the terminal must already be elevated.
-- `hsulab connect machine add --code` (method A) enrolls this computer without signing in here. It installs
-  hsulabd if needed, prints an enroll URL, a user code and six machine words, and waits. A person
-  signed in on another device approves the words on the Portal page. Use it on a headless server with
-  no browser. The command asks for sudo when it is not root.
-- `hsulab connect machine add --ssh user@host` does the same for a remote machine over SSH: the name defaults to
-  the remote host name, and the SSH prompts are the person's to answer. `--name` overrides the name. A
-  taken name is retried with the next free `-N`.
-- A machine name is a DNS label: lowercase letters, digits and hyphens, 1 to 40 characters, not starting or
-  ending with a hyphen. An invalid `--name` is refused before anything changes.
-- `hsulab connect machine remove <machine>` shows the routes, grants and local accounts it affects and
-  asks for the machine name. Show the preview to the person before you confirm. It does not remove the
-  local accounts: to delete them, run `hsulab connect machine accounts remove` first and wait for its result.
-  The dashboard can also queue the account removal for when the machine next comes online.
-- `hsulab connect machine accounts list <machine>` lists the local accounts hsulabd created on a shared
-  machine, with home directory sizes. `hsulab connect machine accounts remove <machine> <account>
-  [--keep-home]` removes one: it shows the preview, asks the person to confirm, signs a removal with
-  this computer's device key and sends it to HsuLab Connect. Connect answers with a `removalId`
-  and the removal is queued until the machine reports a result (24 hours at most). The machine
-  runs each `removalId` once and keeps its result. Deleting is irreversible. Ask first and
-  show the size; use `--keep-home` when the person wants the files kept.
-- `hsulab connect machine service list [machine]` lists a machine's services (protocol, port, whether a
-  public app route may use it, and the routes that do). `add --name web --port 8000 [--protocol
-  http|tcp|udp] [--public-route]`, `update --name web [--port] [--protocol] [--public-route=false]`
-  and `remove --name web` sign the machine's next policy version with this computer's device key
-  and upload it, like the dashboard. They work on the machine itself and on any computer the owner
-  authorized; leave out `[machine]` on an enrolled machine to mean this one. Only the owner's
-  approved devices can sign (Connect refuses others). Turning `--public-route` off stops the routes
-  that use the service and removing it deletes them: both ask first (`--yes` skips). `hsulab app
-  create --kind hosted --via connect --service <name>` needs the service to be public first.
-- `hsulab connect machine requests list` shows the access requests you can decide; `--outgoing` shows the
-  ones you made. `hsulab connect machine requests approve <request-id>` shows who asks, the machine, the
-  permissions, the SSH accounts, the end of the grant, the requester's device words, its host and
-  source address when the request has them, and the grant words, then asks the person to confirm. The
-  device's public key comes from the request; the key ID and words must match it, or approval stops.
-  After the confirmation it signs the next policy version with this computer's device key and uploads
-  it. Approval binds the grant to that device. `hsulab connect machine requests list` shows the end of an
-  approved grant. Never approve a request the person has not read the details of; `--yes` is only for
-  when they already confirmed. If the approval stops with `requester_device_key_unavailable`, the
-  server did not send the device key: ask the requester to request again, do not approve by hand.
-  A request for SSH is approved in Portal: `approve` stops with `request_needs_share` and prints the page.
-  `hsulab connect machine requests deny <request-id>` answers no and also asks first.
-- `hsulab connect machine reset-lock` runs on the machine as the normal user, after the person reset their
-  device chain on HsuLab Connect. It needs a sign-in made in the last five minutes (`hsulab auth
-  login`); if the command says `recent_verification_required`, ask the person to sign in again first.
-  It shows the machine words and the new signer-chain words, and the signers that change. Compare them
-  with the dashboard, then confirm. Only the machine-key signature runs as root: the command asks
-  `sudo` for it, which asks the person for their password (run directly when already root). This computer's device key then links the machine into the new chain,
-  and both documents are sent to HsuLab Connect. Grants and services are kept.
-- `hsulab device link` authorizes this computer to manage the person's Connect machines, in two steps:
-  「1 · 登入帳號」 (sign in, only when needed), then 「2 · 授權這台電腦」. It prints the computer's key
-  words and a code, opens the approval page in the Portal, and waits for the person's Passkey (or an
-  already authorized computer). Sign-in alone is not enough: machines accept only changes signed by
-  approved devices and the Portal can't approve on the person's behalf; each computer does it once.
-  Ask the person to compare the words with the page; do not sign anything for them.
-- `hsulab device approve` approves a pending device from a computer that is already signed in: another
-  computer, or a passkey the person is adding in the Portal (Security › Signing devices), which is how a
-  chain started by the CLI gains a passkey. It prints the words of the pending device. Ask the person to
-  compare them with the screen before they approve; `--yes` skips the prompt and is for when they have
-  already compared.
-- `hsulab approve` lists the signatures the person's browser asked for on a device that could not sign
-  (for example a lab computer with no Passkey), and with an ID signs one with this computer's device key.
-  It prints the request's six words; ask the person to compare them with the screen that asked before they
-  confirm. `--deny` refuses. Never approve a request the person did not start.
-- `hsulab device reset` starts a new device chain with this computer after the person lost the devices in
-  the old one. It revokes every device of the old chain, ends grants that depend on them, and each machine
-  then needs `hsulab connect machine reset-lock` (no `sudo`). It is destructive: run it only when the person asks, and let
-  them confirm. It signs in again in the browser when the sign-in is older than 5 minutes.
-- `hsulab connect machine handover <machine> --to <username>|lab [--previous-owner keep|remove]` changes who controls a
-  machine. `--to lab` signs and applies at once with this computer's device key, after the person confirms.
-  A person target only gets a proposal: that person must run `hsulab connect machine handover accept <id>` on their own
-  computer (it shows six words; the person compares them), and then a current signer runs
-  `hsulab connect machine handover complete <id>`. `hsulab connect machine handover list` shows offers waiting for the
-  person and open changes on machines they can see; `decline <id>` and `cancel <id>` end a change without
-  touching the machine. Only the person decides whether they accept, decline or sign: never accept, decline or
-  complete for them, and ask before any step that changes the owner.
-- `hsulab connect machine join-token --count N --expires 1h` creates a token for bulk lab enrollment. It
-  is shown once; hand it to the person, do not store it.
-- `hsulab daemon status` shows whether the daemon runs, is connected and where its log is. `hsulab daemon install` and
-  `hsulab daemon uninstall` change the system service and need administrator rights; run them
-  only when the person asks, and let them confirm. `hsulab daemon log-level <debug|info|warn|error|default>` changes
-  the daemon's log level and restarts it (needs administrator rights; the default is warn, so use info or debug only
-  briefly and when support asks).
-
-`machine rename` is not available yet.
-
-## Connect 2 access
-
-Both computers need a running hsulabd and a signed machine policy. Use `hsulab connect machine mesh gpu1` to review the proposed grants. Confirm the target, key, IP and grants with the person before adding `--sign`. The owner grant allows the owner’s other personal machines to reach all TCP and UDP ports and ping. Use `--no-owner-access` to remove it. SSH requires separate login accounts.
-
-Use `--group <uuid>` on each target. New grants default to all TCP and UDP ports and ping. Existing grants keep their ports, including read-only access. To change them, specify `--group-port all` or repeat `--group-port TCP:8080` with the required ports. Review and sign each machine separately. Group membership alone grants no access. SSH logins and public URLs remain separate.
-
-For an enrolled machine, repeat `--gateway-port 8080` for every HTTP port to keep available through the gateway. Each service must already allow external URLs. This does not create a URL. Repeat `--terminal-account alice` for every authorized SSH account to keep available in the browser. Each of these replaces its own list. Use `--add-gateway-port 8080` to add one port and keep the others. Use `--clear-gateway` or `--clear-terminal` to remove that access. Review the draft before signing.
-
-Use `hsulab connect dial gpu1.hsulab.internal 5432` for an authorized TCP service. For owner SSH, review and sign with `--owner-ssh-account alice` to replace the account list. Check certificate eligibility too. Run `hsulab connect ssh setup gpu1` and use `ssh alice@gpu1.hsulab.internal`. The managed SSH block can be removed with `hsulab connect ssh uninstall`.
+A token lasts at most a year and never has administrator rights. Creating and rotating need `hsulab auth verify`.
 
 ## Anything else
 
-`hsulab api <path>` sends an authenticated request (`--site` for the website API, `-X`, `-f`/`-F`
-fields, `-q` query, `--input file`). The OpenAPI descriptions are at `/api/openapi.json` (Portal)
-and `/api/v1/openapi.json` (website, with `--site`). The same rules about asking first apply.
+`hsulab api <path>` sends an authenticated request (`--site` for the website API, `-X`, `-f`/`-F` fields, `-q`
+query, `--input` file). The OpenAPI descriptions are at `/api/openapi.json` (Portal) and `/api/v1/openapi.json`
+(website, with `--site`). The rules about asking first apply.

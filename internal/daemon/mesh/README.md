@@ -30,7 +30,8 @@ the owner's other personal machines. A stale draft requires a fresh review.
 A successful upload confirms storage. It does not establish that a peer has
 connected. The dial command connects standard input and output to an authorized
 TCP port through the local daemon. The short name also works in this command.
-The privileged macOS daemon also requests split DNS for the active utun. Other platforms currently use the CLI dial path for names.
+The privileged macOS daemon also requests split DNS for the active utun. The privileged Linux daemon does the
+same for hsulab0 when systemd-resolved 246 or later is running. Other systems use the CLI dial path for names.
 
 ## Runtime and routing
 
@@ -59,8 +60,8 @@ detachment and unchanged VPN, DNS and default routes before accepting a rollout.
 
 Flow tracking admits replies to authorized outbound TCP, UDP and echo requests
 without a reverse grant. Idle relay links do not count as application traffic
-for update scheduling. Grant activity is checkpointed only when changed, once
-per minute and on close. A crash may shorten an idle window. The signed
+for update scheduling. Grant activity is written when a grant is first used,
+once an hour while it stays in use, and on close. A crash may shorten an idle window. The signed
 WireGuard key is independent of the old Noise key. Expiry or process restart
 requires a new binding and may interrupt existing connections.
 
@@ -77,6 +78,29 @@ Only when every attached peer has a confirmed 1420-byte LAN path does the
 tunnel switch to 1420. It checks for path changes once per second and
 returns to 1280 before adding a peer. Physical interfaces and the private
 userspace stack retain their original settings.
+
+## Names on Linux
+
+With hsulab0 and a running systemd-resolved, the daemon answers `<machine>.hsulab.internal` for every program that
+uses the system resolver. It sets runtime properties of hsulab0 only, over D-Bus: one DNS server, the routing domain
+`~hsulab.internal`, default route off, and plain DNS without DNSSEC for this link. No file is written and no
+global setting or other link is changed.
+
+- The resolver listens on 127.78.0.53, with a random port. The same address is added to hsulab0 with host scope,
+  because systemd-resolved before 250 sends a link's queries through that link. Packets from peers reach only the
+  machine's Connect address.
+- Only full names work. A short name would need a search domain, which changes how every short name on the host is
+  completed and appears in resolv.conf. `hsulab connect dial gpu1 5432` still accepts the short name.
+- The settings belong to the interface. When the daemon stops or crashes, the kernel removes hsulab0 and
+  systemd-resolved drops them. They survive a restart of systemd-resolved.
+- The daemon refuses when hsulab.internal is already configured globally, on a link or as a DNS delegate.
+- A systemd-networkd `.network` file must not match hsulab0. When networkd already manages the interface, the daemon
+  reports it. A catch-all file that takes the interface over later can replace the settings.
+- Without systemd-resolved (containers, minimal servers, NAS), with one older than 246, or with one in another network
+  namespace, nothing is changed and resolv.conf is not rewritten. `hsulab daemon status` and the log give the reason.
+  `hsulab connect dial` and Connect addresses still work. The daemon tries again when the mesh next starts.
+- If /etc/resolv.conf does not point to systemd-resolved, only programs that ask it directly (nss-resolve) see the names.
+  The daemon logs a warning.
 
 ## Isolated checks
 
@@ -104,6 +128,8 @@ both normal shutdown and interrupted streams.
 - TestMacPairLifecycle requires root and HSULAB_TEST_UTUN=1. This single-pair
   test covers a UDP round trip, cancellation, stream loss and a second start.
   It does not certify the multi-peer daemon.
+- TestMeshDNSLinuxResolved requires root, systemd-resolved and HSULAB_TEST_RESOLVED set to a duration such as 10s.
+  It opens hsulab0, resolves one test name through the system resolver and checks that the name is gone afterwards.
 - TestMeshWindowsWintun requires elevation, wintun.dll and HSULAB_TEST_WINTUN=1.
   It creates, removes and recreates a host route, closes the adapter and repeats
   the cycle. Cross-compilation alone cannot verify the driver or route cleanup.

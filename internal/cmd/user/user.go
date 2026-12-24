@@ -45,7 +45,7 @@ func (s service) resolve(ctx context.Context, ref string) (*portal.User, error) 
 			return u, s.client.Do(ctx, api.Request{Method: http.MethodGet, Path: usersPath + "/" + item.Id.String()}, u)
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_account", ref)}
+	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_account", ref), Hint: msg.T("hint_user_list")}
 }
 
 func looksLikeUUID(s string) bool {
@@ -57,7 +57,11 @@ func NewCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "user",
 		Aliases: []string{"users"},
-		Short:   "Manage Portal accounts and roles (administrators)",
+		Short:   "Manage Portal accounts and their roles (administrators)",
+		Example: `  hsulab user list --query alice
+  hsulab user get alice
+  hsulab user update alice --add-role website:editor
+  hsulab user delete alice --dry-run`,
 	}
 	cmd.AddCommand(newListCmd(f), newGetCmd(f), newCreateCmd(f), newUpdateCmd(f),
 		newStatusCmd(f, "disable", "DISABLED"), newStatusCmd(f, "enable", "ACTIVE"),
@@ -114,7 +118,11 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 					return err
 				}
 				users = append(users, page.Items...)
-				if !all || page.NextCursor == nil {
+				if page.NextCursor == nil {
+					break
+				}
+				if !all {
+					cmdutil.MorePages(f.IOStreams)
 					break
 				}
 				params.Set("before", page.NextCursor.String())
@@ -127,7 +135,7 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&query, "query", "", "filter by username, name or email")
-	cmd.Flags().BoolVar(&all, "all", false, "fetch every page")
+	cmd.Flags().BoolVar(&all, "all", false, "every account; without it only the first page")
 	return cmd
 }
 

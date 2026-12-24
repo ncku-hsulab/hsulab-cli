@@ -27,7 +27,7 @@ posts, editors and administrators manage everything.
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab site content](hsulab_site_content.md)	 - Blog posts, news and custom pages
 * [hsulab site media](hsulab_site_media.md)	 - Images for rich-text bodies
 * [hsulab site profile](hsulab_site_profile.md)	 - Your own public page: details, biography and photos

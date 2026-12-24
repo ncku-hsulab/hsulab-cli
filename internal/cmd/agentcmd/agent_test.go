@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,5 +183,74 @@ func assertStatus(t *testing.T, env *cmdtest.Env, want string) {
 		if file.Status != want {
 			t.Fatalf("%s: status %s, want %s", file.Path, file.Status, want)
 		}
+	}
+}
+
+// hsulab update rewrites the copies the CLI wrote and nobody edited, and only reports the others.
+func TestRefreshSkills(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	env := newEnv(t)
+	old := []byte("an earlier version\n")
+	place := func(dir string, written, now []byte) string {
+		path := filepath.Join(home, dir, "hsulab", "SKILL.md")
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, now, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if written != nil {
+			installed, err := loadInstalled()
+			if err != nil {
+				t.Fatal(err)
+			}
+			installed[path] = hash(written)
+			if err := saveInstalled(installed); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return path
+	}
+	untouched := place("project/.claude/skills", old, old)
+	edited := place(".claude/skills", old, []byte("my notes\n"))
+	unknown := place(".agents/skills", nil, old)
+	pulled := place("pulled/.claude/skills", old, skills.Document())
+	gone := place("gone", old, old)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := RefreshSkills()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(result.Refreshed, []string{untouched}) || !slices.Equal(result.Outdated, []string{unknown, edited}) {
+		t.Fatalf("%+v", result)
+	}
+	assertInstalled(t, untouched)
+	for path, want := range map[string]string{edited: "my notes\n", unknown: string(old)} {
+		if data, _ := os.ReadFile(path); string(data) != want {
+			t.Errorf("%s was changed", path)
+		}
+	}
+	installed, _ := loadInstalled()
+	if installed[gone] != "" {
+		t.Error("a deleted copy must be forgotten")
+	}
+	// A pull brought this version's text: the next version must still know the file as its own.
+	if installed[pulled] != hash(skills.Document()) {
+		t.Error("a current copy must be recorded as this version's")
+	}
+	if again, err := RefreshSkills(); err != nil || len(again.Refreshed) != 0 {
+		t.Fatalf("a second run: %+v %v", again, err)
+	}
+	// install records what it writes, so the next version may refresh it.
+	if err := env.Run(NewCmd, "skill", "install", "--force"); err != nil {
+		t.Fatal(err)
+	}
+	if installed, _ := loadInstalled(); installed[edited] != hash(skills.Document()) {
+		t.Error("install must record the file")
 	}
 }

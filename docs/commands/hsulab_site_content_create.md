@@ -9,7 +9,8 @@ hsulab site content create --file <post.md> [flags]
 ### Examples
 
 ```
-  hsulab site content create --file gpu-cluster.md --publish
+  hsulab site content create --file gpu-cluster.md
+  hsulab site content create --file gpu-cluster.md --publish   # public at once
 ```
 
 ### Options

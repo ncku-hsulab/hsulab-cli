@@ -1,6 +1,11 @@
 ## hsulab connect service
 
-List configured services
+List the services you can use
+
+### Synopsis
+
+Read-only. To change what a machine publishes, use hsulab connect machine service; for a URL, use
+hsulab service.
 
 ### Options
 
@@ -18,5 +23,5 @@ List configured services
 ### SEE ALSO
 
 * [hsulab connect](hsulab_connect.md)	 - Manage and reach machines over HsuLab Connect 2
-* [hsulab connect service list](hsulab_connect_service_list.md)	 - List configured services
+* [hsulab connect service list](hsulab_connect_service_list.md)	 - List the services you can use
 

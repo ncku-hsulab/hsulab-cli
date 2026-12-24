@@ -6,6 +6,12 @@ Link an existing OIDC or SAML application to the route
 hsulab route sso link <route> <application-id> [flags]
 ```
 
+### Examples
+
+```
+  hsulab route sso link notebook "$(hsulab app get notebook-sso --jq .id)"
+```
+
 ### Options
 
 ```

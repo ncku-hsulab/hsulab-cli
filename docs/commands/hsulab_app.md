@@ -50,7 +50,7 @@ is served by a route: change its address and who may open it with `hsulab route 
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab app categories](hsulab_app_categories.md)	 - List the directory categories (for --category)
 * [hsulab app create](hsulab_app_create.md)	 - Create a bookmark, a single sign-on app or a self-hosted service
 * [hsulab app delete](hsulab_app_delete.md)	 - Delete an application, after showing what goes with it

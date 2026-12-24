@@ -63,8 +63,9 @@ var SiteExceptions = []Exception{
 var Portal = map[string][]string{
 	"GET /api/v1/cli/config":                                                   {"hsulab auth login"},
 	"GET /api/v1/me":                                                           {"hsulab auth login", "hsulab auth verify", "hsulab auth status"},
+	"GET /api/v1/me/machine-accounts/{machineId}":                              {"hsulab connect smb setup"},
 	"GET /api/v1/me/passkeys":                                                  {"hsulab device link"},
-	"POST /api/v1/me/connect-token":                                            {"hsulab connect sync", "hsulab connect machine list", "hsulab approve", "hsulab device link", "hsulab connect ssh proxy"},
+	"POST /api/v1/me/connect-token":                                            {"hsulab connect machine list", "hsulab approve", "hsulab device link", "hsulab connect ssh proxy"},
 	"GET /api/v1/admin/app-routes":                                             {"hsulab route list", "hsulab route get", "hsulab route network list", "hsulab service"},
 	"POST /api/v1/admin/app-routes":                                            {"hsulab service"},
 	"PATCH /api/v1/admin/app-routes/{id}":                                      {"hsulab route update"},
