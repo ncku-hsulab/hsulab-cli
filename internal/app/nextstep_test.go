@@ -44,26 +44,39 @@ func TestCommandLineErrorsNameTheNextStep(t *testing.T) {
 	}
 }
 
-// Cobra prints a group's help and succeeds for an unknown subcommand; stderr says that nothing ran.
-func TestUnknownSubcommandIsReported(t *testing.T) {
+// Words that are no subcommand of a group fail and print nothing on stdout; the group alone and --help print help.
+func TestUnknownSubcommandFails(t *testing.T) {
 	defer i18n.Set(i18n.English)()
 	t.Setenv("HSULAB_CONFIG_DIR", t.TempDir())
-	for line, want := range map[string]string{
-		"route lst":                  "unknown command \"lst\" for \"hsulab route\"; nothing was run\nhint: did you mean `hsulab route list`?\n",
-		"connect machine get gpu1":   "unknown command \"get\" for \"hsulab connect machine\"; nothing was run\nhint: did you mean `hsulab connect machine show`?\n",
+	for line, hint := range map[string]string{
+		"route lst":                  "did you mean `hsulab route list`?",
+		"connect machine get gpu1":   "did you mean `hsulab connect machine show`?",
+		"route -o json nonsense":     "see its commands: `hsulab route --help`",
 		"route":                      "",
+		"connect":                    "",
 		"route --help":               "",
+		"help route":                 "",
 		"route -o json":              "",
 		"connect machine lst --help": "",
 	} {
 		f := NewFactory()
 		streams, _, out, errOut := iostreams.Test()
 		f.IOStreams = streams
-		if exit := execute(t.Context(), f, strings.Fields(line)); exit != 0 {
-			t.Errorf("%s: exit %d", line, exit)
+		exit := execute(t.Context(), f, strings.Fields(line))
+		if hint == "" {
+			if exit != 0 || errOut.Len() != 0 || !strings.Contains(out.String(), "Usage:") {
+				t.Errorf("%s: exit %d, stderr %q", line, exit, errOut)
+			}
+			continue
 		}
-		if errOut.String() != want || !strings.Contains(out.String(), "Usage:") {
-			t.Errorf("%s: stderr %q", line, errOut.String())
+		var got struct {
+			Error struct{ Code, Hint string }
+		}
+		if err := json.Unmarshal(errOut.Bytes(), &got); err != nil {
+			t.Fatalf("%s: %q: %v", line, errOut, err)
+		}
+		if exit != int(clierr.ExitUsage) || got.Error.Code != "unknown_command" || got.Error.Hint != hint || out.Len() != 0 {
+			t.Errorf("%s: exit %d, %+v, stdout %q", line, exit, got.Error, out)
 		}
 	}
 }

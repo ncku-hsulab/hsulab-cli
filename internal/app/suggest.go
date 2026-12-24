@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
-	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 )
 
 // elsewhere names the command for a word that is not a command where it was typed and that the rules in
@@ -263,16 +262,31 @@ func badArguments(cmd *cobra.Command) bool {
 	return cmd.ValidateArgs(cmd.Flags().Args()) != nil || cmd.ValidateRequiredFlags() != nil || cmd.ValidateFlagGroups() != nil
 }
 
-// noteUnknownSubcommand says on stderr that the words after a command group are not one of its commands. Cobra
-// answers those with the group's help and success, which reads as if something had run.
-func noteUnknownSubcommand(f *cmdutil.Factory, root, ran *cobra.Command) {
-	if ran == nil || ran.Runnable() || !ran.HasParent() || ran.Flags().NArg() == 0 {
-		return
+// unknownCommand is the error for words that name no command below group.
+func unknownCommand(root, group *cobra.Command, words []string) error {
+	word := ""
+	if len(words) > 0 {
+		word = words[0]
 	}
-	if help, err := ran.Flags().GetBool("help"); err != nil || help {
-		return
+	return &clierr.Error{
+		Exit: clierr.ExitUsage, Code: "unknown_command",
+		Message: msg.T("unknown_command", word, group.CommandPath()), Hint: commandHint(root, group, words),
 	}
-	words := ran.Flags().Args()
-	cmdutil.Status(f.IOStreams, "%s", msg.T("unknown_subcommand", words[0], ran.CommandPath()))
-	cmdutil.Status(f.IOStreams, "%s", msg.T("hint_line", commandHint(root, ran, words)))
+}
+
+// catchUnknownSubcommands makes a command group report words that are none of its commands. Cobra answers those with
+// the group's help and success, which reads as if something had run. The returned function gives the error, if any,
+// after the command line ran. A group on its own, and --help, still print help.
+func catchUnknownSubcommands(root *cobra.Command) func() error {
+	var found error
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		asked, _ := cmd.Flags().GetBool("help")
+		if words := cmd.Flags().Args(); cmd.HasParent() && !cmd.Runnable() && !asked && len(words) > 0 {
+			found = unknownCommand(root, cmd, words)
+			return
+		}
+		help(cmd, args)
+	})
+	return func() error { return found }
 }

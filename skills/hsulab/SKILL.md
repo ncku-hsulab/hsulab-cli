@@ -101,8 +101,7 @@ prints this guide for the installed version: read it when a command here does no
 - Output is JSON when stdout is not a terminal; `-o json|yaml|table` chooses. `--jq '<expr>'` filters it and
   prints strings without quotes: `hsulab route list --jq '.routes[].hostname'`. There is no `--json` flag.
 - Results go to stdout; progress, notes and errors go to stderr. Read stderr even when the exit status is 0: a
-  draft that was not applied, a list cut at its first page (`--all` gets the rest) and an unknown subcommand,
-  which prints help, are reported there.
+  draft that was not applied and a list cut at its first page (`--all` gets the rest) are reported there.
 - An error is one JSON line: `{"error":{"code":"…","message":"…","hint":"…","details":…,"exitCode":N}}`. Follow
   `hint`. Branch on `code` and the exit status, not on `message`, which follows the user's language
   (`HSULAB_LANG=en` for English).

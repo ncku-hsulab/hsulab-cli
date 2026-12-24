@@ -46,6 +46,7 @@ func execute(ctx context.Context, f *cmdutil.Factory, args []string) int {
 	cmd.SetOut(f.IOStreams.Out)
 	cmd.SetErr(f.IOStreams.ErrOut)
 	cmd.SetFlagErrorFunc(flagError)
+	unknown := catchUnknownSubcommands(cmd)
 	cmd.DisableSuggestions = true // withNextStep suggests, in the hint
 
 	notice := func() string { return "" }
@@ -58,7 +59,9 @@ func execute(ctx context.Context, f *cmdutil.Factory, args []string) int {
 		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, message)
 	}
 	if err == nil {
-		noteUnknownSubcommand(f, cmd, ran)
+		err = unknown()
+	}
+	if err == nil {
 		return int(clierr.ExitOK)
 	}
 	return reportError(f, withNextStep(cmd, ran, args, err))
