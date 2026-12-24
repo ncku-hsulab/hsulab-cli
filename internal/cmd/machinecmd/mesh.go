@@ -131,10 +131,11 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 				return err
 			}
 			if !sign {
-				if err := printMeshDraft(p, doc, m, named); err != nil {
+				sign := signCommand(cmd, args[0])
+				if err := printMeshPolicy(p, meshDraftView{Policy: doc, Draft: true, SignCommand: sign}, doc, m, named); err != nil {
 					return err
 				}
-				cmdutil.Status(f.IOStreams, "%s", meshMsg.T("draft_only", signCommand(cmd, args[0])))
+				cmdutil.Status(f.IOStreams, "%s", meshMsg.T("draft_only", sign))
 				return nil
 			}
 			if !f.IOStreams.CanPrompt() {
@@ -147,7 +148,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err != nil {
 				return err
 			}
-			return p.Print(head, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
+			return p.Print(meshSignedView{PolicyHead: *head}, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
 		},
 	}
 	cmd.Flags().BoolVar(&sign, "sign", false, meshMsg.T("sign"))
@@ -291,8 +292,22 @@ func meshAccess(g docs.Grant) string {
 	return strings.Join(ports, ", ")
 }
 
-func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
-	return p.Print(doc, func(t *output.Table) {
+// meshDraftView is the JSON of a policy that is not in force: draft tells it from an applied one.
+type meshDraftView struct {
+	docs.Policy
+	Draft       bool   `json:"draft"`
+	SignCommand string `json:"signCommand"`
+}
+
+// meshSignedView is the JSON after signing.
+type meshSignedView struct {
+	connectapi.PolicyHead
+	Draft bool `json:"draft"`
+}
+
+// printMeshPolicy prints view for programs and doc as a table for people.
+func printMeshPolicy(p *output.Printer, view any, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
+	return p.Print(view, func(t *output.Table) {
 		b := doc.Enrollment
 		// Use existing, matching directory labels for readability. The ID
 		// from the actual signed grant remains visible even with a label.
@@ -350,7 +365,7 @@ func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *co
 	if err != nil {
 		return err
 	}
-	if err := printMeshDraft(review, doc, m, roles...); err != nil {
+	if err := printMeshPolicy(review, doc, doc, m, roles...); err != nil {
 		return err
 	}
 	return cmdutil.ConfirmCtx(ctx, f.IOStreams, false, meshMsg.T("confirm"))

@@ -265,7 +265,7 @@ grant in the target's access policy.
 ### Change who may connect
 
 `mesh` with flags prints the changed policy as a draft and exits 0. **Nothing is applied until a person runs the same
-command with `--sign` in a terminal**; there is no `--yes`. Stderr has the command to give them. Work this way:
+command with `--sign` in a terminal**; there is no `--yes`. The JSON says `"draft": true` and has the `signCommand` to give them. Work this way:
 
 ```sh
 hsulab connect machine mesh gpu1 --role Member --role-port TCP:445          # you: check the draft
