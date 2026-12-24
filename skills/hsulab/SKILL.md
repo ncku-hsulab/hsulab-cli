@@ -1,6 +1,6 @@
 ---
 name: hsulab
-description: Use the `hsulab` CLI for the HsuLab Portal, HsuLab Connect machines and the lab website. Use it to give a local service a URL, manage app routes, external guests, applications and OIDC/SAML single sign-on, list or share lab machines and set up SSH to them, manage API tokens, administer accounts and roles, and write, edit, publish or delete website content (blog posts, news, pages, publications, the user's own public profile).
+description: Use the `hsulab` CLI for the HsuLab Portal, HsuLab Connect machines and the lab website. Use it to publish, deploy or expose a site or local port (public URL, tunnel, share a port), to add HsuLab single sign-on to an app (identity header, OIDC, SAML), to manage app routes, guests and applications, to list or share lab machines and their services, SSH to a lab machine, manage API tokens, accounts and roles, and to write, edit, publish or delete website content (blog posts, news, pages, publications, the user's own public profile).
 ---
 
 # hsulab CLI
@@ -15,7 +15,7 @@ signed-in person. A `forbidden` error means their account may not do it; do not 
 
 | The user wants to | Command |
 | --- | --- |
-| give a port on this computer a URL until Ctrl-C | `hsulab service <port> --temporary` (same as `hsulab expose <port>`) |
+| publish or deploy a site from this computer, until Ctrl-C | `hsulab service <port> --temporary` (same as `hsulab expose <port>`) |
 | give it a URL that stays | `hsulab service <port> --subdomain <name>` |
 | see or stop what this computer publishes | `hsulab service list`, `hsulab service stop <name>` |
 | change a URL's access, address or path rules | `hsulab route update <route>` |
@@ -92,7 +92,8 @@ curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install
 irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.ps1 | iex        # Windows PowerShell
 ```
 
-Updating (`hsulab update`) and shell completion (`hsulab completion install`) are the user's call.
+Updating (`hsulab update`) and shell completion (`hsulab completion install`) are the user's call. `hsulab agent guide`
+prints this guide for the installed version: read it when a command here does not exist.
 
 ## Output and errors
 
@@ -118,30 +119,69 @@ Updating (`hsulab update`) and shell completion (`hsulab completion install`) ar
 | 8 | rate limited | wait, then retry |
 | 130 | canceled | the user declined; stop |
 
-## Publish a service on this computer
+## Publish a web app
+
+Agree on three things with the user first; the defaults are public and kept.
+
+| Decide | Choices |
+| --- | --- |
+| How long | `--temporary`: until Ctrl-C. Without it the route stays and a background agent is added to this computer |
+| Where | public internet (`--ingress wan`), or lab network and VPN only (`--ingress internal`) |
+| Who | any HsuLab account (default), `--access roles --role <role>`, `--externals` for guests, `--access public` for anyone |
 
 ```sh
-hsulab service 8080 --temporary                      # public URL, HsuLab sign-in required
-hsulab service 8080 --temporary --ingress internal   # lab network and VPN only
-hsulab service 3000 --temporary --subdomain notebook --access roles --role member
-hsulab service 8888 --subdomain jupyter              # kept: the route stays, a background agent runs
-hsulab service --test --temporary                    # a built-in page that shows the identity headers
+hsulab service 3000 --temporary --ingress internal
+hsulab service 3000 --subdomain notebook --access roles --role member
 ```
 
-- **`--temporary` runs until Ctrl-C.** Start it in the background of your session. It prints the URL first, then
-  progress on stderr; if nothing listens yet it waits. Ctrl-C or `hsulab service stop <name>` deletes the route.
-  Exit 7 `route_deleted` means someone deleted it on the web: tell the user, do not run it again unasked.
-- **Without `--temporary` the route is kept** and the command returns at once. It adds a startup item to this
-  computer, so ask first.
-- Defaults: public internet (`--ingress wan`), any HsuLab account (`--access sso`). Suggest `--ingress internal`
-  when only the lab needs it.
-- `--subdomain notebook` gives `notebook.<prefix>.apps.hsulab.net`; the prefix is the username by default.
-  `--name` is only the display name. Use the URL that the command prints.
-- `--via auto` goes through HsuLab Connect on an enrolled machine, which also works for `127.0.0.1` and behind
-  NAT. Elsewhere the gateway connects directly: the service must listen on `0.0.0.0` or the machine's lab address.
-- `mesh_signature_required` (exit 6): ask the user to run `hsulab connect machine mesh <machine> --sign`, then
-  retry. `not_a_signer` (exit 4): only the named owner or an administrator can allow it.
-- Do not hide a failing check with `--skip-probe`. Test an address with `hsulab route probe <host:port>`.
+- `--temporary` keeps running: start it in the background of your session. The result comes first, then progress
+  on stderr. Exit 7 `route_deleted` means someone deleted it on the web: tell the user, do not run it again unasked.
+- `--subdomain notebook` gives `notebook.<prefix>.apps.hsulab.net` (the username by default). `--name` is only the
+  display name.
+- `mesh_signature_required` (exit 6): the user runs `hsulab connect machine mesh <machine> --sign`, then retry.
+  `not_a_signer` (exit 4): only the named owner or an administrator can allow it.
+
+Then work through this list with the values in the JSON result (`url`, `app`, `warnings`):
+
+1. **Warnings.** `warnings[]` has `code`, `message`, `fix` and `docs`. `host_not_allowed` means the framework refuses
+   the public hostname and the URL shows an error: make the `fix` in the project, restart it, and run `hsulab route
+   check <route> --anonymous`. `checks.hostCheck` is `ok` when the service accepts the hostname, and `not_run` when
+   nothing was listening yet: start the service and run the same check.
+2. **Listen address.** On a Connect machine (`"via": "connect"`) `127.0.0.1` works. Otherwise the service must listen
+   on `0.0.0.0` or the machine's lab address.
+3. **Public URL.** Set the app's base URL, OAuth callback URLs and CSRF trusted origin to `app.publicUrl`. TLS ends at
+   the gateway and the app receives plain HTTP with `X-Forwarded-Proto: https`: make it trust that header, and
+   mark its cookies `Secure`.
+4. **WebSocket and live reload** pass through the gateway. If the project sets its own live-reload host or port, point
+   it at the public host, port 443, `wss`.
+5. **Who the visitor is.** Do not build a login; see the next section.
+6. **Test.** `curl -i -H "Host: <app.host>" http://127.0.0.1:3000/` is what the gateway sends. `hsulab service --test`
+   publishes a page that shows the identity a service receives. Do not hide a failing check with `--skip-probe`.
+
+Stop it with `hsulab service stop <name>` (asks), or Ctrl-C when temporary. `hsulab service list` shows what runs.
+
+## Configure single sign-on
+
+| The app | Use |
+| --- | --- |
+| is published with `hsulab service` or as a hosted app, and only needs to know the visitor | the gateway's identity header |
+| has its own accounts or sessions and supports OIDC or SAML, or runs outside the gateway | an SSO app: `hsulab app create --kind sso` |
+
+**Gateway identity.** The gateway signs the visitor in and sends `X-HsuLab-Identity`, a JWT valid for 60 seconds. On
+every request the app must:
+
+1. verify the signature with the keys at `app.jwksUrl`, accepting only `ES256` (cache the keys; fetch again for an
+   unknown `kid`);
+2. check `iss` = `app.issuer` and `aud` = `app.audience`, both from its configuration, never from the request;
+3. use `sub` as the user ID. `kind` is `member` or `external`; `roles` are Portal roles; service tokens have no `sub`.
+
+`X-Auth-Request-*` headers are unsigned: ignore them unless the token was verified. Without a valid token the visitor
+is anonymous. `app.identityAvailable` is false with `--access public`: nobody has to sign in, so most requests have
+no identity. Use a JWT library; examples for Node.js, Python and Go are on
+<https://docs.hsulab.net> under 在服務裡讀取身分 (the user must sign in there).
+
+**OIDC app.** Create it with `--redirect-uri` set to the app's callback, then `hsulab app sso get <app>` prints the issuer,
+discovery URL and client ID. The user runs `hsulab app sso secret <app>` and stores the secret themselves.
 
 ## Routes
 
