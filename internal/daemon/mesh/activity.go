@@ -58,21 +58,24 @@ func OpenActivity(dir, machine string, source func() authz.Target) (*Activity, e
 	}
 	var restored activitySnapshot
 	if err := json.Unmarshal(raw, &restored); err != nil || restored.Machine != machine || restored.LastUse == nil {
-		// Losing it only makes idle grants end sooner. Refusing to start would cut every connection.
+		// Without it a grant's idle time counts from its start, so an old one ends until it is signed again.
+		// Refusing to start would cut every connection.
 		slog.Warn("mesh activity unreadable, starting over", "file", a.path)
 		return a, nil //nolint:nilerr // see above
 	}
+	a.current, a.saved = &restored, &restored
 	now := time.Now()
 	for grant, last := range restored.LastUse {
 		switch {
 		case grant == "" || last.IsZero():
 			delete(restored.LastUse, grant)
 		case last.After(now):
-			// The clock was set back since.
+			// The clock was set back since. The next checkpoint writes the corrected time, so that opening the
+			// file again never counts as another use.
 			restored.LastUse[grant] = now.UTC().Truncate(time.Second)
+			a.saved = state
 		}
 	}
-	a.current, a.saved = &restored, &restored
 	return a, nil
 }
 
@@ -150,7 +153,7 @@ func (a *Activity) Flush() error {
 	if err := os.MkdirAll(filepath.Dir(a.path), 0o700); err != nil {
 		return err
 	}
-	if err := fsutil.WriteFileAtomic(a.path, raw, 0o600); err != nil {
+	if err := fsutil.WriteFileDurable(a.path, raw, 0o600); err != nil {
 		return err
 	}
 	a.saved = s

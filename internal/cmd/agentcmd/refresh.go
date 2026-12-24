@@ -109,13 +109,20 @@ func RefreshSkills() (*Refreshed, error) {
 			delete(installed, path)
 			changed = true
 		case err != nil:
-			return nil, err
+			// One file that cannot be read does not hold back the others.
+			result.Outdated = append(result.Outdated, path)
 		case bytes.Equal(data, current):
+			// Brought here by something else, such as a pull: still this version's own text.
+			if written != hash(current) {
+				installed[path] = hash(current)
+				changed = true
+			}
 		case hash(data) != written:
 			result.Outdated = append(result.Outdated, path)
 		default:
 			if err := fsutil.WriteFileAtomic(path, current, 0o644); err != nil {
-				return nil, err
+				result.Outdated = append(result.Outdated, path)
+				continue
 			}
 			installed[path] = hash(current)
 			changed = true

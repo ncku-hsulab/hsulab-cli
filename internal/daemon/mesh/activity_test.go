@@ -4,6 +4,7 @@ package mesh
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +91,31 @@ func TestMeshActivityDamaged(t *testing.T) {
 	}
 	if last := open(`{"machine":"dst","lastUse":{"owner":"9999-01-01T00:00:00Z"}}`)["owner"]; last.IsZero() || last.After(time.Now()) {
 		t.Fatalf("a time ahead of the clock became %v", last)
+	}
+}
+
+// Opening a file with a time ahead of the clock must not renew the grant every time.
+func TestMeshActivityFutureTimeIsCorrectedOnce(t *testing.T) {
+	dir := t.TempDir()
+	dst := makeEndpoint(t, "dst", "10.77.1.1")
+	source := func() authz.Target { return *dst.policy.Load() }
+	a, err := OpenActivity(dir, "dst", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.path, []byte(`{"machine":"dst","lastUse":{"owner":"9999-01-01T00:00:00Z"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := OpenActivity(dir, "dst", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(a.path)
+	if err != nil || strings.Contains(string(raw), "9999") {
+		t.Fatalf("the future time stayed on disk: %s, %v", raw, err)
 	}
 }
 

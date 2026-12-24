@@ -216,6 +216,7 @@ func TestRefreshSkills(t *testing.T) {
 	untouched := place("project/.claude/skills", old, old)
 	edited := place(".claude/skills", old, []byte("my notes\n"))
 	unknown := place(".agents/skills", nil, old)
+	pulled := place("pulled/.claude/skills", old, skills.Document())
 	gone := place("gone", old, old)
 	if err := os.Remove(gone); err != nil {
 		t.Fatal(err)
@@ -234,8 +235,13 @@ func TestRefreshSkills(t *testing.T) {
 			t.Errorf("%s was changed", path)
 		}
 	}
-	if installed, _ := loadInstalled(); installed[gone] != "" {
+	installed, _ := loadInstalled()
+	if installed[gone] != "" {
 		t.Error("a deleted copy must be forgotten")
+	}
+	// A pull brought this version's text: the next version must still know the file as its own.
+	if installed[pulled] != hash(skills.Document()) {
+		t.Error("a current copy must be recorded as this version's")
 	}
 	if again, err := RefreshSkills(); err != nil || len(again.Refreshed) != 0 {
 		t.Fatalf("a second run: %+v %v", again, err)

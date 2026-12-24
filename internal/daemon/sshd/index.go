@@ -283,12 +283,51 @@ func tunnelRefusal(e IndexEntry, deviceKeyID, user string, c Carrier) string {
 
 // WriteIndex stores the index atomically, readable by root and the helper's group only (writeHelperFile).
 func WriteIndex(path string, idx Index) (bool, error) {
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm() == helperFileMode {
+		if old, err := ReadIndex(path); err == nil && stillCovers(old, idx, time.Now()) {
+			return false, nil
+		}
+	}
 	data, err := json.MarshalIndent(idx, "", "  ")
 	if err != nil {
 		return false, err
 	}
 	data = append(data, '\n')
 	return writeHelperFile(path, data)
+}
+
+// indexRewriteMargin is how much of an entry's time must be left to keep the file: two of the daemon's two-minute
+// refreshes, so one that fails does not end a login.
+const indexRewriteMargin = 4 * time.Minute
+
+// stillCovers reports whether the file on disk says the same as next apart from later expiry times, and will last
+// past the next refresh. It then stays: an idle machine need not rewrite it every two minutes. An entry whose time
+// became shorter, or any other difference, is written at once.
+func stillCovers(old, next Index, now time.Time) bool {
+	if len(old.Entries) != len(next.Entries) {
+		return false
+	}
+	a, b := old, next
+	a.Entries, b.Entries = slices.Clone(old.Entries), slices.Clone(next.Entries)
+	for i := range a.Entries {
+		was, will := a.Entries[i].ValidBefore, b.Entries[i].ValidBefore
+		a.Entries[i].ValidBefore, b.Entries[i].ValidBefore = "", ""
+		if was == will {
+			continue
+		}
+		from, err := time.Parse(time.RFC3339, was)
+		if err != nil {
+			return false
+		}
+		to, err := time.Parse(time.RFC3339, will)
+		if err != nil || to.Before(from) || from.Sub(now) < indexRewriteMargin {
+			return false
+		}
+	}
+	// As the file has them: an empty list and none read the same.
+	x, errX := json.Marshal(a)
+	y, errY := json.Marshal(b)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
 // HelperUser is the account sshd runs the principals helper as (AuthorizedPrincipalsCommandUser).
