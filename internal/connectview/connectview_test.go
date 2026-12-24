@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
@@ -181,48 +183,121 @@ func TestFind(t *testing.T) {
 	}
 }
 
-func TestReachExplainsEachFailure(t *testing.T) {
+type conn struct {
+	net.Conn
+	from string
+}
+
+func (c conn) LocalAddr() net.Addr {
+	return net.TCPAddrFromAddrPort(netip.MustParseAddrPort(c.from + ":50000"))
+}
+func (conn) Close() error { return nil }
+
+func TestVerifyExplainsEachFailure(t *testing.T) {
 	v := testView(t)
-	refused := errors.New("refused")
+	const self = "10.77.0.1"
 	for _, tc := range []struct {
-		name          string
-		id, here      string
-		port          int
-		joined, local bool
-		resolves      string
-		dial          error
-		want, code    string
+		name       string
+		id, here   string
+		port       int
+		joined     bool
+		mesh       string // the address on the Connect interface
+		from       string // where a connection starts; none: refused
+		resolves   string
+		want, code string
 	}{
-		{name: "by name", id: gpu, port: 445, joined: true, local: true, resolves: "10.77.0.2", want: "gpu1.hsulab.internal"},
-		{name: "name unknown here", id: gpu, port: 445, joined: true, local: true, want: "10.77.0.2"},
-		{name: "name leads elsewhere", id: gpu, port: 445, joined: true, local: true, resolves: "192.0.2.1", want: "10.77.0.2"},
-		{name: "not joined", id: gpu, port: 445, dial: refused, code: "not_joined"},
-		{name: "offline", id: nas, port: 445, joined: true, local: true, dial: refused, code: "machine_offline"},
-		{name: "not shared", id: twin, port: 445, joined: true, local: true, dial: refused, code: "port_not_shared"},
-		{name: "no system network", id: gpu, port: 445, joined: true, dial: refused, code: "no_system_network"},
-		{name: "own address missing", id: gpu, here: "x", port: 445, joined: true, local: true, dial: refused, code: "computer_not_on_mesh"},
-		{name: "nothing there", id: gpu, port: 445, joined: true, local: true, dial: refused, code: "port_unreachable"},
+		{name: "by name", id: gpu, port: 445, joined: true, mesh: self, from: self, resolves: "10.77.0.2", want: "gpu1.hsulab.internal"},
+		{name: "name unknown here", id: gpu, port: 445, joined: true, mesh: self, from: self, want: "10.77.0.2"},
+		{name: "name leads elsewhere", id: gpu, port: 445, joined: true, mesh: self, from: self, resolves: "192.0.2.1", want: "10.77.0.2"},
+		{name: "hsulabd of another account", id: gpu, here: "-", port: 445, joined: true, mesh: self, from: self, want: "10.77.0.2"},
+		// Something answers at the machine's address in each of these, and must not be believed.
+		{name: "not joined", id: gpu, port: 445, mesh: self, from: self, code: "not_joined"},
+		{name: "hsulabd is down", id: gpu, port: 445, joined: true, from: "192.168.1.5", code: "no_system_network"},
+		{name: "own address missing", id: gpu, here: "x", port: 445, joined: true, mesh: self, from: self, code: "computer_not_on_mesh"},
+		{name: "through the default gateway", id: gpu, port: 445, joined: true, mesh: self, from: "192.168.1.5", code: "machine_not_connected"},
+		{name: "offline, gateway answers", id: nas, port: 445, joined: true, mesh: self, from: "192.168.1.5", code: "machine_offline"},
+		{name: "offline", id: nas, port: 445, joined: true, mesh: self, code: "machine_offline"},
+		{name: "not shared", id: twin, port: 445, joined: true, mesh: self, code: "port_not_shared"},
+		{name: "nothing there", id: gpu, port: 445, joined: true, mesh: self, code: "port_unreachable"},
 	} {
 		n := Network{
-			Computer: func(context.Context) Computer { return Computer{Joined: tc.joined, MachineID: cmp.Or(tc.here, laptop)} },
+			Computer: func(context.Context) Computer {
+				return Computer{Joined: tc.joined, MachineID: strings.TrimPrefix(cmp.Or(tc.here, laptop), "-")}
+			},
 			Lookup: func(context.Context, string) ([]netip.Addr, error) {
 				if tc.resolves == "" {
 					return nil, errors.New("no such host")
 				}
 				return []netip.Addr{netip.MustParseAddr(tc.resolves)}, nil
 			},
-			Dial:  func(context.Context, string) error { return tc.dial },
-			Local: func(string) bool { return tc.local },
+			Dial: func(_ context.Context, address string) (net.Conn, error) {
+				if want := machine(t, v, tc.id).Address + ":445"; address != want {
+					t.Errorf("%s: dialed %s, want %s", tc.name, address, want)
+				}
+				if tc.from == "" {
+					return nil, errors.New("refused")
+				}
+				return conn{from: tc.from}, nil
+			},
+			OnMesh: func(address string) bool { return address == tc.mesh },
 		}
-		host, err := n.Reach(t.Context(), v, *machine(t, v, tc.id), tc.port)
+		to, err := n.Verify(t.Context(), v, tc.id, tc.port)
 		if tc.code == "" {
-			if err != nil || host != tc.want {
-				t.Errorf("%s: %q, %v", tc.name, host, err)
+			if err != nil || to.Host != tc.want || to.IP != "10.77.0.2" || to.Source != self {
+				t.Errorf("%s: %+v, %v", tc.name, to, err)
 			}
 			continue
 		}
 		if e := clierr.AsError(err); e.Code != tc.code || e.Hint == "" {
 			t.Errorf("%s: %+v", tc.name, e)
+		}
+	}
+}
+
+func TestMeshInterface(t *testing.T) {
+	for name, want := range map[[2]string]bool{
+		{"darwin", "utun4"}: true, {"darwin", "en0"}: false, {"linux", "hsulab0"}: true, {"linux", "wlan0"}: false, {"windows", "hsulab0"}: true,
+	} {
+		if meshInterface(name[0], name[1]) != want {
+			t.Errorf("%v", name)
+		}
+	}
+	if SystemNetwork().OnMesh("127.0.0.1") {
+		t.Error("loopback is not the Connect interface")
+	}
+}
+
+// hsulabd accepts SSH on port 22 only from its owner's computers. Everyone else has the web terminal, if anything.
+func TestSSHOnlyWhereALoginWorks(t *testing.T) {
+	const page = "https://portal.example/terminal.html?"
+	ssh := func(m Machine) (found []string) {
+		v := View{Machines: []Machine{m}}
+		v.addTerminals("https://portal.example/")
+		for _, s := range v.Machines[0].Services() {
+			if s.Type == "ssh" {
+				found = append(found, s.Via+" "+s.Open)
+			}
+		}
+		return found
+	}
+	owner := []access{{all: true, ssh: true, owner: true}}
+	shared := []access{{ranges: []PortRange{{"TCP", 22, 22}}, ssh: true}}
+	for _, tc := range []struct {
+		name string
+		m    Machine
+		want []string
+	}{
+		{"my own", Machine{Name: "a", Mine: true, access: owner}, []string{" ssh a.hsulab.internal"}},
+		{"shared with me", Machine{Name: "a", access: shared, terminal: true, known: true, Accounts: []string{"bob"}}, []string{"terminal " + page + "account=bob&machine=a"}},
+		{"shared, page not mine to read", Machine{Name: "a", access: shared, terminal: true}, []string{"terminal " + page + "machine=a"}},
+		{"shared, no terminal", Machine{Name: "a", access: shared, known: true, Accounts: []string{"bob"}}, nil},
+		{"shared, no account", Machine{Name: "a", access: shared, terminal: true, known: true}, nil},
+		{"mine through a role", Machine{Name: "a", Mine: true, access: shared, terminal: true, known: true, Accounts: []string{"me"}}, []string{"terminal " + page + "account=me&machine=a"}},
+		{"SSH turned off", Machine{Name: "a", Mine: true, access: owner, terminal: true, known: true, Accounts: []string{"me"}, noSSH: true}, nil},
+		{"certificates turned off", Machine{Name: "a", Mine: true, access: owner, noCert: true}, nil},
+	} {
+		if got := ssh(tc.m); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

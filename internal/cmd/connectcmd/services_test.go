@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -14,6 +15,13 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/connectview"
 )
 
+// meshConn starts at the address of this computer, the fake Connect's second machine.
+type meshConn struct{ net.Conn }
+
+func (meshConn) LocalAddr() net.Addr {
+	return net.TCPAddrFromAddrPort(netip.MustParseAddrPort("10.77.0.2:50000"))
+}
+
 func useNetwork(t *testing.T, joined bool) {
 	t.Helper()
 	previous := computerNetwork
@@ -22,8 +30,12 @@ func useNetwork(t *testing.T, joined bool) {
 		return connectview.Network{
 			Computer: func(context.Context) connectview.Computer { return connectview.Computer{Joined: joined} },
 			Lookup:   func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") },
-			Dial:     func(context.Context, string) error { return nil },
-			Local:    func(string) bool { return true },
+			Dial: func(context.Context, string) (net.Conn, error) {
+				here, there := net.Pipe()
+				t.Cleanup(func() { _ = there.Close() })
+				return meshConn{here}, nil
+			},
+			OnMesh: func(address string) bool { return address == "10.77.0.2" },
 		}
 	}
 }

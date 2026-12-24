@@ -2,6 +2,7 @@ package smbcmd
 
 import (
 	"errors"
+	"strings"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -9,6 +10,8 @@ import (
 	"github.com/danieljoos/wincred"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
 )
 
 var (
@@ -95,20 +98,16 @@ type netResource struct {
 	localName, remoteName, comment, vendor *uint16
 }
 
-func (windowsAPI) connectDrive(letter byte, remote string, persistent bool) error {
+func (windowsAPI) connectDrive(letter byte, remote string) error {
 	local, err := windows.UTF16PtrFromString(string(letter) + ":")
 	if err != nil {
 		return err
 	}
 	path := append(utf16.Encode([]rune(remote)), 0)
-	const typeDisk, updateProfile = 1, 1
+	const typeDisk = 1
 	resource := netResource{kind: typeDisk, localName: local, remoteName: &path[0]}
-	flags := uintptr(0)
-	if persistent {
-		flags = updateProfile
-	}
 	// No account and password: Windows takes them from Credential Manager.
-	code, _, _ := wnetAddConnection.Call(uintptr(unsafe.Pointer(&resource)), 0, 0, flags) //nolint:gosec // pointers for one Windows call
+	code, _, _ := wnetAddConnection.Call(uintptr(unsafe.Pointer(&resource)), 0, 0, 0) //nolint:gosec // pointers for one Windows call
 	return winCode(code)
 }
 
@@ -127,4 +126,48 @@ func winCode(code uintptr) error {
 		return nil
 	}
 	return winError(syscall.Errno(code)) //nolint:gosec // a system error code
+}
+
+const (
+	runKey  = `Software\Microsoft\Windows\CurrentVersion\Run`
+	runName = "HsuLab Connect folders"
+)
+
+// runCommandLine starts the login connection without a console window.
+func runCommandLine() (string, error) {
+	exe, err := elevate.Executable()
+	if err != nil {
+		return "", err
+	}
+	return `conhost.exe --headless "` + exe + `" ` + strings.Join(loginArgs, " "), nil
+}
+
+func (windowsAPI) setRun(on bool) error {
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = key.Close() }()
+	if !on {
+		if err := key.DeleteValue(runName); err != nil && !errors.Is(err, registry.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	line, err := runCommandLine()
+	if err != nil {
+		return err
+	}
+	return key.SetStringValue(runName, line)
+}
+
+func (windowsAPI) runReady() bool {
+	key, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = key.Close() }()
+	now, _, err := key.GetStringValue(runName)
+	line, lineErr := runCommandLine()
+	return err == nil && lineErr == nil && now == line
 }

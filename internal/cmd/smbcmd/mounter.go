@@ -3,6 +3,7 @@ package smbcmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -21,8 +22,11 @@ type mounter interface {
 	readsBack() bool
 	// mounted maps the folders of e that are connected now to their paths.
 	mounted(ctx context.Context, e *entry) (map[string]string, error)
-	// connect stores the password ("" keeps the stored one), mounts what is missing and records it in e.
-	connect(ctx context.Context, e *entry, password string) error
+	// byAddress is true where the system would look a name up again by itself, at a time nobody checks the answer.
+	byAddress() bool
+	// connect stores the password ("" keeps the stored one), mounts what is missing and records it in e. One folder
+	// that fails does not hold back the others: it is in failures. The error is about all of them.
+	connect(ctx context.Context, e *entry, password string) (failures, error)
 	// disconnect undoes what e records and nothing else.
 	disconnect(ctx context.Context, e *entry) error
 	// autostart installs or removes the login connection that all entries share; autostartReady reports whether it
@@ -65,4 +69,49 @@ func errNoFolder(name string, cause error) error {
 
 func errBusy(path string, cause error) error {
 	return &clierr.Error{Exit: clierr.ExitConflict, Code: "smb_folder_in_use", Message: msg.T("folder_in_use", path), Hint: msg.T("hint_folder_in_use"), Err: cause}
+}
+
+// failures are the folders that did not connect, by name.
+type failures map[string]error
+
+// errDenied is a folder the account may not open although its password is right.
+func errDenied(name string, cause error) error {
+	return &clierr.Error{Exit: clierr.ExitForbidden, Code: "smb_folder_denied", Message: msg.T("folder_denied", name), Hint: msg.T("hint_no_folders"), Err: cause}
+}
+
+// gone reports whether trying the folder again is pointless: the machine does not have it, or not for this account.
+func gone(err error) bool {
+	var e *clierr.Error
+	return errors.As(err, &e) && (e.Code == "smb_folder_not_found" || e.Code == "smb_folder_denied")
+}
+
+// eachFolder runs one for every name and sorts out what a refused sign-in means: with another folder open it is about
+// that folder, otherwise about the password, and then two tries are enough, because servers lock accounts.
+func eachFolder(names []string, one func(name string) error) (failures, error) {
+	failed := failures{}
+	var refused error
+	good, tries := false, 0
+	for _, name := range names {
+		err := one(name)
+		if err == nil {
+			good = true
+			continue
+		}
+		failed[name] = err
+		if isLoginError(err) {
+			refused = err
+			if tries++; tries >= 2 && !good {
+				break
+			}
+		}
+	}
+	if refused != nil && !good {
+		return nil, refused
+	}
+	for name, err := range failed {
+		if isLoginError(err) {
+			failed[name] = errDenied(name, err)
+		}
+	}
+	return failed, nil
 }

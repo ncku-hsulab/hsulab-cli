@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"net"
 	"net/netip"
+	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,9 +28,10 @@ type Computer struct {
 type Network struct {
 	Computer func(ctx context.Context) Computer
 	Lookup   func(ctx context.Context, host string) ([]netip.Addr, error)
-	Dial     func(ctx context.Context, address string) error
-	// Local reports whether address belongs to one of this computer's interfaces.
-	Local func(address string) bool
+	Dial     func(ctx context.Context, address string) (net.Conn, error)
+	// OnMesh reports whether address belongs to the Connect interface of this computer and to no other one: a
+	// network can hand out any address, but not on that interface.
+	OnMesh func(address string) bool
 }
 
 // SystemNetwork is this computer's real network.
@@ -40,24 +43,41 @@ func SystemNetwork() Network {
 			defer cancel()
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
-		Dial: func(ctx context.Context, address string) error {
+		Dial: func(ctx context.Context, address string) (net.Conn, error) {
 			d := net.Dialer{Timeout: 5 * time.Second}
-			conn, err := d.DialContext(ctx, "tcp", address)
-			if err != nil {
-				return err
-			}
-			return conn.Close()
+			return d.DialContext(ctx, "tcp", address)
 		},
-		Local: func(address string) bool {
-			addrs, _ := net.InterfaceAddrs()
-			for _, a := range addrs {
-				if n, ok := a.(*net.IPNet); ok && n.IP.String() == address {
-					return true
+		OnMesh: func(address string) bool {
+			interfaces, err := net.Interfaces()
+			if err != nil {
+				return false
+			}
+			found := false
+			for _, i := range interfaces {
+				addrs, err := i.Addrs()
+				if err != nil {
+					return false
+				}
+				for _, a := range addrs {
+					if n, ok := a.(*net.IPNet); ok && n.IP.String() == address {
+						if !meshInterface(runtime.GOOS, i.Name) {
+							return false
+						}
+						found = true
+					}
 				}
 			}
-			return false
+			return found
 		},
 	}
+}
+
+// meshInterface reports whether hsulabd names its interface like this. macOS numbers it.
+func meshInterface(goos, name string) bool {
+	if goos == "darwin" {
+		return strings.HasPrefix(name, "utun")
+	}
+	return name == "hsulab0"
 }
 
 func thisComputer(ctx context.Context) Computer {
@@ -99,53 +119,99 @@ func NotJoined() *clierr.Error {
 	return &clierr.Error{Exit: clierr.ExitError, Code: "not_joined", Message: msg.T("not_joined"), Hint: msg.T("hint_not_joined")}
 }
 
-// Reach connects to port on m once and returns the host that worked, or says why nothing answers there and what to
-// do. It tries first and explains afterwards: only the machine decides whether the connection is allowed.
-func (n Network) Reach(ctx context.Context, v View, m Machine, port int) (string, error) {
+// Destination is a port of a machine that Verify proved to be that machine, seen from this computer.
+type Destination struct {
+	Machine Machine
+	// Host is what programs use: a name that leads to IP here, or IP itself.
+	Host string
+	IP   string
+	Port int
+	// Source is this computer's own Mesh address: a connection from any other address did not go through Connect.
+	Source string
+
+	network Network
+}
+
+// errNotMesh is a connection that left through another network.
+var errNotMesh = errors.New("the connection does not go through HsuLab Connect")
+
+// Dial opens a connection to the machine and proves, before a byte is sent, that it goes through Connect: only then
+// does it start at this computer's Mesh address. While a machine is away, its address leads to the default gateway,
+// where anyone may answer.
+func (d Destination) Dial(ctx context.Context) (net.Conn, error) {
+	conn, err := d.network.Dial(ctx, net.JoinHostPort(d.IP, strconv.Itoa(d.Port)))
+	if err != nil {
+		return nil, err
+	}
+	local, err := netip.ParseAddrPort(conn.LocalAddr().String())
+	if err != nil || local.Addr().Unmap().String() != d.Source || !d.network.OnMesh(d.Source) {
+		_ = conn.Close()
+		return nil, errNotMesh
+	}
+	return conn, nil
+}
+
+// Verify decides whether port of the machine with this ID can be used from here, and is the only place that does.
+// This computer must be on Connect with its own Mesh address on the Connect interface, and a connection must reach
+// the address Connect gives for the machine now. Otherwise the error says why, with the next step. Nothing may send a
+// password, or let the system send one, before it succeeds.
+func (n Network) Verify(ctx context.Context, v View, id string, port int) (Destination, error) {
+	m, err := v.Find(id)
+	if err != nil {
+		return Destination{}, err
+	}
+	fail := func(exit clierr.ExitCode, code, message, hint string, err error) (Destination, error) {
+		return Destination{}, &clierr.Error{Exit: exit, Code: code, Message: message, Hint: hint, Err: err}
+	}
 	here := n.Computer(ctx)
-	fail := func(exit clierr.ExitCode, code, message, hint string, err error) error {
-		return &clierr.Error{Exit: exit, Code: code, Message: message, Hint: hint, Err: err}
+	if !here.Joined {
+		return Destination{}, NotJoined()
 	}
 	if m.Address == "" {
-		if !here.Joined {
-			return "", NotJoined()
-		}
 		hint := msg.T("hint_no_address", m.Name)
 		if !m.Mine {
 			hint = msg.T("hint_ask_owner")
 		}
-		return "", fail(clierr.ExitError, "machine_not_on_mesh", msg.T("no_address", m.Name), hint, nil)
-	}
-	host := n.HostOf(ctx, m)
-	err := n.Dial(ctx, net.JoinHostPort(host, strconv.Itoa(port)))
-	if err == nil {
-		return host, nil
-	}
-	if ctx.Err() != nil {
-		return "", clierr.ErrCanceled
+		return fail(clierr.ExitError, "machine_not_on_mesh", msg.T("no_address", m.Name), hint, nil)
 	}
 	own := v.Addresses[here.MachineID]
+	if here.MachineID == "" {
+		// hsulabd answers only to its owner. For another account, the Connect interface still shows which machine this is.
+		for _, address := range v.Addresses {
+			if n.OnMesh(address) {
+				own = address
+			}
+		}
+	} else if own == "" {
+		name := "<machine>"
+		if mine, err := v.Find(here.MachineID); err == nil {
+			name = mine.Name
+		}
+		return fail(clierr.ExitError, "computer_not_on_mesh", msg.T("computer_no_address"), msg.T("hint_no_address", name), nil)
+	}
+	if own == "" || !n.OnMesh(own) {
+		return fail(clierr.ExitError, "no_system_network", msg.T("no_system_network", m.Name), msg.T("hint_no_system_network"), nil)
+	}
+	d := Destination{Machine: m, IP: m.Address, Port: port, Source: own, network: n}
+	conn, err := d.Dial(ctx)
+	if err == nil {
+		_ = conn.Close()
+		d.Host = n.HostOf(ctx, m)
+		return d, nil
+	}
 	switch {
-	case !here.Joined:
-		return "", NotJoined()
+	case ctx.Err() != nil:
+		return Destination{}, clierr.ErrCanceled
 	case !m.Online:
-		return "", fail(clierr.ExitError, "machine_offline", msg.T("offline", m.Name), msg.T("hint_offline"), err)
+		return fail(clierr.ExitError, "machine_offline", msg.T("offline", m.Name), msg.T("hint_offline"), err)
 	case !m.Allows("TCP", port):
 		hint := msg.T("hint_ask_owner")
 		if m.Mine {
 			hint = msg.T("hint_share_own", m.Name)
 		}
-		return "", fail(clierr.ExitForbidden, "port_not_shared", msg.T("not_shared", port, m.Name), hint, err)
-	case own == "" && here.MachineID != "":
-		name := "<machine>"
-		for _, mine := range v.Machines {
-			if mine.ID == here.MachineID {
-				name = mine.Name
-			}
-		}
-		return "", fail(clierr.ExitError, "computer_not_on_mesh", msg.T("computer_no_address"), msg.T("hint_no_address", name), err)
-	case own != "" && !n.Local(own):
-		return "", fail(clierr.ExitError, "no_system_network", msg.T("no_system_network", m.Name), msg.T("hint_no_system_network"), err)
+		return fail(clierr.ExitForbidden, "port_not_shared", msg.T("not_shared", port, m.Name), hint, err)
+	case errors.Is(err, errNotMesh):
+		return fail(clierr.ExitError, "machine_not_connected", msg.T("not_connected", m.Name), msg.T("hint_not_connected"), err)
 	}
-	return "", fail(clierr.ExitError, "port_unreachable", msg.T("unreachable", port, m.Name), msg.T("hint_unreachable", m.Name, port), err)
+	return fail(clierr.ExitError, "port_unreachable", msg.T("unreachable", port, m.Name), msg.T("hint_unreachable", m.Name, port), err)
 }

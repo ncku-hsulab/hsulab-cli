@@ -11,6 +11,7 @@ import (
 	smb2 "github.com/cloudsoda/go-smb2"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/connectview"
 )
 
 // login is one SMB sign-in.
@@ -54,12 +55,11 @@ func isLoginError(err error) bool {
 
 // listShares signs in to the SMB server and returns its shared folders. It is how a password is checked before it is
 // stored anywhere.
-func listShares(ctx context.Context, host string, l login) ([]share, error) {
+func listShares(ctx context.Context, to connectview.Destination, l login) ([]share, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	addr := net.JoinHostPort(host, strconv.Itoa(smbPort))
 	for _, dialect := range dialects {
-		out, err := listWith(ctx, dialect, addr, l)
+		out, err := listWith(ctx, dialect, to, l)
 		if !errors.Is(err, errDialect) {
 			return out, err
 		}
@@ -67,17 +67,18 @@ func listShares(ctx context.Context, host string, l login) ([]share, error) {
 	return nil, &clierr.Error{Exit: clierr.ExitError, Code: "smb_too_old", Message: msg.T("too_old"), Hint: msg.T("hint_too_old")}
 }
 
-func listWith(ctx context.Context, dialect uint16, addr string, l login) ([]share, error) {
+func listWith(ctx context.Context, dialect uint16, to connectview.Destination, l login) ([]share, error) {
 	dialer := &smb2.Dialer{
 		Negotiator: smb2.Negotiator{RequireMessageSigning: true, SpecifiedDialect: dialect},
 		Initiator:  &smb2.NTLMInitiator{User: l.User, Password: l.Password, Domain: l.Domain},
 	}
-	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", addr)
+	// The sign-in runs over the very connection that was proved to reach the machine through Connect.
+	conn, err := to.Dial(ctx)
 	if err != nil {
 		return nil, unreachable(err)
 	}
 	defer func() { _ = conn.Close() }()
-	session, err := dialer.DialConn(ctx, conn, addr)
+	session, err := dialer.DialConn(ctx, conn, net.JoinHostPort(to.IP, strconv.Itoa(to.Port)))
 	if err != nil {
 		return nil, signInError(l.User, err)
 	}

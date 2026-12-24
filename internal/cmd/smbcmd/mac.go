@@ -22,6 +22,7 @@ type macMounter struct {
 }
 
 func (*macMounter) method() string                  { return "macos" }
+func (*macMounter) byAddress() bool                 { return false }
 func (*macMounter) readsBack() bool                 { return true }
 func (*macMounter) preflight(context.Context) error { return nil }
 func (m *macMounter) autostart(on bool) error       { return m.item.set(on) }
@@ -134,31 +135,26 @@ const (
 	macAuth    = 80
 )
 
-func (m *macMounter) connect(ctx context.Context, e *entry, password string) error {
+func (m *macMounter) connect(ctx context.Context, e *entry, password string) (failures, error) {
 	if password == "" {
 		stored, ok := m.password(ctx, e)
 		if !ok {
-			return errLogin(e.User, nil)
+			return nil, errLogin(e.User, nil)
 		}
 		password = stored
 	} else if err := m.store(ctx, e, password); err != nil {
-		return err
+		return nil, err
 	}
-	return m.mountMissing(ctx, e, password)
-}
-
-func (m *macMounter) mountMissing(ctx context.Context, e *entry, password string) error {
 	now, err := m.mounted(ctx, e)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var missing error // a folder that no longer exists does not hold back the others
-	for i := range e.Folders {
-		f := &e.Folders[i]
+	return eachFolder(e.names(), func(name string) error {
+		f := e.folder(name)
 		if path, ok := now[strings.ToLower(f.Name)]; ok {
 			f.Ours = f.Ours && f.Path == path
 			f.Path = path
-			continue
+			return nil
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -168,17 +164,18 @@ func (m *macMounter) mountMissing(ctx context.Context, e *entry, password string
 		switch {
 		case errno == 0 && path != "":
 			f.Path, f.Ours = path, true
+			return nil
 		case errno == macExists:
 			return errMount(f.Name, msg.T("mounted_elsewhere"), nil)
-		case errno == macAuth || errno == macAccess:
+		case errno == macAuth:
 			return errLogin(e.User, nil)
+		case errno == macAccess:
+			return errDenied(f.Name, nil)
 		case errno == macNoEntry:
-			missing = errNoFolder(f.Name, nil)
-		default:
-			return errMount(f.Name, fmt.Sprintf("NetFS %d", errno), nil)
+			return errNoFolder(f.Name, nil)
 		}
-	}
-	return missing
+		return errMount(f.Name, fmt.Sprintf("NetFS %d", errno), nil)
+	})
 }
 
 func (m *macMounter) disconnect(ctx context.Context, e *entry) error {

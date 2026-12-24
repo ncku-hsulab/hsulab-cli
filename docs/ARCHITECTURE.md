@@ -128,7 +128,7 @@ with a small SMB client to list folders and prove the password, and only then ch
 | macOS | login Keychain (internet password, as Finder) | NetFS, under `/Volumes` | LaunchAgent runs `connect smb mount` |
 | Linux desktop | Secret Service (the item gvfs uses) | `gio mount` | XDG autostart runs `connect smb mount` |
 | Linux server | `/etc/hsulab/smb/*`, root only | `cifs` in `/mnt/<machine>` | marked `/etc/fstab` block, mounted on first use |
-| Windows | Credential Manager | network drive | Windows reconnects it |
+| Windows | Credential Manager | network drive | a sign-in entry connects it after checking the machine |
 
 A password travels only through a pipe or an in-process call, never in arguments or the environment.
 `connect-smb.json` in the config directory records what setup made, without the password, so uninstall undoes exactly

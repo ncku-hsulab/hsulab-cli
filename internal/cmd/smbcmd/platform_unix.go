@@ -4,6 +4,7 @@ package smbcmd
 
 import (
 	"os"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -21,4 +22,10 @@ func hideInput(f *os.File) (func(), error) {
 		return nil, err
 	}
 	return func() { _ = unix.IoctlSetTermios(fd, setTermios, old) }, nil
+}
+
+// ownedByThisUser reports whether the file belongs to the account this process runs as: root, in the root step.
+func ownedByThisUser(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Geteuid()
 }

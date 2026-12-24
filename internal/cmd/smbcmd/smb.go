@@ -51,12 +51,13 @@ var newDeps = func(f *cmdutil.Factory) (*deps, error) {
 	return &deps{
 		f: f, network: connectview.SystemNetwork(), shares: listShares, accounts: portalAccounts(f), mount: m, statePath: path,
 		view: func(ctx context.Context, only string) (connectview.View, error) {
-			if f.IOStreams.CanPrompt() {
-				if err := authcmd.EnsureSignedIn(ctx, f); err != nil {
-					return connectview.View{}, err
-				}
-			}
 			return connectview.Read(ctx, f, only)
+		},
+		signIn: func(ctx context.Context) error {
+			if !f.IOStreams.CanPrompt() {
+				return nil
+			}
+			return authcmd.EnsureSignedIn(ctx, f)
 		},
 		secret:   func(ctx context.Context, prompt string) (string, error) { return askSecret(ctx, f, prompt) },
 		readable: readFolder,
@@ -284,13 +285,17 @@ func Open(ctx context.Context, f *cmdutil.Factory, machine string) ([]string, er
 	if err != nil {
 		return nil, err
 	}
+	to, err := d.target(ctx, machine)
+	if err != nil {
+		return nil, err
+	}
 	st, err := loadState(d.statePath)
 	if err != nil {
 		return nil, err
 	}
 	e := st.find(machine)
 	var report Report
-	if e != nil && e.Method == d.mount.method() {
+	if e != nil && e.Method == d.mount.method() && d.leadsTo(e, to) {
 		report = d.report(ctx, actionStatus, e)
 	}
 	ready := len(report.Folders) > 0

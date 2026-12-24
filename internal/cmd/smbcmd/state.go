@@ -22,16 +22,16 @@ type folder struct {
 	Path string `json:"path,omitempty"`
 	// Ours is false for a mount that was already there: uninstall leaves it.
 	Ours bool `json:"ours"`
-	// Persistent: Windows reconnects this drive at sign-in.
-	Persistent bool `json:"persistent,omitempty"`
 }
 
 // entry is what setup did for one machine: enough to repeat it at login and to undo exactly that. It never holds the
 // password.
 type entry struct {
-	MachineID string   `json:"machineId"`
-	Machine   string   `json:"machine"`
-	Host      string   `json:"host"`
+	MachineID string `json:"machineId"`
+	Machine   string `json:"machine"`
+	Host      string `json:"host"`
+	// Source is this computer's Mesh address; the Linux kernel connects from it and from no other.
+	Source    string   `json:"source,omitempty"`
 	User      string   `json:"user"`
 	Domain    string   `json:"domain,omitempty"`
 	Folders   []folder `json:"folders"`
@@ -40,6 +40,8 @@ type entry struct {
 	// already had: it stays after uninstall.
 	Credential     bool `json:"credential"`
 	KeepCredential bool `json:"keepCredential,omitempty"`
+	// Made lists the directories the Linux root step created: uninstall removes these and no other.
+	Made []string `json:"made,omitempty"`
 	// Method names the mounter that made this entry, so a desktop entry is not undone as a server one.
 	Method string `json:"method"`
 }
@@ -61,6 +63,11 @@ func (e *entry) folder(name string) *folder {
 	}
 	e.Folders = append(e.Folders, folder{Name: name})
 	return &e.Folders[len(e.Folders)-1]
+}
+
+// drop forgets a folder.
+func (e *entry) drop(name string) {
+	e.Folders = slices.DeleteFunc(e.Folders, func(f folder) bool { return strings.EqualFold(f.Name, name) })
 }
 
 // account is DOMAIN\user, or the user alone.

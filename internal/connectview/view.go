@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"runtime"
 	"slices"
 	"strconv"
@@ -32,6 +33,8 @@ type access struct {
 	all    bool
 	ranges []PortRange
 	ssh    bool
+	// owner: the share for the owner's other computers, the only one hsulabd takes SSH from a computer for.
+	owner bool
 }
 
 // Declared is a service the machine's owner registered.
@@ -52,6 +55,11 @@ type Machine struct {
 	Declared []Declared
 	// Accounts are the login names the person may use over SSH.
 	Accounts []string
+	// Terminal is the page of the web terminal, when the machine lets it in and the person has an account there.
+	Terminal string
+
+	known, terminal bool // the machine's page was read; its policy admits the web terminal
+	noSSH, noCert   bool // SSH, or signing in to it with a Connect certificate, is off
 
 	access []access
 	// shadowed: another machine answers to the same name on this computer, so only the address is certain.
@@ -82,14 +90,24 @@ func (m Machine) Allows(protocol string, port int) bool {
 	return false
 }
 
-// AllowsSSH reports whether a share lets the person log in. Port 22 alone is not enough: a share must name accounts.
+// AllowsSSH reports whether ssh on this computer can log in. hsulabd takes port 22 only from its owner's own computers,
+// through their share, which must name accounts (internal/daemon/mesh/ssh_owner.go). A share for a person or a role
+// that names accounts opens the web terminal instead.
 func (m Machine) AllowsSSH() bool {
-	for _, a := range m.access {
-		if a.ssh && (Machine{access: []access{a}}).Allows("TCP", 22) {
-			return true
-		}
+	return m.Mine && !m.noSSH && !m.noCert && slices.ContainsFunc(m.access, func(a access) bool { return a.owner && a.logsIn() })
+}
+
+func (a access) logsIn() bool { return a.ssh && (Machine{access: []access{a}}).Allows("TCP", 22) }
+
+// allowsTerminal: without the machine's page, a share that names accounts is all there is to go by, as on the Portal.
+func (m Machine) allowsTerminal() bool {
+	if !m.terminal || m.noSSH {
+		return false
 	}
-	return false
+	if m.known {
+		return len(m.Accounts) > 0
+	}
+	return slices.ContainsFunc(m.access, func(a access) bool { return !a.owner && a.logsIn() })
 }
 
 func (m Machine) allPorts() bool {
@@ -111,6 +129,8 @@ type Service struct {
 	Ports  string `json:"ports,omitempty"`
 	Online bool   `json:"online"`
 	Mine   bool   `json:"mine"`
+	// Via is "terminal" for SSH that works only in the browser: Address and Open are its page then.
+	Via string `json:"via,omitempty"`
 	// Open is the exact command or URL that opens it; empty when the address is all there is.
 	Open string `json:"open,omitempty"`
 }
@@ -163,6 +183,14 @@ func (m Machine) Services() []Service {
 		add(d.Name, d.Protocol, d.Port)
 	}
 	add("", "TCP", 22)
+	if m.Terminal != "" && !m.AllowsSSH() {
+		s := m.row("ssh", "HTTPS")
+		s.Type, s.Via, s.Address, s.Open = "ssh", "terminal", m.Terminal, m.Terminal
+		if u, err := url.Parse(m.Terminal); err == nil {
+			s.Host, s.IP = u.Hostname(), ""
+		}
+		out = append(out, s)
+	}
 	if m.allPorts() {
 		s := m.row("all-ports", "TCP+UDP")
 		s.Ports = "all"
@@ -220,7 +248,28 @@ func Read(ctx context.Context, f *cmdutil.Factory, only string) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	return view, view.readDetails(ctx, api, only)
+	if err := view.readDetails(ctx, api, only); err != nil {
+		return View{}, err
+	}
+	config, err := f.Config()
+	if err != nil {
+		return View{}, err
+	}
+	view.addTerminals(config.PortalURL())
+	return view, nil
+}
+
+// addTerminals fills in the web terminal's page (the Portal's features/terminal/url.ts).
+func (v *View) addTerminals(portal string) {
+	for i := range v.Machines {
+		if m := &v.Machines[i]; m.allowsTerminal() {
+			query := url.Values{"machine": {m.Name}}
+			if len(m.Accounts) == 1 {
+				query.Set("account", m.Accounts[0])
+			}
+			m.Terminal = strings.TrimSuffix(portal, "/") + "/terminal.html?" + query.Encode()
+		}
+	}
 }
 
 // build joins the machine list with the shares of the network. A source is the person's when Connect marks it
@@ -233,18 +282,25 @@ func build(items []connectapi.Machine, network connectapi.MeshNetwork) (View, er
 		computers[m.Id.String()] = m.Mine && m.Kind == connectapi.MachineKindPERSONAL
 	}
 	sources := map[string]bool{}
+	owners, terminals := map[string]bool{}, map[string]bool{}
 	for _, s := range network.Selectors {
+		owners[s.Id] = s.Type == "owner-machines"
+		terminals[s.Id] = s.Type == "web-terminal"
 		switch s.Type {
 		case "owner-machines", "user", "role", "group":
 			sources[s.Id] = s.Mine != nil && *s.Mine || slices.ContainsFunc(s.Members, func(id string) bool { return computers[id] })
 		}
 	}
 	shares := map[string][]access{}
+	terminal := map[string]bool{}
 	for _, g := range network.Grants {
+		if terminals[g.Selector] {
+			terminal[g.To.String()] = true
+		}
 		if !sources[g.Selector] {
 			continue
 		}
-		a := access{ssh: g.Ssh}
+		a := access{ssh: g.Ssh, owner: owners[g.Selector]}
 		if word, err := g.Ports.AsMeshNetworkGrantsPorts0(); err == nil && word == connectapi.MeshNetworkGrantsPorts0All {
 			a.all = true
 		} else {
@@ -267,7 +323,7 @@ func build(items []connectapi.Machine, network connectapi.MeshNetwork) (View, er
 			continue
 		}
 		id := n.Id.String()
-		m := Machine{ID: id, Name: n.Name, Owner: n.Owner, Mine: mine[id], Online: n.Online, access: shares[id]}
+		m := Machine{ID: id, Name: n.Name, Owner: n.Owner, Mine: mine[id], Online: n.Online, access: shares[id], terminal: terminal[id]}
 		if n.Address != nil {
 			if ip, err := netip.ParseAddr(*n.Address); err == nil {
 				m.Address = ip.String()
@@ -319,6 +375,8 @@ func (v *View) readDetails(ctx context.Context, api *connectapi.ClientWithRespon
 			case err != nil:
 				errs[i] = err
 			case detail.JSON200 != nil:
+				m.known = true
+				m.noSSH, m.noCert = sshOff(detail.JSON200)
 				for _, s := range detail.JSON200.Services {
 					m.Declared = append(m.Declared, Declared{Name: s.Name, Protocol: string(s.Protocol), Port: s.Port})
 				}
@@ -337,6 +395,22 @@ func (v *View) readDetails(ctx context.Context, api *connectapi.ClientWithRespon
 		}
 	}
 	return nil
+}
+
+// sshOff reads the machine's SSH switches. Turning one off applies before the owner signs it (reductions). A limited
+// view has no policy and says nothing.
+func sshOff(m *connectapi.MachineDetail) (ssh, cert bool) {
+	off := func(b *bool) bool { return b == nil || !*b }
+	if m.Policy != nil && m.Policy.Ssh != nil {
+		ssh, cert = off(m.Policy.Ssh.Enabled), off(m.Policy.Ssh.PortalCert)
+	}
+	if m.Reductions != nil {
+		for _, r := range *m.Reductions {
+			ssh = ssh || r.Kind == "disable_ssh"
+			cert = cert || r.Kind == "disable_portal_cert"
+		}
+	}
+	return ssh, cert
 }
 
 // Find returns the machine with this name or ID. The person's own machine wins over another with the same name.

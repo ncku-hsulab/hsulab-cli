@@ -2,6 +2,8 @@ package smbcmd
 
 import (
 	"context"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,16 +24,48 @@ func sambaServer(t *testing.T) (string, login, string) {
 	return server, login{User: os.Getenv("HSULAB_TEST_SMB_USER"), Password: os.Getenv("HSULAB_TEST_SMB_PASSWORD")}, os.Getenv("HSULAB_TEST_SMB_SHARE")
 }
 
+// sambaNetwork is the real network, with the address this computer reaches the server from standing in for its Mesh
+// address.
+func sambaNetwork(t *testing.T, server string) (connectview.Network, connectview.View) {
+	t.Helper()
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", net.JoinHostPort(server, "445"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := netip.MustParseAddrPort(conn.LocalAddr().String()).Addr().String()
+	_ = conn.Close()
+	n := connectview.SystemNetwork()
+	n.Computer = func(context.Context) connectview.Computer {
+		return connectview.Computer{Joined: true, MachineID: selfID}
+	}
+	n.OnMesh = func(address string) bool { return address == source }
+	return n, connectview.View{
+		Machines:  []connectview.Machine{{ID: machineID, Name: "nas", Online: true, Address: server}},
+		Addresses: map[string]string{selfID: source, machineID: server},
+	}
+}
+
+func sambaDestination(t *testing.T, server string) connectview.Destination {
+	t.Helper()
+	n, view := sambaNetwork(t, server)
+	to, err := n.Verify(t.Context(), view, machineID, smbPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
 func TestSambaListsShares(t *testing.T) {
 	server, l, name := sambaServer(t)
-	list, err := listShares(t.Context(), server, l)
+	to := sambaDestination(t, server)
+	list, err := listShares(t.Context(), to, l)
 	if err != nil || !slices.ContainsFunc(list, func(s share) bool { return s.Name == name && s.Open }) {
 		t.Fatalf("%+v, %v", list, err)
 	}
 	t.Logf("%+v", list)
 	wrong := l
 	wrong.Password += "x"
-	if _, err := listShares(t.Context(), server, wrong); !isLoginError(err) {
+	if _, err := listShares(t.Context(), to, wrong); !isLoginError(err) {
 		t.Fatalf("wrong password: %v", err)
 	}
 }
@@ -41,11 +75,8 @@ func TestSambaSetupWithTheSystemMounter(t *testing.T) {
 	e := newEnv(t)
 	e.mount = sambaMounter(t)
 	e.shares, e.readable = listShares, readFolder
-	view, err := e.view(t.Context(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	view.Machines[0].Address = server
+	network, view := sambaNetwork(t, server)
+	e.network = network
 	e.view = func(context.Context, string) (connectview.View, error) { return view, nil }
 	step := func(want string, folders ...string) Report {
 		t.Helper()

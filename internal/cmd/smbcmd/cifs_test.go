@@ -18,6 +18,7 @@ type fakeLinux struct {
 	mounts   map[string]string // path -> line
 	password string
 	broken   string // a share the server does not have
+	steps    int
 }
 
 func newFakeLinux(t *testing.T) *fakeLinux {
@@ -27,7 +28,7 @@ func newFakeLinux(t *testing.T) *fakeLinux {
 func (l *fakeLinux) path(name string) string { return filepath.Join(l.dir, name) }
 
 func (l *fakeLinux) step(systemd bool) rootStep {
-	return rootStep{run: l.run, fstab: l.path("fstab"), credentials: l.path("etc/smb"), mountRoot: l.path("mnt"), mounts: l.path("mounts"), systemd: systemd}
+	return rootStep{run: l.run, fstab: l.path("fstab"), credentials: l.path("etc/smb"), mountRoot: l.path("mnt"), mounts: l.path("mounts"), lock: l.path("lock"), systemd: systemd}
 }
 
 func (l *fakeLinux) run(_ context.Context, c command) (string, string, error) {
@@ -56,7 +57,7 @@ func (l *fakeLinux) run(_ context.Context, c command) (string, string, error) {
 		if l.broken != "" && strings.HasSuffix(c.Args[2], "/"+l.broken) {
 			return "", "mount error(2): No such file or directory", errors.New("exit status 32")
 		}
-		l.mounts[c.Args[3]] = fstabEscape(c.Args[2]) + " " + fstabEscape(c.Args[3]) + " cifs rw,uid=1000,gid=1000 0 0"
+		l.mounts[c.Args[3]] = fstabEscape(c.Args[2]) + " " + fstabEscape(c.Args[3]) + " cifs rw," + options + " 0 0"
 	case "umount":
 		delete(l.mounts, c.Args[0])
 	case "systemd-escape":
@@ -82,7 +83,7 @@ func (l *fakeLinux) run(_ context.Context, c command) (string, string, error) {
 const oldFstab = "UUID=1 / ext4 defaults 0 1\n# my note\n//old/share /srv/old cifs guest 0 0" // no final newline
 
 func request() rootRequest {
-	return rootRequest{Action: "apply", MachineID: machineID, Machine: "nas", Host: host, User: "hsu_a", Password: secret, Folders: []string{"home", "projects b"}, Autostart: true, UID: 1000, GID: 1000, Account: "alice"}
+	return rootRequest{Action: "apply", MachineID: machineID, Machine: "nas", Host: host, Source: selfSource, User: "hsu_a", Password: secret, Folders: []string{"home", "projects b"}, Autostart: true, UID: 1000, GID: 1000, Account: "alice"}
 }
 
 func TestEditFstabOwnsOnlyItsBlock(t *testing.T) {
@@ -120,6 +121,8 @@ func TestRootStepRefusesOddRequests(t *testing.T) {
 		"machine":  func(r *rootRequest) { r.Machine = "../etc" },
 		"id":       func(r *rootRequest) { r.MachineID = "x/../y" },
 		"host":     func(r *rootRequest) { r.Host = "evil.example" },
+		"name":     func(r *rootRequest) { r.Host = "nas.hsulab.internal" },
+		"source":   func(r *rootRequest) { r.Source = "" },
 		"folder":   func(r *rootRequest) { r.Folders = []string{".."} },
 		"user":     func(r *rootRequest) { r.User = "a\npassword=b" },
 		"password": func(r *rootRequest) { r.Password = "a\ndomain=b" },
@@ -150,7 +153,7 @@ func TestRootStepAppliesAndRemoves(t *testing.T) {
 			t.Fatalf("paths %v, mounts %v", res.Paths, l.mounts)
 		}
 		data, _ := os.ReadFile(l.path("fstab"))
-		for _, want := range []string{oldFstab, "//" + host + "/projects\\040b " + l.path("mnt/nas") + "/projects\\040b cifs credentials=", "nofail,_netdev", "file_mode=0600", "vers=default"} {
+		for _, want := range []string{oldFstab, "//" + host + "/projects\\040b " + l.path("mnt/nas") + "/projects\\040b cifs credentials=", "nofail,_netdev", "file_mode=0600", "vers=default", "sec=ntlmsspi,srcaddr=" + selfSource} {
 			if !strings.Contains(string(data), want) {
 				t.Errorf("fstab lacks %q:\n%s", want, data)
 			}
@@ -176,6 +179,10 @@ func TestRootStepAppliesAndRemoves(t *testing.T) {
 		remove := request()
 		remove.Action, remove.Password = "remove", ""
 		remove.Paths = []string{home, res.Paths["projects b"], "/etc", l.path("mnt/other/home")}
+		remove.Made = append([]string{l.path("other")}, res.Made...)
+		if err := os.Mkdir(l.path("other"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := step.do(t.Context(), remove); err != nil {
 			t.Fatal(err)
 		}
@@ -186,6 +193,9 @@ func TestRootStepAppliesAndRemoves(t *testing.T) {
 			if fileExists(l.path(name)) {
 				t.Errorf("%s left behind", name)
 			}
+		}
+		if !fileExists(l.path("other")) {
+			t.Error("removed a directory that is not below /mnt/<machine>")
 		}
 		if len(l.mounts) != 0 {
 			t.Errorf("mounts left: %v", l.mounts)
@@ -201,7 +211,9 @@ func TestRootStepFailureLeavesNothing(t *testing.T) {
 		t.Fatalf("wrong password: %v", err)
 	}
 	l.broken = "home"
-	if _, err := l.step(true).do(t.Context(), request()); clierr.AsError(err).Code != "smb_folder_not_found" {
+	r = request()
+	r.Folders = []string{"home"}
+	if _, err := l.step(true).do(t.Context(), r); clierr.AsError(err).Code != "smb_folder_not_found" {
 		t.Fatalf("missing folder: %v", err)
 	}
 	for _, name := range []string{"fstab", "etc/smb/" + request().key(), "mnt/nas"} {
@@ -222,14 +234,15 @@ func TestMountDirectoryOfSomeoneElse(t *testing.T) {
 	}
 }
 
-func TestLinuxServerSetup(t *testing.T) {
+// linuxEnv is setup on a Linux server whose root step runs in a temporary directory.
+func linuxEnv(t *testing.T) (*env, *fakeLinux) {
+	t.Helper()
 	e := newEnv(t)
 	l := newFakeLinux(t)
 	step := l.step(true)
-	runs := 0
 	e.mount = &cifsMounter{
 		root: func(ctx context.Context, r rootRequest) (rootResult, error) {
-			runs++
+			l.steps++
 			res, err := step.do(ctx, r)
 			if err != nil {
 				res = res.with(err)
@@ -241,13 +254,19 @@ func TestLinuxServerSetup(t *testing.T) {
 	if err := os.WriteFile(step.fstab, []byte(oldFstab), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	return e, l
+}
+
+func TestLinuxServerSetup(t *testing.T) {
+	e, l := linuxEnv(t)
+	step := l.step(true)
 	e.stdin(secret)
 	r, err := e.setup(t.Context(), "nas", []string{"home"}, setupOptions{username: "hsu_a", passwordStdin: true})
 	if err != nil || r.Folders[0].Path != l.path("mnt/nas/home") || !r.Folders[0].Mounted {
 		t.Fatalf("%+v, %v", r, err)
 	}
-	if r, err = e.setup(t.Context(), "nas", nil, setupOptions{}); err != nil || r.Action != actionUnchanged || runs != 1 {
-		t.Fatalf("again: %+v, %v, %d root steps", r, err, runs)
+	if r, err = e.setup(t.Context(), "nas", nil, setupOptions{}); err != nil || r.Action != actionUnchanged || l.steps != 1 {
+		t.Fatalf("again: %+v, %v, %d root steps", r, err, l.steps)
 	}
 	// Adding a folder needs root, not the password.
 	if r, err = e.setup(t.Context(), "nas", []string{"projects b"}, setupOptions{}); err != nil || len(r.Folders) != 2 || e.asked != 0 {

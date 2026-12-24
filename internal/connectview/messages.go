@@ -18,7 +18,9 @@ var msg = i18n.Register("connectview", i18n.Catalog{
 	"not_shared":             {En: "Port %d on %s isn't shared with you", Zh: "連接埠 %d（%s）沒有分享給你"},
 	"hint_share_own":         {En: "Review its access: hsulab connect machine mesh %s", Zh: "檢查存取權限：hsulab connect machine mesh %s"},
 	"no_system_network":      {En: "Programs on this computer can't reach %s through Connect yet", Zh: "這台電腦的程式還不能透過 Connect 連到 %s"},
-	"hint_no_system_network": {En: "On the lab network, use the machine's lab address instead", Zh: "在實驗室網路內，請改用機器的實驗室位址"},
+	"hint_no_system_network": {En: "Check hsulabd: hsulab daemon status. On the lab network, the machine's lab address works too", Zh: "請檢查 hsulabd：hsulab daemon status。在實驗室網路內，也可以改用機器的實驗室位址"},
+	"not_connected":          {En: "This computer has no Connect link to %s right now", Zh: "這台電腦目前沒有連上 %s"},
+	"hint_not_connected":     {En: "Try again in a moment", Zh: "請稍後再試"},
 	"unreachable":            {En: "Nothing answers on port %d of %s", Zh: "連接埠 %d（%s）沒有回應"},
 	"hint_unreachable":       {En: "Check that the service runs on %s and listens on port %d", Zh: "請確認 %s 上的服務已啟動，並使用連接埠 %d"},
 })

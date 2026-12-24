@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -117,12 +118,30 @@ func (m *fakeMac) mountURL(url, _, password string) (string, int) {
 	return m.mounts[name], 0
 }
 
+const (
+	selfID     = "00000000-0000-4000-8000-000000000001"
+	selfSource = "10.77.0.1"
+)
+
+// meshConn is a connection that starts at address.
+type meshConn struct {
+	net.Conn
+	address string
+}
+
+func (c meshConn) LocalAddr() net.Addr {
+	return net.TCPAddrFromAddrPort(netip.MustParseAddrPort(c.address + ":50000"))
+}
+
 type env struct {
 	*deps
-	mac    *fakeMac
-	typed  []string // answers to the hidden prompt
-	asked  int
-	joined bool
+	source  string // where connections start
+	onMesh  bool   // the Connect interface is up
+	address string // what Connect says the machine's address is
+	mac     *fakeMac
+	typed   []string // answers to the hidden prompt
+	asked   int
+	joined  bool
 }
 
 func newEnv(t *testing.T) *env {
@@ -130,26 +149,31 @@ func newEnv(t *testing.T) *env {
 	dir := t.TempDir()
 	streams, _, _, _ := iostreams.Test()
 	mac := &fakeMac{calls: calls{t: t}, keychain: map[string]string{}, mounts: map[string]string{}, password: secret}
-	e := &env{mac: mac, joined: true}
+	e := &env{mac: mac, joined: true, source: selfSource, onMesh: true, address: host}
 	e.deps = &deps{
 		f:         &cmdutil.Factory{IOStreams: streams},
 		statePath: filepath.Join(dir, "connect-smb.json"),
 		mount:     &macMounter{run: mac.run, mountURL: mac.mountURL, item: launchAgent(dir, "/opt/hsulab", dir)},
 		network: connectview.Network{
-			Computer: func(context.Context) connectview.Computer { return connectview.Computer{Joined: e.joined} },
-			Lookup:   func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") },
-			Dial: func(context.Context, string) error {
-				if !e.joined {
-					return errors.New("no route")
-				}
-				return nil
+			Computer: func(context.Context) connectview.Computer {
+				return connectview.Computer{Joined: e.joined, MachineID: selfID}
 			},
-			Local: func(string) bool { return true },
+			Lookup: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") },
+			Dial: func(context.Context, string) (net.Conn, error) {
+				here, there := net.Pipe()
+				t.Cleanup(func() { _ = there.Close() })
+				return meshConn{here, e.source}, nil
+			},
+			OnMesh: func(address string) bool { return e.onMesh && address == selfSource },
 		},
+		signIn: func(context.Context) error { return nil },
 		view: func(context.Context, string) (connectview.View, error) {
-			return connectview.View{Machines: []connectview.Machine{{ID: machineID, Name: "nas", Online: true, Address: host}}}, nil
+			return connectview.View{
+				Machines:  []connectview.Machine{{ID: machineID, Name: "nas", Online: true, Address: e.address}},
+				Addresses: map[string]string{selfID: selfSource, machineID: e.address},
+			}, nil
 		},
-		shares: func(_ context.Context, _ string, l login) ([]share, error) {
+		shares: func(_ context.Context, _ connectview.Destination, l login) ([]share, error) {
 			if l.Password != mac.password || l.User != "hsu_a" {
 				return nil, errLogin(l.User, nil)
 			}
@@ -385,11 +409,12 @@ func TestMountAtLoginIsBounded(t *testing.T) {
 	}
 	clear(e.mac.mounts)
 	waits, up := 0, 3
-	e.network.Dial = func(context.Context, string) error {
+	dial := e.network.Dial
+	e.network.Dial = func(ctx context.Context, address string) (net.Conn, error) {
 		if waits < up {
-			return errors.New("not yet")
+			return nil, errors.New("not yet")
 		}
-		return nil
+		return dial(ctx, address)
 	}
 	sleep := func(context.Context, time.Duration) error { waits++; return nil }
 	if err := e.mountAtLogin(t.Context(), sleep); err != nil || waits != 3 || len(e.mac.mounts) != 1 {
@@ -477,7 +502,7 @@ func TestLinuxDesktop(t *testing.T) {
 type fakeWindows struct {
 	accounts  map[string][2]string
 	connected map[byte]drive
-	keep      map[byte]bool
+	run       bool
 }
 
 func (w *fakeWindows) credential(h string) (string, bool) {
@@ -492,37 +517,38 @@ func (w *fakeWindows) storeCredential(h, account, password string) error {
 func (w *fakeWindows) deleteCredential(h string) error { delete(w.accounts, h); return nil }
 func (w *fakeWindows) drives() (map[byte]drive, error) { return w.connected, nil }
 func (w *fakeWindows) disconnectDrive(l byte) error    { delete(w.connected, l); return nil }
-func (w *fakeWindows) connectDrive(l byte, remote string, persistent bool) error {
+func (w *fakeWindows) connectDrive(l byte, remote string) error {
 	if w.accounts[host][1] != secret {
 		return winLogonFailure
 	}
-	w.connected[l], w.keep[l] = drive{remote, true}, persistent
+	w.connected[l] = drive{remote, true}
 	return nil
 }
 
+func (w *fakeWindows) setRun(on bool) error { w.run = on; return nil }
+func (w *fakeWindows) runReady() bool       { return w.run }
+
 func TestWindowsDrives(t *testing.T) {
 	e := newEnv(t)
-	w := &fakeWindows{accounts: map[string][2]string{}, connected: map[byte]drive{'C': {}, 'Z': {`\\192.0.2.9\x`, true}}, keep: map[byte]bool{}}
+	w := &fakeWindows{accounts: map[string][2]string{}, connected: map[byte]drive{'C': {}, 'Z': {`\\192.0.2.9\x`, true}}}
 	e.mount = &winMounter{api: w}
 	e.stdin(secret)
 	r, err := e.setup(t.Context(), "nas", []string{"home"}, setupOptions{username: "hsu_a", passwordStdin: true, once: true})
-	if err != nil || r.Folders[0].Path != `Y:\` || w.keep['Y'] {
+	if err != nil || r.Folders[0].Path != `Y:\` || w.run {
 		t.Fatalf("%+v, %v", r, err)
 	}
-	if _, err = e.setup(t.Context(), "nas", nil, setupOptions{}); err != nil || !w.keep['Y'] && !w.keep['X'] {
-		t.Fatalf("persistent from now on: %v, %v", err, w.keep)
+	if _, err = e.setup(t.Context(), "nas", nil, setupOptions{}); err != nil || !w.run {
+		t.Fatalf("at sign-in from now on: %v", err)
 	}
 	if r, err = e.setup(t.Context(), "nas", nil, setupOptions{}); err != nil || r.Action != actionUnchanged {
 		t.Fatalf("again: %+v, %v", r, err)
 	}
-	// After sign-in Windows may only remember the drive: setup connects the same letter again.
-	path := r.Folders[0].Path
-	w.connected[path[0]] = drive{remote: w.connected[path[0]].remote}
-	if r, err = e.setup(t.Context(), "nas", nil, setupOptions{}); err != nil || r.Folders[0].Path != path || !w.connected[path[0]].connected {
-		t.Fatalf("remembered drive: %+v, %v", r, err)
+	// After sign-in the login connection makes the drive again, on the same letter.
+	delete(w.connected, 'Y')
+	if err := e.mountAtLogin(t.Context(), nil); err != nil || !w.connected['Y'].connected {
+		t.Fatalf("at sign-in: %v, %v", err, w.connected)
 	}
-	w.connected[path[0]] = drive{remote: w.connected[path[0]].remote}
-	if _, err := e.uninstall(t.Context(), "nas"); err != nil || len(w.connected) != 2 || len(w.accounts) != 0 {
+	if _, err := e.uninstall(t.Context(), "nas"); err != nil || len(w.connected) != 2 || len(w.accounts) != 0 || w.run {
 		t.Fatalf("uninstall: %v, %v, %v", err, w.connected, w.accounts)
 	}
 	w.accounts[host] = [2]string{"someone", "x"}

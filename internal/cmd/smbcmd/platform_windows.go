@@ -22,3 +22,5 @@ func hideInput(f *os.File) (func(), error) {
 	}
 	return func() { _ = windows.SetConsoleMode(handle, mode) }, nil
 }
+
+func ownedByThisUser(os.FileInfo) bool { return false }

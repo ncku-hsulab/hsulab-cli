@@ -22,10 +22,12 @@ import (
 
 // deps is everything setup, status and uninstall touch. Tests replace the parts that reach the system.
 type deps struct {
-	f         *cmdutil.Factory
-	network   connectview.Network
-	view      func(ctx context.Context, only string) (connectview.View, error)
-	shares    func(ctx context.Context, host string, l login) ([]share, error)
+	f       *cmdutil.Factory
+	network connectview.Network
+	view    func(ctx context.Context, only string) (connectview.View, error)
+	shares  func(ctx context.Context, to connectview.Destination, l login) ([]share, error)
+	// signIn gets a Portal sign-in when a person is there to do it. Only commands that ask anyway call it.
+	signIn    func(ctx context.Context) error
 	accounts  func(ctx context.Context, machineID string) []account
 	secret    func(ctx context.Context, prompt string) (string, error)
 	readable  func(path string) error
@@ -130,36 +132,44 @@ type setupOptions struct {
 	once          bool
 }
 
-// target finds the machine and proves its SMB port answers. A computer that has not joined Connect is offered to.
-func (d *deps) target(ctx context.Context, ref string) (connectview.Machine, string, error) {
-	for asked := false; ; asked = true {
-		view, err := d.view(ctx, ref)
-		if err != nil {
-			return connectview.Machine{}, "", err
-		}
-		m, err := view.Find(ref)
-		if err != nil {
-			return m, "", err
-		}
-		host, err := d.network.Reach(ctx, view, m, smbPort)
-		if err == nil {
-			return m, host, nil
-		}
-		e := clierr.AsError(err)
-		if e.Code != "not_joined" || asked || !d.f.IOStreams.CanPrompt() {
-			return m, "", err
-		}
-		yes, askErr := cmdutil.Ask(ctx, d.f.IOStreams, msg.T("ask_join"), true)
-		if askErr != nil {
-			return m, "", askErr
-		}
-		if !yes {
-			return m, "", err
-		}
-		if err := d.join(ctx); err != nil {
-			return m, "", err
-		}
+// verify proves that the SMB port of the machine with this ID can be used from here. Every path that signs in, mounts
+// or opens a folder starts with it.
+func (d *deps) verify(ctx context.Context, ref string) (connectview.Destination, error) {
+	view, err := d.view(ctx, ref)
+	if err != nil {
+		return connectview.Destination{}, err
 	}
+	return d.network.Verify(ctx, view, ref, smbPort)
+}
+
+// hostFor is what the mount names: the verified address, or the name proved to lead to it.
+func (d *deps) hostFor(to connectview.Destination) string {
+	if d.mount.byAddress() {
+		return to.IP
+	}
+	return to.Host
+}
+
+// target is verify for a person: a computer that has not joined Connect is offered to.
+func (d *deps) target(ctx context.Context, ref string) (connectview.Destination, error) {
+	if err := d.signIn(ctx); err != nil {
+		return connectview.Destination{}, err
+	}
+	to, err := d.verify(ctx, ref)
+	if err == nil || clierr.AsError(err).Code != "not_joined" || !d.f.IOStreams.CanPrompt() {
+		return to, err
+	}
+	yes, askErr := cmdutil.Ask(ctx, d.f.IOStreams, msg.T("ask_join"), true)
+	if askErr != nil {
+		return to, askErr
+	}
+	if !yes {
+		return to, err
+	}
+	if err := d.join(ctx); err != nil {
+		return to, err
+	}
+	return d.verify(ctx, ref)
 }
 
 // setup connects folders of one machine. Running it again keeps what works, repairs the rest and adds folders.
@@ -187,7 +197,7 @@ func (d *deps) setup(ctx context.Context, ref string, folders []string, opts set
 	if err := d.mount.preflight(ctx); err != nil {
 		return Report{}, err
 	}
-	m, host, err := d.target(ctx, ref)
+	to, err := d.target(ctx, ref)
 	if err != nil {
 		return Report{}, err
 	}
@@ -195,14 +205,15 @@ func (d *deps) setup(ctx context.Context, ref string, folders []string, opts set
 	if err != nil {
 		return Report{}, err
 	}
-	s := &session{deps: d, opts: opts, state: st, machine: m, host: host, given: given}
+	s := &session{deps: d, opts: opts, state: st, to: to, machine: to.Machine, host: d.hostFor(to), given: given}
 	if err := s.adopt(ctx); err != nil {
 		return Report{}, err
 	}
 	if s.known && given == "" && s.healthy(ctx, folders) {
 		return d.report(ctx, actionUnchanged, s.entry), nil
 	}
-	if err := s.signIn(ctx, folders); err != nil {
+	s.requested = folders
+	if err := s.settle(ctx, folders); err != nil {
 		return Report{}, err
 	}
 	if err := s.connect(ctx); err != nil {
@@ -212,32 +223,40 @@ func (d *deps) setup(ctx context.Context, ref string, folders []string, opts set
 	if s.known {
 		action = actionUpdated
 	}
-	return d.report(ctx, action, s.entry), nil
+	r := d.report(ctx, action, s.entry)
+	r.Problem = s.problem
+	return r, nil
 }
 
 // session is one run of setup.
 type session struct {
 	*deps
-	opts     setupOptions
-	state    *state
-	machine  connectview.Machine
-	host     string
-	given    string // --password-stdin
-	entry    *entry
-	known    bool   // an earlier setup exists and still applies
-	password string // "" uses the stored one, which this account may not be able to read
-	ask      bool   // the stored password failed
-	account  *account
+	opts      setupOptions
+	state     *state
+	to        connectview.Destination // proved to be the machine
+	machine   connectview.Machine
+	host      string
+	given     string // --password-stdin
+	entry     *entry
+	known     bool     // an earlier setup exists and still applies
+	password  string   // "" uses the stored one, which this account may not be able to read
+	ask       bool     // the stored password failed
+	moved     bool     // this computer's own address changed since the earlier setup
+	replaces  *entry   // an earlier setup with another account, address or name; it goes once this one is checked
+	before    []string // folders of the earlier setup
+	requested []string // folders named on the command line
+	problem   *Problem // what keeps a folder of the earlier setup from connecting, while the others do
+	account   *account
 }
 
-// adopt starts from the earlier setup of this machine. A changed address, account or way of mounting undoes it first:
-// its mounts and password belong to the old one.
+// adopt starts from the earlier setup of this machine. One with another account, address or name is replaced, but only
+// after the new sign-in was checked: a typo must not cost a working setup.
 func (s *session) adopt(ctx context.Context) error {
 	if found := s.accounts(ctx, s.machine.ID); len(found) > 0 {
 		s.account = &found[0]
 	}
 	old := s.state.find(s.machine.ID)
-	fresh := &entry{MachineID: s.machine.ID, Machine: s.machine.Name, Host: s.host, Method: s.mount.method(), Autostart: !s.opts.once}
+	fresh := &entry{MachineID: s.machine.ID, Machine: s.machine.Name, Host: s.host, Source: s.to.Source, Method: s.mount.method(), Autostart: !s.opts.once}
 	if old == nil || old.MachineID != s.machine.ID {
 		s.entry = fresh
 		return nil
@@ -253,7 +272,8 @@ func (s *session) adopt(ctx context.Context) error {
 	domain, user := splitAccount(s.opts.username)
 	sameUser := s.opts.username == "" || (strings.EqualFold(user, old.User) && strings.EqualFold(domain, old.Domain))
 	if sameHost && sameUser && old.Machine == s.machine.Name {
-		s.entry, s.known = old, true
+		s.entry, s.known, s.before = old, true, old.names()
+		s.moved, old.Source = old.Source != s.to.Source, s.to.Source
 		return nil
 	}
 	if sameUser {
@@ -263,20 +283,14 @@ func (s *session) adopt(ctx context.Context) error {
 	for _, name := range old.names() {
 		fresh.folder(name)
 	}
-	if err := s.mount.disconnect(ctx, old); err != nil {
-		return err
-	}
-	s.state.drop(old.MachineID)
-	if err := s.state.save(); err != nil {
-		return err
-	}
+	s.replaces = old
 	s.entry = fresh
 	return nil
 }
 
 // healthy reports whether everything wanted is connected, readable and connects at login as asked.
 func (s *session) healthy(ctx context.Context, folders []string) bool {
-	if s.entry.Autostart == s.opts.once || (s.entry.Autostart && !s.mount.autostartReady(s.entry)) || len(s.entry.Folders) == 0 {
+	if s.moved || s.entry.Autostart == s.opts.once || (s.entry.Autostart && !s.mount.autostartReady(s.entry)) || len(s.entry.Folders) == 0 {
 		return false
 	}
 	now, err := s.mount.mounted(ctx, s.entry)
@@ -291,7 +305,7 @@ func (s *session) healthy(ctx context.Context, folders []string) bool {
 	}
 	// A password changed on the server would only fail at the next login.
 	if password, ok := s.mount.password(ctx, s.entry); ok {
-		_, err := s.shares(ctx, s.entry.Host, login{Domain: s.entry.Domain, User: s.entry.User, Password: password})
+		_, err := s.shares(ctx, s.to, login{Domain: s.entry.Domain, User: s.entry.User, Password: password})
 		return !isLoginError(err)
 	}
 	return true
@@ -307,8 +321,8 @@ func (s *session) unreadable(path string) error {
 	return err
 }
 
-// signIn settles the account, the password and the folders, all checked against the server before anything is stored.
-func (s *session) signIn(ctx context.Context, folders []string) error {
+// settle fixes the account, the password and the folders, all checked against the server before anything is stored.
+func (s *session) settle(ctx context.Context, folders []string) error {
 	streams := s.f.IOStreams
 	s.entry.Autostart = !s.opts.once
 	if err := s.chooseUser(ctx); err != nil {
@@ -345,7 +359,7 @@ func (s *session) signIn(ctx context.Context, folders []string) error {
 			}
 			password = typed
 		}
-		list, err := s.shares(ctx, s.entry.Host, login{Domain: s.entry.Domain, User: s.entry.User, Password: password})
+		list, err := s.shares(ctx, s.to, login{Domain: s.entry.Domain, User: s.entry.User, Password: password})
 		if err == nil {
 			s.password = password
 			return s.chooseFolders(ctx, list, folders)
@@ -395,6 +409,13 @@ func (s *session) chooseFolders(ctx context.Context, list []share, folders []str
 		if item.Open {
 			open[strings.ToLower(item.Name)] = item.Name
 			names = append(names, item.Name)
+		}
+	}
+	if s.replaces != nil {
+		for _, name := range s.entry.names() {
+			if _, ok := open[strings.ToLower(name)]; !ok {
+				s.entry.drop(name)
+			}
 		}
 	}
 	for _, name := range folders {
@@ -496,11 +517,20 @@ func (s *session) askFolders(ctx context.Context, list []share, suggested []stri
 // connect mounts the folders, reads each once and records the result. Whatever happened is saved, so uninstall can
 // undo a setup that stopped half way.
 func (s *session) connect(ctx context.Context) error {
+	if s.replaces != nil {
+		if err := s.mount.disconnect(ctx, s.replaces); err != nil {
+			return err
+		}
+		s.state.drop(s.replaces.MachineID)
+		if err := s.state.save(); err != nil {
+			return err
+		}
+	}
 	err := s.connectOnce(ctx)
 	if s.password == "" && isLoginError(err) {
 		// The stored password no longer works. Folders are known, so only the password is asked.
 		s.ask = true
-		if err := s.signIn(ctx, s.entry.names()); err != nil {
+		if err := s.settle(ctx, append(s.entry.names(), s.requested...)); err != nil {
 			return err
 		}
 		return s.connectOnce(ctx)
@@ -512,18 +542,61 @@ func (s *session) connectOnce(ctx context.Context) error {
 	if err := s.dropDead(ctx); err != nil {
 		return err
 	}
-	err := s.mount.connect(ctx, s.entry, s.password)
+	failed, err := s.mount.connect(ctx, s.entry, s.password)
 	if err == nil {
-		err = s.verify(ctx)
+		err = s.verifyMounts(ctx, failed)
 	}
-	s.state.put(s.entry)
+	if err != nil {
+		// Nothing connected: the earlier folders keep their record, the new ones never get one.
+		s.forgetNew(ctx)
+	} else {
+		err = s.sortOut(ctx, failed)
+	}
+	if len(s.entry.Folders) > 0 || s.entry.Credential {
+		s.state.put(s.entry)
+	}
 	if saveErr := s.state.save(); saveErr != nil {
 		return errors.Join(err, saveErr)
 	}
-	if err != nil {
-		return err
+	return errors.Join(err, s.mount.autostart(s.state.autostart()))
+}
+
+// forgetNew drops the folders of this run that are not mounted.
+func (s *session) forgetNew(ctx context.Context) {
+	now, err := s.mount.mounted(ctx, s.entry)
+	for _, name := range s.entry.names() {
+		if _, ok := now[strings.ToLower(name)]; err == nil && !ok && !slices.Contains(s.before, name) {
+			s.entry.drop(name)
+		}
 	}
-	return s.mount.autostart(s.state.autostart())
+}
+
+// sortOut decides about the folders that did not connect. A new one is an error and is not recorded. One of the
+// earlier setup leaves it when the machine no longer offers it, and is reported when it only does not answer now.
+func (s *session) sortOut(ctx context.Context, failed failures) error {
+	good := len(failed) < len(s.entry.Folders)
+	var first error
+	for _, name := range s.entry.names() {
+		err, bad := failed[name]
+		if !bad {
+			continue
+		}
+		wanted := !slices.Contains(s.before, name) || slices.ContainsFunc(s.requested, func(r string) bool { return strings.EqualFold(r, name) })
+		if first == nil && (wanted || !good) {
+			first = err
+		}
+		switch {
+		case good && gone(err):
+			s.entry.drop(name)
+			if !wanted {
+				cmdutil.Status(s.f.IOStreams, "%s", msg.T("folder_dropped", name))
+			}
+		case !wanted && s.problem == nil:
+			s.problem = problemOf(err)
+		}
+	}
+	s.forgetNew(ctx)
+	return first
 }
 
 // dropDead takes off mounts of ours that no longer answer, so they are made again. The Linux root step does that itself.
@@ -548,22 +621,31 @@ func (s *session) dropDead(ctx context.Context) error {
 	return s.mount.disconnect(ctx, &dead)
 }
 
-func (s *session) verify(ctx context.Context) error {
+// verifyMounts reads each connected folder once and adds the ones that fail to failed.
+func (s *session) verifyMounts(ctx context.Context, failed failures) error {
 	now, err := s.mount.mounted(ctx, s.entry)
 	if err != nil {
 		return err
 	}
+	good, unread := false, error(nil)
 	for _, f := range s.entry.Folders {
+		if _, bad := failed[f.Name]; bad {
+			continue
+		}
 		path, ok := now[strings.ToLower(f.Name)]
 		if !ok {
-			return errMount(f.Name, msg.T("not_listed"), nil)
+			failed[f.Name] = errMount(f.Name, msg.T("not_listed"), nil)
+			continue
 		}
 		if err := s.unreadable(path); err != nil {
-			if s.password == "" {
-				return errLogin(s.entry.User, err)
-			}
-			return errMount(f.Name, err.Error(), err)
+			unread = err
+			failed[f.Name] = errMount(f.Name, err.Error(), err)
+			continue
 		}
+		good = true
+	}
+	if !good && unread != nil && s.password == "" {
+		return errLogin(s.entry.User, unread) // an automount shows a refused password only like this
 	}
 	return nil
 }
@@ -587,9 +669,14 @@ func (d *deps) status(ctx context.Context, ref string) ([]Report, error) {
 		}
 		r := d.report(ctx, actionStatus, e)
 		missing := slices.ContainsFunc(r.Folders, func(f FolderReport) bool { return !f.Mounted })
+		to, err := d.verify(ctx, e.MachineID)
 		switch {
+		case err != nil:
+			r.Problem = problemOf(err)
+		case !d.leadsTo(e, to):
+			r.Problem = problemOf(&clierr.Error{Code: "address_changed", Message: msg.T("address_changed", e.Machine), Hint: msg.T("hint_rerun", e.Machine)})
 		case missing || len(r.Folders) == 0:
-			r.Problem = d.diagnose(ctx, e)
+			r.Problem = problemOf(&clierr.Error{Code: "smb_not_mounted", Message: msg.T("not_mounted"), Hint: msg.T("hint_rerun", e.Machine)})
 		case e.Autostart && !d.mount.autostartReady(e):
 			r.Problem = problemOf(&clierr.Error{Code: "autostart_missing", Message: msg.T("autostart_missing"), Hint: msg.T("hint_rerun", e.Machine)})
 		}
@@ -604,19 +691,9 @@ func (d *deps) status(ctx context.Context, ref string) ([]Report, error) {
 	return reports, nil
 }
 
-func (d *deps) diagnose(ctx context.Context, e *entry) *Problem {
-	view, err := d.view(ctx, e.MachineID)
-	if err != nil {
-		return problemOf(err)
-	}
-	m, err := view.Find(e.MachineID)
-	if err != nil {
-		return problemOf(err)
-	}
-	if _, err := d.network.Reach(ctx, view, m, smbPort); err != nil {
-		return problemOf(err)
-	}
-	return problemOf(&clierr.Error{Code: "smb_not_mounted", Message: msg.T("not_mounted"), Hint: msg.T("hint_rerun", e.Machine)})
+// leadsTo reports whether the host an entry was set up with is the verified machine now.
+func (d *deps) leadsTo(e *entry, to connectview.Destination) bool {
+	return e.Host == to.IP || !d.mount.byAddress() && e.Host == to.Host
 }
 
 // uninstall undoes setup for one machine. It needs neither the network nor a sign-in.
@@ -653,7 +730,8 @@ var loginDelays = []time.Duration{
 }
 
 // mountAtLogin connects the folders of every entry that wants it, then ends. It asks nothing, writes no log, and never
-// repeats a password the server refused.
+// repeats a password the server refused. The stored password is used only after Connect named the machine's address and
+// verify reached it; until then, and when the address is no longer the one set up, it waits like for a slow network.
 func (d *deps) mountAtLogin(ctx context.Context, sleep func(context.Context, time.Duration) error) error {
 	st, err := loadState(d.statePath)
 	if err != nil {
@@ -667,15 +745,24 @@ func (d *deps) mountAtLogin(ctx context.Context, sleep func(context.Context, tim
 	}
 	for try := 0; len(waiting) > 0; try++ {
 		waiting = slices.DeleteFunc(waiting, func(e *entry) bool {
-			if d.network.Dial(ctx, e.Host+":"+strconv.Itoa(smbPort)) != nil {
+			to, err := d.verify(ctx, e.MachineID)
+			if err != nil {
+				return clierr.AsError(err).Code == "machine_not_found" // removed, or no longer shared
+			}
+			if !d.leadsTo(e, to) {
 				return false
 			}
 			before := slices.Clone(e.Folders)
-			err := d.mount.connect(ctx, e, "")
+			failed, err := d.mount.connect(ctx, e, "")
 			if !slices.Equal(before, e.Folders) {
 				_ = d.remember(e)
 			}
-			return err == nil || isLoginError(err) || clierr.AsError(err).Exit == clierr.ExitNotFound
+			for _, one := range failed {
+				if !gone(one) {
+					return false
+				}
+			}
+			return err == nil || isLoginError(err)
 		})
 		if len(waiting) == 0 || try >= len(loginDelays) {
 			return nil

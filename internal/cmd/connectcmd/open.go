@@ -79,8 +79,13 @@ func openService(ctx context.Context, f *cmdutil.Factory, machine, want string) 
 	result := opened{Service: service}
 	kind, _ := connectview.TypeByKey(service.Type)
 	network := computerNetwork()
-	switch kind.How {
-	case connectview.OpenFolder:
+	switch how := kind.How; {
+	case service.Via == "terminal":
+		if err := f.Browser(service.Open); err != nil {
+			return openError(service.Open, err)
+		}
+		result.Opened = true
+	case how == connectview.OpenFolder:
 		if result.Path, err = folderPath(ctx, f, m); err != nil {
 			return err
 		}
@@ -88,18 +93,19 @@ func openService(ctx context.Context, f *cmdutil.Factory, machine, want string) 
 			return openError(result.Path, err)
 		}
 		result.Opened = true
-	case connectview.OpenSSH:
+	case how == connectview.OpenSSH:
 		if !network.Computer(ctx).Joined {
 			return connectview.NotJoined()
 		}
 		if f.IOStreams.CanPrompt() && f.IOStreams.IsStdoutTTY() && f.Output.Format == "" && f.Output.JQ == "" {
 			return runSSH(ctx, f, m, service)
 		}
-	case connectview.OpenBrowser, connectview.OpenApp:
-		host, err := network.Reach(ctx, view, m, service.Port)
+	case how == connectview.OpenBrowser || how == connectview.OpenApp:
+		to, err := network.Verify(ctx, view, m.ID, service.Port)
 		if err != nil {
 			return err
 		}
+		host := to.Host
 		service.Host, service.Address = host, host+":"+strconv.Itoa(service.Port)
 		service.Open = connectview.Link(kind, runtime.GOOS, m.Name, host, "", service.Port)
 		result.Service = service
@@ -139,13 +145,13 @@ func openError(what string, err error) error {
 
 // chooseService finds the service want names (its name, type or port), or the only one there is.
 func chooseService(ctx context.Context, f *cmdutil.Factory, m connectview.Machine, want string) (connectview.Service, error) {
-	named := slices.DeleteFunc(m.Services(), func(s connectview.Service) bool { return s.Port == 0 })
+	named := slices.DeleteFunc(m.Services(), func(s connectview.Service) bool { return s.Ports != "" })
 	matches := named
 	if want != "" {
 		matches = slices.DeleteFunc(slices.Clone(named), func(s connectview.Service) bool { return s.Name != want })
 		if len(matches) == 0 {
 			matches = slices.DeleteFunc(slices.Clone(named), func(s connectview.Service) bool {
-				return s.Type != want && strconv.Itoa(s.Port) != want
+				return s.Type != want && (s.Port == 0 || strconv.Itoa(s.Port) != want)
 			})
 		}
 		if len(matches) == 0 {

@@ -27,6 +27,7 @@ type gioMounter struct {
 }
 
 func (*gioMounter) method() string                  { return "gio" }
+func (*gioMounter) byAddress() bool                 { return false }
 func (*gioMounter) readsBack() bool                 { return true }
 func (*gioMounter) preflight(context.Context) error { return nil }
 func (g *gioMounter) autostart(on bool) error       { return g.item.set(on) }
@@ -115,36 +116,31 @@ func (g *gioMounter) newPath(ctx context.Context, e *entry, name string) string 
 	return g.path(ctx, e, name)
 }
 
-func (g *gioMounter) connect(ctx context.Context, e *entry, password string) error {
+func (g *gioMounter) connect(ctx context.Context, e *entry, password string) (failures, error) {
 	if password == "" {
 		stored, ok := g.password(ctx, e)
 		if !ok {
-			return errLogin(e.User, nil)
+			return nil, errLogin(e.User, nil)
 		}
 		password = stored
 	} else if current, ok := g.secrets.get(g.attributes(e)); !ok || current != password {
 		if err := g.secrets.set(e.Host, g.attributes(e), password); err != nil {
-			return errStore(err.Error(), err)
+			return nil, errStore(err.Error(), err)
 		}
 		e.KeepCredential = e.KeepCredential || ok && !e.Credential
 		e.Credential = true
 	} else if !e.Credential {
 		e.Credential, e.KeepCredential = true, true // the file manager already had this password
 	}
-	return g.mountMissing(ctx, e, password)
-}
-
-func (g *gioMounter) mountMissing(ctx context.Context, e *entry, password string) error {
 	now, err := g.mounted(ctx, e)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var missing error // a folder that no longer exists does not hold back the others
-	for i := range e.Folders {
-		f := &e.Folders[i]
+	return eachFolder(e.names(), func(name string) error {
+		f := e.folder(name)
 		if path, ok := now[strings.ToLower(f.Name)]; ok {
 			f.Path = path
-			continue
+			return nil
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -152,16 +148,11 @@ func (g *gioMounter) mountMissing(ctx context.Context, e *entry, password string
 		// gio asks for the password on its input. A second question (a refused password) meets the end of it.
 		_, stderr, err := g.run(ctx, command{Name: "gio", Args: []string{"mount", gioURL(e, f.Name)}, Stdin: password + "\n"})
 		if err != nil {
-			err = gioError(e, f.Name, stderr, err)
-			if clierr.AsError(err).Exit != clierr.ExitNotFound {
-				return err
-			}
-			missing = err
-			continue
+			return gioError(e, f.Name, stderr, err)
 		}
 		f.Path, f.Ours = g.newPath(ctx, e, f.Name), true
-	}
-	return missing
+		return nil
+	})
 }
 
 func gioError(e *entry, name, detail string, err error) error {

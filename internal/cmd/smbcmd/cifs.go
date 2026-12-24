@@ -1,7 +1,6 @@
 package smbcmd
 
 import (
-	"bytes"
 	"context"
 	"os"
 	"slices"
@@ -24,6 +23,7 @@ type cifsMounter struct {
 }
 
 func (*cifsMounter) method() string  { return "cifs" }
+func (*cifsMounter) byAddress() bool { return true }
 func (*cifsMounter) readsBack() bool { return false }
 
 func (c *cifsMounter) preflight(context.Context) error {
@@ -68,8 +68,16 @@ func (*cifsMounter) autostart(bool) error                            { return ni
 
 func (c *cifsMounter) autostartReady(e *entry) bool {
 	data, err := os.ReadFile(c.fstab)
-	return err == nil && bytes.Contains(data, []byte(fstabBegin(c.request(e)))) && !slices.ContainsFunc(e.Folders, func(f folder) bool {
-		return !bytes.Contains(data, []byte(" "+fstabEscape(f.Path)+" cifs "))
+	if err != nil {
+		return false
+	}
+	own := map[string]fstabEntry{}
+	for _, line := range parseFstab(ownBlock(data, c.request(e))) {
+		own[line.path] = line
+	}
+	return !slices.ContainsFunc(e.Folders, func(f folder) bool {
+		line, ok := own[f.Path]
+		return !ok || !slices.Contains(line.options, "srcaddr="+e.Source)
 	})
 }
 
@@ -98,31 +106,40 @@ func (c *cifsMounter) mounted(_ context.Context, e *entry) (map[string]string, e
 func (c *cifsMounter) request(e *entry) rootRequest {
 	return rootRequest{
 		MachineID: e.MachineID, Machine: e.Machine, Host: e.Host, User: e.User, Domain: e.Domain, Folders: e.names(),
-		Autostart: e.Autostart, UID: c.uid, GID: c.gid, Account: c.user,
+		Source: e.Source, Autostart: e.Autostart, UID: c.uid, GID: c.gid, Account: c.user,
 	}
 }
 
-func (c *cifsMounter) connect(ctx context.Context, e *entry, password string) error {
+func (c *cifsMounter) connect(ctx context.Context, e *entry, password string) (failures, error) {
 	req := c.request(e)
-	req.Action, req.Password = "apply", password
+	req.Action, req.Password, req.Made = "apply", password, e.Made
 	res, err := c.root(ctx, req)
 	for name, path := range res.Paths {
 		f := e.folder(name)
 		f.Path, f.Ours = path, true
 	}
+	for _, dir := range res.Made {
+		if !slices.Contains(e.Made, dir) {
+			e.Made = append(e.Made, dir)
+		}
+	}
 	if err != nil {
 		if isLoginError(err) {
-			return errLogin(e.User, err)
+			return nil, errLogin(e.User, err)
 		}
-		return err
+		return nil, err
 	}
 	e.Credential = e.Autostart
-	return nil
+	failed := failures{}
+	for name, f := range res.Failed {
+		failed[name] = f.err()
+	}
+	return failed, nil
 }
 
 func (c *cifsMounter) disconnect(ctx context.Context, e *entry) error {
 	req := c.request(e)
-	req.Action = "remove"
+	req.Action, req.Made = "remove", e.Made
 	for _, f := range e.Folders {
 		if f.Path != "" {
 			req.Paths = append(req.Paths, f.Path)

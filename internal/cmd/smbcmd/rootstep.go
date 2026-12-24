@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofrs/flock"
 	"github.com/google/uuid"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
-	"github.com/ncku-hsulab/hsulab-cli/internal/connectview"
 	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/names"
 )
@@ -33,6 +33,8 @@ type rootRequest struct {
 	Password  string   `json:"password,omitempty"` // empty keeps the stored one
 	Folders   []string `json:"folders"`
 	Paths     []string `json:"paths,omitempty"` // remove: what an earlier apply returned
+	Made      []string `json:"made,omitempty"`  // remove: the directories earlier applies created
+	Source    string   `json:"source"`          // this computer's Mesh address, the only one the kernel may connect from
 	Autostart bool     `json:"autostart"`
 	UID       int      `json:"uid"`
 	GID       int      `json:"gid"`
@@ -41,11 +43,15 @@ type rootRequest struct {
 
 // rootResult is what it prints.
 type rootResult struct {
-	Paths   map[string]string `json:"paths,omitempty"`
-	Code    string            `json:"code,omitempty"`
-	Exit    clierr.ExitCode   `json:"exit,omitempty"`
-	Message string            `json:"message,omitempty"`
-	Hint    string            `json:"hint,omitempty"`
+	Paths map[string]string `json:"paths,omitempty"`
+	// Failed are the folders that did not connect while others did.
+	Failed map[string]rootResult `json:"failed,omitempty"`
+	// Made are the directories this run created.
+	Made    []string        `json:"made,omitempty"`
+	Code    string          `json:"code,omitempty"`
+	Exit    clierr.ExitCode `json:"exit,omitempty"`
+	Message string          `json:"message,omitempty"`
+	Hint    string          `json:"hint,omitempty"`
 }
 
 func (r rootResult) err() error {
@@ -71,6 +77,7 @@ type rootStep struct {
 	credentials string // directory of root-only credentials files
 	mountRoot   string
 	mounts      string
+	lock        string
 	systemd     bool
 }
 
@@ -78,6 +85,7 @@ func systemRoot() rootStep {
 	info, err := os.Stat("/run/systemd/system")
 	return rootStep{ //nolint:gosec // paths, not credentials
 		run: runCommand, fstab: "/etc/fstab", credentials: "/etc/hsulab/smb", mountRoot: "/mnt", mounts: "/proc/self/mounts",
+		lock:    "/run/hsulab-smb.lock",
 		systemd: err == nil && info.IsDir(),
 	}
 }
@@ -92,8 +100,11 @@ func (r rootRequest) check() error {
 	if !names.ValidLabel(r.Machine) {
 		return bad("machine")
 	}
-	if _, err := netip.ParseAddr(r.Host); err != nil && r.Host != r.Machine+"."+connectview.Suffix {
+	if ip, err := netip.ParseAddr(r.Host); err != nil || ip.Zone() != "" {
 		return bad("host")
+	}
+	if ip, err := netip.ParseAddr(r.Source); err != nil || ip.Zone() != "" {
+		return bad("source")
 	}
 	if !validAccount(joinAccount(r.Domain, r.User)) {
 		return bad("user")
@@ -127,6 +138,44 @@ func fstabUnescape(s string) string {
 	return strings.NewReplacer(`\134`, `\`, `\040`, " ", `\011`, "\t", `\012`, "\n", `\043`, "#").Replace(s)
 }
 
+// fstabEntry is one entry of fstab, read as mount(8) reads it: fields separated by any white space.
+type fstabEntry struct {
+	source, path string
+	options      []string
+	line         string
+}
+
+func parseFstab(text []byte) []fstabEntry {
+	var out []fstabEntry
+	for line := range strings.SplitSeq(string(text), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || strings.HasPrefix(f[0], "#") {
+			continue
+		}
+		e := fstabEntry{source: fstabUnescape(f[0]), path: filepath.Clean(fstabUnescape(f[1])), line: line}
+		if len(f) > 3 {
+			e.options = strings.Split(f[3], ",")
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// uses reports whether an entry mounts at dir or below it.
+func uses(entries []fstabEntry, dir string) bool {
+	return slices.ContainsFunc(entries, func(e fstabEntry) bool { return e.path == dir || strings.HasPrefix(e.path, dir+"/") })
+}
+
+// ownBlock is what is between the marks of r.
+func ownBlock(fstab []byte, r rootRequest) []byte {
+	_, rest, ok := bytes.Cut(fstab, []byte(fstabBegin(r)+"\n"))
+	if !ok {
+		return nil
+	}
+	own, _, _ := bytes.Cut(rest, []byte(fstabEnd(r)))
+	return own
+}
+
 // editFstab replaces the marked block of r with lines, or removes it when there are none. Everything outside the
 // block keeps its bytes. A block without its end is an error: guessing could drop someone's entries.
 func editFstab(old []byte, r rootRequest, lines []string) ([]byte, error) {
@@ -149,11 +198,14 @@ func editFstab(old []byte, r rootRequest, lines []string) ([]byte, error) {
 }
 
 // options are the mount options both forms share. The files belong to the person and no other account of this
-// computer can open them.
+// computer can open them. srcaddr holds the kernel to Connect whenever it connects, also later by itself: without
+// this computer's Mesh address on an interface there is no connection, so the password goes nowhere while hsulabd is
+// down. ntlmsspi signs the session; every SMB 2.1 server must accept that.
 func (s rootStep) options(r rootRequest, credentials string) []string {
 	return []string{
 		"credentials=" + fstabEscape(credentials), fmt.Sprintf("uid=%d", r.UID), fmt.Sprintf("gid=%d", r.GID), "forceuid", "forcegid",
 		"file_mode=0600", "dir_mode=0700", "nosuid", "nodev", "soft", "iocharset=utf8", "vers=default",
+		"sec=ntlmsspi", "srcaddr=" + r.Source,
 	}
 }
 
@@ -161,21 +213,59 @@ func (s rootStep) do(ctx context.Context, r rootRequest) (rootResult, error) {
 	if err := r.check(); err != nil {
 		return rootResult{}, err
 	}
+	// Two people on one computer share fstab and the directories below /mnt.
+	lock := flock.New(s.lock)
+	wait, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if ok, err := lock.TryLockContext(wait, 200*time.Millisecond); !ok {
+		return rootResult{}, &clierr.Error{Exit: clierr.ExitConflict, Code: "mounts_busy", Message: msg.T("busy"), Hint: msg.T("hint_busy"), Err: err}
+	}
+	defer func() { _ = lock.Unlock() }()
 	if r.Action == "remove" {
 		return rootResult{}, s.remove(ctx, r)
 	}
 	return s.apply(ctx, r)
 }
 
-func (s rootStep) apply(ctx context.Context, r rootRequest) (rootResult, error) {
-	res := rootResult{Paths: map[string]string{}}
-	old, err := os.ReadFile(s.fstab)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return res, err
+func (s rootStep) readFstab() ([]byte, error) {
+	data, err := os.ReadFile(s.fstab)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	base, err := s.base(r, old)
+	return data, err
+}
+
+// makeDir creates one directory and notes it in res. mode is set explicitly, whatever the umask.
+func makeDir(res *rootResult, dir string, mode os.FileMode) error {
+	if err := os.Mkdir(dir, mode); errors.Is(err, fs.ErrExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	res.Made = append(res.Made, dir)
+	return os.Chmod(dir, mode)
+}
+
+// unmake removes directories of made that are empty, the inner ones first.
+func unmake(made []string) {
+	for _, dir := range slices.Backward(slices.Sorted(slices.Values(made))) {
+		_ = os.Remove(dir)
+	}
+}
+
+func (s rootStep) apply(ctx context.Context, r rootRequest) (rootResult, error) {
+	res := rootResult{Paths: map[string]string{}, Failed: map[string]rootResult{}}
+	fstab, err := s.readFstab()
 	if err != nil {
 		return res, err
+	}
+	base, err := s.base(r, fstab)
+	if err != nil {
+		return res, err
+	}
+	own := map[string]string{}
+	for _, e := range parseFstab(ownBlock(fstab, r)) {
+		own[e.path] = e.line
 	}
 	file := filepath.Join(s.credentials, r.key())
 	hadFile := fileExists(file)
@@ -184,40 +274,58 @@ func (s rootStep) apply(ctx context.Context, r rootRequest) (rootResult, error) 
 	}
 	previous, _ := os.ReadFile(file)
 	if r.Password != "" {
-		if err := writeCredentials(file, r); err != nil {
+		if err := s.writeCredentials(&res, file, r); err != nil {
 			return res, err
 		}
 	}
-	// A password the server refused must not replace one that worked, and a first setup leaves nothing behind.
-	undo := func() {
+	lines := map[string]string{}
+	failed, err := eachFolder(r.Folders, func(name string) error {
+		path := filepath.Join(base, name)
+		line := s.fstabLine(r, name, path, file)
+		if err := s.tryMount(ctx, &res, r, name, path, file, own[path] == line); err != nil {
+			return err
+		}
+		res.Paths[name], lines[name] = path, line
+		return nil
+	})
+	if len(res.Paths) == 0 {
+		// A password the server refused must not replace one that worked, and a first setup leaves nothing behind.
 		if hadFile {
 			_ = fsutil.WriteFileAtomic(file, previous, 0o600)
 		} else {
 			_ = os.Remove(file)
-			s.dropEmpty()
+		}
+		unmake(res.Made)
+		res.Made = nil
+		for _, name := range r.Folders {
+			if err == nil {
+				err = failed[name]
+			}
+		}
+		return res, err
+	}
+	for name, cause := range failed {
+		res.Failed[name] = rootResult{}.with(cause)
+		// A folder that worked before and only does not answer now keeps its entry.
+		if line, ok := own[filepath.Join(base, name)]; ok && !gone(cause) {
+			lines[name] = line
 		}
 	}
-	var lines []string
-	for _, name := range r.Folders {
-		path := filepath.Join(base, name)
-		if err := s.tryMount(ctx, r, name, path, file); err != nil {
-			undo()
-			_ = os.Remove(path)
-			_ = os.Remove(base)
-			return res, err
+	var block []string
+	if r.Autostart {
+		for _, name := range r.Folders {
+			if line, ok := lines[name]; ok {
+				block = append(block, line)
+			}
 		}
-		res.Paths[name] = path
-		lines = append(lines, s.fstabLine(r, name, path, file))
-	}
-	if !r.Autostart {
-		// The kernel keeps the session of a mounted folder, so nothing needs the file any more.
+	} else {
+		// The kernel keeps the session of a mounted folder: nothing needs the file any more.
 		if err := os.Remove(file); err != nil {
 			return res, err
 		}
-		s.dropEmpty()
-		lines = nil
+		s.dropEmpty(append(slices.Clone(r.Made), res.Made...))
 	}
-	if err := s.writeFstab(ctx, old, r, lines); err != nil {
+	if err := s.writeFstab(ctx, r, block); err != nil {
 		return res, err
 	}
 	if r.Autostart && s.systemd {
@@ -229,16 +337,18 @@ func (s rootStep) apply(ctx context.Context, r rootRequest) (rootResult, error) 
 // base is the directory that holds the mount points: /mnt/<machine>, or /mnt/<machine>-<account> when another person
 // or something else already uses it.
 func (s rootStep) base(r rootRequest, fstab []byte) (string, error) {
-	own := ""
-	if _, rest, ok := strings.Cut(string(fstab), fstabBegin(r)+"\n"); ok {
-		own, _, _ = strings.Cut(rest, fstabEnd(r))
-	}
+	block := ownBlock(fstab, r)
+	own := parseFstab(block)
+	others := parseFstab(bytes.Replace(fstab, block, nil, 1))
 	choices := []string{filepath.Join(s.mountRoot, r.Machine)}
 	if r.Account != "" {
 		choices = append(choices, filepath.Join(s.mountRoot, r.Machine+"-"+r.Account))
 	}
 	for _, dir := range choices {
-		if strings.Contains(own, " "+fstabEscape(dir)+"/") {
+		if uses(others, dir) {
+			continue
+		}
+		if uses(own, dir) {
 			return dir, nil
 		}
 		info, err := os.Lstat(dir)
@@ -248,10 +358,7 @@ func (s rootStep) base(r rootRequest, fstab []byte) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if !info.IsDir() || strings.Contains(string(fstab), " "+fstabEscape(dir)+"/") || strings.Contains(string(fstab), " "+fstabEscape(dir)+" ") {
-			continue
-		}
-		if s.ours(dir, r) {
+		if info.IsDir() && s.ours(dir, r) {
 			return dir, nil
 		}
 	}
@@ -268,7 +375,7 @@ func (s rootStep) ours(dir string, r rootRequest) bool {
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		if source := s.source(path); source != "" {
-			if !strings.HasPrefix(source, "//"+r.Host+"/") || !s.mountedFor(path, r.UID) {
+			if !strings.HasPrefix(source, "//"+r.Host+"/") || !s.mountedFor(path, r) {
 				return false
 			}
 			continue
@@ -310,16 +417,31 @@ func (s rootStep) source(path string) string {
 	return ""
 }
 
-func (s rootStep) mountedFor(path string, uid int) bool {
+func (s rootStep) mountedFor(path string, r rootRequest) bool {
 	f := s.mountLine(path)
-	return f != nil && slices.Contains(strings.Split(f[3], ","), fmt.Sprintf("uid=%d", uid))
+	return f != nil && slices.Contains(strings.Split(f[3], ","), fmt.Sprintf("uid=%d", r.UID))
 }
 
-func writeCredentials(file string, r rootRequest) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+// writeCredentials writes the file only root can read. The directory above belongs to all of HsuLab: sshd's helper
+// reads files there as nobody, so it stays open to everyone.
+func (s rootStep) writeCredentials(res *rootResult, file string, r rootRequest) error {
+	shared := filepath.Dir(s.credentials)
+	if err := makeDir(res, shared, 0o755); err != nil {
 		return err
 	}
-	if err := os.Chmod(filepath.Dir(file), 0o700); err != nil { //nolint:gosec // a directory needs its x bit
+	info, err := os.Lstat(shared)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() && info.Mode().Perm() == 0o700 && ownedByThisUser(info) {
+		if err := os.Chmod(shared, 0o755); err != nil { //nolint:gosec // see above: nothing secret lies in it directly
+			return err
+		}
+	}
+	if err := makeDir(res, s.credentials, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(s.credentials, 0o700); err != nil { //nolint:gosec // a directory needs its x bit
 		return err
 	}
 	text := "username=" + r.User + "\npassword=" + r.Password + "\n"
@@ -330,17 +452,32 @@ func writeCredentials(file string, r rootRequest) error {
 }
 
 // tryMount mounts the folder directly, which reports a wrong password or name at once; an automount only shows it in
-// the journal later.
-func (s rootStep) tryMount(ctx context.Context, r rootRequest, name, path, credentials string) error {
-	if watched := s.automounted(path); r.Password == "" && (watched && r.Autostart || !watched && s.mountedFor(path, r.UID)) {
+// the journal later. same: fstab has exactly this entry already.
+func (s rootStep) tryMount(ctx context.Context, res *rootResult, r rootRequest, name, path, credentials string, same bool) error {
+	if watched := s.automounted(path); r.Password == "" && (watched && r.Autostart && same || !watched && s.mountedFor(path, r)) {
 		return nil // connected with the stored password already
 	}
 	if err := s.release(ctx, path); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(path, 0o755); err != nil { //nolint:gosec // an empty mount point; the mounted folder is 0700
+	made := len(res.Made)
+	if err := os.MkdirAll(s.mountRoot, 0o755); err != nil { //nolint:gosec // /mnt, where a system lacks it
 		return err
 	}
+	for _, dir := range []string{filepath.Dir(path), path} {
+		if err := makeDir(res, dir, 0o755); err != nil {
+			return err
+		}
+	}
+	err := s.mountNow(ctx, r, name, path, credentials)
+	if err != nil {
+		unmake(res.Made[made:])
+		res.Made = res.Made[:made]
+	}
+	return err
+}
+
+func (s rootStep) mountNow(ctx context.Context, r rootRequest, name, path, credentials string) error {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	_, stderr, err := s.run(ctx, command{Name: "mount", Args: []string{
@@ -393,8 +530,13 @@ func (s rootStep) fstabLine(r rootRequest, name, path, credentials string) strin
 	return strings.Join([]string{fstabEscape("//" + r.Host + "/" + name), fstabEscape(path), "cifs", strings.Join(options, ","), "0", "0"}, " ")
 }
 
-// writeFstab saves the file with the new block, keeping a copy of the previous content next to it.
-func (s rootStep) writeFstab(ctx context.Context, old []byte, r rootRequest, lines []string) error {
+// writeFstab saves the file with the new block, keeping a copy of the previous content next to it. It reads the file
+// again: mounting takes a while, and what others wrote meanwhile stays.
+func (s rootStep) writeFstab(ctx context.Context, r rootRequest, lines []string) error {
+	old, err := s.readFstab()
+	if err != nil {
+		return err
+	}
 	next, err := editFstab(old, r, lines)
 	if err != nil {
 		return err
@@ -422,8 +564,8 @@ func (s rootStep) writeFstab(ctx context.Context, old []byte, r rootRequest, lin
 
 func (s rootStep) startAutomounts(ctx context.Context, r rootRequest, paths map[string]string) error {
 	for _, name := range r.Folders {
-		path := paths[name]
-		if s.automounted(path) {
+		path, ok := paths[name]
+		if !ok || s.automounted(path) {
 			continue
 		}
 		// systemd refuses to watch a path that is mounted already.
@@ -443,39 +585,38 @@ func (s rootStep) startAutomounts(ctx context.Context, r rootRequest, paths map[
 	return nil
 }
 
-// remove undoes apply: the mounts, the block, the credentials file and the empty mount points.
+// remove undoes apply: the mounts, the block, the credentials file, and the directories apply made.
 func (s rootStep) remove(ctx context.Context, r rootRequest) error {
-	old, err := os.ReadFile(s.fstab)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
 	for _, path := range r.Paths {
-		if !s.owned(path, r) {
-			continue
+		if s.owned(path, r) {
+			if err := s.release(ctx, path); err != nil {
+				return err
+			}
 		}
-		if err := s.release(ctx, path); err != nil {
-			return err
-		}
-		_ = os.Remove(path) // only when empty
-		_ = os.Remove(filepath.Dir(path))
 	}
-	if err := s.writeFstab(ctx, old, r, nil); err != nil {
+	if err := s.writeFstab(ctx, r, nil); err != nil {
 		return err
 	}
-	if now, err := os.ReadFile(s.fstab); err == nil && !strings.Contains(string(now), "# BEGIN hsulab connect smb ") {
+	if now, err := s.readFstab(); err == nil && !strings.Contains(string(now), "# BEGIN hsulab connect smb ") {
 		_ = os.Remove(s.fstab + backupSuffix)
 	}
 	if err := os.Remove(filepath.Join(s.credentials, r.key())); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	s.dropEmpty()
+	unmake(slices.DeleteFunc(slices.Clone(r.Made), func(dir string) bool {
+		return !s.owned(dir, r) && !s.owned(filepath.Join(dir, "x"), r)
+	}))
+	s.dropEmpty(r.Made)
 	return nil
 }
 
-// dropEmpty removes the credentials directory and the one above it once nothing is left in them.
-func (s rootStep) dropEmpty() {
+// dropEmpty removes the credentials directory once nobody has a file in it, and the shared one above it if made says
+// that setup created it.
+func (s rootStep) dropEmpty(made []string) {
 	_ = os.Remove(s.credentials)
-	_ = os.Remove(filepath.Dir(s.credentials))
+	if shared := filepath.Dir(s.credentials); slices.Contains(made, shared) {
+		_ = os.Remove(shared)
+	}
 }
 
 // owned limits remove to the two directories apply can choose.
@@ -484,7 +625,7 @@ func (s rootStep) owned(path string, r rootRequest) bool {
 	if filepath.Clean(path) != path || (dir != filepath.Join(s.mountRoot, r.Machine) && (r.Account == "" || dir != filepath.Join(s.mountRoot, r.Machine+"-"+r.Account))) {
 		return false
 	}
-	return s.mountLine(path) == nil || s.mountedFor(path, r.UID)
+	return s.mountLine(path) == nil || s.mountedFor(path, r)
 }
 
 func fileExists(path string) bool {
