@@ -26,8 +26,9 @@ route about two minutes after the last heartbeat. If someone deletes the route o
 the command says so and exits with status 7; it never creates the route again.
 
 Where the URL works (--ingress):
-  wan (default)       https://<name>.apps.hsulab.net, on the public internet
-  internal            https://<name>.int.hsulab.net, only on the lab network or VPN
+  wan (default)       https://<name>.<prefix>.apps.hsulab.net, on the public internet
+  internal            https://<name>.<prefix>.int.hsulab.net, only on the lab network or VPN
+<prefix> is your personal prefix, your username by default.
 (When the Portal has no public entrypoint, the default falls back to internal and says so.)
 
 Who may open it (--access):
@@ -35,7 +36,7 @@ Who may open it (--access):
   roles --role X      only people with role X (repeat --role for more)
   public              anyone, without signing in
 
-The hostname comes from --subdomain: --subdomain notebook gives notebook.apps.hsulab.net.
+The hostname comes from --subdomain: --subdomain notebook gives notebook.<prefix>.apps.hsulab.net.
 Without it the hostname is random, a "<word>-<8 hex>" label such as heron-0c41f7aa. --name sets
 only the display name shown in the Portal and the app directory, never the URL.
 
@@ -91,7 +92,7 @@ hsulab service <port> [flags]
       --category string           類別: the app directory category
       --directory-role strings    roles that see it in the app directory (with --listed)
       --disabled[=true|false]     create the route disabled
-      --externals[=true|false]    also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and `hsulab route guests`)
+      --externals[=true|false]    also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and hsulab route guests)
   -h, --help[=true|false]         help for service
       --host string               upstream IP address (default: this machine's address in an approved network)
       --ingress string            where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net) (default "wan")
@@ -103,12 +104,12 @@ hsulab service <port> [flags]
       --role strings              role allowed when --access roles (repeatable)
       --rule stringArray          path rule PREFIX[:METHODS]=MODE[@members|@externals], MODE is public, sso, sso-or-token or token (repeatable)
       --skip-probe[=true|false]   skip the local and gateway reachability checks
-      --subdomain string          name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)
+      --subdomain string          name in the URL, e.g. notebook → notebook.<prefix>.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)
       --temporary[=true|false]    stay in the foreground and delete the route on Ctrl-C instead of keeping it with a background agent (hsulab expose)
       --test[=true|false]         publish a built-in "who am I" test page (no port needed; temporary)
       --token-header string       header that carries access tokens for token rules (default Authorization)
       --via string                how the gateway reaches the service: auto, connect (HsuLab Connect) or direct (default "auto")
-  -y, --yes[=true|false]          accepted for scripts; service never asks
+  -y, --yes[=true|false]          no effect: service does not ask, except to have a person review a machine's Connect permissions
 ```
 
 ### Options inherited from parent commands
@@ -120,7 +121,7 @@ hsulab service <port> [flags]
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab service list](hsulab_service_list.md)	 - List this computer's exposures (running temporary ones and services)
 * [hsulab service stop](hsulab_service_stop.md)	 - Delete an exposure's route and stop it on this computer
 

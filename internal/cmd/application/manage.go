@@ -66,7 +66,7 @@ func newFavoriteCmd(f *cmdutil.Factory) *cobra.Command {
 					return printDone(f, map[string]any{"id": a.Id, "favorite": !off}, label, a.Name)
 				}
 			}
-			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("not_in_directory", args[0])}
+			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("not_in_directory", args[0]), Hint: msg.T("hint_app_directory")}
 		},
 	}
 	cmd.Flags().BoolVar(&off, "off", false, "remove it from your favorites")
@@ -333,7 +333,7 @@ already moved and exits with the error; run it again to finish.`,
 					}
 				}
 				if !found {
-					return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref)}
+					return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref), Hint: msg.T("hint_app_list")}
 				}
 			}
 			result := orderResult{Category: category, Moved: []orderedApp{}}
@@ -412,7 +412,7 @@ func findLink(all []portal.ApplicationLink, ref string) (*portal.ApplicationLink
 			return &all[i], nil
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_link", ref)}
+	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_link", ref), Hint: msg.T("hint_link_list")}
 }
 
 func newLinksCmd(f *cmdutil.Factory) *cobra.Command {
@@ -607,8 +607,8 @@ func newTokenCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "token",
 		Short: "Access tokens: let a program open your routes' token-protected paths (shown once)",
 		Long: `Personal access tokens act for you on routes whose path rules accept tokens (token or
-sso-or-token). The token is shown once. Creating one needs a recent sign-in
-(` + "`hsulab auth login --step-up`" + `).
+sso-or-token). The token is shown once. Creating one needs a recent identity
+check (` + "`hsulab auth verify`" + `).
 
 --admin manages every access token instead (administrators): scopes, rate limits and rotation.
 Tokens that belong to one route (service tokens) are ` + "`hsulab route tokens`" + `.`,

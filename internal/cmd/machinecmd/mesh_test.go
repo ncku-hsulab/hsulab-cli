@@ -212,3 +212,23 @@ func TestMeshOwnerSSH(t *testing.T) {
 		}
 	}
 }
+
+// The draft names the command that applies it, with the same flags.
+func TestMeshSignCommand(t *testing.T) {
+	io, _, _, _ := iostreams.Test()
+	parent := NewConnectCmd(&cmdutil.Factory{IOStreams: io})
+	cmd, rest, err := parent.Find([]string{"mesh", "gpu1", "--role", "Lab member", "--role-port", "TCP:445", "--role-port", "UDP:53", "--no-idle-expiry"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.ParseFlags(rest); err != nil {
+		t.Fatal(err)
+	}
+	want := "machine mesh gpu1 --no-idle-expiry --role 'Lab member' --role-port TCP:445 --role-port UDP:53 --sign"
+	if got := signCommand(cmd, cmd.Flags().Arg(0)); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if got := shellWord("it's"); got != `'it'\''s'` {
+		t.Fatal(got)
+	}
+}

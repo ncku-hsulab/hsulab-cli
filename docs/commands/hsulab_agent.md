@@ -26,7 +26,7 @@ The guide is built into this binary, so it always matches this version.
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab agent guide](hsulab_agent_guide.md)	 - Print the agent guide (the hsulab skill) for this CLI version
 * [hsulab agent prompt](hsulab_agent_prompt.md)	 - Print a prompt to paste into a coding agent session
 * [hsulab agent skill](hsulab_agent_skill.md)	 - Install the hsulab Agent Skill for coding agents

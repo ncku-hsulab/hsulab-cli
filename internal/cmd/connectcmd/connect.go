@@ -234,9 +234,12 @@ func newSyncCmd(f *cmdutil.Factory) *cobra.Command {
 func newServiceListCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list [machine]",
-		Short: "List configured services",
-		Long:  `Lists configured services on all visible machines or one machine. For machines without services, use hsulab connect machine list.`,
-		Args:  cobra.MaximumNArgs(1),
+		Short: "List the services of all machines you can see, or of one",
+		Long: `Lists published services only: an empty list does not mean there are no machines. For machines, use
+hsulab connect machine list.`,
+		Example: `  hsulab connect service list
+  hsulab connect service list gpu1`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			machine := ""
 			if len(args) == 1 {

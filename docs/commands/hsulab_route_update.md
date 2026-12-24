@@ -23,7 +23,7 @@ hsulab route update <id|hostname|label> [flags]
       --directory-role strings   roles that see it in the app directory (with --listed)
       --disable[=true|false]     disable the route
       --enable[=true|false]      enable the route
-      --externals[=true|false]   also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and `hsulab route guests`)
+      --externals[=true|false]   also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and hsulab route guests)
   -h, --help[=true|false]        help for update
       --ingress string           where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)
       --insecure[=true|false]    accept an invalid upstream TLS certificate

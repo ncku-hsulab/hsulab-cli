@@ -70,8 +70,9 @@ route about two minutes after the last heartbeat. If someone deletes the route o
 the command says so and exits with status 7; it never creates the route again.
 
 Where the URL works (--ingress):
-  wan (default)       https://<name>.apps.hsulab.net, on the public internet
-  internal            https://<name>.int.hsulab.net, only on the lab network or VPN
+  wan (default)       https://<name>.<prefix>.apps.hsulab.net, on the public internet
+  internal            https://<name>.<prefix>.int.hsulab.net, only on the lab network or VPN
+<prefix> is your personal prefix, your username by default.
 (When the Portal has no public entrypoint, the default falls back to internal and says so.)
 
 Who may open it (--access):
@@ -79,7 +80,7 @@ Who may open it (--access):
   roles --role X      only people with role X (repeat --role for more)
   public              anyone, without signing in
 
-The hostname comes from --subdomain: --subdomain notebook gives notebook.apps.hsulab.net.
+The hostname comes from --subdomain: --subdomain notebook gives notebook.<prefix>.apps.hsulab.net.
 Without it the hostname is random, a "<word>-<8 hex>" label such as heron-0c41f7aa. --name sets
 only the display name shown in the Portal and the app directory, never the URL.
 
@@ -153,7 +154,7 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	cmd.AddCommand(newExposeListCmd(f), newExposeStopCmd(f), newExposeAgentCmd(f))
 	flags := cmd.Flags()
 	flags.StringVar(&opts.protocol, "protocol", "http", "upstream protocol: http, https, ws or wss (ws/wss also verify WebSocket upgrades)")
-	flags.StringVar(&opts.subdomain, "subdomain", "", "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)")
+	flags.StringVar(&opts.subdomain, "subdomain", "", "name in the URL, e.g. notebook → notebook.<prefix>.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)")
 	flags.StringVar(&opts.host, "host", "", "upstream IP address (default: this machine's address in an approved network)")
 	flags.StringVar(&opts.name, "name", "", "display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)")
 	flags.StringVar(&opts.path, "probe-path", "/", "path requested when probing the service")
@@ -165,7 +166,7 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	flags.BoolVar(&opts.temporary, "temporary", false, "stay in the foreground and delete the route on Ctrl-C instead of keeping it with a background agent (hsulab expose)")
 	flags.BoolVar(&opts.test, "test", false, "publish a built-in \"who am I\" test page (no port needed; temporary)")
 	flags.StringVar(&opts.via, "via", "auto", "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct")
-	flags.BoolVarP(&opts.yes, "yes", "y", false, "accepted for scripts; service never asks")
+	flags.BoolVarP(&opts.yes, "yes", "y", false, "no effect: service does not ask, except to have a person review a machine's Connect permissions")
 	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"auto", "connect", "direct"}, cobra.ShellCompDirectiveNoFileComp))
 	opts.access.register(cmd, true)
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"http", "https", "ws", "wss"}, cobra.ShellCompDirectiveNoFileComp))

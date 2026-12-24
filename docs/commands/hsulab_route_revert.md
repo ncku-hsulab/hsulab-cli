@@ -21,9 +21,9 @@ hsulab route revert <route> --to <revision> [flags]
 ### Options
 
 ```
-  -h, --help[=true|false]         help for revert
-      --to hsulab route history   revision to restore (see hsulab route history)
-  -y, --yes[=true|false]          do not ask for confirmation
+  -h, --help[=true|false]   help for revert
+      --to int              revision to restore (see hsulab route history)
+  -y, --yes[=true|false]    do not ask for confirmation
 ```
 
 ### Options inherited from parent commands

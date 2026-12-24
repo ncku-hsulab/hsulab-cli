@@ -31,7 +31,7 @@ refreshes the installed scripts.
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab completion bash](hsulab_completion_bash.md)	 - Print the bash completion script
 * [hsulab completion fish](hsulab_completion_fish.md)	 - Print the fish completion script
 * [hsulab completion install](hsulab_completion_install.md)	 - Install completion for your shell

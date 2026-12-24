@@ -1,9 +1,36 @@
 ## hsulab connect machine mesh
 
-Review Connect 2 access without signing
+Review or change who may connect to a machine; nothing changes without --sign
+
+### Synopsis
+
+Prints the machine's next access policy: every grant, with your flags applied. This is a draft. Nothing
+changes until the same command runs with --sign in a terminal, where a person reviews and confirms it.
+There is no --yes: a signature always needs a person.
+
+Flags that end in -port or -account replace the whole list; --add-gateway-port adds to it. Grants you
+do not name stay as they are.
+
+Who a grant is for:
+  --role           everyone with a Portal role, by name or UUID
+  --group          the machines in a machine group, by UUID
+  --owner-ssh-account, --no-owner-access   your own other personal machines
+  --gateway-port   the gateway, for public URLs of this machine's HTTP services
+  --terminal-account   the web terminal
 
 ```
 hsulab connect machine mesh <machine> [flags]
+```
+
+### Examples
+
+```
+  hsulab connect machine mesh gpu1
+  hsulab connect machine mesh gpu1 --role Member --role-port TCP:445
+  hsulab connect machine mesh gpu1 --role Member --role-port TCP:445 --sign
+  hsulab connect machine mesh gpu1 --add-gateway-port 8080 --sign
+  hsulab connect machine mesh gpu1 --owner-ssh-account alice --sign
+  hsulab connect machine mesh gpu1 --remove-role Member --sign
 ```
 
 ### Options

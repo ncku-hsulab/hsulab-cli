@@ -35,7 +35,7 @@ func newHistoryCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `List a route's revisions, newest first: when, who (and whether from the web or the CLI) and
 which settings changed. Undo a change with ` + "`hsulab route revert <route> --to <revision>`" + `.`,
 		Example: `  hsulab route history notebook
-  hsulab route history notebook --limit 50 --json`,
+  hsulab route history notebook --limit 50 -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, r, err := routeTarget(cmd, f, args[0])
@@ -130,7 +130,7 @@ it can itself be undone. It fails with exit status 5 when someone changed the ro
 			return printChange(f, out)
 		},
 	}
-	cmd.Flags().IntVar(&to, "to", 0, "revision to restore (see `hsulab route history`)")
+	cmd.Flags().IntVar(&to, "to", 0, "revision to restore (see hsulab route history)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
 }
@@ -236,8 +236,8 @@ func newTokensCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Service tokens: let a program call a route's token rules (shown once)",
 		Long: `Service tokens belong to the route, not to a person: a program presents one where a path rule
 is token or sso-or-token (` + "`--rule /api=token`" + `), in Authorization: Bearer or the route's
---token-header. The token is shown once. Creating and rotating need a recent sign-in
-(` + "`hsulab auth login --step-up`" + `).`,
+--token-header. The token is shown once. Creating and rotating need a recent identity
+check (` + "`hsulab auth verify`" + `).`,
 		Example: `  hsulab route tokens create notebook --name ci --scope gateway --expires 720h
   hsulab route tokens list notebook
   hsulab route tokens rotate notebook ci

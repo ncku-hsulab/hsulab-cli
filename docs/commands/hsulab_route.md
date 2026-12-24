@@ -49,7 +49,7 @@ publishes the route, and `hsulab service stop` removes it again.
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab route check](hsulab_route_check.md)	 - Ask what the gateway decides for a person, path and method, and why
 * [hsulab route delete](hsulab_route_delete.md)	 - Delete a route; the gateway stops serving it at once
 * [hsulab route externals](hsulab_route_externals.md)	 - See or change which email addresses may sign in to a route as external people

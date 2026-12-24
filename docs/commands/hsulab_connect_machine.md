@@ -11,11 +11,12 @@ key; Connect stores only the public key and the signed policy.
   hsulab connect machine show gpu1
   hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB; asks for sudo)
   hsulab connect machine add --ssh user@host     enroll a remote machine over SSH
-  hsulab connect machine requests                review access requests
+  hsulab connect machine requests list           access requests you can decide
+  hsulab connect machine mesh gpu1               who may connect to gpu1; --sign changes it
   hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
   hsulab connect machine admins gpu1             what Portal administrators may do on gpu1 (SSH, root, services)
 
-`connect machine service` updates configured services. Public URLs have separate visitor access settings.
+<machine> is a name from the list, or its ID. Public URLs are separate: hsulab service, hsulab route.
 
 ### Options
 
@@ -39,7 +40,7 @@ key; Connect stores only the public key and the signed policy.
 * [hsulab connect machine handover](hsulab_connect_machine_handover.md)	 - Hand a machine to another person or to the lab
 * [hsulab connect machine join-token](hsulab_connect_machine_join-token.md)	 - Create a join token for bulk lab enrollment (signed by your device key)
 * [hsulab connect machine list](hsulab_connect_machine_list.md)	 - List machines you own or that are shared with you
-* [hsulab connect machine mesh](hsulab_connect_machine_mesh.md)	 - Review Connect 2 access without signing
+* [hsulab connect machine mesh](hsulab_connect_machine_mesh.md)	 - Review or change who may connect to a machine; nothing changes without --sign
 * [hsulab connect machine remove](hsulab_connect_machine_remove.md)	 - Remove a machine and revoke everything it granted
 * [hsulab connect machine rename](hsulab_connect_machine_rename.md)	 - Rename a machine (not available yet)
 * [hsulab connect machine requests](hsulab_connect_machine_requests.md)	 - Review, approve or deny access requests to your machines

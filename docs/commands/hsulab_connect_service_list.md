@@ -1,13 +1,21 @@
 ## hsulab connect service list
 
-List configured services
+List the services of all machines you can see, or of one
 
 ### Synopsis
 
-Lists configured services on all visible machines or one machine. For machines without services, use hsulab connect machine list.
+Lists published services only: an empty list does not mean there are no machines. For machines, use
+hsulab connect machine list.
 
 ```
 hsulab connect service list [machine] [flags]
+```
+
+### Examples
+
+```
+  hsulab connect service list
+  hsulab connect service list gpu1
 ```
 
 ### Options
@@ -25,5 +33,5 @@ hsulab connect service list [machine] [flags]
 
 ### SEE ALSO
 
-* [hsulab connect service](hsulab_connect_service.md)	 - List configured services
+* [hsulab connect service](hsulab_connect_service.md)	 - List the services of the machines you can see
 
