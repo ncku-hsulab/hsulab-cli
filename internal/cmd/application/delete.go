@@ -107,7 +107,7 @@ it is also removed from the deployment settings.`,
 
 func confirmSlug(ctx context.Context, f *cmdutil.Factory, slug string) error {
 	if !f.IOStreams.CanPrompt() {
-		return clierr.UsageError("%s", msg.T("first_party_needs_yes"))
+		return cmdutil.NeedsYes(msg.T("first_party_needs_yes"))
 	}
 	answer, err := cmdutil.Answer(ctx, f.IOStreams, func() {
 		_, _ = fmt.Fprint(f.IOStreams.ErrOut, msg.T("type_to_confirm", slug))

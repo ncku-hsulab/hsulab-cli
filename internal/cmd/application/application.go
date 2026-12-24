@@ -55,7 +55,7 @@ func (s service) findIn(ctx context.Context, ref string) (*portal.AdminApplicati
 			return &apps[i], apps, nil
 		}
 	}
-	return nil, nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref)}
+	return nil, nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_application", ref), Hint: msg.T("hint_app_list")}
 }
 
 // byID finds an application in a list by ID.

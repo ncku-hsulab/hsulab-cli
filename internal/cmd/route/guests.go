@@ -127,7 +127,7 @@ func findGuest(guests []portal.RouteGuest, ref string) (*portal.RouteGuest, erro
 			return &guests[i], nil
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_guest", ref)}
+	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_guest", ref), Hint: msg.T("hint_guest_list")}
 }
 
 func findRequest(requests []portal.RouteAccessRequest, ref string) (*portal.RouteAccessRequest, error) {
@@ -137,7 +137,7 @@ func findRequest(requests []portal.RouteAccessRequest, ref string) (*portal.Rout
 			return &requests[i], nil
 		}
 	}
-	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_request", ref)}
+	return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_request", ref), Hint: msg.T("hint_request_list")}
 }
 
 func when(t *time.Time, none string) string {
@@ -572,7 +572,7 @@ The sign-in page, stay length and access requests: ` + "`hsulab route externals 
 					return printExternals(r, after)
 				}
 			}
-			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_pattern", args[1])}
+			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_pattern", args[1]), Hint: msg.T("hint_pattern_list")}
 		},
 	}
 	cmd.AddCommand(show,

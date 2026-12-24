@@ -33,11 +33,12 @@ key; Connect stores only the public key and the signed policy.
   hsulab connect machine show gpu1
   hsulab connect machine add                     enroll this computer (PERSONAL unless --kind LAB; asks for sudo)
   hsulab connect machine add --ssh user@host     enroll a remote machine over SSH
-  hsulab connect machine requests                review access requests
+  hsulab connect machine requests list           access requests you can decide
+  hsulab connect machine mesh gpu1               who may connect to gpu1; --sign changes it
   hsulab connect machine service list gpu1       what gpu1 publishes (change it with add, update, remove)
   hsulab connect machine admins gpu1             what Portal administrators may do on gpu1 (SSH, root, services)
 
-` + "`connect machine service`" + ` updates configured services. Public URLs have separate visitor access settings.`,
+<machine> is a name from the list, or its ID. Public URLs are separate: hsulab service, hsulab route.`,
 	}
 	cmd.AddCommand(newAddCmd(f), newListCmd(f), newShowCmd(f), newRemoveCmd(f), newRenameCmd(), newJoinTokenCmd(f), newAccountsCmd(f), newResetLockCmd(f), newRequestsCmd(f), newServiceCmd(f), newConnectAdminsCmd(f), newHandoverCmd(f))
 	registerMesh(cmd, f)
@@ -49,7 +50,9 @@ func newListCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List machines you own or that are shared with you",
-		Args:  cobra.NoArgs,
+		Example: `  hsulab connect machine list
+  hsulab connect machine list --jq '.[] | select(.online) | .name'`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			api, err := newConnect(f)
 			if err != nil {
@@ -87,7 +90,9 @@ func newShowCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <machine>",
 		Short: "Show a machine's hardware, services and grants",
-		Args:  cobra.ExactArgs(1),
+		Example: `  hsulab connect machine show gpu1
+  hsulab connect machine show gpu1 --jq .grants`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			api, err := newConnect(f)
 			if err != nil {
@@ -283,7 +288,7 @@ func resolveMachine(ctx contextT, api *connectapi.ClientWithResponses, ref strin
 			return m.Id, nil
 		}
 	}
-	return connectapi.Id{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("no_machine", ref)}
+	return connectapi.Id{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "machine_not_found", Message: msg.T("no_machine", ref), Hint: msg.T("hint_machine_list")}
 }
 
 func yesNo(b bool) string {

@@ -1,0 +1,278 @@
+package app
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+)
+
+// elsewhere names the command for a word that is not a command where it was typed and that the rules in
+// suggest would miss or get wrong. Targets that this build does not have are skipped.
+var elsewhere = map[string][]string{
+	"hsulab whoami":                 {"hsulab auth status"},
+	"hsulab status":                 {"hsulab auth status", "hsulab daemon status"},
+	"hsulab blog":                   {"hsulab site content"},
+	"hsulab news":                   {"hsulab site content"},
+	"hsulab page":                   {"hsulab site content"},
+	"hsulab member":                 {"hsulab user"},
+	"hsulab members":                {"hsulab user"},
+	"hsulab tunnel":                 {"hsulab service"},
+	"hsulab upgrade":                {"hsulab update"},
+	"hsulab connect status":         {"hsulab daemon status", "hsulab connect ssh status"},
+	"hsulab connect doctor":         {"hsulab connect ssh status", "hsulab daemon status"},
+	"hsulab connect port":           {"hsulab connect dial"},
+	"hsulab connect service add":    {"hsulab connect machine service add"},
+	"hsulab connect service create": {"hsulab connect machine service add"},
+	"hsulab connect service update": {"hsulab connect machine service update"},
+	"hsulab connect service remove": {"hsulab connect machine service remove"},
+	"hsulab connect service delete": {"hsulab connect machine service remove"},
+	"hsulab connect service mount":  {"hsulab connect dial"},
+	"hsulab route create":           {"hsulab app create", "hsulab service"},
+	"hsulab route add":              {"hsulab app create", "hsulab service"},
+}
+
+// synonyms are verbs that different command groups use for the same action.
+var synonyms = [][]string{
+	{"get", "show", "info", "describe", "view"},
+	{"list", "ls"},
+	{"remove", "delete", "rm"},
+	{"add", "create", "new"},
+	{"update", "edit", "set", "change"},
+}
+
+const maxSuggestions = 3
+
+// suggest returns the full commands a person or an agent most likely meant by words, which start with something
+// that is not a subcommand of group.
+func suggest(root, group *cobra.Command, words []string) []string {
+	if len(words) == 0 {
+		return nil
+	}
+	word := strings.ToLower(words[0])
+	var found []*cobra.Command
+	for _, path := range elsewhere[group.CommandPath()+" "+word] {
+		if c, rest, err := root.Find(strings.Fields(path)[1:]); err == nil && len(rest) == 0 {
+			found = append(found, c)
+		}
+	}
+	if len(found) == 0 {
+		found = sameAs(group, word)
+	}
+	if len(found) == 0 {
+		found = shallowest(group, word)
+	}
+	if len(found) == 0 {
+		found = closest(group, word)
+	}
+	if len(found) == 0 && group != root {
+		found = shallowest(root, word)
+	}
+	if len(found) > maxSuggestions {
+		return nil // a word that fits everywhere says nothing; the caller points to --help
+	}
+	out := make([]string, 0, len(found))
+	for _, c := range found {
+		for _, next := range words[1:] {
+			child := childNamed(c, next)
+			if child == nil {
+				break
+			}
+			c = child
+		}
+		if path := c.CommandPath(); !slices.Contains(out, path) {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
+// sameAs finds word among group's own subcommands: singular or plural, or another verb for the same action.
+func sameAs(group *cobra.Command, word string) []*cobra.Command {
+	var found []*cobra.Command
+	for _, c := range group.Commands() {
+		if c.IsAvailableCommand() && (named(c, word) || slices.ContainsFunc(synonyms, func(set []string) bool {
+			return slices.Contains(set, word) && slices.Contains(set, c.Name())
+		})) {
+			found = append(found, c)
+		}
+	}
+	return found
+}
+
+// closest finds the subcommands of group that word is a typo of.
+func closest(group *cobra.Command, word string) []*cobra.Command {
+	var found []*cobra.Command
+	best := 2
+	if len(word) <= 3 {
+		best = 1
+	}
+	for _, c := range group.Commands() {
+		if !c.IsAvailableCommand() {
+			continue
+		}
+		d := distance(word, c.Name())
+		for _, alias := range c.Aliases {
+			d = min(d, distance(word, alias))
+		}
+		switch {
+		case d < best:
+			best, found = d, []*cobra.Command{c}
+		case d == best:
+			found = append(found, c)
+		}
+	}
+	return found
+}
+
+// shallowest finds the commands named word below top, at the smallest depth that has any.
+func shallowest(top *cobra.Command, word string) []*cobra.Command {
+	level := []*cobra.Command{top}
+	for len(level) > 0 {
+		var found, next []*cobra.Command
+		for _, parent := range level {
+			for _, c := range parent.Commands() {
+				if !c.IsAvailableCommand() {
+					continue
+				}
+				if named(c, word) {
+					found = append(found, c)
+				}
+				next = append(next, c)
+			}
+		}
+		if len(found) > 0 {
+			return found
+		}
+		level = next
+	}
+	return nil
+}
+
+func childNamed(c *cobra.Command, word string) *cobra.Command {
+	for _, child := range c.Commands() {
+		if child.IsAvailableCommand() && named(child, strings.ToLower(word)) {
+			return child
+		}
+	}
+	return nil
+}
+
+// named accepts a command's name or alias, singular or plural.
+func named(c *cobra.Command, word string) bool {
+	singular := strings.TrimSuffix(word, "s")
+	return slices.ContainsFunc(append([]string{c.Name()}, c.Aliases...), func(name string) bool {
+		return name == word || strings.TrimSuffix(name, "s") == singular
+	})
+}
+
+// distance is the Levenshtein distance of two short words.
+func distance(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := range len(a) {
+		diagonal := row[0]
+		row[0] = i + 1
+		for j := range len(b) {
+			cost := 1
+			if a[i] == b[j] {
+				cost = 0
+			}
+			diagonal, row[j+1] = row[j+1], min(row[j+1]+1, row[j]+1, diagonal+cost)
+		}
+	}
+	return row[len(b)]
+}
+
+// commandHint is the next step after an unknown command.
+func commandHint(root, group *cobra.Command, words []string) string {
+	if found := suggest(root, group, words); len(found) > 0 {
+		return msg.T("hint_did_you_mean", "`"+strings.Join(found, "`, `")+"`")
+	}
+	return msg.T("hint_see_help", group.CommandPath())
+}
+
+// positional drops the global flags in front of or between the words of a command line that has no known command.
+func positional(args []string) []string {
+	var words []string
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case arg == "-o" || arg == "--output" || arg == "--jq":
+			i++
+		case strings.HasPrefix(arg, "-"):
+		default:
+			words = append(words, arg)
+		}
+	}
+	return words
+}
+
+// flagError explains a bad flag: the closest flag of cmd, or how the command is used.
+func flagError(cmd *cobra.Command, err error) error {
+	e := &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: err.Error()}
+	var unknown *pflag.NotExistError
+	if !errors.As(err, &unknown) {
+		return e
+	}
+	name := unknown.GetSpecifiedName()
+	if name == "json" {
+		e.Hint = msg.T("hint_did_you_mean", "`-o json`")
+		return e
+	}
+	best, meant := 3, ""
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if d := distance(name, f.Name); !f.Hidden && len(name) > 2 && d < best {
+			best, meant = d, f.Name
+		}
+	})
+	if meant != "" {
+		e.Hint = msg.T("hint_did_you_mean", "`--"+meant+"`")
+	}
+	return e
+}
+
+// withNextStep gives an error about the command line itself a hint: the command that was meant, or the usage of
+// the one that ran. Codes, messages and exit statuses stay as they are.
+func withNextStep(root, ran *cobra.Command, args []string, err error) error {
+	var typed *clierr.Error
+	known := errors.As(err, &typed)
+	if known && (typed.Hint != "" || typed.Exit != clierr.ExitUsage) || ran == nil {
+		return err
+	}
+	e := *clierr.AsError(err)
+	switch group, rest, findErr := root.Find(args); {
+	case findErr != nil:
+		e.Hint = commandHint(root, group, positional(rest))
+	case known, badArguments(ran):
+		e.Hint = msg.T("hint_usage", ran.UseLine(), ran.CommandPath())
+	default:
+		return err
+	}
+	return &e
+}
+
+// badArguments reports whether cobra refused to run cmd because of its arguments or required flags.
+func badArguments(cmd *cobra.Command) bool {
+	return cmd.ValidateArgs(cmd.Flags().Args()) != nil || cmd.ValidateRequiredFlags() != nil || cmd.ValidateFlagGroups() != nil
+}
+
+// noteUnknownSubcommand says on stderr that the words after a command group are not one of its commands. Cobra
+// answers those with the group's help and success, which reads as if something had run.
+func noteUnknownSubcommand(f *cmdutil.Factory, root, ran *cobra.Command) {
+	if ran == nil || ran.Runnable() || !ran.HasParent() || ran.Flags().NArg() == 0 {
+		return
+	}
+	if help, err := ran.Flags().GetBool("help"); err != nil || help {
+		return
+	}
+	words := ran.Flags().Args()
+	cmdutil.Status(f.IOStreams, "%s", msg.T("unknown_subcommand", words[0], ran.CommandPath()))
+	cmdutil.Status(f.IOStreams, "%s", msg.T("hint_line", commandHint(root, ran, words)))
+}

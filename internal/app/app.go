@@ -14,8 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/ncku-hsulab/hsulab-cli/internal/auth"
 	"github.com/ncku-hsulab/hsulab-cli/internal/build"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
@@ -37,28 +35,33 @@ func Run(ctx context.Context, args []string) int {
 	if sshcmd.OldCommand(args, home, f.IOStreams.ErrOut) {
 		return int(clierr.ExitError)
 	}
+	return execute(ctx, f, args)
+}
+
+// execute runs one command line with f's dependencies.
+func execute(ctx context.Context, f *cmdutil.Factory, args []string) int {
 	cmd := root.New(f)
 	cmd.SetArgs(args)
 	cmd.SetIn(f.IOStreams.In)
 	cmd.SetOut(f.IOStreams.Out)
 	cmd.SetErr(f.IOStreams.ErrOut)
-	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
-		return clierr.UsageError("%v", err)
-	})
+	cmd.SetFlagErrorFunc(flagError)
+	cmd.DisableSuggestions = true // withNextStep suggests, in the hint
 
 	notice := func() string { return "" }
 	selected, _, _ := cmd.Find(args)
 	if selected == nil || selected.CommandPath() != "hsulab connect doctor" {
 		notice = startUpdateNotice(ctx, f, args)
 	}
-	err := cmd.ExecuteContext(ctx)
+	ran, err := cmd.ExecuteContextC(ctx)
 	if message := notice(); message != "" {
 		_, _ = fmt.Fprintln(f.IOStreams.ErrOut, message)
 	}
 	if err == nil {
+		noteUnknownSubcommand(f, cmd, ran)
 		return int(clierr.ExitOK)
 	}
-	return reportError(f, err)
+	return reportError(f, withNextStep(cmd, ran, args, err))
 }
 
 // NewFactory wires production dependencies.
@@ -143,7 +146,7 @@ func startUpdateNotice(ctx context.Context, f *cmdutil.Factory, args []string) f
 	}
 	// ssh runs `hsulab connect ssh proxy` and `hsulab connect ssh cert` on the connection's path: they must end at once,
 	// so they never wait for the notice.
-	if len(args) > 1 && args[0] == "ssh" && (args[1] == "proxy" || args[1] == "cert") {
+	if len(args) > 2 && args[0] == "connect" && args[1] == "ssh" && (args[2] == "proxy" || args[2] == "cert") {
 		return none
 	}
 	cfg, err := f.Config()

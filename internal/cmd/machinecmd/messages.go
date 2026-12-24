@@ -201,6 +201,7 @@ var msg = i18n.Register("machinecmd", i18n.Catalog{
 	"shown_once":              {En: "%s   (shown once)", Zh: "%s   （只顯示一次）"},
 	"label_uses":              {En: "Uses", Zh: "可用次數"},
 	"up_to":                   {En: "up to %d", Zh: "最多 %d 次"},
+	"hint_machine_list":       {En: "see the names: hsulab connect machine list", Zh: "查看機器名稱：hsulab connect machine list"},
 	"no_machine":              {En: "No machine named %s", Zh: "沒有名為 %s 的機器"},
 	"yes":                     {En: "yes", Zh: "是"},
 	"no":                      {En: "no", Zh: "否"},
