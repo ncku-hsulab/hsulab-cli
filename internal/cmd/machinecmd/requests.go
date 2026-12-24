@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -225,7 +227,7 @@ func newRequestsApproveCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `Shows who asks, the machine, the permissions, the SSH accounts and the end of the grant, and the grant
 words to compare with the requester's screen. After you confirm, the next policy version is signed with this
 computer's device key (it must be a signer of the machine) and uploaded. Connect rejects anything that does not
-add exactly the requested grant.`,
+add exactly the requested grant. A request for SSH is approved in Portal: the command prints its page.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -235,6 +237,13 @@ add exactly the requested grant.`,
 			}
 			if req.Status != connectapi.AccessRequestStatusPENDING {
 				return clierr.UsageError("%s", msg.T("request_not_pending", args[0], string(req.Status)))
+			}
+			if slices.Contains(req.Permissions, connectapi.AccessRequestPermissionsSSH) {
+				cfg, err := f.Config()
+				if err != nil {
+					return err
+				}
+				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "request_needs_share", Message: msg.T("request_needs_share", requestURL(cfg.PortalURL(), args[0]))}
 			}
 			deviceKeyID, deviceWords, err := requesterDeviceKey(req)
 			if err != nil {
@@ -290,6 +299,12 @@ add exactly the requested grant.`,
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "approve without asking")
 	return cmd
+}
+
+// requestURL is the request's page in Portal. A request for SSH is answered there with the person's share (PROTOCOL.md
+// 12.32), because its accounts, ports and end are chosen and signed in two documents.
+func requestURL(portal, id string) string {
+	return strings.TrimSuffix(portal, "/") + "/connect/requests/" + url.PathEscape(id)
 }
 
 // requesterDeviceKey binds the requester's device. The grant's device key is the key ID of the device's Ed25519

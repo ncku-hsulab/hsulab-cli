@@ -159,6 +159,7 @@ var msg = i18n.Register("machinecmd", i18n.Catalog{
 	"col_until":                 {En: "UNTIL", Zh: "有效至"},
 	"col_status":                {En: "STATUS", Zh: "狀態"},
 	"request_not_yours":         {En: "Access request %s isn't one you can decide", Zh: "存取請求 %s 不是你能決定的"},
+	"request_needs_share":       {En: "Approve SSH requests in Portal: %s", Zh: "SSH 請求要在 Portal 核准：%s"},
 	"requester_no_chain":        {En: "The requester hasn't turned on signing yet, so the grant can't pin a root", Zh: "申請人還沒開啟簽署，授權無法綁定根金鑰"},
 	"confirm_approve":           {En: "Approve %s for %s?", Zh: "要核准 %s 使用 %s 嗎？"},
 	"confirm_deny":              {En: "Deny the request from %s for %s?", Zh: "要拒絕 %s 對 %s 的請求嗎？"},
