@@ -1696,14 +1696,6 @@
       "operations": []
     },
     {
-      "path": "hsulab connect machine rename",
-      "use": "rename \u003cmachine\u003e \u003cnew-name\u003e",
-      "short": "Rename a machine (not available yet)",
-      "aliases": [],
-      "flags": [],
-      "operations": []
-    },
-    {
       "path": "hsulab connect machine requests",
       "use": "requests",
       "short": "Review, approve or deny access requests to your machines",

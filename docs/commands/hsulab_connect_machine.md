@@ -42,7 +42,6 @@ key; Connect stores only the public key and the signed policy.
 * [hsulab connect machine list](hsulab_connect_machine_list.md)	 - List machines you own or that are shared with you
 * [hsulab connect machine mesh](hsulab_connect_machine_mesh.md)	 - Review or change who may connect to a machine; nothing changes without --sign
 * [hsulab connect machine remove](hsulab_connect_machine_remove.md)	 - Remove a machine and revoke everything it granted
-* [hsulab connect machine rename](hsulab_connect_machine_rename.md)	 - Rename a machine (not available yet)
 * [hsulab connect machine requests](hsulab_connect_machine_requests.md)	 - Review, approve or deny access requests to your machines
 * [hsulab connect machine reset-lock](hsulab_connect_machine_reset-lock.md)	 - Re-pin this machine after you reset signing
 * [hsulab connect machine service](hsulab_connect_machine_service.md)	 - List and change the services a machine publishes

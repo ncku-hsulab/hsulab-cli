@@ -299,8 +299,8 @@ Ask first. They are signed with this computer's key.
 
 Only the person runs these, in a terminal: `hsulab connect machine add` (enroll this computer; `--ssh user@host` for
 another, `--code` without a browser), `hsulab connect machine reset-lock`, `hsulab connect machine handover accept`,
-`hsulab device link|approve|reset`, `hsulab approve`, `hsulab daemon install|uninstall`. `hsulab connect machine rename` is not
-available yet.
+`hsulab device link|approve|reset`, `hsulab approve`, `hsulab daemon install|uninstall`. A machine
+cannot be renamed.
 
 ### Share a machine or service
 

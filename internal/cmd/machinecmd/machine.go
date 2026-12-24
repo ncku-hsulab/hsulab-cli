@@ -182,8 +182,10 @@ by this command; hsulabd removes them only through a signed instruction.`,
 func newRenameCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "rename <machine> <new-name>",
-		Short: "Rename a machine (not available yet)",
-		Args:  cobra.ExactArgs(2),
+		Short: "Rename a machine (not available)",
+		// It always fails; kept so that whoever tries it learns what to do.
+		Hidden: true,
+		Args:   cobra.ExactArgs(2),
 		RunE: func(*cobra.Command, []string) error {
 			return &clierr.Error{
 				Exit:    clierr.ExitError,
