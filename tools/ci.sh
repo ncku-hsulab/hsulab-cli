@@ -80,6 +80,8 @@ fi
 step "tests (race)"
 go test -race ./...
 go test -tags connect2 ./internal/apicoverage -run "^TestPortalCommandsParse$"
+# Help, messages and the agent guide name only commands of the released command tree.
+go test -tags connect2 ./internal/app -run "^(TestCommandReferencesExist|TestSuggestions)$"
 
 step "Connect 2 isolated network and signing tests"
 go test -race -tags connect2 ./internal/daemon/mesh ./pkg/connectedge
