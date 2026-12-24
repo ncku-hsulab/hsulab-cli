@@ -13,6 +13,7 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/machinecmd"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/smbcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
@@ -26,17 +27,20 @@ func meshCommand(f *cmdutil.Factory) *cobra.Command {
   hsulab connect machine list                    list machines
   hsulab connect machine mesh gpu1               review who may connect to gpu1
   hsulab connect machine mesh gpu1 --sign        change it: a person confirms and signs
+  hsulab connect service list                    list the services you can use
+  hsulab connect open gpu1                       open one of them
+  hsulab connect smb setup nas                   connect a machine's shared folders
   hsulab connect dial gpu1.hsulab.internal 5432  connect stdin and stdout to a TCP service
   hsulab connect ssh setup gpu1                  configure SSH for a permitted account
 
 Three commands are about "services":
-  hsulab connect service list            services of all machines you can see (read-only)
+  hsulab connect service list            services you can use, with their addresses (read-only)
   hsulab connect machine service ...     what one machine publishes on the private network
   hsulab service 8080                    a public or lab-network URL for a port on this computer`
-	service := &cobra.Command{Use: "service", Short: "List the services of the machines you can see", Long: `Read-only. To change what a machine publishes, use hsulab connect machine service; for a URL, use
+	service := &cobra.Command{Use: "service", Short: "List the services you can use", Long: `Read-only. To change what a machine publishes, use hsulab connect machine service; for a URL, use
 hsulab service.`}
 	service.AddCommand(newServiceListCmd(f))
-	cmd.AddCommand(machinecmd.NewConnectCmd(f), service, sshcmd.NewConnectCmd(f))
+	cmd.AddCommand(machinecmd.NewConnectCmd(f), service, sshcmd.NewConnectCmd(f), newOpenCmd(f), smbcmd.NewCmd(f))
 	cmd.AddCommand(&cobra.Command{
 		Use:     "dial <host> <port>",
 		Short:   "Connect stdin and stdout to a TCP port on a Connect machine",

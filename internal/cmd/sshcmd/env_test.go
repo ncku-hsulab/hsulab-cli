@@ -80,7 +80,7 @@ func TestUninstallWithoutSetupReportsNotInstalled(t *testing.T) {
 func TestProxyRefusesBadInputBeforeAnyConnection(t *testing.T) {
 	e := testEnv(t)
 	d := ProxyDeps{Endpoint: e.Endpoint, Stdin: e.Stdin, Stdout: e.Stdout}
-	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "2222", "")
+	err := Proxy(context.Background(), d, "gpu1"+HostSuffix, "2222", "")
 	var ce *clierr.Error
 	if !errors.As(err, &ce) || ce.Code != "ssh_port_unsupported" {
 		t.Fatalf("port = %v", err)
@@ -117,7 +117,7 @@ func TestProxyWithoutDaemonNeedsADeviceIdentity(t *testing.T) {
 		Endpoint: e.Endpoint, Remote: r, Stdin: e.Stdin, Stdout: e.Stdout,
 		Device: noDevice, Dialer: &transport.Client{}, Now: time.Now, Keys: e.Keys(), KnownHosts: e.KnownHosts(),
 	}
-	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "alice")
+	err := Proxy(context.Background(), d, "gpu1"+HostSuffix, "22", "alice")
 	var ce *clierr.Error
 	if !errors.Is(err, errNoDeviceInTest) || !errors.As(err, &ce) || ce.Code != "device_not_ready" {
 		t.Fatalf("direct path = %v, want device_not_ready", err)
@@ -134,7 +134,7 @@ func TestProxyNeedsTheLogin(t *testing.T) {
 		Endpoint: e.Endpoint, Remote: r, Stdin: e.Stdin, Stdout: e.Stdout,
 		Device: noDevice, Dialer: &transport.Client{}, Now: time.Now, Keys: e.Keys(), KnownHosts: e.KnownHosts(),
 	}
-	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "")
+	err := Proxy(context.Background(), d, "gpu1"+HostSuffix, "22", "")
 	var ce *clierr.Error
 	if !errors.As(err, &ce) || ce.Code != "login_required" {
 		t.Fatalf("proxy without a login = %v, want login_required", err)
@@ -152,7 +152,7 @@ func TestProxyWithoutGrantIsForbidden(t *testing.T) {
 		PortalOrigin: "https://portal.example",
 	}
 	var ce *clierr.Error
-	err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "alice")
+	err := Proxy(context.Background(), d, "gpu1"+HostSuffix, "22", "alice")
 	if !errors.As(err, &ce) || ce.Code != "ssh_not_granted" || !strings.Contains(ce.Message, "https://portal.example/connect/m/gpu1") {
 		t.Fatalf("no grant = %v", err)
 	}
@@ -171,7 +171,7 @@ func TestProxyRecordsOnlyVerifiedHostKeys(t *testing.T) {
 			Endpoint: e.Endpoint, Remote: r, Device: noDevice, Dialer: &transport.Client{},
 			Now: time.Now, Stdin: e.Stdin, Stdout: e.Stdout, Stderr: stderr, KnownHosts: known, Keys: e.Keys(),
 		}
-		err := Proxy(context.Background(), d, "gpu1.ssh.hsulab.internal", "22", "alice")
+		err := Proxy(context.Background(), d, "gpu1"+HostSuffix, "22", "alice")
 		return stderr.String(), err
 	}
 
@@ -180,7 +180,7 @@ func TestProxyRecordsOnlyVerifiedHostKeys(t *testing.T) {
 		t.Fatalf("proxy = %v", err)
 	}
 	got, err := os.ReadFile(known)
-	if err != nil || !strings.HasPrefix(string(got), "gpu1.ssh.hsulab.internal ssh-ed25519 ") {
+	if err != nil || !strings.HasPrefix(string(got), "gpu1"+HostSuffix+" ssh-ed25519 ") {
 		t.Fatalf("known_hosts = %q, %v", got, err)
 	}
 

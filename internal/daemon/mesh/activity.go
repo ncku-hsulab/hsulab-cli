@@ -60,7 +60,7 @@ func OpenActivity(dir, machine string, source func() authz.Target) (*Activity, e
 	if err := json.Unmarshal(raw, &restored); err != nil || restored.Machine != machine || restored.LastUse == nil {
 		// Losing it only makes idle grants end sooner. Refusing to start would cut every connection.
 		slog.Warn("mesh activity unreadable, starting over", "file", a.path)
-		return a, nil
+		return a, nil //nolint:nilerr // see above
 	}
 	now := time.Now()
 	for grant, last := range restored.LastUse {

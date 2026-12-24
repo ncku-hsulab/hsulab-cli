@@ -321,8 +321,9 @@ hsulab connect smb status               # what is mounted, and what stops it
 hsulab connect smb uninstall nas        # unmounts and deletes the stored password
 ```
 
-`smb setup` reconnects at sign-in; `--once` mounts one time. Never ask for the SMB password. Without a terminal these
-commands fail at once with a code and the next step. All take `-o json`.
+`smb setup` reconnects at sign-in; `--once` mounts one time. Never ask for the SMB password: the user types it, or a
+script of theirs pipes it with `--password-stdin`. Without a terminal these commands fail at once with a code and the
+next step. All take `-o json`.
 
 ### SSH
 

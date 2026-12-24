@@ -110,30 +110,30 @@ func TestEnsureIssuesAndKeepsACertificate(t *testing.T) {
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}}
 	now := time.Now()
 
-	res, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", "alice", now)
+	res, err := Ensure(context.Background(), r, keys, "gpu1"+HostSuffix, "alice", now)
 	if err != nil || res.Outcome != OutcomeIssued || len(res.Principals) != 1 || res.Principals[0] != "alice" {
 		t.Fatalf("first ensure = %+v, %v", res, err)
 	}
 	if _, ok, err := keys.Load(); err != nil || !ok {
 		t.Fatalf("key not stored: %v", err)
 	}
-	if c := keys.StoredCert("gpu1.ssh.hsulab.internal", "alice", now); c == nil || c.CertType != ssh.UserCert {
+	if c := keys.StoredCert("gpu1"+HostSuffix, "alice", now); c == nil || c.CertType != ssh.UserCert {
 		t.Fatal("certificate not stored")
 	}
 	// Each machine has its own certificate: another host has none yet.
-	if keys.StoredCert("gpu2.ssh.hsulab.internal", "alice", now) != nil {
+	if keys.StoredCert("gpu2"+HostSuffix, "alice", now) != nil {
 		t.Fatal("a certificate of gpu1 counts for gpu2")
 	}
 
 	// A certificate with plenty of time left is kept; Connect is not asked again.
-	res, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", "alice", now)
+	res, err = Ensure(context.Background(), r, keys, "gpu1"+HostSuffix, "alice", now)
 	if err != nil || res.Outcome != OutcomeKept || len(r.signedFor) != 1 {
 		t.Fatalf("second ensure = %+v, %v (asked %d times)", res, err, len(r.signedFor))
 	}
 
 	// Near expiry it is renewed with the same key.
 	later := now.Add(8*time.Hour - 10*time.Minute)
-	res, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", "alice", later)
+	res, err = Ensure(context.Background(), r, keys, "gpu1"+HostSuffix, "alice", later)
 	if err != nil || res.Outcome != OutcomeIssued || len(r.signedFor) != 2 {
 		t.Fatalf("renew = %+v, %v", res, err)
 	}
@@ -143,7 +143,7 @@ func TestEnsureDoesNothingWhenNotOffered(t *testing.T) {
 	home := t.TempDir()
 	keys := Keys{Device: testDeviceKey, Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}, refuse: &Refusal{Status: 422, Code: "no_principals"}}
-	res, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", "alice", time.Now())
+	res, err := Ensure(context.Background(), r, keys, "gpu1"+HostSuffix, "alice", time.Now())
 	if err != nil || res.Outcome != OutcomeNotOffered || res.Code != "no_principals" || res.Usable() {
 		t.Fatalf("refused = %+v, %v", res, err)
 	}
@@ -151,7 +151,7 @@ func TestEnsureDoesNothingWhenNotOffered(t *testing.T) {
 	if _, err := os.Stat(keys.PrivatePath()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("private key written for a refused machine: %v", err)
 	}
-	if _, err := os.Stat(keys.CertPathFor("gpu1.ssh.hsulab.internal", "")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(keys.CertPathFor("gpu1"+HostSuffix, "")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("certificate written for a refused machine")
 	}
 }
@@ -170,7 +170,7 @@ func TestEnsureSkipsWhenPortalCertOff(t *testing.T) {
 	machineID := "00000000-0000-4000-8000-000000000001"
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: false}}
 	keys := Keys{Device: testDeviceKey, Dir: t.TempDir()}
-	out, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", "alice", time.Now())
+	out, err := Ensure(context.Background(), r, keys, "gpu1"+HostSuffix, "alice", time.Now())
 	if err != nil || out.Outcome != OutcomeNotOffered || out.Code != codePortalCertOff {
 		t.Fatalf("ensure = %+v, %v", out, err)
 	}
@@ -183,12 +183,12 @@ func TestEnsureSkipsWhenPortalCertOff(t *testing.T) {
 func TestEnsureRateLimitedFallsBackSilently(t *testing.T) {
 	keys := Keys{Device: testDeviceKey, Dir: t.TempDir()}
 	r := &fakeRemote{resolveErr: &RateLimited{Status: 429}}
-	out, err := Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", "alice", time.Now())
+	out, err := Ensure(context.Background(), r, keys, "gpu1"+HostSuffix, "alice", time.Now())
 	if err != nil || out.Outcome != OutcomeRateLimited {
 		t.Fatalf("resolve 429 = %+v, %v", out, err)
 	}
 	r = &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}, refuse: &RateLimited{Status: 429}}
-	out, err = Ensure(context.Background(), r, keys, "gpu1.ssh.hsulab.internal", "alice", time.Now())
+	out, err = Ensure(context.Background(), r, keys, "gpu1"+HostSuffix, "alice", time.Now())
 	if err != nil || out.Outcome != OutcomeRateLimited {
 		t.Fatalf("sign 429 = %+v, %v", out, err)
 	}
@@ -236,7 +236,7 @@ func TestEnsureKeepsOneCertificatePerLogin(t *testing.T) {
 	keys := Keys{Device: testDeviceKey, Dir: filepath.Join(home, ".config", "hsulab", "ssh")}
 	r := &fakeRemote{machine: Machine{ID: machineID, Name: "gpu1", GrantID: "owner", PortalCert: true, SSHEnabled: true}}
 	now := time.Now()
-	const host = "gpu1.ssh.hsulab.internal"
+	const host = "gpu1" + HostSuffix
 	for _, login := range []string{"root", "alice", "root"} {
 		res, err := Ensure(context.Background(), r, keys, host, login, now)
 		if err != nil || !res.Usable() || !slices.Equal(res.Principals, []string{login}) {

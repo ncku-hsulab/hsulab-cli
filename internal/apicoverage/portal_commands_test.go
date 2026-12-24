@@ -1,3 +1,7 @@
+//go:build connect2
+
+// The mapped commands are those of the released build.
+
 package apicoverage
 
 import (

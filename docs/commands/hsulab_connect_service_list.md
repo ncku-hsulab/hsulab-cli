@@ -1,11 +1,11 @@
 ## hsulab connect service list
 
-List the services of all machines you can see, or of one
+List the services you can use
 
 ### Synopsis
 
-Lists published services only: an empty list does not mean there are no machines. For machines, use
-hsulab connect machine list.
+Lists every service you can use on your own machines and on machines shared with you, including shared
+ports nobody named. JSON also has the Connect IP, the protocol, the port and what opens each one.
 
 ```
 hsulab connect service list [machine] [flags]
@@ -16,6 +16,7 @@ hsulab connect service list [machine] [flags]
 ```
   hsulab connect service list
   hsulab connect service list gpu1
+  hsulab connect service list --jq '.[] | select(.type == "web") | .open'
 ```
 
 ### Options
@@ -33,5 +34,5 @@ hsulab connect service list [machine] [flags]
 
 ### SEE ALSO
 
-* [hsulab connect service](hsulab_connect_service.md)	 - List the services of the machines you can see
+* [hsulab connect service](hsulab_connect_service.md)	 - List the services you can use
 

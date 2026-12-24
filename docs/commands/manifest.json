@@ -1873,9 +1873,17 @@
       "operations": []
     },
     {
+      "path": "hsulab connect open",
+      "use": "open \u003cmachine\u003e [service]",
+      "short": "Open a service of a machine",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
       "path": "hsulab connect service",
       "use": "service",
-      "short": "List the services of the machines you can see",
+      "short": "List the services you can use",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -1883,7 +1891,57 @@
     {
       "path": "hsulab connect service list",
       "use": "list [machine]",
-      "short": "List the services of all machines you can see, or of one",
+      "short": "List the services you can use",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect smb",
+      "use": "smb",
+      "short": "Connect shared folders (SMB) of a machine to this computer",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect smb setup",
+      "use": "setup \u003cmachine\u003e [folder...]",
+      "short": "Sign in to a machine's shared folders and connect them",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "once",
+          "usage": "connect now, but not at login",
+          "default": "false"
+        },
+        {
+          "name": "password-stdin",
+          "usage": "read the password from standard input",
+          "default": "false"
+        },
+        {
+          "name": "username",
+          "usage": "account on that machine, or DOMAIN\\account",
+          "default": ""
+        }
+      ],
+      "operations": [
+        "GET /api/v1/me/machine-accounts/{machineId}"
+      ]
+    },
+    {
+      "path": "hsulab connect smb status",
+      "use": "status [machine]",
+      "short": "Show the connected folders and what stops the rest",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect smb uninstall",
+      "use": "uninstall \u003cmachine\u003e",
+      "short": "Disconnect a machine's folders and forget the password",
       "aliases": [],
       "flags": [],
       "operations": []

@@ -20,9 +20,6 @@ import (
 // The messages of commands that the release build (connect2) does not have.
 var otherBuild = []string{"connectcmd.forward_as_admin_only", "sshdoctor."}
 
-// Commands the guide describes before they are merged (branch connect-services). Remove an entry when it exists.
-var upcoming = []string{"open", "smb"}
-
 // Words that follow a command group in a sentence.
 var prose = []string{"and", "commands", "from", "installed"}
 
@@ -65,18 +62,12 @@ func TestCommandReferencesExist(t *testing.T) {
 		}
 		texts[file] = strings.ReplaceAll(string(data), "\r\n", "\n")
 	}
-	for _, name := range upcoming {
-		if c, _ := resolve(cmd, []string{"connect", name}); c.Name() == name {
-			t.Errorf("hsulab connect %s exists: remove it from upcoming", name)
-		}
-	}
 	for where, text := range texts {
 		text = strings.ReplaceAll(text, "\\\n", " ")
 		for _, m := range mention.FindAllStringSubmatch(text, -1) {
 			words := strings.Fields(m[1])
 			c, rest := resolve(cmd, words)
-			if c != cmd && !c.Runnable() && len(rest) > 0 && !slices.Contains(prose, rest[0]) &&
-				(c.CommandPath() != "hsulab connect" || !slices.Contains(upcoming, rest[0])) {
+			if c != cmd && !c.Runnable() && len(rest) > 0 && !slices.Contains(prose, rest[0]) {
 				t.Errorf("%s: no command %q in %q", where, strings.Join(rest, " "), c.CommandPath())
 			}
 		}

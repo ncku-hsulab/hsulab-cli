@@ -2060,7 +2060,7 @@ type ChainRootRequest struct {
 type CreateAccessRequest struct {
 	DeviceKeyId openapi_types.UUID `json:"deviceKeyId"`
 
-	// DurationSec Seconds, 60 to 31622400 (366 days). Absent means 14400 (4 h); null means permanent.
+	// DurationSec Seconds, 60 to 31622400 (366 days), counted from the approval and not from the current end. Absent means 14400 (4 h); null means permanent.
 	DurationSec *int                             `json:"durationSec"`
 	MachineId   openapi_types.UUID               `json:"machineId"`
 	Permissions []CreateAccessRequestPermissions `json:"permissions"`
@@ -2352,7 +2352,7 @@ type EnrollmentApproval struct {
 	// Mine True when the caller owns the machine.
 	Mine bool `json:"mine"`
 
-	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	// MyGrantExpiresAt Full views only. When the caller's access ends: the expiry of the grant they use (grantId), or of an extension that contains it and lasts longer (PROTOCOL.md 12.29). Null when it never expires or the caller has none.
 	MyGrantExpiresAt     *time.Time `json:"myGrantExpiresAt"`
 	Name                 string     `json:"name"`
 	NetworkRxBytesPerSec *float32   `json:"networkRxBytesPerSec"`
@@ -2610,7 +2610,7 @@ type Machine struct {
 	// Mine True when the caller owns the machine.
 	Mine bool `json:"mine"`
 
-	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	// MyGrantExpiresAt Full views only. When the caller's access ends: the expiry of the grant they use (grantId), or of an extension that contains it and lasts longer (PROTOCOL.md 12.29). Null when it never expires or the caller has none.
 	MyGrantExpiresAt *time.Time `json:"myGrantExpiresAt"`
 	Name             string     `json:"name"`
 	Online           bool       `json:"online"`
@@ -2712,7 +2712,7 @@ type MachineByName struct {
 	// Mine True when the caller owns the machine.
 	Mine bool `json:"mine"`
 
-	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	// MyGrantExpiresAt Full views only. When the caller's access ends: the expiry of the grant they use (grantId), or of an extension that contains it and lasts longer (PROTOCOL.md 12.29). Null when it never expires or the caller has none.
 	MyGrantExpiresAt     *time.Time `json:"myGrantExpiresAt"`
 	Name                 string     `json:"name"`
 	NetworkRxBytesPerSec *float32   `json:"networkRxBytesPerSec"`
@@ -2876,7 +2876,7 @@ type MachineDetail struct {
 	// Mine True when the caller owns the machine.
 	Mine bool `json:"mine"`
 
-	// MyGrantExpiresAt Full views only. Expiry of the grant the caller uses (grantId); null when it never expires or the caller has none.
+	// MyGrantExpiresAt Full views only. When the caller's access ends: the expiry of the grant they use (grantId), or of an extension that contains it and lasts longer (PROTOCOL.md 12.29). Null when it never expires or the caller has none.
 	MyGrantExpiresAt     *time.Time `json:"myGrantExpiresAt"`
 	Name                 string     `json:"name"`
 	NetworkRxBytesPerSec *float32   `json:"networkRxBytesPerSec"`
@@ -3038,9 +3038,12 @@ type MeshNetwork struct {
 		Id    string `json:"id"`
 		Label string `json:"label"`
 
-		// Members Eligible source IDs, possibly gateway or web-terminal. Skip self and for user or role grants skip same-owner personal pairs.
-		Members []string                 `json:"members"`
-		Type    MeshNetworkSelectorsType `json:"type"`
+		// Members Eligible source IDs, possibly gateway or web-terminal. Skip self and for user or role grants skip same-owner personal pairs. Empty only for a selector that is mine.
+		Members []string `json:"members"`
+
+		// Mine True when this user, role or group source includes the caller, also without an enrolled machine of their own. Absent otherwise.
+		Mine *bool                    `json:"mine,omitempty"`
+		Type MeshNetworkSelectorsType `json:"type"`
 	} `json:"selectors"`
 }
 
@@ -4909,6 +4912,9 @@ type ClientInterface interface {
 
 	// RevokeGrant Revoke a grant. Owner, signer, grantee or administrator. No signature needed.
 	//
+	// Also ends every extension of the grant, and the grants the lists leave out because of it. Revoking an extension
+	// also ends the older grants it fully contains (PROTOCOL.md 12.29).
+	//
 	// Corresponds with POST /machines/{id}/grants/{grantId}/revoke (the `RevokeGrant` operationId).
 	RevokeGrant(ctx context.Context, id Id, grantId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -4984,7 +4990,7 @@ type ClientInterface interface {
 	// Kinds and their targets:
 	// - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 	// - `remove_service`, `unpublish_route`: target is the service name.
-	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4998,7 +5004,7 @@ type ClientInterface interface {
 	// Kinds and their targets:
 	// - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 	// - `remove_service`, `unpublish_route`: target is the service name.
-	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5113,6 +5119,10 @@ type ClientInterface interface {
 
 	// CreateAccessRequestWithBody Request access to a machine. The request is bound to the requesting device key.
 	//
+	// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+	// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+	// The requester gains nothing until a signer approves.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /requests (the `CreateAccessRequest` operationId).
@@ -5120,25 +5130,35 @@ type ClientInterface interface {
 
 	// CreateAccessRequest Request access to a machine. The request is bound to the requesting device key.
 	//
+	// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+	// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+	// The requester gains nothing until a signer approves.
+	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /requests (the `CreateAccessRequest` operationId).
 	CreateAccessRequest(ctx context.Context, body CreateAccessRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ApproveAccessRequestWithBody Approve a request. The body carries the signed policy that includes the new grant.
+	// ApproveAccessRequestWithBody Approve a request. The body carries the signed policy with the grant that answers it.
 	//
-	// Approval is a signed policy change. The policy must add exactly the grant described by the
-	// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+	// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+	// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+	// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+	// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+	// after 24 h.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /requests/{id}/approve (the `ApproveAccessRequest` operationId).
 	ApproveAccessRequestWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ApproveAccessRequest Approve a request. The body carries the signed policy that includes the new grant.
+	// ApproveAccessRequest Approve a request. The body carries the signed policy with the grant that answers it.
 	//
-	// Approval is a signed policy change. The policy must add exactly the grant described by the
-	// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+	// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+	// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+	// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+	// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+	// after 24 h.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5288,7 +5308,7 @@ type ClientInterface interface {
 	// Corresponds with GET /ssh/ca.pub (the `GetSshCaPublicKey` operationId).
 	GetSshCaPublicKey(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateSshCertificateWithBody Sign the caller's SSH public key for one machine (8 hours).
+	// CreateSshCertificateWithBody Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 	// access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -5305,7 +5325,7 @@ type ClientInterface interface {
 	// Corresponds with POST /ssh/certificates (the `CreateSshCertificate` operationId).
 	CreateSshCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CreateSshCertificate Sign the caller's SSH public key for one machine (8 hours).
+	// CreateSshCertificate Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 	// access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -6449,6 +6469,9 @@ func (c *Client) GetMachineDeletionPreview(ctx context.Context, id Id, reqEditor
 
 // RevokeGrant Revoke a grant. Owner, signer, grantee or administrator. No signature needed.
 //
+// Also ends every extension of the grant, and the grants the lists leave out because of it. Revoking an extension
+// also ends the older grants it fully contains (PROTOCOL.md 12.29).
+//
 // Corresponds with POST /machines/{id}/grants/{grantId}/revoke (the `RevokeGrant` operationId).
 func (c *Client) RevokeGrant(ctx context.Context, id Id, grantId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeGrantRequest(c.Server, id, grantId)
@@ -6614,7 +6637,7 @@ func (c *Client) GetMachinePolicyHistory(ctx context.Context, id Id, params *Get
 // Kinds and their targets:
 // - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 // - `remove_service`, `unpublish_route`: target is the service name.
-// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6638,7 +6661,7 @@ func (c *Client) CreateReductionWithBody(ctx context.Context, id Id, contentType
 // Kinds and their targets:
 // - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 // - `remove_service`, `unpublish_route`: target is the service name.
-// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -6913,6 +6936,10 @@ func (c *Client) ListAccessRequests(ctx context.Context, params *ListAccessReque
 
 // CreateAccessRequestWithBody Request access to a machine. The request is bound to the requesting device key.
 //
+// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+// The requester gains nothing until a signer approves.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /requests (the `CreateAccessRequest` operationId).
@@ -6930,6 +6957,10 @@ func (c *Client) CreateAccessRequestWithBody(ctx context.Context, contentType st
 
 // CreateAccessRequest Request access to a machine. The request is bound to the requesting device key.
 //
+// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+// The requester gains nothing until a signer approves.
+//
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /requests (the `CreateAccessRequest` operationId).
@@ -6945,10 +6976,13 @@ func (c *Client) CreateAccessRequest(ctx context.Context, body CreateAccessReque
 	return c.Client.Do(req)
 }
 
-// ApproveAccessRequestWithBody Approve a request. The body carries the signed policy that includes the new grant.
+// ApproveAccessRequestWithBody Approve a request. The body carries the signed policy with the grant that answers it.
 //
-// Approval is a signed policy change. The policy must add exactly the grant described by the
-// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+// after 24 h.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6965,10 +6999,13 @@ func (c *Client) ApproveAccessRequestWithBody(ctx context.Context, id Id, conten
 	return c.Client.Do(req)
 }
 
-// ApproveAccessRequest Approve a request. The body carries the signed policy that includes the new grant.
+// ApproveAccessRequest Approve a request. The body carries the signed policy with the grant that answers it.
 //
-// Approval is a signed policy change. The policy must add exactly the grant described by the
-// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+// after 24 h.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7278,7 +7315,7 @@ func (c *Client) GetSshCaPublicKey(ctx context.Context, reqEditors ...RequestEdi
 	return c.Client.Do(req)
 }
 
-// CreateSshCertificateWithBody Sign the caller's SSH public key for one machine (8 hours).
+// CreateSshCertificateWithBody Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 //
 // Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 // access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -7305,7 +7342,7 @@ func (c *Client) CreateSshCertificateWithBody(ctx context.Context, contentType s
 	return c.Client.Do(req)
 }
 
-// CreateSshCertificate Sign the caller's SSH public key for one machine (8 hours).
+// CreateSshCertificate Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 //
 // Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 // access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -11139,6 +11176,9 @@ type ClientWithResponsesInterface interface {
 
 	// RevokeGrantWithResponse Revoke a grant. Owner, signer, grantee or administrator. No signature needed.
 	//
+	// Also ends every extension of the grant, and the grants the lists leave out because of it. Revoking an extension
+	// also ends the older grants it fully contains (PROTOCOL.md 12.29).
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /machines/{id}/grants/{grantId}/revoke (the `RevokeGrant` operationId).
@@ -11224,7 +11264,7 @@ type ClientWithResponsesInterface interface {
 	// Kinds and their targets:
 	// - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 	// - `remove_service`, `unpublish_route`: target is the service name.
-	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11238,7 +11278,7 @@ type ClientWithResponsesInterface interface {
 	// Kinds and their targets:
 	// - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 	// - `remove_service`, `unpublish_route`: target is the service name.
-	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+	// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11367,6 +11407,10 @@ type ClientWithResponsesInterface interface {
 
 	// CreateAccessRequestWithBodyWithResponse Request access to a machine. The request is bound to the requesting device key.
 	//
+	// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+	// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+	// The requester gains nothing until a signer approves.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /requests (the `CreateAccessRequest` operationId).
@@ -11374,25 +11418,35 @@ type ClientWithResponsesInterface interface {
 
 	// CreateAccessRequestWithResponse Request access to a machine. The request is bound to the requesting device key.
 	//
+	// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+	// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+	// The requester gains nothing until a signer approves.
+	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /requests (the `CreateAccessRequest` operationId).
 	CreateAccessRequestWithResponse(ctx context.Context, body CreateAccessRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccessRequestResponse, error)
 
-	// ApproveAccessRequestWithBodyWithResponse Approve a request. The body carries the signed policy that includes the new grant.
+	// ApproveAccessRequestWithBodyWithResponse Approve a request. The body carries the signed policy with the grant that answers it.
 	//
-	// Approval is a signed policy change. The policy must add exactly the grant described by the
-	// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+	// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+	// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+	// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+	// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+	// after 24 h.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /requests/{id}/approve (the `ApproveAccessRequest` operationId).
 	ApproveAccessRequestWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApproveAccessRequestResponse, error)
 
-	// ApproveAccessRequestWithResponse Approve a request. The body carries the signed policy that includes the new grant.
+	// ApproveAccessRequestWithResponse Approve a request. The body carries the signed policy with the grant that answers it.
 	//
-	// Approval is a signed policy change. The policy must add exactly the grant described by the
-	// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+	// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+	// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+	// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+	// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+	// after 24 h.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11556,7 +11610,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ssh/ca.pub (the `GetSshCaPublicKey` operationId).
 	GetSshCaPublicKeyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSshCaPublicKeyResponse, error)
 
-	// CreateSshCertificateWithBodyWithResponse Sign the caller's SSH public key for one machine (8 hours).
+	// CreateSshCertificateWithBodyWithResponse Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 	// access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -11573,7 +11627,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /ssh/certificates (the `CreateSshCertificate` operationId).
 	CreateSshCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSshCertificateResponse, error)
 
-	// CreateSshCertificateWithResponse Sign the caller's SSH public key for one machine (8 hours).
+	// CreateSshCertificateWithResponse Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 	//
 	// Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 	// access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -12669,6 +12723,9 @@ type PreviewEnrollmentResponse struct {
 			// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 			Payload string `json:"payload"`
 		} `json:"approvalDraft"`
+
+		// ExpiresAt When the code ends, on the server's clock (the draft's issuedAt is that clock at this read).
+		ExpiresAt          time.Time                                `json:"expiresAt"`
 		JoinTokenFixesKind *bool                                    `json:"joinTokenFixesKind,omitempty"`
 		Kind               PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
 		MachineId          openapi_types.UUID                       `json:"machineId"`
@@ -12715,6 +12772,9 @@ func (r PreviewEnrollmentResponse) GetJSON200() *struct {
 		// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 		Payload string `json:"payload"`
 	} `json:"approvalDraft"`
+
+	// ExpiresAt When the code ends, on the server's clock (the draft's issuedAt is that clock at this read).
+	ExpiresAt          time.Time                                `json:"expiresAt"`
 	JoinTokenFixesKind *bool                                    `json:"joinTokenFixesKind,omitempty"`
 	Kind               PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
 	MachineId          openapi_types.UUID                       `json:"machineId"`
@@ -18352,6 +18412,9 @@ func (c *ClientWithResponses) GetMachineDeletionPreviewWithResponse(ctx context.
 
 // RevokeGrantWithResponse Revoke a grant. Owner, signer, grantee or administrator. No signature needed.
 //
+// Also ends every extension of the grant, and the grants the lists leave out because of it. Revoking an extension
+// also ends the older grants it fully contains (PROTOCOL.md 12.29).
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /machines/{id}/grants/{grantId}/revoke (the `RevokeGrant` operationId).
@@ -18491,7 +18554,7 @@ func (c *ClientWithResponses) GetMachinePolicyHistoryWithResponse(ctx context.Co
 // Kinds and their targets:
 // - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 // - `remove_service`, `unpublish_route`: target is the service name.
-// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18511,7 +18574,7 @@ func (c *ClientWithResponses) CreateReductionWithBodyWithResponse(ctx context.Co
 // Kinds and their targets:
 // - `disable_ssh`, `disable_portal_cert`, `disable_admins`, `disable_shared_server`: no target.
 // - `remove_service`, `unpublish_route`: target is the service name.
-// - `remove_grantee_account`: target is `<grantee UUID>:<account>`.
+// - `remove_grantee_account`: target is `<grantee UUID>:<account>`. A grant that loses its last named account loses SSH.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18736,6 +18799,10 @@ func (c *ClientWithResponses) ListAccessRequestsWithResponse(ctx context.Context
 
 // CreateAccessRequestWithBodyWithResponse Request access to a machine. The request is bound to the requesting device key.
 //
+// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+// The requester gains nothing until a signer approves.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /requests (the `CreateAccessRequest` operationId).
@@ -18749,6 +18816,10 @@ func (c *ClientWithResponses) CreateAccessRequestWithBodyWithResponse(ctx contex
 
 // CreateAccessRequestWithResponse Request access to a machine. The request is bound to the requesting device key.
 //
+// Accepted when it adds a permission, or when it would end later than the caller's own grants of a requested
+// permission (PROTOCOL.md 12.29). Otherwise 409 `already_granted`; a permission held permanently cannot be extended.
+// The requester gains nothing until a signer approves.
+//
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /requests (the `CreateAccessRequest` operationId).
@@ -18760,10 +18831,13 @@ func (c *ClientWithResponses) CreateAccessRequestWithResponse(ctx context.Contex
 	return ParseCreateAccessRequestResponse(rsp)
 }
 
-// ApproveAccessRequestWithBodyWithResponse Approve a request. The body carries the signed policy that includes the new grant.
+// ApproveAccessRequestWithBodyWithResponse Approve a request. The body carries the signed policy with the grant that answers it.
 //
-// Approval is a signed policy change. The policy must add exactly the grant described by the
-// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+// after 24 h.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18776,10 +18850,13 @@ func (c *ClientWithResponses) ApproveAccessRequestWithBodyWithResponse(ctx conte
 	return ParseApproveAccessRequestResponse(rsp)
 }
 
-// ApproveAccessRequestWithResponse Approve a request. The body carries the signed policy that includes the new grant.
+// ApproveAccessRequestWithResponse Approve a request. The body carries the signed policy with the grant that answers it.
 //
-// Approval is a signed policy change. The policy must add exactly the grant described by the
-// request (or a shorter duration), signed by a current signer. A request expires after 24 h.
+// Approval is a signed policy change by a current signer. A request without SSH is answered by one new grant, bound
+// to the requesting device, with exactly the requested permissions and at most the requested duration. A request
+// for SSH is answered by the requester's share: a grant bound to no device that carries SSH and names an account
+// (PROTOCOL.md 12.32). It gives nothing beyond the request and what that share already gave. A request expires
+// after 24 h.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -19039,7 +19116,7 @@ func (c *ClientWithResponses) GetSshCaPublicKeyWithResponse(ctx context.Context,
 	return ParseGetSshCaPublicKeyResponse(rsp)
 }
 
-// CreateSshCertificateWithBodyWithResponse Sign the caller's SSH public key for one machine (8 hours).
+// CreateSshCertificateWithBodyWithResponse Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 //
 // Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 // access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -19062,7 +19139,7 @@ func (c *ClientWithResponses) CreateSshCertificateWithBodyWithResponse(ctx conte
 	return ParseCreateSshCertificateResponse(rsp)
 }
 
-// CreateSshCertificateWithResponse Sign the caller's SSH public key for one machine (8 hours).
+// CreateSshCertificateWithResponse Sign the caller's SSH public key for one machine (one hour, or until its grant ends).
 //
 // Principals are the local accounts allowed by the machine's signed policy and one source of the caller's
 // access: owner, the caller's grants, or the administrators' `adminsAllowed.sshAccounts` where the policy's
@@ -19949,6 +20026,9 @@ func ParsePreviewEnrollmentResponse(rsp *http.Response) (*PreviewEnrollmentRespo
 				// Payload base64url of the JCS bytes of the unsigned enrollment approval bundle to sign.
 				Payload string `json:"payload"`
 			} `json:"approvalDraft"`
+
+			// ExpiresAt When the code ends, on the server's clock (the draft's issuedAt is that clock at this read).
+			ExpiresAt          time.Time                                `json:"expiresAt"`
 			JoinTokenFixesKind *bool                                    `json:"joinTokenFixesKind,omitempty"`
 			Kind               PreviewEnrollment200JSONResponseBodyKind `json:"kind"`
 			MachineId          openapi_types.UUID                       `json:"machineId"`

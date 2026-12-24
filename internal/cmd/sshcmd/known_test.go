@@ -53,10 +53,10 @@ func signedHostKeys(t *testing.T, id string, pub ed25519.PublicKey, priv ed25519
 }
 
 func TestMachineNameFromHost(t *testing.T) {
-	if n, ok := MachineName("gpu1.ssh.hsulab.internal"); !ok || n != "gpu1" {
+	if n, ok := MachineName("gpu1" + HostSuffix); !ok || n != "gpu1" {
 		t.Fatalf("gpu1 = %q, %v", n, ok)
 	}
-	for _, bad := range []string{"gpu1.hsulab.internal", "a.b.ssh.hsulab.internal", ".ssh.hsulab.internal", "example.com"} {
+	for _, bad := range []string{"a.b" + HostSuffix, HostSuffix, "gpu1", "example.com"} {
 		if _, ok := MachineName(bad); ok {
 			t.Fatalf("accepted %q", bad)
 		}
@@ -121,10 +121,10 @@ func TestHostKeysFromTheDaemonVerifyHere(t *testing.T) {
 }
 
 func TestRenderKnownHostsReplacesOnlyThisHost(t *testing.T) {
-	existing := []byte("gpu2.ssh.hsulab.internal ssh-ed25519 OLD\ngpu1.ssh.hsulab.internal ssh-ed25519 STALE\n")
+	existing := []byte("gpu2" + HostSuffix + " ssh-ed25519 OLD\ngpu1" + HostSuffix + " ssh-ed25519 STALE\n")
 	keys := []policy.HostKeyEntry{{Algorithm: "ssh-ed25519", PublicKey: "ssh-ed25519 NEW"}}
-	got := string(RenderKnownHosts(existing, "gpu1.ssh.hsulab.internal", keys))
-	want := "gpu2.ssh.hsulab.internal ssh-ed25519 OLD\ngpu1.ssh.hsulab.internal ssh-ed25519 NEW\n"
+	got := string(RenderKnownHosts(existing, "gpu1"+HostSuffix, keys))
+	want := "gpu2" + HostSuffix + " ssh-ed25519 OLD\ngpu1" + HostSuffix + " ssh-ed25519 NEW\n"
 	if got != want {
 		t.Fatalf("known_hosts =\n%s", got)
 	}

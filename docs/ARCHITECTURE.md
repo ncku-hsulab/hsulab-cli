@@ -30,6 +30,9 @@ internal/cmd/<feature> one package per feature: commands plus the feature's API 
     user/              user …: account administration
     site/              site …: content, publications, media, taxonomy, schema, validate
     updatecmd/ versioncmd/ configcmd/
+    connectcmd/        connect …: service list, open, dial and the groups below it
+    smbcmd/            connect smb …: shared folders through each system's own SMB client
+internal/connectview/  what a person can use on Connect: service types, shares, why a port does not answer
 internal/cmdutil/      Factory (dependency injection), confirmations, input helpers
 internal/clierr/       error model: codes and exit statuses
 internal/api/          HTTP transport: bearer auth, one retry after refresh, error mapping
@@ -113,6 +116,27 @@ sequenceDiagram
 - This computer's exposures are recorded in `<config dir>/expose/<route id>.json` for
   `expose list` and `expose stop`. Records of temporary exposures whose process is gone are
   dropped; their routes expire on the Portal.
+
+## Shared folders
+
+`hsulab connect smb` works for any machine with TCP 445. One flow (`smbcmd/flow.go`) checks the machine, signs in
+with a small SMB client to list folders and prove the password, and only then changes this computer through a
+`mounter`:
+
+| System | Password | Mount | At login |
+|---|---|---|---|
+| macOS | login Keychain (internet password, as Finder) | NetFS, under `/Volumes` | LaunchAgent runs `connect smb mount` |
+| Linux desktop | Secret Service (the item gvfs uses) | `gio mount` | XDG autostart runs `connect smb mount` |
+| Linux server | `/etc/hsulab/smb/*`, root only | `cifs` in `/mnt/<machine>` | marked `/etc/fstab` block, mounted on first use |
+| Windows | Credential Manager | network drive | Windows reconnects it |
+
+A password travels only through a pipe or an in-process call, never in arguments or the environment.
+`connect-smb.json` in the config directory records what setup made, without the password, so uninstall undoes exactly
+that. On a Linux server one hidden command (`connect smb system`) runs as root through sudo, reads its request from
+stdin and checks every field again. The Portal can fill in the account name
+(`GET /api/v1/me/machine-accounts/{machineId}`); any failure there means nothing to fill in.
+
+`smbcmd/e2e_samba_test.go` runs the flow with the real mounter against a disposable Samba server.
 
 ## Shell completion
 

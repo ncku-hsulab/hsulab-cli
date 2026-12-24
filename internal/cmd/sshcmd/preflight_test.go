@@ -20,7 +20,7 @@ import (
 
 const (
 	portal = "https://portal.example"
-	gpu1   = "gpu1.ssh.hsulab.internal"
+	gpu1   = "gpu1" + HostSuffix
 )
 
 func TestMain(m *testing.M) {
