@@ -21,7 +21,7 @@ import (
 var otherBuild = []string{"connectcmd.forward_as_admin_only", "sshdoctor."}
 
 // Commands the guide describes before they are merged (branch connect-services). Remove an entry when it exists.
-var upcoming = []string{"services", "open", "smb"}
+var upcoming = []string{"open", "smb"}
 
 // Words that follow a command group in a sentence.
 var prose = []string{"and", "commands", "from", "installed"}

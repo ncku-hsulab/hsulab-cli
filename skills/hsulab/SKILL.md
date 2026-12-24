@@ -27,7 +27,7 @@ signed-in person. A `forbidden` error means their account may not do it; do not 
 | see what machines publish privately | `hsulab connect service list [machine]` |
 | change what a machine publishes privately | `hsulab connect machine service add\|update\|remove` |
 | log in to a machine | `hsulab connect ssh setup <machine>`, then `ssh <account>@<machine>.hsulab.internal` |
-| use a shared service, or mount a NAS folder | `hsulab connect services`, `hsulab connect smb setup <machine>` |
+| use a shared service, or mount a NAS folder | `hsulab connect service list`, `hsulab connect smb setup <machine>` |
 | reach a machine's TCP port | `hsulab connect dial <machine> <port>` |
 | write a post, news or page | `hsulab site content create --file post.md` |
 | add a paper | `hsulab site publication create --file paper.md` |
@@ -312,8 +312,8 @@ cannot be renamed.
 ### Use a shared service
 
 ```sh
-hsulab connect services                 # services the user can use, their addresses and how to open them
-hsulab connect services nas             # one machine
+hsulab connect service list             # services the user can use, their addresses and how to open them
+hsulab connect service list nas         # one machine
 hsulab connect open nas                 # opens it by type; asks when there are several
 hsulab connect smb setup nas            # the user runs it: asks for the SMB account and password, then mounts
 hsulab connect smb setup nas projects   # one folder
