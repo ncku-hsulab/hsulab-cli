@@ -14,13 +14,21 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
+func TestMeshDNSLoopbackOnly(t *testing.T) {
+	for _, at := range []string{"0.0.0.0", "10.77.5.3", "::1"} {
+		if err := serveDNS(t.Context(), netip.MustParseAddr(at), nil, func(context.Context, uint16) error { return nil }); err == nil {
+			t.Fatal("listened on", at)
+		}
+	}
+}
+
 func TestMeshDNSLoopback(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	ready := make(chan uint16, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- serveDNS(ctx, func(s string) netip.Addr {
+		done <- serveDNS(ctx, netip.MustParseAddr("127.0.0.1"), func(s string) netip.Addr {
 			if s == "server" {
 				return netip.MustParseAddr("10.77.5.3")
 			}

@@ -28,6 +28,8 @@ type API struct {
 	Settings *SettingsStore
 	// Connect runs the local forwards. Nil when forwarding is not configured. Hook: forward.
 	Connect localapi.ConnectBackend
+	// NamesProblem reports a failed system resolver setup. Nil when this daemon has no mesh.
+	NamesProblem func() string
 }
 
 // Status implements localapi.Backend.
@@ -35,6 +37,10 @@ func (a *API) Status(context.Context) (localapi.Status, error) {
 	st := a.Daemon.Status()
 	settings := a.Settings.Get()
 	version, _ := a.Policy.Version()
+	names := ""
+	if a.NamesProblem != nil {
+		names = a.NamesProblem()
+	}
 	return localapi.Status{
 		APIVersion:    localapi.Version,
 		DaemonVersion: a.Version,
@@ -48,6 +54,7 @@ func (a *API) Status(context.Context) (localapi.Status, error) {
 		AutoUpdate:    settings.AutoUpdate,
 		Removed:       a.Policy.Removed(),
 		Problem:       st.Problem,
+		NamesProblem:  names,
 	}, nil
 }
 
