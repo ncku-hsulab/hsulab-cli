@@ -536,6 +536,7 @@ with the binary's full path.
   approved grant. Never approve a request the person has not read the details of; `--yes` is only for
   when they already confirmed. If the approval stops with `requester_device_key_unavailable`, the
   server did not send the device key: ask the requester to request again, do not approve by hand.
+  A request for SSH is approved in Portal: `approve` stops with `request_needs_share` and prints the page.
   `hsulab connect machine requests deny <request-id>` answers no and also asks first.
 - `hsulab connect machine reset-lock` runs on the machine as the normal user, after the person reset their
   device chain on HsuLab Connect. It needs a sign-in made in the last five minutes (`hsulab auth

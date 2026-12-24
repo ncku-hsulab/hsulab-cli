@@ -129,3 +129,9 @@ func TestDecodeRequestExtrasHostAndGrantEnd(t *testing.T) {
 		t.Fatalf("garbage body yields extras: %v", got)
 	}
 }
+
+func TestRequestURL(t *testing.T) {
+	if got := requestURL("https://portal.example.test/", "r1"); got != "https://portal.example.test/connect/requests/r1" {
+		t.Fatalf("url = %q", got)
+	}
+}
