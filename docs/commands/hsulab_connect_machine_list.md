@@ -6,6 +6,13 @@ List machines you own or that are shared with you
 hsulab connect machine list [flags]
 ```
 
+### Examples
+
+```
+  hsulab connect machine list
+  hsulab connect machine list --jq '.[] | select(.online) | .name'
+```
+
 ### Options
 
 ```

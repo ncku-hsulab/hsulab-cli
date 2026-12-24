@@ -331,7 +331,7 @@ func runServiceChangeConfirm(cmd *cobra.Command, f *cmdutil.Factory, args []stri
 // ensureSigner makes sure this computer's device key is on the person's chain, guiding through
 // sign-in and authorizing this computer when it is not yet.
 func ensureSigner(ctx context.Context, f *cmdutil.Factory) error {
-	return devicecmd.EnsureChain(ctx, f, authcmd.DeviceSession(f), localDeviceLabel(), false)
+	return devicecmd.EnsureSigner(ctx, f, authcmd.DeviceSession(f), localDeviceLabel())
 }
 
 // machineArg is the machine named in args, or this computer's enrolled machine when none is named.

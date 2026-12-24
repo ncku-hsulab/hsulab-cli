@@ -5,11 +5,17 @@ Let Portal administrators reach the machine's published services
 ### Synopsis
 
 With forward on, every current Portal administrator may reach the services the machine
-publishes (hsulab connect service forward <service>.<machine> --as-admin). It gives no SSH, and
-SSH gives no services.
+publishes. It gives no SSH, and SSH gives no services.
 
 ```
 hsulab connect machine admins forward <machine> on|off [flags]
+```
+
+### Examples
+
+```
+  hsulab connect machine admins forward gpu1 on
+  hsulab connect machine admins forward gpu1 off
 ```
 
 ### Options

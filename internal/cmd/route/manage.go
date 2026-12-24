@@ -35,14 +35,14 @@ func newHistoryCmd(f *cmdutil.Factory) *cobra.Command {
 		Long: `List a route's revisions, newest first: when, who (and whether from the web or the CLI) and
 which settings changed. Undo a change with ` + "`hsulab route revert <route> --to <revision>`" + `.`,
 		Example: `  hsulab route history notebook
-  hsulab route history notebook --limit 50 --json`,
+  hsulab route history notebook --limit 50 -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, r, err := routeTarget(cmd, f, args[0])
 			if err != nil {
 				return err
 			}
-			revisions, err := svc.history(cmd.Context(), r.Id.String(), limit)
+			revisions, more, err := svc.history(cmd.Context(), r.Id.String(), limit)
 			if err != nil {
 				return err
 			}
@@ -50,7 +50,10 @@ which settings changed. Undo a change with ` + "`hsulab route revert <route> --t
 			if err != nil {
 				return err
 			}
-			return printer.Print(map[string]any{"route": r.Id, "current": r.Revision, "revisions": revisions}, func(t *output.Table) {
+			if more {
+				cmdutil.Status(f.IOStreams, "%s", msg.T("older_revisions"))
+			}
+			return printer.Print(map[string]any{"route": r.Id, "current": r.Revision, "revisions": revisions, "more": more}, func(t *output.Table) {
 				t.Header(msg.T("col_revision"), msg.T("col_when"), msg.T("col_who"), msg.T("col_source"), msg.T("col_changed"))
 				for _, rev := range revisions {
 					who := "-"
@@ -70,9 +73,8 @@ which settings changed. Undo a change with ` + "`hsulab route revert <route> --t
 	return cmd
 }
 
-// history pages through a route's revisions until limit are collected.
-func (s service) history(ctx context.Context, id string, limit int) ([]portal.AppRouteRevision, error) {
-	var out []portal.AppRouteRevision
+// history pages through a route's revisions until limit are collected. more says that older ones exist.
+func (s service) history(ctx context.Context, id string, limit int) (out []portal.AppRouteRevision, more bool, err error) {
 	var cursor *int
 	for len(out) < limit {
 		query := url.Values{}
@@ -81,18 +83,19 @@ func (s service) history(ctx context.Context, id string, limit int) ([]portal.Ap
 		}
 		page := &portal.AppRouteHistory{}
 		if err := s.client.Do(ctx, api.Request{Method: http.MethodGet, Path: basePath + "/" + id + "/history", Query: query}, page); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		out = append(out, page.Revisions...)
-		if page.NextCursor == nil || len(page.Revisions) == 0 {
+		more = page.NextCursor != nil && len(page.Revisions) > 0
+		if !more {
 			break
 		}
 		cursor = page.NextCursor
 	}
 	if len(out) > limit {
-		out = out[:limit]
+		return out[:limit], true, nil
 	}
-	return out, nil
+	return out, more, nil
 }
 
 func newRevertCmd(f *cmdutil.Factory) *cobra.Command {
@@ -130,9 +133,16 @@ it can itself be undone. It fails with exit status 5 when someone changed the ro
 			return printChange(f, out)
 		},
 	}
-	cmd.Flags().IntVar(&to, "to", 0, "revision to restore (see `hsulab route history`)")
+	cmd.Flags().IntVar(&to, "to", 0, "revision to restore (see hsulab route history)")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+// checkedAccess is the Portal's answer and, for a service on this computer, the host check.
+type checkedAccess struct {
+	portal.AccessPreview
+	HostCheck string    `json:"hostCheck"`
+	Warnings  []warning `json:"warnings,omitempty"`
 }
 
 func newCheckCmd(f *cmdutil.Factory) *cobra.Command {
@@ -143,7 +153,10 @@ func newCheckCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Ask what the gateway decides for a person, path and method, and why",
 		Long: `Run the gateway's own rule matcher without sending a request: whether the person (a member by
 user ID, an external person by email, or someone not signed in) would be let in to --path with
---method, which rule matched and why. Nothing is changed.`,
+--method, which rule matched and why. Nothing is changed.
+
+For a service that this computer publishes, it also asks the service itself whether it accepts the
+public hostname, and names the setting to change when it does not.`,
 		Example: `  hsulab route check notebook --anonymous --path /api/health
   hsulab route check notebook --email ada@example.edu
   hsulab route check notebook --user 5f0c…`,
@@ -167,13 +180,14 @@ user ID, an external person by email, or someone not signed in) would be let in 
 			if err != nil {
 				return err
 			}
-			preview := &portal.AccessPreview{}
+			preview := &checkedAccess{}
 			if err := svc.client.Do(cmd.Context(), api.Request{
 				Method: http.MethodPost, Path: basePath + "/" + r.Id.String() + "/access-preview",
 				Body: map[string]any{"who": who, "path": path, "method": strings.ToUpper(method)},
-			}, preview); err != nil {
+			}, &preview.AccessPreview); err != nil {
 				return err
 			}
+			preview.HostCheck, preview.Warnings = checkRouteHost(cmd.Context(), r)
 			printer, err := f.Printer()
 			if err != nil {
 				return err
@@ -187,6 +201,7 @@ user ID, an external person by email, or someone not signed in) would be let in 
 				for i, reason := range preview.Reasons {
 					t.Field(msg.T("label_reason", i+1), reason)
 				}
+				warningFields(t, preview.Warnings)
 			})
 		},
 	}
@@ -236,8 +251,8 @@ func newTokensCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Service tokens: let a program call a route's token rules (shown once)",
 		Long: `Service tokens belong to the route, not to a person: a program presents one where a path rule
 is token or sso-or-token (` + "`--rule /api=token`" + `), in Authorization: Bearer or the route's
---token-header. The token is shown once. Creating and rotating need a recent sign-in
-(` + "`hsulab auth login --step-up`" + `).`,
+--token-header. The token is shown once. Creating and rotating need a recent identity
+check (` + "`hsulab auth verify`" + `).`,
 		Example: `  hsulab route tokens create notebook --name ci --scope gateway --expires 720h
   hsulab route tokens list notebook
   hsulab route tokens rotate notebook ci

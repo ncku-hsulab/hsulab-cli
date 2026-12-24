@@ -3,6 +3,7 @@ package user
 import "github.com/ncku-hsulab/hsulab-cli/internal/i18n"
 
 var msg = i18n.Register("user", i18n.Catalog{
+	"hint_user_list":        {En: "search for it: hsulab user list --query <text>", Zh: "搜尋帳號：hsulab user list --query <文字>"},
 	"no_account":            {En: "No account %q", Zh: "沒有 %q 這個帳號"},
 	"col_username":          {En: "USERNAME", Zh: "使用者名稱"},
 	"col_name":              {En: "NAME", Zh: "名稱"},
@@ -87,7 +88,7 @@ var msg = i18n.Register("user", i18n.Catalog{
 	"delete_more":              {En: "%s and %d more", Zh: "%s 等 %d 個"},
 	"delete_confirm_name":      {En: "Type %s to delete the account: ", Zh: "輸入 %s 以確認刪除："},
 	"delete_name_mismatch":     {En: "The name doesn't match. Nothing was deleted.", Zh: "輸入的名稱不符，沒有刪除任何東西。"},
-	"delete_needs_yes":         {En: "Deleting needs an answer: pass --yes after reviewing the preview, or run it in a terminal", Zh: "刪除需要確認：審閱預覽後加上 --yes，或在終端機中執行"},
+	"delete_needs_yes":         {En: "Not deleted: --yes is needed without a terminal", Zh: "沒有刪除：沒有終端機時需加上 --yes"},
 	"delete_label_nas_queued":  {En: "NAS account", Zh: "NAS 帳號"},
 	"delete_label_nas_pending": {En: "deleted in the background", Zh: "稍後在背景刪除"},
 	"delete_label_apps":        {En: "Apps handed to administrators", Zh: "交給管理員的應用"},

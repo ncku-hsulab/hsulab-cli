@@ -65,7 +65,11 @@ func (p *fakePortal) routeJSON() string {
 	if p.waiting > 0 || p.ownerMismatch {
 		status = `"status":"waiting_machine","statusReason":"service_not_public",`
 	}
-	return `{` + status + `"access":"SSO","accessRoles":[],"applicationId":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a12","category":"","directoryRoles":[],
+	policy := `"accessPolicy":{"mode":"SIGN_IN","members":{"enabled":true,"rolesOnly":false},"externals":{"enabled":false}},`
+	if p.created["access"] == "PUBLIC" {
+		policy = `"accessPolicy":{"mode":"PUBLIC","members":{"enabled":true,"rolesOnly":false},"externals":{"enabled":false}},`
+	}
+	return `{` + status + policy + `"access":"SSO","accessRoles":[],"applicationId":"6a7d0b8e-6f6e-4b8a-9b63-0f0c2b8f6a12","category":"","directoryRoles":[],
 		"enabled":true,"hostname":"` + label + domain + `","hostnameLabel":"` + label + `","id":"` + fakeRouteID + `",
 		"ingress":"` + ingress + `","listed":false,"name":"` + label + `","revision":1,"rules":[],"sourceAllowlist":[],"tokenHeader":null,"lease":` + lease + `,
 		"updatedAt":"2026-11-28T00:00:00Z","upstream":{"host":"10.1.2.3","port":8080,"scheme":"http","insecure":false}}`

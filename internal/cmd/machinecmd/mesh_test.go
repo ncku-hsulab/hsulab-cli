@@ -22,6 +22,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
+	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
 func meshReviewFixture() (*connectapi.MachineDetail, docs.Policy) {
@@ -210,5 +211,61 @@ func TestMeshOwnerSSH(t *testing.T) {
 		if err := cmd.ValidateFlagGroups(); err == nil {
 			t.Fatalf("conflicting flags accepted: %v", flags)
 		}
+	}
+}
+
+// The draft names the command that applies it, with the same flags.
+func TestMeshSignCommand(t *testing.T) {
+	io, _, _, _ := iostreams.Test()
+	parent := NewConnectCmd(&cmdutil.Factory{IOStreams: io})
+	cmd, rest, err := parent.Find([]string{"mesh", "gpu1", "--role", "Lab member", "--role-port", "TCP:445", "--role-port", "UDP:53", "--no-idle-expiry"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.ParseFlags(rest); err != nil {
+		t.Fatal(err)
+	}
+	want := "machine mesh gpu1 --no-idle-expiry --role 'Lab member' --role-port TCP:445 --role-port UDP:53 --sign"
+	if got := signCommand(cmd, cmd.Flags().Arg(0)); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if got := shellWord("it's"); got != `'it'\''s'` {
+		t.Fatal(got)
+	}
+}
+
+// A program can tell a draft from a signed policy; the policy's own fields stay where they were.
+func TestMeshJSONSaysDraft(t *testing.T) {
+	m, doc := meshReviewFixture()
+	streams, _, out, _ := iostreams.Test()
+	printer, err := output.New(streams, output.Options{Format: "json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := printMeshPolicy(printer, meshDraftView{Policy: doc, Draft: true, SignCommand: "hsulab connect machine mesh gpu --sign"}, doc, m); err != nil {
+		t.Fatal(err)
+	}
+	var got, plain map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["draft"] != true || got["signCommand"] != "hsulab connect machine mesh gpu --sign" {
+		t.Fatalf("%s", out)
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &plain); err != nil {
+		t.Fatal(err)
+	}
+	delete(got, "draft")
+	delete(got, "signCommand")
+	if !reflect.DeepEqual(got, plain) {
+		t.Fatalf("the policy changed shape: %v", got)
+	}
+	raw, err = json.Marshal(meshSignedView{PolicyHead: connectapi.PolicyHead{HeadHash: "h", MachineId: m.Id, Version: 3}})
+	if err != nil || !strings.Contains(string(raw), `"draft":false`) || !strings.Contains(string(raw), `"version":3`) {
+		t.Fatalf("%s %v", raw, err)
 	}
 }

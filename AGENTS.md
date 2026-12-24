@@ -23,7 +23,7 @@ Read `README.md` and `docs/ARCHITECTURE.md` first. When this checkout sits besid
 - Destructive commands confirm with `cmdutil.Confirm` and accept `--yes`.
 - `skills/hsulab/SKILL.md` is the agent guide embedded in the binary (`hsulab agent guide`). When
   commands, flags, exit codes or safety rules change, update it in the same change and use only
-  commands that exist in `docs/commands/`.
+  commands that exist in `docs/commands/` (`TestCommandReferencesExist` checks it, help and messages too).
 - Never print, log or commit tokens or credentials; tests use fake servers (`internal/cmdtest`).
 - Before committing run `mise run ci`. Product, security, API-contract and release decisions
   that are not documented need the maintainers' approval first.

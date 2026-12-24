@@ -152,8 +152,9 @@ func newAdminForwardCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "forward <machine> on|off",
 		Short: "Let Portal administrators reach the machine's published services",
 		Long: `With forward on, every current Portal administrator may reach the services the machine
-publishes (hsulab connect service forward <service>.<machine> --as-admin). It gives no SSH, and
-SSH gives no services.`,
+publishes. It gives no SSH, and SSH gives no services.`,
+		Example: `  hsulab connect machine admins forward gpu1 on
+  hsulab connect machine admins forward gpu1 off`,
 		Args:      cobra.ExactArgs(2),
 		ValidArgs: []string{"on", "off"},
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -94,7 +94,7 @@ func confirmUsername(ctx context.Context, f *cmdutil.Factory, yes bool, username
 		return nil
 	}
 	if !f.IOStreams.CanPrompt() {
-		return clierr.UsageError("%s", msg.T("delete_needs_yes"))
+		return cmdutil.NeedsYes(msg.T("delete_needs_yes"))
 	}
 	answer, err := cmdutil.Answer(ctx, f.IOStreams, func() {
 		_, _ = fmt.Fprint(f.IOStreams.ErrOut, msg.T("delete_confirm_name", username))

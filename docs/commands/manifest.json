@@ -4,7 +4,7 @@
     {
       "path": "hsulab",
       "use": "hsulab",
-      "short": "Work with HsuLab Portal and website from the command line",
+      "short": "Work with HsuLab Portal, Connect machines and website from the command line",
       "aliases": [],
       "flags": [
         {
@@ -200,7 +200,7 @@
         },
         {
           "name": "externals",
-          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "usage": "also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and hsulab route guests)",
           "default": "false"
         },
         {
@@ -225,7 +225,7 @@
         },
         {
           "name": "machine",
-          "usage": "hosted --via connect: machine name or ID (see `hsulab connect machine list`)",
+          "usage": "hosted --via connect: machine name or ID (see hsulab connect machine list)",
           "default": ""
         },
         {
@@ -452,7 +452,7 @@
         },
         {
           "name": "icon",
-          "usage": "Hugeicons free icon name, e.g. Home01Icon (find one with `hsulab app icon search`)",
+          "usage": "Hugeicons free icon name, e.g. Home01Icon (find one with hsulab app icon search)",
           "default": ""
         }
       ],
@@ -537,7 +537,7 @@
         },
         {
           "name": "icon",
-          "usage": "Hugeicons free icon name, e.g. Home01Icon (find one with `hsulab app icon search`)",
+          "usage": "Hugeicons free icon name, e.g. Home01Icon (find one with hsulab app icon search)",
           "default": ""
         },
         {
@@ -1594,7 +1594,7 @@
     {
       "path": "hsulab connect machine mesh",
       "use": "mesh \u003cmachine\u003e",
-      "short": "Review Connect 2 access without signing",
+      "short": "Review or change who may connect to a machine; nothing changes without --sign",
       "aliases": [],
       "flags": [
         {
@@ -1693,14 +1693,6 @@
           "default": "false"
         }
       ],
-      "operations": []
-    },
-    {
-      "path": "hsulab connect machine rename",
-      "use": "rename \u003cmachine\u003e \u003cnew-name\u003e",
-      "short": "Rename a machine (not available yet)",
-      "aliases": [],
-      "flags": [],
       "operations": []
     },
     {
@@ -1883,7 +1875,7 @@
     {
       "path": "hsulab connect service",
       "use": "service",
-      "short": "List configured services",
+      "short": "List the services of the machines you can see",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -1891,7 +1883,7 @@
     {
       "path": "hsulab connect service list",
       "use": "list [machine]",
-      "short": "List configured services",
+      "short": "List the services of all machines you can see, or of one",
       "aliases": [],
       "flags": [],
       "operations": []
@@ -2660,7 +2652,7 @@
       "flags": [
         {
           "name": "to",
-          "usage": "revision to restore (see `hsulab route history`)",
+          "usage": "revision to restore (see hsulab route history)",
           "default": "0"
         },
         {
@@ -2847,7 +2839,7 @@
         },
         {
           "name": "externals",
-          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "usage": "also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and hsulab route guests)",
           "default": "false"
         },
         {
@@ -2940,7 +2932,7 @@
         },
         {
           "name": "externals",
-          "usage": "also let 外部人員 (external people) sign in (by email; manage them with `hsulab route externals` and `hsulab route guests`)",
+          "usage": "also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and hsulab route guests)",
           "default": "false"
         },
         {
@@ -2995,7 +2987,7 @@
         },
         {
           "name": "subdomain",
-          "usage": "name in the URL, e.g. notebook → notebook.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)",
+          "usage": "name in the URL, e.g. notebook → notebook.\u003cprefix\u003e.apps.hsulab.net (default: generated, e.g. heron-0c41f7aa)",
           "default": ""
         },
         {
@@ -3021,7 +3013,7 @@
         {
           "name": "yes",
           "shorthand": "y",
-          "usage": "accepted for scripts; service never asks",
+          "usage": "no effect: service does not ask, except to have a person review a machine's Connect permissions",
           "default": "false"
         }
       ],
@@ -3166,7 +3158,7 @@
       "flags": [
         {
           "name": "all",
-          "usage": "fetch every page",
+          "usage": "every item; without it only the first page",
           "default": "false"
         },
         {
@@ -3562,7 +3554,7 @@
       "flags": [
         {
           "name": "all",
-          "usage": "fetch every page",
+          "usage": "every publication; without it only the first page",
           "default": "false"
         },
         {
@@ -3903,7 +3895,7 @@
     {
       "path": "hsulab user",
       "use": "user",
-      "short": "Manage Portal accounts and roles (administrators)",
+      "short": "Manage Portal accounts and their roles (administrators)",
       "aliases": [
         "users"
       ],
@@ -4037,7 +4029,7 @@
       "flags": [
         {
           "name": "all",
-          "usage": "fetch every page",
+          "usage": "every account; without it only the first page",
           "default": "false"
         },
         {

@@ -78,7 +78,9 @@ func newContentListCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List content you can manage",
-		Args:    cobra.NoArgs,
+		Example: `  hsulab site content list --mine
+  hsulab site content list --kind blog --query gpu --all`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			params := url.Values{"kind": {kind}, "status": {status}}
 			if query != "" {
@@ -107,7 +109,7 @@ func newContentListCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&status, "status", "all", "all, DRAFT or PUBLISHED")
 	cmd.Flags().StringVar(&query, "query", "", "search titles and slugs")
 	cmd.Flags().BoolVar(&mine, "mine", false, "only content you author")
-	cmd.Flags().BoolVar(&all, "all", false, "fetch every page")
+	cmd.Flags().BoolVar(&all, "all", false, "every item; without it only the first page")
 	return cmd
 }
 
@@ -127,7 +129,11 @@ func paginate(ctx context.Context, f *cmdutil.Factory, path string, params url.V
 			}
 		}
 		next, _ := page["nextCursor"].(string)
-		if !all || next == "" {
+		if next == "" {
+			return items, nil
+		}
+		if !all {
+			cmdutil.MorePages(f.IOStreams)
 			return items, nil
 		}
 		params.Set("cursor", next)
@@ -325,10 +331,11 @@ func newContentCreateCmd(f *cmdutil.Factory) *cobra.Command {
 	var file, kind string
 	var publish bool
 	cmd := &cobra.Command{
-		Use:     "create --file <post.md>",
-		Short:   "Create a draft from a content file",
-		Example: `  hsulab site content create --file gpu-cluster.md --publish`,
-		Args:    cobra.NoArgs,
+		Use:   "create --file <post.md>",
+		Short: "Create a draft from a content file",
+		Example: `  hsulab site content create --file gpu-cluster.md
+  hsulab site content create --file gpu-cluster.md --publish   # public at once`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			doc, err := readDocument(f, file)
 			if err != nil {
@@ -463,9 +470,11 @@ func contentAction(ctx context.Context, f *cmdutil.Factory, kind, id, action str
 func newContentActionCmd(f *cmdutil.Factory, action, short, verb string) *cobra.Command {
 	var version int
 	cmd := &cobra.Command{
-		Use:   action + " <kind> <id>",
-		Short: short,
-		Args:  cobra.ExactArgs(2),
+		Use:     action + " <kind> <id>",
+		Short:   short,
+		Long:    short + ". It takes effect at once and does not ask first.\n<kind> is blog, news or page; `hsulab site content list` shows the IDs.",
+		Example: "  hsulab site content " + action + " blog <id>\n  hsulab site content " + action + " blog <id> --version 7",
+		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var v any = version
 			if !cmd.Flags().Changed("version") {

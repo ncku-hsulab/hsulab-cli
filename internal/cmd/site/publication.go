@@ -99,7 +99,7 @@ func newPublicationListCmd(f *cmdutil.Factory) *cobra.Command {
 	flags.StringVar(&sort, "sort", "", "sort order accepted by the website")
 	flags.BoolVar(&showcase, "showcase", false, "only showcased publications")
 	flags.BoolVar(&mine, "mine", false, "only publications you author")
-	flags.BoolVar(&all, "all", false, "fetch every page")
+	flags.BoolVar(&all, "all", false, "every publication; without it only the first page")
 	return cmd
 }
 
@@ -289,6 +289,7 @@ func newPublicationActionCmd(f *cmdutil.Factory, action string) *cobra.Command {
 	return &cobra.Command{
 		Use:   action + " <id>",
 		Short: strings.ToUpper(action[:1]) + action[1:] + " a publication",
+		Long:  strings.ToUpper(action[:1]) + action[1:] + " a publication. It takes effect at once and does not ask first.\n`hsulab site publication list` shows the IDs.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			current, err := getPublication(cmd.Context(), f, args[0])

@@ -24,7 +24,7 @@ Settings:
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab config get](hsulab_config_get.md)	 - Print one setting
 * [hsulab config list](hsulab_config_list.md)	 - Show all settings
 * [hsulab config set](hsulab_config_set.md)	 - Change one setting

@@ -42,7 +42,12 @@ manage your Connect machines yet, it first takes two steps: 1 · sign in to your
 2 · authorize this computer (授權這台電腦). Signing in only proves who you are; machines accept only
 changes signed by devices you approved, and the Portal can't approve on your behalf, so each
 computer does this once. Installing hsulabd on this computer asks for administrator rights through sudo
-(on Windows, run it from an elevated PowerShell).`,
+(on Windows, run it from an elevated PowerShell).
+
+Run it in a terminal: a person signs in, approves and types the sudo password.`,
+		Example: `  hsulab connect machine add
+  hsulab connect machine add --name gpu1 --ssh user@host
+  hsulab connect machine add --code`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAdd(cmd.Context(), f, req)
@@ -220,7 +225,7 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			cmdutil.Status(streams, "%s", msg.T("plan_local"))
 		}
 	}
-	if err := devicecmd.EnsureChain(ctx, f, authcmd.DeviceSession(f), label, false); err != nil {
+	if err := devicecmd.EnsureSigner(ctx, f, authcmd.DeviceSession(f), label); err != nil {
 		return err
 	}
 	res, err := enrollWithNames(ctx, namePlan{

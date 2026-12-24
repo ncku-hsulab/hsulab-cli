@@ -19,12 +19,13 @@ import (
 )
 
 var roleMsg = i18n.Register("machinecmd.mesh.role", i18n.Catalog{
-	"role":    {En: "Let everyone with this Portal role connect, by role name or UUID (for example Member). Needs --role-port.", Zh: "開放給擁有這個 Portal 角色的所有人，可填角色名稱或 UUID（例如 Member），需搭配 --role-port"},
-	"ports":   {En: "Replace the role's ports. Repeat TCP:445 or UDP:8000-8010, or use all for all TCP/UDP ports and ping. SSH logins stay separate.", Zh: "取代該角色的連接埠，可重複指定 TCP:445、UDP:8000-8010。all 開放所有 TCP／UDP 與 ping，SSH 帳號另行授權"},
-	"no_idle": {En: "Keep the role's access until it is removed, instead of ending it after 30 days without use", Zh: "讓該角色的授權持續有效直到移除，不因 30 天沒有使用而失效"},
-	"remove":  {En: "Remove all grants for this role from this machine", Zh: "移除這台機器給該角色的所有授權"},
-	"one":     {En: "Name one role, with --role and --role-port or with --remove-role.", Zh: "請指定一個角色：--role 搭配 --role-port，或使用 --remove-role。"},
-	"unknown": {En: "No Portal role is named %s", Zh: "找不到名為 %s 的 Portal 角色"},
+	"role":         {En: "Let everyone with this Portal role connect, by role name or UUID (for example Member). Needs --role-port.", Zh: "開放給擁有這個 Portal 角色的所有人，可填角色名稱或 UUID（例如 Member），需搭配 --role-port"},
+	"ports":        {En: "Replace the role's ports. Repeat TCP:445 or UDP:8000-8010, or use all for all TCP/UDP ports and ping. SSH logins stay separate.", Zh: "取代該角色的連接埠，可重複指定 TCP:445、UDP:8000-8010。all 開放所有 TCP／UDP 與 ping，SSH 帳號另行授權"},
+	"no_idle":      {En: "Keep the role's access until it is removed, instead of ending it after 30 days without use", Zh: "讓該角色的授權持續有效直到移除，不因 30 天沒有使用而失效"},
+	"remove":       {En: "Remove all grants for this role from this machine", Zh: "移除這台機器給該角色的所有授權"},
+	"one":          {En: "Name one role, with --role and --role-port or with --remove-role.", Zh: "請指定一個角色：--role 搭配 --role-port，或使用 --remove-role。"},
+	"unknown_hint": {En: "use the role's whole name; administrators see them with hsulab role list", Zh: "請填完整的角色名稱；管理員可用 hsulab role list 查看"},
+	"unknown":      {En: "No Portal role is named %s", Zh: "找不到名為 %s 的 Portal 角色"},
 })
 
 type meshRoleFlags struct {
@@ -77,7 +78,7 @@ func matchRole(roles []directoryRole, name string) (directoryRole, error) {
 		}
 	}
 	if len(found) != 1 || uuid.Validate(found[0].ID) != nil {
-		return directoryRole{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "role_not_found", Message: roleMsg.T("unknown", name)}
+		return directoryRole{}, &clierr.Error{Exit: clierr.ExitNotFound, Code: "role_not_found", Message: roleMsg.T("unknown", name), Hint: roleMsg.T("unknown_hint")}
 	}
 	return found[0], nil
 }

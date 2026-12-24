@@ -2,8 +2,20 @@
 
 Make a published item's unpublished changes public
 
+### Synopsis
+
+Make a published item's unpublished changes public. It takes effect at once and does not ask first.
+<kind> is blog, news or page; `hsulab site content list` shows the IDs.
+
 ```
 hsulab site content publish-update <kind> <id> [flags]
+```
+
+### Examples
+
+```
+  hsulab site content publish-update blog <id>
+  hsulab site content publish-update blog <id> --version 7
 ```
 
 ### Options

@@ -1,6 +1,15 @@
 ## hsulab user
 
-Manage Portal accounts and roles (administrators)
+Manage Portal accounts and their roles (administrators)
+
+### Examples
+
+```
+  hsulab user list --query alice
+  hsulab user get alice
+  hsulab user update alice --add-role website:editor
+  hsulab user delete alice --dry-run
+```
 
 ### Options
 
@@ -17,7 +26,7 @@ Manage Portal accounts and roles (administrators)
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab user create](hsulab_user_create.md)	 - Create an account and send its activation invitation
 * [hsulab user delete](hsulab_user_delete.md)	 - Delete an account, after showing everything it takes with it
 * [hsulab user disable](hsulab_user_disable.md)	 - Disable an account and end its sessions

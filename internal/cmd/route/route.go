@@ -120,7 +120,7 @@ func pickRoute(routes []portal.AppRoute, ref string, appID func(slug string) (st
 	}
 	switch len(matches) {
 	case 0:
-		return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_route", ref)}
+		return nil, &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_route", ref), Hint: msg.T("hint_route_list")}
 	case 1:
 		return matches[0], nil
 	}
@@ -438,7 +438,10 @@ func newProbeCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "probe <host:port>",
 		Short: "Ask the gateway whether it can reach an upstream",
-		Args:  cobra.ExactArgs(1),
+		Example: `  hsulab route probe 10.70.20.15:8888
+  hsulab route probe grafana.monitoring.svc:80 --path /login
+  hsulab route probe 10.70.20.15:8443 --protocol https --insecure`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host, port, err := parseUpstream(args[0], "the target")
 			if err != nil {
@@ -581,7 +584,7 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 					return printer.Print(map[string]any{"removed": n.Id, "unserved": impact.Unserved, "relayed": impact.Relayed}, func(t *output.Table) { t.Field(msg.T("label_removed"), n.Cidr) })
 				}
 			}
-			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_network", args[0])}
+			return &clierr.Error{Exit: clierr.ExitNotFound, Code: "not_found", Message: msg.T("no_network", args[0]), Hint: msg.T("hint_network_list")}
 		},
 	}
 	remove.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
@@ -592,9 +595,10 @@ func newNetworkCmd(f *cmdutil.Factory) *cobra.Command {
 func newSSOCmd(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{Use: "sso", Short: "Link a route to the single sign-on application its service uses"}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "link <route> <application-id>",
-		Short: "Link an existing OIDC or SAML application to the route",
-		Args:  cobra.ExactArgs(2),
+		Use:     "link <route> <application-id>",
+		Short:   "Link an existing OIDC or SAML application to the route",
+		Example: "  hsulab route sso link notebook \"$(hsulab app get notebook-sso --jq .id)\"",
+		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, err := portalService(f)
 			if err != nil {

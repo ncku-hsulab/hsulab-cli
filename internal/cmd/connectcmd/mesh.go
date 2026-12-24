@@ -21,16 +21,20 @@ import (
 func meshCommand(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{Use: "connect"}
 	cmd.Short = "Manage and reach machines over HsuLab Connect 2"
-	cmd.Long = `Use machine names and ports with a running hsulabd on both computers.
+	cmd.Long = `Machines on the lab's private network, by name and port. Both computers need a running hsulabd.
 
   hsulab connect machine list                    list machines
-  hsulab connect machine mesh gpu1               review the proposed access policy
-  hsulab connect machine mesh gpu1 --sign        confirm and sign the policy
+  hsulab connect machine mesh gpu1               review who may connect to gpu1
+  hsulab connect machine mesh gpu1 --sign        change it: a person confirms and signs
   hsulab connect dial gpu1.hsulab.internal 5432  connect stdin and stdout to a TCP service
   hsulab connect ssh setup gpu1                  configure SSH for a permitted account
 
-Public URLs and their visitor access are managed separately.`
-	service := &cobra.Command{Use: "service", Short: "List configured services"}
+Three commands are about "services":
+  hsulab connect service list            services of all machines you can see (read-only)
+  hsulab connect machine service ...     what one machine publishes on the private network
+  hsulab service 8080                    a public or lab-network URL for a port on this computer`
+	service := &cobra.Command{Use: "service", Short: "List the services of the machines you can see", Long: `Read-only. To change what a machine publishes, use hsulab connect machine service; for a URL, use
+hsulab service.`}
 	service.AddCommand(newServiceListCmd(f))
 	cmd.AddCommand(machinecmd.NewConnectCmd(f), service, sshcmd.NewConnectCmd(f))
 	cmd.AddCommand(&cobra.Command{
@@ -66,7 +70,7 @@ func meshDial(ctx context.Context, f *cmdutil.Factory, endpoint, host, port stri
 			case "mesh_owner_required":
 				return &clierr.Error{Exit: clierr.ExitForbidden, Code: p.Code, Message: msg.T("mesh_owner_required")}
 			case "mesh_unavailable":
-				return &clierr.Error{Exit: clierr.ExitError, Code: p.Code, Message: msg.T(p.Code)}
+				return &clierr.Error{Exit: clierr.ExitError, Code: p.Code, Message: msg.T(p.Code), Hint: msg.T("hint_mesh_unavailable")}
 			case "not_found":
 				return &clierr.Error{Exit: clierr.ExitError, Code: "mesh_unsupported", Message: msg.T("mesh_unsupported")}
 			}

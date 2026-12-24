@@ -8,6 +8,9 @@ Run the gateway's own rule matcher without sending a request: whether the person
 user ID, an external person by email, or someone not signed in) would be let in to --path with
 --method, which rule matched and why. Nothing is changed.
 
+For a service that this computer publishes, it also asks the service itself whether it accepts the
+public hostname, and names the setting to change when it does not.
+
 ```
 hsulab route check <route> (--user <id> | --email <address> | --anonymous) [flags]
 ```

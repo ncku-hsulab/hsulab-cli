@@ -2,8 +2,20 @@
 
 Drop a published item's unpublished changes
 
+### Synopsis
+
+Drop a published item's unpublished changes. It takes effect at once and does not ask first.
+<kind> is blog, news or page; `hsulab site content list` shows the IDs.
+
 ```
 hsulab site content discard <kind> <id> [flags]
+```
+
+### Examples
+
+```
+  hsulab site content discard blog <id>
+  hsulab site content discard blog <id> --version 7
 ```
 
 ### Options

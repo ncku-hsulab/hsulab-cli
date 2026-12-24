@@ -5,8 +5,8 @@ Access tokens: let a program open your routes' token-protected paths (shown once
 ### Synopsis
 
 Personal access tokens act for you on routes whose path rules accept tokens (token or
-sso-or-token). The token is shown once. Creating one needs a recent sign-in
-(`hsulab auth login --step-up`).
+sso-or-token). The token is shown once. Creating one needs a recent identity
+check (`hsulab auth verify`).
 
 --admin manages every access token instead (administrators): scopes, rate limits and rotation.
 Tokens that belong to one route (service tokens) are `hsulab route tokens`.

@@ -329,7 +329,7 @@ func productionEnv(f *cmdutil.Factory) (Env, error) {
 		Stderr:       os.Stderr,
 		SignIn:       func(ctx context.Context) error { return authcmd.EnsureSignedIn(ctx, f) },
 		EnsureDevice: func(ctx context.Context) error {
-			return devicecmd.EnsureChain(ctx, f, authcmd.DeviceSession(f), deviceLabel(), false)
+			return devicecmd.EnsureSigner(ctx, f, authcmd.DeviceSession(f), deviceLabel())
 		},
 		DialLocalSSHD: dialLocalSSHD,
 	}

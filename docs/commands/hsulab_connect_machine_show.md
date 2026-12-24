@@ -6,6 +6,13 @@ Show a machine's hardware, services and grants
 hsulab connect machine show <machine> [flags]
 ```
 
+### Examples
+
+```
+  hsulab connect machine show gpu1
+  hsulab connect machine show gpu1 --jq .grants
+```
+
 ### Options
 
 ```

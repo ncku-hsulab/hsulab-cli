@@ -2,6 +2,11 @@
 
 Unpublish a publication
 
+### Synopsis
+
+Unpublish a publication. It takes effect at once and does not ask first.
+`hsulab site publication list` shows the IDs.
+
 ```
 hsulab site publication unpublish <id> [flags]
 ```

@@ -22,9 +22,9 @@ hsulab app icon set-preset <app> --icon <name> --color <RRGGBB> [flags]
 ### Options
 
 ```
-      --color string                  the tile's background as RRGGBB or "#RRGGBB"; the glyph color is derived from it
-  -h, --help[=true|false]             help for set-preset
-      --icon hsulab app icon search   Hugeicons free icon name, e.g. Home01Icon (find one with hsulab app icon search)
+      --color string        the tile's background as RRGGBB or "#RRGGBB"; the glyph color is derived from it
+  -h, --help[=true|false]   help for set-preset
+      --icon string         Hugeicons free icon name, e.g. Home01Icon (find one with hsulab app icon search)
 ```
 
 ### Options inherited from parent commands

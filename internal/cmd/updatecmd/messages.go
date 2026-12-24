@@ -30,5 +30,7 @@ var msg = i18n.Register("updatecmd", i18n.Catalog{
 	"confirm_update":           {En: "Update %s from %s to %s?", Zh: "要把 %s 從 %s 更新到 %s 嗎？"},
 	"downloading":              {En: "Downloading and verifying %s…", Zh: "正在下載並驗證 %s…"},
 	"completion_not_refreshed": {En: "Couldn't refresh shell completion (%v); run `hsulab completion install` again", Zh: "無法更新自動完成（%v），請重新執行 hsulab completion install"},
+	"skill_not_refreshed":      {En: "Couldn't refresh the installed agent skill (%v); run `hsulab agent skill install --force`", Zh: "無法更新已安裝的 agent skill（%v），請執行 hsulab agent skill install --force"},
+	"skill_outdated":           {En: "Agent skill not updated because it was edited or installed by an older version: %s. To replace it: `hsulab agent skill install --force`", Zh: "agent skill 沒有更新，因為內容改過或由舊版安裝：%s。要取代請執行 hsulab agent skill install --force"},
 	"completion_refreshed":     {En: "refreshed for %s", Zh: "已更新：%s"},
 })

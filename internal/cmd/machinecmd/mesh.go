@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/docs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
@@ -27,7 +28,13 @@ import (
 )
 
 var meshMsg = i18n.Register("machinecmd.mesh", i18n.Catalog{
-	"review":          {En: "Review Connect 2 access without signing", Zh: "檢視 Connect 2 連線權限，預設不簽署"},
+	"review": {En: "Review or change who may connect to a machine; nothing changes without --sign", Zh: "檢視或變更誰能連到機器，沒有 --sign 就不會變更"},
+	"long": {
+		En: "Prints the machine's next access policy: every grant, with your flags applied. This is a draft. Nothing\nchanges until the same command runs with --sign in a terminal, where a person reviews and confirms it.\nThere is no --yes: a signature always needs a person.\n\nFlags that end in -port or -account replace the whole list; --add-gateway-port adds to it. Grants you\ndo not name stay as they are.\n\nWho a grant is for:\n  --role           everyone with a Portal role, by name or UUID\n  --group          the machines in a machine group, by UUID\n  --owner-ssh-account, --no-owner-access   your own other personal machines\n  --gateway-port   the gateway, for public URLs of this machine's HTTP services\n  --terminal-account   the web terminal",
+		Zh: "列出機器下一版的連線權限：所有授權，並套用你指定的選項。這是草案。要在終端機以相同指令加上 --sign，\n由本人檢視並確認後才會變更。沒有 --yes：簽署一定要由本人確認。\n\n以 -port、-account 結尾的選項會取代整份清單，--add-gateway-port 則是新增。沒有指定的授權維持不變。\n\n授權對象：\n  --role           擁有某個 Portal 角色的所有人，填名稱或 UUID\n  --group          機器群組中的機器，填 UUID\n  --owner-ssh-account、--no-owner-access   你自己的其他個人機器\n  --gateway-port   閘道，用於這台機器 HTTP 服務的對外網址\n  --terminal-account   網頁終端機",
+	},
+	"draft_only":      {En: "Draft only: nothing was signed or changed. To apply it, a person runs this in a terminal:\n  %s", Zh: "這只是草案，沒有簽署也沒有變更。要套用時，請由本人在終端機執行：\n  %s"},
+	"sign_hint":       {En: "a person runs this in a terminal: %s", Zh: "請由本人在終端機執行：%s"},
 	"sign":            {En: "Review, confirm and sign this version", Zh: "檢視後確認並簽署這一版"},
 	"optout":          {En: "Remove grants for the owner's other machines from the proposed policy", Zh: "移除草案中給自己其他機器的授權"},
 	"accounts":        {En: "Replace SSH logins for your other personal machines (repeat or comma-separate)", Zh: "設定自己其他個人機器可登入的 SSH 帳號，取代原清單。多個帳號可用逗號分隔或重複指定"},
@@ -35,7 +42,7 @@ var meshMsg = i18n.Register("machinecmd.mesh", i18n.Catalog{
 	"owner_required":  {En: "SSH requires exactly one unrestricted grant for your personal machines with no device restriction.", Zh: "需要一筆且僅一筆給自己其他個人機器的全通授權，且不能限定裝置。"},
 	"account_invalid": {En: "Specify each valid local SSH account once. To remove all accounts, use --clear-owner-ssh.", Zh: "請輸入有效且不重複的本機 SSH 帳號。要全部移除，請用 --clear-owner-ssh。"},
 	"confirm":         {En: "Sign and submit these Connect 2 permissions?", Zh: "簽署並送出以上 Connect 2 權限？"},
-	"terminal":        {En: "Use --sign in an interactive terminal to review the permissions.", Zh: "請在互動式終端機使用 --sign 檢視並確認權限。"},
+	"terminal":        {En: "Signing needs a person to review the permissions in an interactive terminal.", Zh: "請在互動式終端機使用 --sign 檢視並確認權限。"},
 	"invalid":         {En: "The draft does not match this machine or policy version. Nothing was signed.", Zh: "草案與機器或政策版本不符，未簽署。"},
 	"again":           {En: "The policy changed. Review the new draft before signing again.", Zh: "政策已變更，請重新檢視草案再簽署。"},
 	"key":             {En: "Machine key ID", Zh: "機器金鑰識別碼"},
@@ -68,7 +75,13 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	var role meshRoleFlags
 	var ingress meshIngressFlags
 	cmd := &cobra.Command{
-		Use: "mesh <machine>", Short: meshMsg.T("review"), Args: cobra.ExactArgs(1),
+		Use: "mesh <machine>", Short: meshMsg.T("review"), Long: meshMsg.T("long"), Args: cobra.ExactArgs(1),
+		Example: `  hsulab connect machine mesh gpu1
+  hsulab connect machine mesh gpu1 --role Member --role-port TCP:445
+  hsulab connect machine mesh gpu1 --role Member --role-port TCP:445 --sign
+  hsulab connect machine mesh gpu1 --add-gateway-port 8080 --sign
+  hsulab connect machine mesh gpu1 --owner-ssh-account alice --sign
+  hsulab connect machine mesh gpu1 --remove-role Member --sign`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			edit, err := group.parse()
 			if err != nil {
@@ -118,7 +131,15 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 				return err
 			}
 			if !sign {
-				return printMeshDraft(p, doc, m, named)
+				sign := signCommand(cmd, args[0])
+				if err := printMeshPolicy(p, meshDraftView{Policy: doc, Draft: true, SignCommand: sign}, doc, m, named); err != nil {
+					return err
+				}
+				cmdutil.Status(f.IOStreams, "%s", meshMsg.T("draft_only", sign))
+				return nil
+			}
+			if !f.IOStreams.CanPrompt() {
+				return &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: meshMsg.T("terminal"), Hint: meshMsg.T("sign_hint", signCommand(cmd, args[0]))}
 			}
 			if err := confirmMesh(ctx, f, doc, m, named); err != nil {
 				return err
@@ -127,7 +148,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err != nil {
 				return err
 			}
-			return p.Print(head, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
+			return p.Print(meshSignedView{PolicyHead: *head}, func(t *output.Table) { t.Field(doc.Enrollment.Name, meshMsg.T("submitted", doc.Version)) })
 		},
 	}
 	cmd.Flags().BoolVar(&sign, "sign", false, meshMsg.T("sign"))
@@ -139,6 +160,39 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	role.register(cmd)
 	ingress.register(cmd)
 	parent.AddCommand(cmd)
+}
+
+// signCommand is the command line of cmd with --sign, for a person to run.
+func signCommand(cmd *cobra.Command, machine string) string {
+	words := []string{cmd.CommandPath(), shellWord(machine)}
+	cmd.LocalNonPersistentFlags().VisitAll(func(flag *pflag.Flag) {
+		if !flag.Changed || flag.Name == "sign" {
+			return
+		}
+		if flag.Value.Type() == "bool" {
+			words = append(words, "--"+flag.Name+map[string]string{"false": "=false"}[flag.Value.String()])
+			return
+		}
+		values := []string{flag.Value.String()}
+		if list, ok := flag.Value.(pflag.SliceValue); ok {
+			values = list.GetSlice()
+		}
+		for _, value := range values {
+			words = append(words, "--"+flag.Name, shellWord(value))
+		}
+	})
+	return strings.Join(append(words, "--sign"), " ")
+}
+
+// shellWord quotes a value for a POSIX shell when it needs that.
+func shellWord(value string) string {
+	plain := func(r rune) bool {
+		return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_.:,/@", r)
+	}
+	if value != "" && strings.TrimFunc(value, plain) == "" {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
 // Never add a grant, widen a port range or turn a device-specific grant into
@@ -238,8 +292,22 @@ func meshAccess(g docs.Grant) string {
 	return strings.Join(ports, ", ")
 }
 
-func printMeshDraft(p *output.Printer, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
-	return p.Print(doc, func(t *output.Table) {
+// meshDraftView is the JSON of a policy that is not in force: draft tells it from an applied one.
+type meshDraftView struct {
+	docs.Policy
+	Draft       bool   `json:"draft"`
+	SignCommand string `json:"signCommand"`
+}
+
+// meshSignedView is the JSON after signing.
+type meshSignedView struct {
+	connectapi.PolicyHead
+	Draft bool `json:"draft"`
+}
+
+// printMeshPolicy prints view for programs and doc as a table for people.
+func printMeshPolicy(p *output.Printer, view any, doc docs.Policy, m *connectapi.MachineDetail, roles ...directoryRole) error {
+	return p.Print(view, func(t *output.Table) {
 		b := doc.Enrollment
 		// Use existing, matching directory labels for readability. The ID
 		// from the actual signed grant remains visible even with a label.
@@ -297,7 +365,7 @@ func confirmMesh(ctx context.Context, f *cmdutil.Factory, doc docs.Policy, m *co
 	if err != nil {
 		return err
 	}
-	if err := printMeshDraft(review, doc, m, roles...); err != nil {
+	if err := printMeshPolicy(review, doc, doc, m, roles...); err != nil {
 		return err
 	}
 	return cmdutil.ConfirmCtx(ctx, f.IOStreams, false, meshMsg.T("confirm"))

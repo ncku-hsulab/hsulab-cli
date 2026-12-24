@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api"
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
+	"github.com/ncku-hsulab/hsulab-cli/internal/automation"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
@@ -26,6 +28,9 @@ type Session struct {
 	// HandOff is set right after a browser sign-in that sent this computer's key (connect_key): the page that
 	// approved the sign-in goes on to the signing page for this computer, so the link opens no second tab.
 	HandOff bool
+	// Unattended is set when a command needs the key as one of its steps and nobody can answer it: it then fails
+	// at once instead of waiting for an approval in the browser.
+	Unattended bool
 }
 
 // chainStep says what makes this computer's key part of the person's device chain.
@@ -93,7 +98,7 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 // EnsureChain makes sure this computer's key can sign for the person's devices. It signs in first when
 // needed, then starts the chain or runs the pending-link flow in the browser. label names this computer.
 func EnsureChain(ctx context.Context, f *cmdutil.Factory, s Session, label string, noBrowser bool) error {
-	if s.NeedsSignIn != nil {
+	if s.NeedsSignIn != nil && !s.Unattended {
 		if needed, err := s.NeedsSignIn(ctx); err == nil && needed {
 			showSignInStep(f.IOStreams)
 		}
@@ -112,7 +117,33 @@ func EnsureChain(ctx context.Context, f *cmdutil.Factory, s Session, label strin
 		return err
 	}
 	env := &liveChain{f: f, portal: portal, label: label, noBrowser: noBrowser, handOff: s.HandOff}
-	return ensureChainWith(ctx, env, policy.EncodeBase64URL(pinned.Public), f.IOStreams)
+	mine := policy.EncodeBase64URL(pinned.Public)
+	if s.Unattended {
+		return checkChain(ctx, env, mine)
+	}
+	return ensureChainWith(ctx, env, mine, f.IOStreams)
+}
+
+// EnsureSigner is EnsureChain for a command that is about to sign something. Without a terminal it does not start
+// an approval; the automation account, which has no person to wait for, runs as it does anywhere.
+func EnsureSigner(ctx context.Context, f *cmdutil.Factory, s Session, label string) error {
+	s.Unattended = !f.IOStreams.CanPrompt() && !automation.Requested()
+	return EnsureChain(ctx, f, s, label, false)
+}
+
+// checkChain fails unless this computer's key is already in the chain.
+func checkChain(ctx context.Context, env chainEnv, mine string) error {
+	keys, err := env.chainKeys(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(keys, mine) {
+		return &clierr.Error{
+			Exit: clierr.ExitForbidden, Code: "device_not_authorized",
+			Message: msg.T("not_authorized"), Hint: msg.T("not_authorized_hint"),
+		}
+	}
+	return nil
 }
 
 // liveChain is chainEnv against the real Connect and Portal.

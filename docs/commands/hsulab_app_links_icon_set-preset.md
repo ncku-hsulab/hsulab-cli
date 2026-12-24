@@ -24,11 +24,11 @@ hsulab app links icon set-preset <app> <link> --icon <name> (--color <RRGGBB> | 
 ### Options
 
 ```
-      --color string                  the tile's background as RRGGBB or "#RRGGBB"; the glyph color is derived from it
-      --glyph-color string            with --no-background: the glyph's color as RRGGBB or "#RRGGBB" (default: the chip's text color)
-  -h, --help[=true|false]             help for set-preset
-      --icon hsulab app icon search   Hugeicons free icon name, e.g. Home01Icon (find one with hsulab app icon search)
-      --no-background[=true|false]    no tile (透明): the glyph sits on the link's chip, in its text color
+      --color string                 the tile's background as RRGGBB or "#RRGGBB"; the glyph color is derived from it
+      --glyph-color string           with --no-background: the glyph's color as RRGGBB or "#RRGGBB" (default: the chip's text color)
+  -h, --help[=true|false]            help for set-preset
+      --icon string                  Hugeicons free icon name, e.g. Home01Icon (find one with hsulab app icon search)
+      --no-background[=true|false]   no tile (透明): the glyph sits on the link's chip, in its text color
 ```
 
 ### Options inherited from parent commands

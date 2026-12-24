@@ -38,7 +38,7 @@ team:0a1b2c3d, fixed when it is created), its name or its ID.
 
 ### SEE ALSO
 
-* [hsulab](hsulab.md)	 - Work with HsuLab Portal and website from the command line
+* [hsulab](hsulab.md)	 - Work with HsuLab Portal, Connect machines and website from the command line
 * [hsulab role create](hsulab_role_create.md)	 - Create a team role (its key is generated)
 * [hsulab role delete](hsulab_role_delete.md)	 - Delete a team role, after showing everything that uses it
 * [hsulab role get](hsulab_role_get.md)	 - Show a role's members and the applications it owns
