@@ -1,6 +1,6 @@
 ---
 name: hsulab
-description: Use the `hsulab` CLI for the HsuLab Portal, HsuLab Connect machines and the lab website. Use it to publish, deploy or expose a site or local port (public URL, tunnel, share a port), to add HsuLab single sign-on to an app (identity header, OIDC, SAML), to manage app routes, guests and applications, to list or share lab machines and their services, SSH to a lab machine, manage API tokens, accounts and roles, and to write, edit, publish or delete website content (blog posts, news, pages, publications, the user's own public profile).
+description: Use the `hsulab` CLI for the HsuLab Portal, HsuLab Connect machines and the lab website. Use it to publish, deploy or expose a site or local port (public URL, tunnel, share a port), to add HsuLab single sign-on to an app (identity header, OIDC, SAML), to manage app routes, guests and applications, to list or share lab machines and their services, SSH to a lab machine, mount a shared NAS or SMB folder, manage API tokens, accounts and roles, and to write, edit, publish or delete website content (blog posts, news, pages, publications, the user's own public profile).
 ---
 
 # hsulab CLI
@@ -27,6 +27,7 @@ signed-in person. A `forbidden` error means their account may not do it; do not 
 | see what machines publish privately | `hsulab connect service list [machine]` |
 | change what a machine publishes privately | `hsulab connect machine service add\|update\|remove` |
 | log in to a machine | `hsulab connect ssh setup <machine>`, then `ssh <account>@<machine>.hsulab.internal` |
+| use a shared service, or mount a NAS folder | `hsulab connect services`, `hsulab connect smb setup <machine>` |
 | reach a machine's TCP port | `hsulab connect dial <machine> <port>` |
 | write a post, news or page | `hsulab site content create --file post.md` |
 | add a paper | `hsulab site publication create --file paper.md` |
@@ -301,6 +302,28 @@ Only the person runs these, in a terminal: `hsulab connect machine add` (enroll 
 another, `--code` without a browser), `hsulab connect machine reset-lock`, `hsulab connect machine handover accept`,
 `hsulab device link|approve|reset`, `hsulab approve`, `hsulab daemon install|uninstall`. `hsulab connect machine rename` is not
 available yet.
+
+### Share a machine or service
+
+1. `hsulab connect machine service add nas --name files --port 445 --protocol tcp` registers the service (ask first).
+2. The user signs who may reach the port: `hsulab connect machine mesh nas --role Member --role-port TCP:445 --sign`.
+3. The people it is for need a computer enrolled with `hsulab connect machine add`. A web app for people without one
+   gets a URL instead: see "Publish a web app".
+
+### Use a shared service
+
+```sh
+hsulab connect services                 # services the user can use, their addresses and how to open them
+hsulab connect services nas             # one machine
+hsulab connect open nas                 # opens it by type; asks when there are several
+hsulab connect smb setup nas            # the user runs it: asks for the SMB account and password, then mounts
+hsulab connect smb setup nas projects   # one folder
+hsulab connect smb status               # what is mounted, and what stops it
+hsulab connect smb uninstall nas        # unmounts and deletes the stored password
+```
+
+`smb setup` reconnects at sign-in; `--once` mounts one time. Never ask for the SMB password. Without a terminal these
+commands fail at once with a code and the next step. All take `-o json`.
 
 ### SSH
 
