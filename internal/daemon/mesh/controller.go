@@ -170,7 +170,7 @@ func (c *Controller) refresh() (err error) {
 		if e != nil {
 			return e
 		}
-		if e = fsutil.WriteFileAtomic(file, raw, 0o600); e != nil {
+		if e = fsutil.WriteFileDurable(file, raw, 0o600); e != nil {
 			return e
 		}
 	}
@@ -278,7 +278,7 @@ func (c *Controller) watch(g *generation) {
 			c.mu.Unlock()
 			return
 		case <-timer.C:
-			_ = g.activity.Flush()
+			_ = g.activity.Checkpoint()
 			c.mu.Lock()
 			if c.active == g {
 				_ = c.refresh()

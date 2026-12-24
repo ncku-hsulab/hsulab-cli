@@ -71,6 +71,16 @@ func Remove(path string) error {
 // Windows files inherit the directory's ACL (the user's profile is private to the user) and
 // only the read-only bit exists, so mode is not applied there.
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+	return writeFileAtomic(path, data, mode, false)
+}
+
+// WriteFileDurable is WriteFileAtomic that also reaches the disk before it returns, so a power loss leaves the old
+// or the new content and never an empty file. It is for state a process cannot start without and seldom writes.
+func WriteFileDurable(path string, data []byte, mode os.FileMode) error {
+	return writeFileAtomic(path, data, mode, true)
+}
+
+func writeFileAtomic(path string, data []byte, mode os.FileMode, durable bool) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
 	if err != nil {
 		return err
@@ -81,13 +91,29 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 		_ = tmp.Close()
 		return err
 	}
+	if durable {
+		if err := tmp.Sync(); err != nil {
+			_ = tmp.Close()
+			return err
+		}
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
 	if err := chmod(name, mode); err != nil {
 		return err
 	}
-	return Rename(name, path)
+	if err := Rename(name, path); err != nil {
+		return err
+	}
+	if durable {
+		// The new name is durable once its directory is. Windows cannot open one to sync it.
+		if dir, err := os.Open(filepath.Dir(path)); err == nil {
+			_ = dir.Sync()
+			_ = dir.Close()
+		}
+	}
+	return nil
 }
 
 // IsPermission reports whether err is a lack of permission that waiting does not cure.

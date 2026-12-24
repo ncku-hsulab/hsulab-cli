@@ -59,8 +59,8 @@ detachment and unchanged VPN, DNS and default routes before accepting a rollout.
 
 Flow tracking admits replies to authorized outbound TCP, UDP and echo requests
 without a reverse grant. Idle relay links do not count as application traffic
-for update scheduling. Grant activity is checkpointed only when changed, once
-per minute and on close. A crash may shorten an idle window. The signed
+for update scheduling. Grant activity is written when a grant is first used,
+once an hour while it stays in use, and on close. A crash may shorten an idle window. The signed
 WireGuard key is independent of the old Noise key. Expiry or process restart
 requires a new binding and may interrupt existing connections.
 

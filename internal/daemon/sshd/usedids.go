@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
 // idStore keeps single-use IDs (removalId, confirmationId) until the document that carries them
@@ -130,9 +132,5 @@ func (s *idStore) saveLocked() error {
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
 		return err
 	}
-	tmp := s.Path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.Path)
+	return fsutil.WriteFileDurable(s.Path, data, 0o600)
 }
