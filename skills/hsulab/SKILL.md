@@ -109,8 +109,8 @@ prints this guide for the installed version: read it when a command here does no
 | Exit | Meaning | What to do |
 | --- | --- | --- |
 | 0 | success | |
-| 1 | network or server error, unknown command, missing argument | follow `hint`; retry once if it looks transient |
-| 2 | wrong flags, or a confirmation without a terminal | fix the flags; ask before adding `--yes` |
+| 1 | network or server error | follow `hint`; retry once if it looks transient |
+| 2 | wrong command line (`unknown_command`, `unknown_flag`, `missing_argument`, `unexpected_argument`, `usage`), or a confirmation without a terminal | nothing ran: follow `hint`; ask before adding `--yes` |
 | 3 | not signed in | ask the user to run `hsulab auth login` |
 | 4 | forbidden, or a person must verify or authorize first | see `code` above; otherwise tell the user |
 | 5 | changed by someone else meanwhile | read again, reapply the edit, retry |

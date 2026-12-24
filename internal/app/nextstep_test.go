@@ -10,23 +10,26 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
-// Errors about the command line keep their code and exit status and say what to run.
+// Errors about the command line exit 2 with a stable code and say what to run.
 func TestCommandLineErrorsNameTheNextStep(t *testing.T) {
 	defer i18n.Set(i18n.English)()
 	t.Setenv("HSULAB_CONFIG_DIR", t.TempDir())
 	for _, tc := range []struct {
 		line, code, hint string
-		exit             clierr.ExitCode
 	}{
-		{"machine list", "error", "`hsulab connect machine list`", clierr.ExitError},
-		{"-o json login", "error", "`hsulab auth login`", clierr.ExitError},
-		{"nonsense", "error", "`hsulab --help`", clierr.ExitError},
-		{"route get", "error", "usage: hsulab route get <", clierr.ExitError},
-		{"site content create", "error", "usage: hsulab site content create --file", clierr.ExitError},
-		{"route check notebook", "usage", "usage: hsulab route check <route>", clierr.ExitUsage},
-		{"route list --json", "usage", "`-o json`", clierr.ExitUsage},
-		{"site content list --knd blog", "usage", "`--kind`", clierr.ExitUsage},
-		{"route list --nothing-like-it", "usage", "usage: hsulab route list", clierr.ExitUsage},
+		{"machine list", "unknown_command", "`hsulab connect machine list`"},
+		{"-o json login", "unknown_command", "`hsulab auth login`"},
+		{"nonsense", "unknown_command", "`hsulab --help`"},
+		{"route get", "missing_argument", "usage: hsulab route get <"},
+		{"site content create", "missing_argument", "usage: hsulab site content create --file"},
+		{"route get --output", "missing_argument", "usage: hsulab route get <"},
+		{"route get a b", "unexpected_argument", "usage: hsulab route get <"},
+		{"route list a", "unexpected_argument", "usage: hsulab route list"},
+		{"route check notebook", "usage", "usage: hsulab route check <route>"},
+		{"route history a --limit x", "usage", "usage: hsulab route history"},
+		{"route list --json", "unknown_flag", "`-o json`"},
+		{"site content list --knd blog", "unknown_flag", "`--kind`"},
+		{"route list --nothing-like-it", "unknown_flag", "usage: hsulab route list"},
 	} {
 		f := NewFactory()
 		streams, _, _, errOut := iostreams.Test()
@@ -38,7 +41,7 @@ func TestCommandLineErrorsNameTheNextStep(t *testing.T) {
 		if err := json.Unmarshal(errOut.Bytes(), &got); err != nil {
 			t.Fatalf("%s: %q: %v", tc.line, errOut.String(), err)
 		}
-		if exit != int(tc.exit) || got.Error.Code != tc.code || !strings.Contains(got.Error.Hint, tc.hint) {
+		if exit != int(clierr.ExitUsage) || got.Error.Code != tc.code || !strings.Contains(got.Error.Hint, tc.hint) {
 			t.Errorf("%s: exit %d, %+v", tc.line, exit, got.Error)
 		}
 	}

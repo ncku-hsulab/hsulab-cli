@@ -213,13 +213,19 @@ func positional(args []string) []string {
 	return words
 }
 
-// flagError explains a bad flag: the closest flag of cmd, or how the command is used.
+// flagError explains a bad flag: the closest flag of cmd, or how the command is used (withNextStep adds that).
 func flagError(cmd *cobra.Command, err error) error {
 	e := &clierr.Error{Exit: clierr.ExitUsage, Code: "usage", Message: err.Error()}
+	var valueless *pflag.ValueRequiredError
+	if errors.As(err, &valueless) {
+		e.Code = "missing_argument"
+		return e
+	}
 	var unknown *pflag.NotExistError
 	if !errors.As(err, &unknown) {
 		return e
 	}
+	e.Code = "unknown_flag"
 	name := unknown.GetSpecifiedName()
 	if name == "json" {
 		e.Hint = msg.T("hint_did_you_mean", "`-o json`")
@@ -237,29 +243,50 @@ func flagError(cmd *cobra.Command, err error) error {
 	return e
 }
 
-// withNextStep gives an error about the command line itself a hint: the command that was meant, or the usage of
-// the one that ran. Codes, messages and exit statuses stay as they are.
+// withNextStep turns cobra's own errors about the command line into usage errors with a stable code, and gives
+// every usage error without a hint one: the command that was meant, or the usage of the one that ran.
 func withNextStep(root, ran *cobra.Command, args []string, err error) error {
+	if ran == nil {
+		return err
+	}
 	var typed *clierr.Error
-	known := errors.As(err, &typed)
-	if known && (typed.Hint != "" || typed.Exit != clierr.ExitUsage) || ran == nil {
+	if !errors.As(err, &typed) {
+		if group, rest, findErr := root.Find(args); findErr != nil {
+			return unknownCommand(root, group, positional(rest))
+		}
+		code := argumentProblem(ran)
+		if code == "" {
+			return err
+		}
+		typed = &clierr.Error{Exit: clierr.ExitUsage, Code: code, Message: err.Error(), Err: err}
+	}
+	if typed.Exit != clierr.ExitUsage || typed.Hint != "" {
 		return err
 	}
-	e := *clierr.AsError(err)
-	switch group, rest, findErr := root.Find(args); {
-	case findErr != nil:
-		e.Hint = commandHint(root, group, positional(rest))
-	case known, badArguments(ran):
-		e.Hint = msg.T("hint_usage", ran.UseLine(), ran.CommandPath())
-	default:
-		return err
-	}
+	e := *typed
+	e.Hint = msg.T("hint_usage", ran.UseLine(), ran.CommandPath())
 	return &e
 }
 
-// badArguments reports whether cobra refused to run cmd because of its arguments or required flags.
-func badArguments(cmd *cobra.Command) bool {
-	return cmd.ValidateArgs(cmd.Flags().Args()) != nil || cmd.ValidateRequiredFlags() != nil || cmd.ValidateFlagGroups() != nil
+// argumentProblem says why cobra refused to run cmd: missing_argument (a required flag counts), unexpected_argument
+// or usage for flags that do not go together. It is "" when the arguments were fine.
+func argumentProblem(cmd *cobra.Command) string {
+	args := cmd.Flags().Args()
+	switch {
+	case cmd.ValidateArgs(args) != nil:
+		for range 8 { // more than any command takes
+			args = append(args, "x")
+			if cmd.ValidateArgs(args) == nil {
+				return "missing_argument"
+			}
+		}
+		return "unexpected_argument"
+	case cmd.ValidateRequiredFlags() != nil:
+		return "missing_argument"
+	case cmd.ValidateFlagGroups() != nil:
+		return "usage"
+	}
+	return ""
 }
 
 // unknownCommand is the error for words that name no command below group.
