@@ -17,6 +17,7 @@ hsulab connect machine mesh <machine> [flags]
       --group stringArray               Grant a group UUID access on this machine. Without --group-port, new grants allow all TCP/UDP ports and ping. Existing grants stay unchanged. Sign each machine separately.
       --group-port stringArray          Replace the group's ports. Repeat TCP:8080 or UDP:8000-8010, or use all for all TCP/UDP ports and ping. SSH logins stay separate.
   -h, --help[=true|false]               help for mesh
+      --no-idle-expiry[=true|false]     Keep the role's access until it is removed, instead of ending it after 30 days without use
       --no-owner-access[=true|false]    Remove grants for the owner's other machines from the proposed policy
       --owner-ssh-account stringArray   Replace SSH logins for your other personal machines (repeat or comma-separate)
       --remove-group stringArray        Remove all grants for this group UUID from this machine

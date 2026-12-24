@@ -22,6 +22,8 @@ func TestMeshRoleEdit(t *testing.T) {
 		{role: "Member", ports: []string{"445"}},
 		{role: "Member", remove: "Member", ports: []string{"all"}},
 		{remove: "Member", ports: []string{"all"}},
+		{remove: "Member", noIdle: true},
+		{noIdle: true},
 	} {
 		if _, err := f.parse(); err == nil {
 			t.Fatalf("accepted %+v", f)
@@ -38,13 +40,25 @@ func TestMeshRoleEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := doc.Grants[len(before)]
-	if !reflect.DeepEqual(doc.Grants[:len(before)], before) || g.Grantee != (docs.Grantee{Type: "role", ID: edit.id}) || meshAccess(g) != "TCP 445" || len(g.SSHAccounts) != 0 {
+	if !reflect.DeepEqual(doc.Grants[:len(before)], before) || g.Grantee != (docs.Grantee{Type: "role", ID: edit.id}) || meshAccess(g) != "TCP 445" || len(g.SSHAccounts) != 0 || g.IdleExpiry != 30 {
 		t.Fatalf("role grant: %+v", g)
 	}
 	// Changing the ports keeps the grant, and an unset flag changes nothing.
 	edit.ports = docs.Ports{All: true}
 	if err := edit.apply(&doc, now.Add(time.Hour)); err != nil || doc.Grants[len(before)].ID != g.ID || !doc.Grants[len(before)].Ports.All {
 		t.Fatal("port change replaced the grant", err)
+	}
+	// The idle expiry goes away on request, on the same grant, and a later port change does not bring it back.
+	for _, noIdle := range []bool{true, false} {
+		edit.noIdle = noIdle
+		if err := edit.apply(&doc, now); err != nil || doc.Grants[len(before)].ID != g.ID || doc.Grants[len(before)].IdleExpiry != 0 {
+			t.Fatalf("idle expiry with noIdle=%v: %+v, %v", noIdle, doc.Grants[len(before)], err)
+		}
+	}
+	fresh := meshGrantEdit{kind: "role", id: uuid.NewString(), ports: edit.ports, noIdle: true}
+	added := docs.Policy{}
+	if err := fresh.apply(&added, now); err != nil || added.Grants[0].IdleExpiry != 0 {
+		t.Fatalf("new grant kept its idle expiry: %+v, %v", added.Grants, err)
 	}
 	if err := (meshGrantEdit{kind: "role"}).apply(&doc, now); err != nil || len(doc.Grants) != len(before)+1 {
 		t.Fatal("an empty edit changed the policy", err)

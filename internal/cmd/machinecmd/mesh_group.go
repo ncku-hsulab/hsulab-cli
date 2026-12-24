@@ -48,6 +48,7 @@ type meshGrantEdit struct {
 	id           string
 	remove       bool
 	defaultPorts bool
+	noIdle       bool
 	ports        docs.Ports
 }
 
@@ -128,7 +129,11 @@ func (e meshGrantEdit) apply(doc *docs.Policy, now time.Time) error {
 		if e.defaultPorts {
 			e.ports = docs.Ports{All: true}
 		}
-		doc.Grants = append(doc.Grants, docs.DefaultGrant(uuid.NewString(), docs.Grantee{Type: e.kind, ID: e.id}, e.ports, now))
+		g := docs.DefaultGrant(uuid.NewString(), docs.Grantee{Type: e.kind, ID: e.id}, e.ports, now)
+		if e.noIdle {
+			g.IdleExpiry = 0
+		}
+		doc.Grants = append(doc.Grants, g)
 		return nil
 	}
 	if slices.ContainsFunc(doc.Grants[i+1:], matches) {
@@ -145,5 +150,8 @@ func (e meshGrantEdit) apply(doc *docs.Policy, now time.Time) error {
 		return clierr.UsageError("%s", groupMsg.T("ssh"))
 	}
 	g.Ports = e.ports
+	if e.noIdle {
+		g.IdleExpiry = 0
+	}
 	return nil
 }
