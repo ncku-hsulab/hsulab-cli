@@ -44,6 +44,24 @@ WireGuard key, return-flow state and host route. A failed route deletion is
 retried before reattaching that address. The callback for an older binding
 cannot remove a replacement binding.
 
+A machine whose own documents do not verify is left out of the view. The links
+to the others stay. The daemon logs "mesh machine left out" once per change with
+the code of the fault. The usual ones are:
+
+- signer_revoked: a revoked key signed its newest rules. Another key of its owner
+  must sign them again.
+- revoked_signer_fork: its chain does not match the chain in which a key was
+  revoked.
+- signer_not_in_previous_set: its newest rules or its enrollment are not signed by
+  a key of its owner's chain, or the chain needs a Portal key this daemon lacks.
+- machine_not_verified: a fault without a code, for example a revoked machine key.
+
+Its name, address and key stay reserved, so another person's machine cannot take
+its place. A fault of the local machine closes the mesh. The daemon then logs
+"mesh directory refused", and the error starts with the same code.
+Only the newest rules need a signature by a key that is not revoked. A revoked
+chain root still names the chain of the live keys (PROTOCOL.md 12.35).
+
 | Platform | Device selected by the daemon |
 |---|---|
 | macOS, root | A fresh kernel-named utun with one exact host route per live peer. |

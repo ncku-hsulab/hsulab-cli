@@ -83,9 +83,8 @@ type Authorizer interface {
 	// VerifyTerminalRequester proves a browser terminal from a v2 requester proof and the handshake's static
 	// key at now, for a new stream (PROTOCOL.md 12.8).
 	VerifyTerminalRequester(proof policy.RequesterProof, noiseStatic []byte, now time.Time) (policystore.Requester, policy.TerminalKey, error)
-	// TerminalKeyLive reports whether a browser stream opened with key may stay open at now: before expiresAt,
-	// with the key, its signer and the delegating Passkey unrevoked.
-	TerminalKeyLive(now time.Time, key policy.TerminalKey) error
+	// TerminalLive returns nil while a browser terminal opened with key and its chain proof may stay open at now.
+	TerminalLive(now time.Time, links []policy.Envelope, key policy.TerminalKey) error
 	// VerifyTarget checks an access entry's genesis policy against the Noise key it carries.
 	VerifyTarget(machineID string, genesis, noiseKey []byte) error
 	// Authorize decides one stream.
@@ -93,7 +92,7 @@ type Authorizer interface {
 	// Refresh recomputes a proven requester's rights (Owner, Roles, Admin) from the current policy and directory.
 	// Rechecks use it so an open stream loses rights the moment they are gone (PROTOCOL.md 12.7).
 	Refresh(req policystore.Requester) policystore.Requester
-	// ReplayChain replays an open stream's chain proof against the current revocations and policy. A failure ends the
+	// ReplayChain replays an open tunnel's chain proof against the current revocations and policy. A failure ends the
 	// stream (H-8).
 	ReplayChain(links []policy.Envelope) error
 	// ServicePort is the port the verified policy publishes for a service. A public route dials this port,
@@ -804,12 +803,10 @@ func (m *Manager) Recheck() {
 	var stale []*splice
 	reasons := map[*splice]string{}
 	for sp := range m.splices {
-		if len(sp.links) > 0 {
-			if err := m.cfg.Policy.ReplayChain(sp.links); err != nil {
-				stale = append(stale, sp)
-				reasons[sp] = policy.CodeOf(err)
-				continue
-			}
+		if err := m.proofLive(now, sp); err != nil {
+			stale = append(stale, sp)
+			reasons[sp] = err.Error()
+			continue
 		}
 		req := m.cfg.Policy.Refresh(sp.req)
 		if sp.kind == policystore.KindSSH {
@@ -836,6 +833,18 @@ func (m *Manager) Recheck() {
 	for _, sp := range stale {
 		m.cfg.Log.Info("closing stream: no longer authorized", "kind", sp.kind, "service", sp.target.Service, "reason", reasons[sp])
 		sp.kill()
+	}
+}
+
+// proofLive returns nil while the proof an open stream was accepted with still holds. A public route has none.
+func (m *Manager) proofLive(now time.Time, sp *splice) error {
+	switch {
+	case sp.terminal != nil:
+		return m.cfg.Policy.TerminalLive(now, sp.links, *sp.terminal)
+	case len(sp.links) > 0:
+		return m.cfg.Policy.ReplayChain(sp.links)
+	default:
+		return nil
 	}
 }
 

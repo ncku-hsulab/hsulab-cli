@@ -361,7 +361,7 @@ func serve(dir, relayAddr, portalAddr string) error {
 	}
 	_, jwk := streamKey(w)
 	mux := http.NewServeMux()
-	mux.HandleFunc(directory.StreamKeysPath, func(rw http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(directory.PortalKeysPath, func(rw http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(rw).Encode(map[string]any{"keys": []directory.JWK{jwk}})
 	})
 	portal := &http.Server{
@@ -440,17 +440,14 @@ func (r *relay) session(conn net.Conn) {
 	if send(&controlv1.Envelope{Body: &controlv1.Envelope_Welcome{Welcome: &controlv1.Welcome{ProtoVersion: core.ProtoVersion, RelayTime: timestamppb.Now(), MaxStreams: 64}}}) != nil {
 		return
 	}
-	// Catch-up as Connect sends it: the snapshot, the revocations the daemon has not seen, then ReplayComplete.
-	enrolled := hello.GetMachineId() != ""
-	if enrolled {
+	// Catch-up as Connect sends it: the snapshot, every revocation whatever the daemon has seen, then ReplayComplete.
+	if hello.GetMachineId() != "" {
 		p, err := r.proof(w)
 		if err != nil {
 			logf("snapshot: %v", err)
 			return
 		}
 		_ = send(&controlv1.Envelope{Body: &controlv1.Envelope_DirectoryProof{DirectoryProof: p}})
-	}
-	if enrolled && hello.GetRevocationsSeen() < RevocationSeq {
 		b, err := revocations(w)
 		if err != nil {
 			logf("revocations: %v", err)

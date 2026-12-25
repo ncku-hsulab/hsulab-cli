@@ -58,7 +58,7 @@ func snapshotBody(t *testing.T, kid string, gen uint64, status string) string {
 func TestVerifiedSnapshotDrivesRolesAndAdmin(t *testing.T) {
 	portal := newPortalKey(t)
 	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := ks.Verify(portal.sign(t, snapshotBody(t, portal.jwk.KID, 7, "ACTIVE")))
@@ -87,7 +87,7 @@ func TestVerifiedSnapshotDrivesRolesAndAdmin(t *testing.T) {
 func TestTamperedOrUntrustedSnapshotRefused(t *testing.T) {
 	portal, other := newPortalKey(t), newPortalKey(t)
 	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	body := snapshotBody(t, portal.jwk.KID, 1, "ACTIVE")
@@ -118,13 +118,13 @@ func TestKeySetIsTheCurrentOriginSet(t *testing.T) {
 	if _, err := ks.Verify(first.sign(t, snapshotBody(t, first.jwk.KID, 1, "ACTIVE"))); !errors.Is(err, ErrUntrustedKey) {
 		t.Fatalf("empty set trusted a key: %v", err)
 	}
-	if err := ks.AcceptOrigin([]JWK{first.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{first.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ks.Verify(first.sign(t, snapshotBody(t, first.jwk.KID, 1, "ACTIVE"))); err != nil {
 		t.Fatalf("origin key refused: %v", err)
 	}
-	if err := ks.AcceptOrigin([]JWK{second.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{second.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ks.Verify(first.sign(t, snapshotBody(t, first.jwk.KID, 2, "ACTIVE"))); !errors.Is(err, ErrUntrustedKey) {
@@ -141,12 +141,12 @@ func TestKeySetIsTheCurrentOriginSet(t *testing.T) {
 		t.Fatalf("persisted key refused: %v", err)
 	}
 	// An empty or malformed set changes nothing.
-	if err := reopened.AcceptOrigin(nil); err == nil {
+	if err := reopened.AcceptOrigin(PortalKeys{}); err == nil {
 		t.Fatal("empty set accepted")
 	}
 	bad := first.jwk
 	bad.KID = second.jwk.KID
-	if err := reopened.AcceptOrigin([]JWK{bad}); err == nil {
+	if err := reopened.AcceptOrigin(PortalKeys{Keys: []JWK{bad}}); err == nil {
 		t.Fatal("a key whose ID does not match accepted")
 	}
 	if got := reopened.Trusted(); len(got) != 1 || got[0] != second.jwk.KID {
@@ -157,7 +157,7 @@ func TestKeySetIsTheCurrentOriginSet(t *testing.T) {
 func TestSnapshotExpiresAfterCacheTTL(t *testing.T) {
 	portal := newPortalKey(t)
 	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := ks.Verify(portal.sign(t, snapshotBody(t, portal.jwk.KID, 1, "ACTIVE")))
@@ -184,7 +184,7 @@ func TestRoleNamedAdminIsNotAdministrator(t *testing.T) {
 	portal := newPortalKey(t)
 	body := `{"format":1,"generation":1,"keyId":"` + portal.jwk.KID + `","issuedAt":"` + issuedNow() + `","users":[{"id":"u3","status":"ACTIVE","admin":false,"roles":["r-admin"],"passkeyKeyIds":["sha256:u3"]}],"roles":[{"id":"r-admin","name":"admin"}],"chainRoots":[{"userId":"u3","rootKeyId":"sha256:u3"}]}`
 	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := ks.Verify(portal.sign(t, body))
@@ -219,7 +219,7 @@ func withIssuedAt(t *testing.T, kid string, gen uint64, issued time.Time) string
 func TestSnapshotFreshnessComesFromIssuedAt(t *testing.T) {
 	portal := newPortalKey(t)
 	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
@@ -258,7 +258,7 @@ func TestSnapshotFreshnessComesFromIssuedAt(t *testing.T) {
 func TestRefreshIsDueBeforeTheSnapshotGoesStale(t *testing.T) {
 	portal := newPortalKey(t)
 	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
@@ -294,7 +294,7 @@ func TestRefreshIsDueBeforeTheSnapshotGoesStale(t *testing.T) {
 func TestWatermarkRefusesOlderGenerationAfterRestart(t *testing.T) {
 	portal := newPortalKey(t)
 	var ks KeySet
-	if err := ks.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := ks.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
@@ -350,32 +350,32 @@ func TestSnapshotWithoutIssuedAtRefused(t *testing.T) {
 }
 
 // Portal's stream keys come from the Portal origin over HTTPS only (PROTOCOL.md 12.1c, H2).
-func TestFetchStreamKeysFromOrigin(t *testing.T) {
+func TestFetchPortalKeysFromOrigin(t *testing.T) {
 	portal := newPortalKey(t)
 	var hits int
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
-		if r.URL.Path != StreamKeysPath {
+		if r.URL.Path != PortalKeysPath {
 			http.NotFound(w, r)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []JWK{portal.jwk}})
 	}))
 	defer srv.Close()
-	keys, err := FetchStreamKeys(t.Context(), srv.Client(), srv.URL)
+	keys, err := FetchPortalKeys(t.Context(), srv.Client(), srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keys) != 1 || keys[0].KID != portal.jwk.KID {
+	if len(keys.Keys) != 1 || len(keys.MemberKeys) != 0 || keys.Keys[0].KID != portal.jwk.KID {
 		t.Fatalf("keys %+v", keys)
 	}
 	if hits != 1 {
 		t.Fatalf("origin hits %d", hits)
 	}
-	if _, err := FetchStreamKeys(t.Context(), srv.Client(), "http://portal.example"); err == nil {
+	if _, err := FetchPortalKeys(t.Context(), srv.Client(), "http://portal.example"); err == nil {
 		t.Fatal("a plain http origin was fetched")
 	}
-	if _, err := FetchStreamKeys(t.Context(), srv.Client(), srv.URL+"/elsewhere"); err == nil {
+	if _, err := FetchPortalKeys(t.Context(), srv.Client(), srv.URL+"/elsewhere"); err == nil {
 		t.Fatal("a 404 answer was accepted as the key set")
 	}
 }

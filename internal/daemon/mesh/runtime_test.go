@@ -61,7 +61,7 @@ func TestMeshRuntime(t *testing.T) {
 	var revoked atomic.Bool
 	runtimeFor := func(src, dst *endpoint) *Runtime {
 		return &Runtime{
-			Handshake: Handshake{Local: enroll(src), Remote: enroll(dst), Peer: authz.Peer{Kind: "machine", Owner: "owner"}, Revoked: func(string) bool { return false }},
+			Handshake: Handshake{Local: enroll(src), Remote: enroll(dst), Peer: authz.Peer{Kind: "machine", Owner: "owner"}},
 			Keys:      identities[src], Target: func() authz.Target { return *src.policy.Load() },
 			Allowed: func() bool { return !revoked.Load() }, StateDir: t.TempDir(),
 			Open: func(_ context.Context, l protocol.Binding, p PeerStream, k *ecdh.PrivateKey, activity *Activity) (Pair, error) {

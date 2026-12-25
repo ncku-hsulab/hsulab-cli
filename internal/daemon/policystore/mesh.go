@@ -5,7 +5,6 @@ package policystore
 import (
 	"encoding/json"
 	"errors"
-	"maps"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/authz"
@@ -26,13 +25,15 @@ type meshLabVerifier interface {
 
 // MeshSnapshot anchors human signatures to the same Passkey roots as enrollment.
 // No claimed owner, role or shared-machine flag is inherited from a carrier.
+// Another machine whose own facts do not verify is left out (Snapshot.Refused)
+// and does not stop the others. Leaving one out only takes access away: what
+// may reach this machine is decided by its own policy.
 func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Head) (docs.Snapshot, map[string]authz.Peer, error) {
 	var empty docs.Snapshot
 	s.mu.Lock()
 	local, localKey, owner, kind := s.state.MachineID, s.state.MachineKeyID, s.state.OwnerUserID, s.state.Kind
 	installed, version, head := s.doc != nil && !s.removed, s.state.Version, s.state.HeadHash
 	dir := s.dir
-	revoked := maps.Clone(s.state.RevokedKeys)
 	verifier := s.verifier
 	s.mu.Unlock()
 	// A daemon receives scoped pair proofs, never an administrator roster.
@@ -40,38 +41,23 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 		return empty, nil, errMeshTrust
 	}
 	// Even a list containing only empty receipts is invalid on personal machines.
+	unexpected := map[string]bool{}
 	for _, m := range view.GetMachines() {
 		if len(m.GetApprovals()) > 0 && (m.GetMachineId() != local || kind != KindLabMachine) {
-			return empty, nil, errMeshTrust
+			unexpected[m.GetMachineId()] = true
 		}
-	}
-	authority := func(chains []policy.SignerChain) identity.Authority {
-		return identity.Authority{Verifier: verifier, Chains: chains, Revoked: revoked}
 	}
 	genesis := map[string]policy.MachinePolicy{}
 	trust := docs.Trust{Machine: func(id string, raw []byte, pin policy.PinnedKey) (identity.Authority, error) {
 		var none identity.Authority
-		env, err := policy.DecodeEnvelope(raw)
-		if err != nil {
-			return none, err
+		if unexpected[id] {
+			return none, errMeshTrust
 		}
-		// A local LAB genesis identifies the installed machine only. Its
-		// original administrator may since have left or rotated their keys.
-		check := revoked
-		if id == local && kind == KindLabMachine {
-			check = nil
-		}
-		ap, err := verifier.VerifyGenesisBundle(env, check)
+		ap, err := s.verifyMeshGenesis(verifier, id, raw, pin)
 		if err != nil {
 			return none, err
 		}
 		g := ap.Genesis
-		if g.MachineID != id || g.MachineKeyID != pin.ID {
-			return none, errMeshTrust
-		}
-		if _, bad := revoked[pin.ID]; bad {
-			return none, errMeshTrust
-		}
 		if id == local && (pin.ID != localKey || g.OwnerUserID != owner || g.Kind != kind) {
 			return none, errMeshTrust
 		}
@@ -85,16 +71,11 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 		if s.anchorGenesis(g) != nil {
 			return none, errMeshTrust
 		}
-		var pins []policy.SignerChain
-		for _, sc := range g.Signers {
-			if sc.UserID == g.OwnerUserID && dir.PasskeyBound(sc.UserID, sc.RootKeyID) && dir.ChainRootCurrent(sc.UserID, sc.RootKeyID) {
-				pins = append(pins, sc)
-			}
-		}
-		if len(pins) == 0 {
+		chain, ok := ownerChain(dir, g)
+		if !ok {
 			return none, errMeshTrust
 		}
-		return authority(pins), nil
+		return identity.Authority{Verifier: verifier, Chains: []policy.SignerChain{chain}, Revoked: s.RevokedKeys()}, nil
 	}}
 	now := time.Now()
 	trust.MachineVersion = func(id string, env policy.Envelope, version uint64, approval []byte, current identity.Authority) (identity.Authority, error) {
@@ -125,41 +106,85 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 	}
 	peers := map[string]authz.Peer{}
 	for id, m := range snap.Machines {
-		b, g := m.Policy.Enrollment(), genesis[id]
-		if !names.ValidLabel(b.Name) || b.Kind != g.Kind || b.Owner != g.OwnerUserID {
-			return empty, nil, errMeshTrust
+		peer, err := meshPeer(dir, genesis[id], m)
+		if err != nil && id == local {
+			return empty, nil, err
 		}
-		peer := authz.Peer{Kind: "shared", DeviceKey: m.Pin.ID}
-		if b.Kind == "PERSONAL" {
-			roles, ok := dir.Member(b.Owner)
-			if !ok {
-				return empty, nil, errMeshTrust
-			}
-			peer.Kind, peer.User, peer.Owner, peer.Roles = "machine", b.Owner, b.Owner, roles
-			for _, sc := range g.Signers {
-				if sc.UserID == b.Owner && dir.PasskeyBound(sc.UserID, sc.RootKeyID) && dir.ChainRootCurrent(sc.UserID, sc.RootKeyID) {
-					peer.ChainRootKeyID = sc.RootKeyID
-					break
-				}
-			}
-			if peer.ChainRootKeyID == "" {
-				return empty, nil, errMeshTrust
-			}
+		if err != nil {
+			leaveOut(&snap, id, heads, err)
+			continue
 		}
 		peers[id] = peer
 	}
 	return snap, peers, nil
 }
 
-func (s *Store) MeshRevocations() map[string]bool {
+// verifyMeshGenesis checks that raw enrolled machine id with the key pin, and that this key is not revoked
+// (policy.Revocations.HasMachineKey). The key that signed the enrollment may be revoked: the newest rules name the machine key, and a live key signed them
+// (PROTOCOL.md 12.35, rule 1).
+func (s *Store) verifyMeshGenesis(verifier policy.Verifier, id string, raw []byte, pin policy.PinnedKey) (policy.VerifiedApproval, error) {
+	env, err := policy.DecodeEnvelope(raw)
+	if err != nil {
+		return policy.VerifiedApproval{}, err
+	}
+	ap, err := verifier.VerifyGenesisBundle(env, nil)
+	if err != nil {
+		return policy.VerifiedApproval{}, err
+	}
+	g := ap.Genesis
+	if g.MachineID != id || g.MachineKeyID != pin.ID || s.RevokedKeys().HasMachineKey(g.Kind, g.OwnerUserID, pin.ID) {
+		return policy.VerifiedApproval{}, errMeshTrust
+	}
+	return ap, nil
+}
+
+// ownerChain returns the chain g pins for its owner, if the directory still binds it to them.
+func ownerChain(dir Directory, g policy.MachinePolicy) (policy.SignerChain, bool) {
+	for _, sc := range g.Signers {
+		if sc.UserID == g.OwnerUserID && dir.PasskeyBound(sc.UserID, sc.RootKeyID) {
+			return sc, true
+		}
+	}
+	return policy.SignerChain{}, false
+}
+
+// leaveOut removes a machine from a verified view. Its head stays where it was before the view, as VerifyView does for
+// a machine it refuses itself.
+func leaveOut(snap *docs.Snapshot, id string, previous map[string]docs.Head, why error) {
+	delete(snap.Machines, id)
+	snap.Refused[id] = why
+	key := "machine/" + id
+	delete(snap.Heads, key)
+	if head, ok := previous[key]; ok {
+		snap.Heads[key] = head
+	}
+}
+
+// meshPeer compares a verified policy with the enrollment and the directory.
+func meshPeer(dir Directory, g policy.MachinePolicy, m docs.Member) (authz.Peer, error) {
+	b := m.Policy.Enrollment()
+	if !names.ValidLabel(b.Name) || b.Kind != g.Kind || b.Owner != g.OwnerUserID {
+		return authz.Peer{}, errMeshTrust
+	}
+	if b.Kind != "PERSONAL" {
+		return authz.Peer{Kind: "shared", DeviceKey: m.Pin.ID}, nil
+	}
+	roles, active := dir.Member(b.Owner)
+	chain, bound := ownerChain(dir, g)
+	if !active || !bound {
+		return authz.Peer{}, errMeshTrust
+	}
+	return authz.Peer{Kind: "machine", DeviceKey: m.Pin.ID, User: b.Owner, Owner: b.Owner, Roles: roles, ChainRootKeyID: chain.RootKeyID}, nil
+}
+
+// RevokedGrants returns the revoked grant IDs. Whether a machine's key is revoked depends on its owner, so MeshSnapshot,
+// MeshNeighbor and MeshGroupNeighbor decide that themselves.
+func (s *Store) RevokedGrants() map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := map[string]bool{}
-	for k := range s.state.Revoked {
-		r[k] = true
-	}
-	for k := range s.state.RevokedKeys {
-		r[k] = true
+	for id := range s.state.Revoked {
+		r[id] = true
 	}
 	return r
 }

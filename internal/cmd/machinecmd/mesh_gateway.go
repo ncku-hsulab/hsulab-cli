@@ -37,15 +37,15 @@ func planGateway(ctx context.Context, f *cmdutil.Factory, api *connectapi.Client
 	if port == clientstream.SSHPort {
 		return nil, clierr.UsageError("%s", gatewayMsg.T("ssh_port"))
 	}
-	doc, review, err := readMeshDraft(ctx, api, m, false)
+	next, err := readMeshDraft(ctx, api, m, false)
 	if err != nil {
 		return nil, explainNotSigner(err, m)
 	}
-	added, err := addGatewayPort(&doc, uint16(port), time.Now()) // #nosec G115 -- the caller checked the port range.
+	added, err := addGatewayPort(&next.Policy, uint16(port), time.Now()) // #nosec G115 -- the caller checked the port range.
 	if err != nil {
 		return nil, err
 	}
-	if !review {
+	if !next.needsReview() {
 		if !added {
 			return nil, nil
 		}
@@ -64,11 +64,11 @@ func planGateway(ctx context.Context, f *cmdutil.Factory, api *connectapi.Client
 		return nil, err
 	}
 	cmdutil.Status(f.IOStreams, "%s", gatewayMsg.T("review", m.Name, port))
-	if err := confirmMesh(ctx, f, doc, m); err != nil {
+	if err := confirmMesh(ctx, f, next.Policy, m); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) error {
-		_, err := uploadMesh(ctx, api, key, m.Id, doc)
+		_, err := uploadMesh(ctx, api, key, m.Id, next.Policy)
 		return err
 	}, nil
 }
@@ -105,21 +105,21 @@ func reviewNeeded(m *connectapi.MachineDetail) error {
 func editMesh(ctx context.Context, api *connectapi.ClientWithResponses, signer signerKey, m *connectapi.MachineDetail, edit func(*docs.Policy) (bool, error)) (bool, error) {
 	var lastErr error
 	for range 2 {
-		doc, review, err := readMeshDraft(ctx, api, m, false)
+		next, err := readMeshDraft(ctx, api, m, false)
 		if err != nil {
 			return false, explainNotSigner(err, m)
 		}
-		if review {
+		if next.needsReview() {
 			return false, reviewNeeded(m)
 		}
-		if changed, err := edit(&doc); err != nil || !changed {
+		if changed, err := edit(&next.Policy); err != nil || !changed {
 			return false, err
 		}
 		key, err := signer(ctx)
 		if err != nil {
 			return false, err
 		}
-		if _, lastErr = uploadMesh(ctx, api, key, m.Id, doc); lastErr == nil {
+		if _, lastErr = uploadMesh(ctx, api, key, m.Id, next.Policy); lastErr == nil {
 			return true, nil
 		}
 		if clierr.AsError(lastErr).Exit != clierr.ExitConflict {

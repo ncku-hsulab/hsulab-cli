@@ -108,8 +108,12 @@ func checkResetOwner(owner string, signers []policy.SignerChain) *localapi.Probl
 	return nil
 }
 
+// genesisKeysTimeout bounds the fetch of the Portal keys during enrollment. The reply must fit in the local API's write
+// timeout (localapi.Serve, 30 seconds), or the CLI would not learn what happened.
+const genesisKeysTimeout = 10 * time.Second
+
 // Genesis implements localapi.Backend.
-func (a *API) Genesis(_ context.Context, req localapi.GenesisRequest) (uint64, error) {
+func (a *API) Genesis(ctx context.Context, req localapi.GenesisRequest) (uint64, error) {
 	for _, chain := range req.Signers {
 		if err := chain.Validate(); err != nil {
 			return 0, &localapi.Problem{Code: "signer_invalid", Message: err.Error()}
@@ -119,6 +123,17 @@ func (a *API) Genesis(_ context.Context, req localapi.GenesisRequest) (uint64, e
 		return 0, &localapi.Problem{Code: "envelope_missing", Message: "genesis needs the signed version-1 policy"}
 	}
 	doc, err := a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
+	if policy.CodeOf(err) == policy.CodeSignerNotInPreviousSet {
+		// The chain may hold a link by Portal (PROTOCOL.md 12.36). A new daemon has no relay session yet, so it has never
+		// fetched Portal's keys.
+		fetch, cancel := context.WithTimeout(ctx, genesisKeysTimeout)
+		loaded := a.Daemon.loadPortalKeys(fetch)
+		cancel()
+		if !loaded {
+			return 0, &localapi.Problem{Code: localapi.CodePortalUnreachable, Message: "the chain needs the Portal keys, which could not be fetched"}
+		}
+		doc, err = a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
+	}
 	if errors.Is(err, policystore.ErrAlreadyEnrolled) {
 		return 0, &localapi.Problem{Code: "already_enrolled", Message: err.Error()}
 	}
@@ -155,10 +170,4 @@ func (a *API) Restart(context.Context) error {
 	}
 	a.RestartFn()
 	return nil
-}
-
-// GenesisJSON builds the request body for POST /v1/genesis from an envelope, its signers and the
-// MACHINE device-link chain (machineProof) that lets the daemon originate forwards. It may be empty.
-func GenesisJSON(signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) ([]byte, error) {
-	return json.Marshal(localapi.GenesisRequest{Signers: signers, Envelope: envelope, MachineProof: machineProof})
 }

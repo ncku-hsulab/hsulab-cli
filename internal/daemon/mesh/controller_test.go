@@ -33,7 +33,14 @@ type controllerDirectory struct {
 }
 
 func (d *controllerDirectory) MeshSnapshot(v *controlv1.MeshView, heads map[string]docs.Head) (docs.Snapshot, map[string]authz.Peer, error) {
-	snapshot, err := docs.VerifyView(v, d.local, d.trust, heads)
+	trust := d.trust
+	trust.Machine = func(id string, genesis []byte, pin policy.PinnedKey) (identity.Authority, error) {
+		if key := d.revokedKey.Load(); key != nil && *key == pin.ID {
+			return identity.Authority{}, errHandshake
+		}
+		return d.trust.Machine(id, genesis, pin)
+	}
+	snapshot, err := docs.VerifyView(v, d.local, trust, heads)
 	facts := map[string]authz.Peer{}
 	for id, m := range snapshot.Machines {
 		facts[id] = authz.Peer{Kind: "machine", Owner: m.Policy.Enrollment().Owner, DeviceKey: m.Pin.ID}
@@ -41,13 +48,10 @@ func (d *controllerDirectory) MeshSnapshot(v *controlv1.MeshView, heads map[stri
 	return snapshot, facts, err
 }
 
-func (d *controllerDirectory) MeshRevocations() map[string]bool {
+func (d *controllerDirectory) RevokedGrants() map[string]bool {
 	r := map[string]bool{}
 	if d.revoked.Load() {
 		r["share"] = true
-	}
-	if key := d.revokedKey.Load(); key != nil {
-		r[*key] = true
 	}
 	return r
 }

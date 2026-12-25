@@ -34,7 +34,7 @@ func (t *Trust) RefreshKeys(ctx context.Context, client *http.Client, origin str
 	}
 	direct := *client
 	direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	set, err := directory.FetchStreamKeys(ctx, &direct, origin)
+	set, err := directory.FetchPortalKeys(ctx, &direct, origin)
 	if err != nil {
 		return err
 	}

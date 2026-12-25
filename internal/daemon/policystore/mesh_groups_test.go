@@ -21,7 +21,7 @@ func TestMeshGroupPairs(t *testing.T) {
 	g.Kind = KindLabMachine
 	s := &Store{doc: &g, state: policy.MachineState{MachineID: machineID, MachineKeyID: machineKeyID, Kind: g.Kind, OwnerUserID: g.OwnerUserID}}
 	var keys directory.KeySet
-	if err := keys.AcceptOrigin([]directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}); err != nil {
+	if err := keys.AcceptOrigin(directory.PortalKeys{Keys: []directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}}); err != nil {
 		t.Fatal(err)
 	}
 	cache := directory.NewCache(func() time.Time { return now })

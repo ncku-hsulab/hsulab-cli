@@ -35,6 +35,7 @@ var msg = i18n.Register("devicecmd", i18n.Catalog{
 	"reset_save_key":           {En: "Connect refused the reset, and this computer's previous key could not be put back", Zh: "Connect 拒絕重設，而且這台電腦無法放回原本的金鑰"},
 	"reset_save_key_hint":      {En: "Run hsulab device reset again", Zh: "請再執行一次 hsulab device reset"},
 	"prepare_key":              {En: "prepare this computer's key", Zh: "準備這台電腦的金鑰"},
+	"key_renewed":              {En: "This computer's signing key was revoked and has been replaced; approve this computer again.", Zh: "這台電腦的簽署金鑰已撤銷，已換成新的金鑰，請重新核准這台電腦。"},
 	"chain_link_passkey":       {En: "Opening the browser; approve this computer with your Passkey.", Zh: "正在開啟瀏覽器，請用 Passkey 核准這台電腦。"},
 	"chain_link_other":         {En: "Opening the browser; approve this computer with a Passkey or a computer you already authorized.", Zh: "正在開啟瀏覽器，請用 Passkey 或已授權的電腦核准這台電腦。"},
 	"chain_relogin":            {En: "That sign-in isn't recent enough to authorize this computer. Signing in again.", Zh: "剛才的登入不夠新，無法授權這台電腦。正在重新登入一次。"},

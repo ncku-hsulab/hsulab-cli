@@ -15,14 +15,15 @@ import (
 // MeshLoginKeys returns the CLI signing keys proven by the current personal
 // machine policy. The controller supplies the entry from its accepted view,
 // which also enforces monotonic heads across updates. A machine key, a Passkey
-// and a delegated browser session can never stand in for a CLI login.
+// and a delegated browser session can never stand in for a CLI login. A revoked
+// key is never returned. A revoked root still names the chain of the live keys.
 func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []string {
 	id, history := m.GetMachineId(), m.GetPolicies()
 	if id == "" || user == "" || root == "" || len(history) == 0 {
 		return nil
 	}
 	s.mu.Lock()
-	verifier, revoked := s.verifier, maps.Clone(s.state.RevokedKeys)
+	verifier, revoked := s.verifier, s.state.RevokedKeys
 	s.mu.Unlock()
 
 	// Independently bind the offered machine to its genesis, the expected
@@ -30,17 +31,12 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 	// by the policy payload's signature, so replay them below as well.
 	anchor := policy.SignerChain{UserID: user, RootKeyID: root}
 	trust := docs.Trust{Machine: func(machine string, raw []byte, pin policy.PinnedKey) (identity.Authority, error) {
-		env, err := policy.DecodeEnvelope(raw)
-		if err != nil {
-			return identity.Authority{}, err
-		}
-		ap, err := verifier.VerifyGenesisBundle(env, revoked)
+		ap, err := s.verifyMeshGenesis(verifier, machine, raw, pin)
 		if err != nil {
 			return identity.Authority{}, err
 		}
 		g := ap.Genesis
-		if _, bad := revoked[pin.ID]; bad || g.MachineID != machine || g.MachineKeyID != pin.ID || g.Kind != "PERSONAL" ||
-			g.OwnerUserID != user || !slices.Contains(g.Signers, anchor) || s.anchorGenesis(g) != nil {
+		if g.Kind != "PERSONAL" || g.OwnerUserID != user || !slices.Contains(g.Signers, anchor) || s.anchorGenesis(g) != nil {
 			return identity.Authority{}, errMeshTrust
 		}
 		return identity.Authority{Verifier: verifier, Chains: []policy.SignerChain{anchor}, Revoked: revoked}, nil
@@ -60,17 +56,13 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.doc == nil || s.dir == nil || !maps.Equal(revoked, s.state.RevokedKeys) || userDisabled(s.dir, user) ||
-		!s.dir.PasskeyBound(user, root) || !s.dir.ChainRootCurrent(user, root) || s.chainRootReplacedLocked(user, root) {
-		return nil
-	}
-	if _, active := s.dir.Member(user); !active {
+	if s.doc == nil || s.dir == nil || !maps.Equal(revoked.Of(user), s.state.RevokedKeys.Of(user)) || !s.dir.PasskeyBound(user, root) {
 		return nil
 	}
 	var ids []string
 	seen := map[string]bool{}
 	for _, proof := range env.Chains {
-		chain, _, e := s.replayLocked(proof.Links, false)
+		_, chain, e := s.replayLocked(proof.Links)
 		if e != nil || chain.UserID != user || len(chain.Keys) == 0 || chain.Keys[0].ID != root {
 			continue
 		}
@@ -81,7 +73,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 		}
 		// DeviceChain keeps MACHINE links in Machines, separate from Keys.
 		for _, key := range chain.Keys {
-			if _, bad := revoked[key.ID]; bad || key.Type != policy.KeyTypeEd25519 || key.ID == enrollment.KeyID || seen[key.ID] {
+			if revoked.Has(user, key.ID) || key.Type != policy.KeyTypeEd25519 || key.ID == enrollment.KeyID || seen[key.ID] {
 				continue
 			}
 			seen[key.ID] = true

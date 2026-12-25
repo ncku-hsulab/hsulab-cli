@@ -39,6 +39,31 @@ func deviceLink(t *testing.T, owner signer, prev policy.Envelope, seq uint64, de
 	return policy.NewEnvelope(payload, sig)
 }
 
+// portalLink adds passkey to the chain in links, signed by Portal's member key instead of a key of the chain.
+func portalLink(t *testing.T, portal signer, userID string, links []policy.Envelope, passkey policy.PinnedKey) policy.Envelope {
+	t.Helper()
+	head, err := policy.LinkHeadHash(links[len(links)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(links[len(links)-1].Signatures) == 0 {
+		head = "" // An implicit Passkey root has no head.
+	}
+	payload, err := jcs.Marshal(policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: userID, ChainSeq: uint64(len(links)), PrevHash: head,
+		NewKey: passkey.Ref("passkey"), Label: "passkey",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return policy.NewEnvelope(payload, policy.SignPortalLink(portal.priv, payload))
+}
+
+// trustMember is a Verifier.MemberKey that knows only portal.
+func trustMember(portal signer) func(string) (ed25519.PublicKey, bool) {
+	return func(id string) (ed25519.PublicKey, bool) { return portal.pub, id == portal.pin.ID }
+}
+
 // proofFixture is an owner whose root is pinned by a policy that grants the owner's device g1
 // (forward to db:5432). It returns the store and the device's chain proof.
 type proofFixture struct {
@@ -121,7 +146,7 @@ func TestWrongRootRefusedByGrant(t *testing.T) {
 // Revoking the device key by chain position stops its links from verifying afterwards.
 func TestRevokedDeviceRefused(t *testing.T) {
 	f := newProofFixture(t)
-	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: policy.KeyIDFor(f.device), RevokedAtChainSeq: 2}}); err != nil {
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: f.owner.userID, KeyID: policy.KeyIDFor(f.device), RevokedAtChainSeq: 2}}); err != nil {
 		t.Fatal(err)
 	}
 	req, err := f.st.VerifyRequester(f.proof, f.noise)
@@ -132,7 +157,7 @@ func TestRevokedDeviceRefused(t *testing.T) {
 		t.Fatal("revoked device authorized")
 	}
 	// Revoking the root at position 0 invalidates the device's link, which the root signed.
-	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: f.owner.pin.ID}}); err != nil {
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: f.owner.userID, KeyID: f.owner.pin.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.st.VerifyRequester(f.proof, f.noise); err == nil {
@@ -234,7 +259,7 @@ func TestRevokedSignerForkRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{
-		{KeyID: eKey.ID, RevokedAtChainSeq: 3, RevokedAtHeadHash: policy.HashBase64URL(fRaw)},
+		{UserID: owner.userID, KeyID: eKey.ID, RevokedAtChainSeq: 3, RevokedAtHeadHash: policy.HashBase64URL(fRaw)},
 	}); err != nil {
 		t.Fatal(err)
 	}

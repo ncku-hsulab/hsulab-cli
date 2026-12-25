@@ -37,7 +37,6 @@ type Handshake struct {
 	Signed        policy.Envelope
 	Peer          authz.Peer
 	GrantID       string
-	Revoked       func(keyID string) bool
 }
 
 var errHandshake = errors.New("mesh stream authentication failed")
@@ -51,10 +50,6 @@ func (h Handshake) Initiate(ctx context.Context, st transport.Stream) (protocol.
 // target and replaces requester with the authenticated source machine.
 func (h Handshake) Accept(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader) (protocol.Binding, PeerStream, error) {
 	return h.exchange(ctx, st, hdr, false)
-}
-
-func (h Handshake) active() bool {
-	return !h.Peer.Revoked && h.Revoked != nil && !h.Revoked(h.Local.Pin.ID) && !h.Revoked(h.Remote.Pin.ID)
 }
 
 func (h Handshake) exchange(ctx context.Context, st transport.Stream, hdr *controlv1.StreamHeader, initiate bool) (protocol.Binding, PeerStream, error) {
@@ -91,7 +86,7 @@ func (h Handshake) exchange(ctx context.Context, st transport.Stream, hdr *contr
 		return protocol.Binding{}, PeerStream{}, err
 	}
 	now := time.Now()
-	if !stopped || !now.Before(deadline) || !local.Valid(now) || !remote.Valid(now) || !h.active() {
+	if !stopped || !now.Before(deadline) || !local.Valid(now) || !remote.Valid(now) || h.Peer.Revoked {
 		return protocol.Binding{}, PeerStream{}, errHandshake
 	}
 	if err := st.SetDeadline(time.Time{}); err != nil {
@@ -111,7 +106,7 @@ func (h Handshake) verify(st transport.Stream, hdr *controlv1.StreamHeader, init
 	}
 	if !h.Local.valid() || !validRemote || h.Local.Machine == h.Remote.Machine ||
 		h.Local.IP == h.Remote.IP || h.Local.IP.BitLen() != h.Remote.IP.BitLen() ||
-		h.Local.Pin.ID == h.Remote.Pin.ID || !h.active() {
+		h.Local.Pin.ID == h.Remote.Pin.ID || h.Peer.Revoked {
 		return empty, empty, errHandshake
 	}
 	if !initiate && (hdr.GetKind() != controlv1.StreamHeader_KIND_MESH || hdr.GetTargetMachineId() != "" ||
@@ -155,7 +150,7 @@ func (h Handshake) verify(st transport.Stream, hdr *controlv1.StreamHeader, init
 	} else {
 		remote, err = protocol.VerifyKey(env, h.Remote.Pin, h.Remote.Machine, h.Remote.IP, now)
 	}
-	if err != nil || local.PublicKey() == remote.PublicKey() || !local.Valid(now) || !h.active() {
+	if err != nil || local.PublicKey() == remote.PublicKey() || !local.Valid(now) || h.Peer.Revoked {
 		return empty, empty, errHandshake
 	}
 	if !initiate {

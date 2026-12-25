@@ -133,7 +133,9 @@ func TestPolicyFeedSeqClearsSupersededReductions(t *testing.T) {
 	d.catchingUp, d.caughtReductions = true, nil
 	handle(reduction(5, "disable_portal_cert"))
 	handle(reduction(12, "disable_ssh"))
-	d.clearSupersededReductions(10)
+	if err := store.ClearReductionsBefore(10); err != nil {
+		t.Fatal(err)
+	}
 	handle(complete)
 	if store.PortalCertDisabled() {
 		t.Fatal("a reduction the version superseded survived the replay")
@@ -142,7 +144,9 @@ func TestPolicyFeedSeqClearsSupersededReductions(t *testing.T) {
 		t.Fatal("a reduction accepted after the version was lifted")
 	}
 	// Live: a version at feed seq 30 lifts seq 12, and a stale replay of seq 12 cannot bring it back.
-	d.clearSupersededReductions(30)
+	if err := store.ClearReductionsBefore(30); err != nil {
+		t.Fatal(err)
+	}
 	if store.Reduced("disable_ssh", "") {
 		t.Fatal("a live version kept a superseded reduction")
 	}

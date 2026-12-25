@@ -48,15 +48,15 @@ func TestMeshLabHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var keys directory.KeySet
-	if err := keys.AcceptOrigin([]directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}); err != nil {
+	if err := keys.AcceptOrigin(directory.PortalKeys{Keys: []directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}}); err != nil {
 		t.Fatal(err)
 	}
-	// No current administrator is available. Even a retired signing key
-	// can verify its particular recorded decision, never a new decision.
+	// No current administrator is available. Portal's receipt attests who
+	// signed the newest rules, so a retired key keeps its recorded decision.
 	cache := directory.NewCache(time.Now)
 	cache.SetMeshSignerTrust(&keys, nil)
 	s.SetDirectory(cache)
-	s.state.RevokedKeys = map[string]policy.RevokedKey{enroller.pin.ID: {}, old.pin.ID: {}}
+	s.state.RevokedKeys = policy.Revocations{g.OwnerUserID: {enroller.pin.ID: {}, old.pin.ID: {}}}
 	m := &controlv1.MeshMachine{MachineId: machineID, Address: "10.77.1.4", GenesisPolicy: genesis, PublicKey: make([]byte, 32)}
 	view := &controlv1.MeshView{Machines: []*controlv1.MeshMachine{m}}
 	p := docs.Policy{
@@ -90,7 +90,7 @@ func TestMeshLabHistory(t *testing.T) {
 	other.IssuedAt = policy.NewTimestamp(now.Add(-time.Second))
 	for _, change := range []func(*controlv1.MeshMachine){
 		func(v *controlv1.MeshMachine) { v.Approvals = nil },
-		func(v *controlv1.MeshMachine) { v.Approvals[0] = v.Approvals[1] },
+		func(v *controlv1.MeshMachine) { v.Approvals[1] = v.Approvals[0] },
 		func(v *controlv1.MeshMachine) { v.Policies[1] = labJSON(t, broken) },
 		func(v *controlv1.MeshMachine) { v.GenesisPolicy = enroller.approval(t, other) },
 		func(v *controlv1.MeshMachine) { v.GenesisPolicy = nil },
@@ -101,9 +101,14 @@ func TestMeshLabHistory(t *testing.T) {
 			t.Fatal("invalid history accepted")
 		}
 	}
-	s.state.RevokedKeys[machineKeyID] = policy.RevokedKey{}
+	// The enroller's revocations do not reach the machine: it ends by removal alone (PROTOCOL.md 12.35 rule 5).
+	s.state.RevokedKeys = s.state.RevokedKeys.With(g.OwnerUserID, machineKeyID, policy.RevokedKey{})
+	if _, _, err := s.MeshSnapshot(view, nil); err != nil {
+		t.Fatal("the enroller's revocation closed the lab machine", err)
+	}
+	s.removed = true
 	if _, _, err := s.MeshSnapshot(view, nil); err == nil {
-		t.Fatal("revoked machine accepted")
+		t.Fatal("removed machine accepted")
 	}
 }
 
@@ -115,7 +120,7 @@ func TestMeshLabNeighbor(t *testing.T) {
 		MachineID: machineID, MachineKeyID: machineKeyID, OwnerUserID: local.userID, Kind: g.Kind,
 	}}
 	var keys directory.KeySet
-	if err := keys.AcceptOrigin([]directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}); err != nil {
+	if err := keys.AcceptOrigin(directory.PortalKeys{Keys: []directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}}); err != nil {
 		t.Fatal(err)
 	}
 	cache := directory.NewCache(func() time.Time { return now })
@@ -154,6 +159,11 @@ func TestMeshLabNeighbor(t *testing.T) {
 	}
 	if peer.Kind != "shared" || peer.DeviceKey != pin.ID || peer.User != "" || peer.Owner != "" || peer.ChainRootKeyID != "" || len(peer.Roles) != 0 {
 		t.Fatal("lab machine inherited a personal identity or role")
+	}
+	// It belongs to no person, so its registrar's revocations do not reach it (PROTOCOL.md 12.35 rule 5).
+	s.state.RevokedKeys = policy.Revocations{}.With(registrar.userID, machine.pin.ID, policy.RevokedKey{})
+	if _, _, _, _, err := s.MeshNeighbor(m, now); err != nil {
+		t.Fatal("the registrar's revocation closed the lab machine", err)
 	}
 	for name, change := range map[string]func(*controlv1.MeshNeighbor){
 		"missing": func(n *controlv1.MeshNeighbor) { n.SignerProof = nil },

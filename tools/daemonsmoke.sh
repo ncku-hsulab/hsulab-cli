@@ -47,7 +47,7 @@ JSON
 
 	fail() {
 		echo "$1"; echo "-- daemon log:"; cat "$2"; echo "-- smokeworld:"; cat /tmp/world.log
-		echo "-- state:"; ls -l /var/lib/hsulabd /etc/hsulab; jq -c "{revocationSeq, revokedDeviceKeys, revokedGrants}" /var/lib/hsulabd/policy.json 2>/dev/null || true
+		echo "-- state:"; ls -l /var/lib/hsulabd /etc/hsulab; jq -c "{revocationSeq, revokedKeys, revokedDeviceKeys, revokedGrants}" /var/lib/hsulabd/policy.json 2>/dev/null || true
 		exit 1
 	}
 	wait_api() {
@@ -72,12 +72,12 @@ JSON
 	pid=$!
 	wait_api /opt/prev/hsulab /tmp/prev.log
 	state_written="[ -f /etc/hsulab/ssh_principals.json ] && [ -f /var/lib/hsulabd/directory-state.json ] && [ -f /var/lib/hsulabd/portal-keys.json ] &&
-		jq -e \".revocationSeq == 2 and (.revokedDeviceKeys | length) == 1 and (.revokedGrants | length) == 1\" /var/lib/hsulabd/policy.json >/dev/null"
+		jq -e \".revocationSeq == 2 and ((.revokedKeys // .revokedDeviceKeys) | length) == 1 and (.revokedGrants | length) == 1\" /var/lib/hsulabd/policy.json >/dev/null"
 	wait_for 30 "$state_written" || fail "the previous daemon did not write the enrolled state (policy with revocations, directory, keys, index)" /tmp/prev.log
 	sleep 1
 	kill -TERM "$pid"; wait "$pid" || true
 	echo "previous daemon state:"; ls -l /var/lib/hsulabd /etc/hsulab
-	jq -c "{revocationSeq, revokedDeviceKeys, revokedGrants}" /var/lib/hsulabd/policy.json
+	jq -c "{revocationSeq, revokedKeys, revokedDeviceKeys, revokedGrants}" /var/lib/hsulabd/policy.json
 	cp /var/lib/hsulabd/policy.json /tmp/policy.prev.json
 
 	/w/hsulab daemon run > /tmp/new.log 2>&1 &
@@ -97,7 +97,8 @@ JSON
 	jq -e ".machineId != null and .machineId != \"\" and .policyVersion == 1 and .connected == true" /tmp/status.json >/dev/null ||
 		fail "the new daemon lost the enrollment or the relay" /tmp/new.log
 	if grep "level=ERROR" /tmp/new.log; then fail "the new daemon logged errors" /tmp/new.log; fi
-	jq -e ".revocationSeq == 2 and (.revokedDeviceKeys | length) == 1 and (.revokedGrants | length) == 1" /var/lib/hsulabd/policy.json >/dev/null ||
+	# The key revocation is recorded under the member it names, from the signed document that the relay sent again.
+	jq -e ".revocationSeq == 2 and ([.revokedKeys[] | keys[]] | length) == 1 and (has(\"revokedDeviceKeys\") | not) and (.revokedGrants | length) == 1" /var/lib/hsulabd/policy.json >/dev/null ||
 		fail "the new daemon lost revocations in its policy file" /tmp/new.log
 	jq -e --arg acc hsulab-test ".enabled == true and ([.entries[] | select(.grantId == \"owner\") | .accounts[]] | index(\$acc) != null)" /etc/hsulab/ssh_principals.json >/dev/null ||
 		{ cat /etc/hsulab/ssh_principals.json; fail "the new daemon did not keep the owner in the principals index" /tmp/new.log; }

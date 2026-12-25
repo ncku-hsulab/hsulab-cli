@@ -5,8 +5,10 @@ package mesh
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -76,7 +78,10 @@ func TestMeshTerminalReceiver(t *testing.T) {
 			result := make(chan error, 1)
 			go func() {
 				defer right.Close()
-				secure, _, err := acceptTerminal(ctx, terminalPipe{right}, target, machine, verify, allowed)
+				secure, login, err := acceptTerminal(ctx, terminalPipe{right}, target, machine, verify, allowed)
+				if err == nil && !slices.EqualFunc(login.links, req.Proof.Links, func(a, b policy.Envelope) bool { return a.Payload == b.Payload }) {
+					err = errors.New("the login lost its chain")
+				}
 				if err == nil && tc == "accepted" {
 					buf := make([]byte, 4)
 					if _, err = io.ReadFull(secure, buf); err == nil {

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
@@ -21,9 +23,9 @@ import (
 // every change and on each refresh, so a live index stays valid; a stale one stops answering within this window.
 const IndexOwnerTTL = 10 * time.Minute
 
-// IndexVersion is the layout of the principals index. Version 2 adds the chain root of each entry,
-// which the tunnel check compares; an older file is refused until the daemon rewrites it.
-const IndexVersion = 2
+// IndexVersion is the layout of the principals index. Version 3 lists the revoked keys by member; an older file is
+// refused until the daemon rewrites it.
+const IndexVersion = 3
 
 // Reason codes printed by the principals helper. They reach the sshd log, never the peer.
 const (
@@ -48,9 +50,9 @@ type Index struct {
 	// nothing for every key.
 	Enabled bool         `json:"enabled"`
 	Entries []IndexEntry `json:"entries"`
-	// RevokedDeviceKeys are device key IDs whose certificates are refused in every case, including
-	// the owner's chain entries, which carry no device key of their own.
-	RevokedDeviceKeys []string `json:"revokedDeviceKeys,omitempty"`
+	// RevokedDeviceKeys are the revoked keys by member. A member's certificate for one is refused in every case,
+	// including the owner's chain entries, which carry no device key of their own.
+	RevokedDeviceKeys policy.Revocations `json:"revokedDeviceKeys,omitempty"`
 }
 
 // IndexEntry is one grant (or owner chain) that may log in with a certificate, for the accounts
@@ -70,10 +72,12 @@ type IndexEntry struct {
 }
 
 // BuildIndex derives the index from the verified policy at now. It is pure given the policy
-// source, so it is tested with fixtures. Role grants are left out: their membership is not known
-// offline, so they fail closed for certificate logins. Administrators are listed from the fresh
-// verified directory with an expiry (adminsAllowed.sshAccounts). A person the account map names
-// nowhere gets the same-name default (PROTOCOL.md 12.5).
+// source, so it is tested with fixtures. An entry names a chain by its root, which may be revoked:
+// Decide refuses the certificate of a revoked key, and the tunnel proves the key that logs in
+// (PROTOCOL.md 12.35). Role grants are left out: their membership is not known offline, so they
+// fail closed for certificate logins. Administrators are listed from the fresh verified directory
+// with an expiry (adminsAllowed.sshAccounts). A person the account map names nowhere gets the
+// same-name default (PROTOCOL.md 12.5).
 func BuildIndex(p Policy, now time.Time) (Index, error) {
 	return buildIndex(p, now, true)
 }
@@ -94,13 +98,11 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		return idx, nil
 	}
 	idx.Enabled = true
-	idx.RevokedDeviceKeys = p.RevokedDeviceKeys()
-	revoked := func(keyID string) bool { return keyID != "" && slices.Contains(idx.RevokedDeviceKeys, keyID) }
 	admins, adminsUntil := p.Admins()
 	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
 	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
 	for _, s := range doc.Signers {
-		if !p.OwnerActive(s.UserID) || revoked(s.RootKeyID) {
+		if !p.OwnerActive(s.UserID) {
 			continue
 		}
 		if p.IsLab() && !p.IsAdmin(s.UserID, s.RootKeyID) {
@@ -120,9 +122,6 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// certificate logins at the next directory refresh, and at the latest when the snapshot goes stale.
 	if len(doc.AdminsAllowed.SSHAccounts) > 0 && !adminsUntil.IsZero() {
 		for _, a := range admins {
-			if revoked(a.RootKeyID) {
-				continue
-			}
 			req := policystore.Requester{UserID: a.UserID, RootKeyID: a.RootKeyID, Admin: true}
 			allowed := allowedAccounts(p, now, req, policystore.GrantAdmin, doc.AdminsAllowed.SSHAccounts)
 			if len(allowed) == 0 {
@@ -138,7 +137,7 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// directory snapshot that shows the person ACTIVE (PROTOCOL.md 12.1c, H4).
 	dirUntil, dirFresh := p.DirectoryFreshUntil()
 	for _, g := range doc.Grants {
-		if g.Grantee.Type != "user" || !slices.Contains(g.Permissions, "SSH") || revoked(g.DeviceKey) {
+		if g.Grantee.Type != "user" || !slices.Contains(g.Permissions, "SSH") {
 			continue
 		}
 		accounts := p.LoginAccounts(g.Grantee.ID, g.Grantee.ChainRootKeyID, sameName)
@@ -147,24 +146,18 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		}
 		req := policystore.Requester{UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID}
 		allowed := allowedAccounts(p, now, req, g.ID, accounts)
-		if len(allowed) == 0 {
+		if len(allowed) == 0 || !dirFresh {
 			continue
 		}
-		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID, Accounts: allowed}
-		if g.Grantee.Type == "user" {
-			if !dirFresh {
-				continue
-			}
-			until := dirUntil
-			if g.ExpiresAt != nil && g.ExpiresAt.Before(until) {
-				until = g.ExpiresAt.Time
-			}
-			entry.ValidBefore = until.UTC().Format(time.RFC3339)
-		} else if g.ExpiresAt != nil {
-			entry.ValidBefore = g.ExpiresAt.Time.UTC().Format(time.RFC3339)
+		until := dirUntil
+		if g.ExpiresAt != nil && g.ExpiresAt.Before(until) {
+			until = g.ExpiresAt.Time
 		}
+		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID, Accounts: allowed}
+		entry.ValidBefore = until.UTC().Format(time.RFC3339)
 		idx.Entries = append(idx.Entries, entry)
 	}
+	idx.RevokedDeviceKeys = p.RevokedKeys()
 	return idx, nil
 }
 
@@ -212,7 +205,7 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 		return nil, ReasonBadKeyID
 	}
 	userID, grantID, deviceKeyID := parts[0], parts[1], parts[2]
-	if slices.Contains(idx.RevokedDeviceKeys, deviceKeyID) {
+	if idx.RevokedDeviceKeys.Has(userID, deviceKeyID) {
 		return nil, ReasonDeviceRevoked
 	}
 	code := ReasonUnknownGrant

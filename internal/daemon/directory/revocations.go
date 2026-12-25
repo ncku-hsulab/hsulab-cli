@@ -44,7 +44,12 @@ func (c *Cache) NoteUnsigned(source, keyID string, seq uint64, head string) {
 
 // noteUnsignedLocked is NoteUnsigned for a caller that holds c.mu.
 func (c *Cache) noteUnsignedLocked(source, keyID string, seq uint64, head string) {
-	key := fmt.Sprintf("%s|%s|%d|%s", source, keyID, seq, head)
+	c.warnOnceLocked(fmt.Sprintf("%s|%s|%d|%s", source, keyID, seq, head),
+		"revocation ignored: no signed document", "source", source, "keyId", keyID, "chainSeq", seq)
+}
+
+// warnOnceLocked logs a warning about the revocation named by key, once. The caller holds c.mu.
+func (c *Cache) warnOnceLocked(key, msg string, args ...any) {
 	if c.warned == nil {
 		c.warned = map[string]bool{}
 	}
@@ -52,7 +57,7 @@ func (c *Cache) noteUnsignedLocked(source, keyID string, seq uint64, head string
 		return
 	}
 	c.warned[key] = true
-	c.logger().Warn("revocation ignored: no signed document", "source", source, "keyId", keyID, "chainSeq", seq)
+	c.logger().Warn(msg, args...)
 }
 
 func (c *Cache) logger() *slog.Logger {
@@ -87,26 +92,29 @@ var conflictPlaceholder = policy.EncodeBase64URL(make([]byte, 32))
 //
 // Every document that counts is returned, two for one key included: the caller's table decides between them
 // (policystore.ApplyDeviceKeyRevocations).
-func (c *Cache) VerifyRevocations(signed []policy.Envelope, userPins []policy.SignerChain, held map[string]policy.RevokedKey) []policy.KeyRevocation {
+func (c *Cache) VerifyRevocations(signed []policy.Envelope, userPins []policy.SignerChain, held policy.Revocations) []policy.KeyRevocation {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	admins, adminPins := c.adminSetLocked()
 	pins := append(slices.Clone(userPins), adminPins...)
 	docs := append(slices.Clone(c.snapSigned), signed...)
-	fed := make([]policy.UnsignedRevocation, 0, len(held))
-	for id, at := range held {
-		head := at.HeadHash
-		if head == "" {
-			head = conflictPlaceholder
+	var fed []policy.UnsignedRevocation
+	for user, keys := range held {
+		for id, at := range keys {
+			head := at.HeadHash
+			if head == "" {
+				head = conflictPlaceholder
+			}
+			fed = append(fed, policy.UnsignedRevocation{UserID: user, KeyID: id, ChainSeq: at.ChainSeq, HeadHash: head})
 		}
-		fed = append(fed, policy.UnsignedRevocation{KeyID: id, ChainSeq: at.ChainSeq, HeadHash: head})
 	}
 	set := c.verifier.ResolveRevocations(admins, pins, docs, fed)
 	refused := map[int]bool{}
 	for _, r := range set.Rejected() {
 		if r.Source == policy.SourceSigned {
 			refused[r.Index] = true
-			c.logger().Warn("key revocation not counted", "code", r.Code)
+			// The relay sends every member's documents on each connection, also of members this daemon cannot check.
+			c.warnOnceLocked("signed|"+policy.HashBase64URL([]byte(docs[r.Index].Payload)), "key revocation not counted", "code", r.Code)
 		}
 	}
 	var out []policy.KeyRevocation

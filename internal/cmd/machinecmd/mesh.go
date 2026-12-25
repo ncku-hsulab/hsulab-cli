@@ -108,10 +108,11 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 			if err != nil {
 				return err
 			}
-			doc, _, err := readMeshDraft(ctx, api, m, optOut)
+			next, err := readMeshDraft(ctx, api, m, optOut)
 			if err != nil {
 				return err
 			}
+			doc := next.Policy
 			if clearSSH || cmd.Flags().Changed("owner-ssh-account") {
 				if err := editOwnerSSH(&doc, accounts, clearSSH); err != nil {
 					return err
@@ -230,20 +231,33 @@ func editOwnerSSH(doc *docs.Policy, accounts []string, clearSSH bool) error {
 	return nil
 }
 
-// readMeshDraft reads the machine's next Mesh policy. review is true when signing it grants more than the
-// caller's own edit: the machine has no Mesh policy yet, or the signed one names an outdated identity and
-// counts for nothing until it is signed again.
-func readMeshDraft(ctx context.Context, api *connectapi.ClientWithResponses, m *connectapi.MachineDetail, optOut bool) (doc docs.Policy, review bool, err error) {
+// nextMesh is the machine's next Mesh policy and whether the signed rules it builds on are in force.
+type nextMesh struct {
+	docs.Policy
+	// closed: the signed rules count for nothing until they are signed again, because the key that signed them is
+	// revoked or they name an outdated identity. They may hold what a stolen key added (PROTOCOL.md 12.35).
+	closed bool
+}
+
+// needsReview reports whether a person must see the complete rules before they are signed: signing grants more than
+// the caller's own edit.
+func (n nextMesh) needsReview() bool { return n.closed || n.Version == 1 }
+
+func readMeshDraft(ctx context.Context, api *connectapi.ClientWithResponses, m *connectapi.MachineDetail, optOut bool) (nextMesh, error) {
 	format := connectapi.Mesh
 	resp, err := api.GetMachinePolicyDraftWithResponse(ctx, m.Id, &connectapi.GetMachinePolicyDraftParams{Format: &format})
 	if err != nil {
-		return docs.Policy{}, false, err
+		return nextMesh{}, err
 	}
-	if resp.JSON200 == nil {
-		return docs.Policy{}, false, apiError(resp.StatusCode(), resp.Body)
+	draft := resp.JSON200
+	if draft == nil {
+		return nextMesh{}, apiError(resp.StatusCode(), resp.Body)
 	}
-	doc, err = meshDraft(m.Id, m, resp.JSON200, optOut)
-	return doc, doc.Version == 1 || resp.JSON200.EnrollmentChanged != nil && *resp.JSON200.EnrollmentChanged, err
+	doc, err := meshDraft(m.Id, m, draft, optOut)
+	if err != nil {
+		return nextMesh{}, err
+	}
+	return nextMesh{Policy: doc, closed: deref(draft.SignerRevoked) || deref(draft.EnrollmentChanged)}, nil
 }
 
 // Reject hidden fields, coercions and inconsistent identities before showing a draft.
@@ -406,20 +420,17 @@ func joinMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWit
 	if err != nil {
 		return false, err
 	}
-	doc, _, err := readMeshDraft(ctx, api, m, false)
-	if err != nil || !joinsWithDefaults(doc) {
+	next, err := readMeshDraft(ctx, api, m, false)
+	if err != nil || next.closed || !joinsWithDefaults(next.Policy) {
 		return false, err
 	}
-	_, err = signMesh(ctx, f, api, id, doc)
+	_, err = signMesh(ctx, f, api, id, next.Policy)
 	return err == nil, err
 }
 
 // signMesh uploads doc signed with this computer's device key, setting the key up first when needed.
 func signMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, id connectapi.Id, doc docs.Policy) (*connectapi.PolicyHead, error) {
-	if err := ensureSigner(ctx, f); err != nil {
-		return nil, err
-	}
-	key, err := enrollmentKey(f)
+	key, err := ensureSigner(ctx, f)
 	if err != nil {
 		return nil, err
 	}

@@ -13,7 +13,6 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/authcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
-	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
@@ -170,10 +169,6 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			return err
 		}
 	}
-	key, err := enrollmentKey(f)
-	if err != nil {
-		return err
-	}
 	api, err := newConnect(f)
 	if err != nil {
 		return err
@@ -215,7 +210,6 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 		}
 	}
 	chooser := newNameChooser(streams, req.yes, listedMachineNames(api))
-	label := localDeviceLabel()
 	if req.target != "" {
 		cmdutil.Status(streams, "%s", msg.T("plan_ssh", req.target))
 	} else {
@@ -225,7 +219,8 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			cmdutil.Status(streams, "%s", msg.T("plan_local"))
 		}
 	}
-	if err := devicecmd.EnsureSigner(ctx, f, authcmd.DeviceSession(f), label); err != nil {
+	key, err := ensureSigner(ctx, f)
+	if err != nil {
 		return err
 	}
 	res, err := enrollWithNames(ctx, namePlan{
@@ -283,10 +278,20 @@ type namePlan struct {
 	keepInstalledOnNameConflict bool
 }
 
-// enrollWithNames runs attempts until one enrolls. A name Connect already holds (at enrollment or at
+// enrollWithNames enrolls the machine (tryNames). When a later step failed although Connect already holds the machine,
+// its name stays taken, so the last line says what to remove before another try.
+func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
+	res, err := tryNames(ctx, plan)
+	if err != nil && res.registered {
+		cmdutil.Status(plan.chooser.streams, "%s", msg.T("remove_registered", res.Name))
+	}
+	return res, err
+}
+
+// tryNames runs attempts until one enrolls. A name Connect already holds (at enrollment or at
 // approval) is rejected, the install of that attempt is rolled back, and the next free name is offered.
 // A failure after the install also rolls it back, so nothing is left half done.
-func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
+func tryNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 	name := plan.explicit
 	base := plan.def // suffixes are always counted from the base name, never from a taken suggestion
 	def := base
@@ -310,7 +315,7 @@ func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 			}
 		}
 		if ctx.Err() != nil {
-			return res, canceledError(plan.chooser.streams, res.installed)
+			return res, canceledError(plan.chooser.streams, res)
 		}
 		if !isNameConflict(err) {
 			if res.installed {
@@ -334,12 +339,12 @@ func enrollWithNames(ctx context.Context, plan namePlan) (enrollResult, error) {
 	}
 }
 
-// canceledError reports a Ctrl-C. installed says whether this run had installed hsulabd, which has been
-// removed again by then.
-func canceledError(streams *iostreams.IOStreams, installed bool) error {
-	if installed {
+// canceledError reports a Ctrl-C during the attempt res. An hsulabd that the attempt installed has been removed by then.
+func canceledError(streams *iostreams.IOStreams, res enrollResult) error {
+	switch {
+	case res.installed:
 		cmdutil.Status(streams, "%s", msg.T("canceled_rolled_back"))
-	} else {
+	case !res.registered:
 		cmdutil.Status(streams, "%s", msg.T("canceled_no_change"))
 	}
 	return &clierr.Error{Exit: clierr.ExitCanceled, Code: "canceled", Message: msg.T("canceled")}

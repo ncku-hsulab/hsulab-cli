@@ -52,8 +52,8 @@ func TestMeshEnrollmentTrust(t *testing.T) {
 		t.Fatal("verified chain not accepted", err)
 	}
 	view.Machines[1] = makeEntry(g2ID, "desktop", "10.77.1.11", other.PublicKey, signerAs(t, owner.userID))
-	if _, _, err = st.MeshSnapshot(view, nil); err == nil {
-		t.Fatal("substituted owner root accepted")
+	if snap, peers, err := st.MeshSnapshot(view, nil); err != nil || len(snap.Machines) != 1 || len(peers) != 1 || snap.Refused[g2ID] == nil {
+		t.Fatal("substituted owner root accepted, or it stopped this machine", err)
 	}
 	view.Machines[1] = other
 	st.SetDirectory(fakeDirectory{})

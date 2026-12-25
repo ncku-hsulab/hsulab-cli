@@ -2,6 +2,7 @@ package devicecmd
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/automation"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/devicekey"
 	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 )
 
@@ -56,20 +58,31 @@ func decideChainStep(chainKeys []string, mine string, hasPasskey bool) chainStep
 	return chainFirstUse
 }
 
+// signingKeys are the keys that sign for the person: live are the public keys (base64url), revoked the IDs of keys that
+// can never sign again.
+type signingKeys struct {
+	live, revoked []string
+}
+
 // chainEnv is what EnsureChain needs from Connect, the Portal and the browser.
 type chainEnv interface {
-	chainKeys(ctx context.Context) ([]string, error)
+	chainKeys(ctx context.Context) (signingKeys, error)
+	// renewKey replaces this computer's key.
+	renewKey() error
 	hasPasskey(ctx context.Context) (bool, error)
 	link(ctx context.Context) error
 	needPasskey(ctx context.Context) error
 }
 
-// ensureChainWith performs the step that decideChainStep chooses.
-func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *iostreams.IOStreams) error {
-	keys, err := env.chainKeys(ctx)
+// ensureChainWith performs the step that decideChainStep chooses. mine is this computer's key. Connect refuses a revoked
+// key for good, so a computer whose key was revoked gets a new one first. A computer has one key for a Portal: another
+// account that also signs with it here approves the new key at its next sign-in.
+func ensureChainWith(ctx context.Context, env chainEnv, mine ed25519.PublicKey, streams *iostreams.IOStreams) error {
+	chain, err := env.chainKeys(ctx)
 	if err != nil {
 		return err
 	}
+	keys := chain.live
 	hasPasskey := false
 	if len(keys) == 0 {
 		// The pending link works for a passkey account and for any other signed device, so when the passkey list
@@ -77,11 +90,17 @@ func ensureChainWith(ctx context.Context, env chainEnv, mine string, streams *io
 		passkey, passkeyErr := env.hasPasskey(ctx)
 		hasPasskey = passkey || passkeyErr != nil
 	}
-	step := decideChainStep(keys, mine, hasPasskey)
+	step := decideChainStep(keys, policy.EncodeBase64URL(mine), hasPasskey)
 	if step == chainReady {
 		return nil
 	}
 	showAuthorizeStep(streams)
+	if slices.Contains(chain.revoked, policy.KeyIDFor(mine)) {
+		if err := env.renewKey(); err != nil {
+			return fmt.Errorf("%s: %w", msg.T("prepare_key"), err)
+		}
+		cmdutil.Status(streams, "%s", msg.T("key_renewed"))
+	}
 	if step == chainLink {
 		if len(keys) == 0 {
 			cmdutil.Status(streams, "%s", msg.T("chain_link_passkey"))
@@ -112,32 +131,32 @@ func EnsureChain(ctx context.Context, f *cmdutil.Factory, s Session, label strin
 	if err != nil {
 		return err
 	}
-	pinned, err := key.Pinned()
-	if err != nil {
-		return err
-	}
 	env := &liveChain{f: f, portal: portal, label: label, noBrowser: noBrowser, handOff: s.HandOff}
-	mine := policy.EncodeBase64URL(pinned.Public)
 	if s.Unattended {
-		return checkChain(ctx, env, mine)
+		return checkChain(ctx, env, key.Ed25519Public())
 	}
-	return ensureChainWith(ctx, env, mine, f.IOStreams)
+	return ensureChainWith(ctx, env, key.Ed25519Public(), f.IOStreams)
 }
 
-// EnsureSigner is EnsureChain for a command that is about to sign something. Without a terminal it does not start
-// an approval; the automation account, which has no person to wait for, runs as it does anywhere.
-func EnsureSigner(ctx context.Context, f *cmdutil.Factory, s Session, label string) error {
+// EnsureSigner is EnsureChain for a command that is about to sign something, and returns the key that may sign. A key
+// loaded earlier may be a revoked one that EnsureChain replaced. Without a terminal it does not start an approval; the
+// automation account, which has no person to wait for, runs as it does anywhere.
+func EnsureSigner(ctx context.Context, f *cmdutil.Factory, s Session, label string) (*devicekey.Key, error) {
 	s.Unattended = !f.IOStreams.CanPrompt() && !automation.Requested()
-	return EnsureChain(ctx, f, s, label, false)
+	if err := EnsureChain(ctx, f, s, label, false); err != nil {
+		return nil, err
+	}
+	_, key, err := loadKey(f)
+	return key, err
 }
 
 // checkChain fails unless this computer's key is already in the chain.
-func checkChain(ctx context.Context, env chainEnv, mine string) error {
-	keys, err := env.chainKeys(ctx)
+func checkChain(ctx context.Context, env chainEnv, mine ed25519.PublicKey) error {
+	chain, err := env.chainKeys(ctx)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(keys, mine) {
+	if !slices.Contains(chain.live, policy.EncodeBase64URL(mine)) {
 		return &clierr.Error{
 			Exit: clierr.ExitForbidden, Code: "device_not_authorized",
 			Message: msg.T("not_authorized"), Hint: msg.T("not_authorized_hint"),
@@ -155,23 +174,38 @@ type liveChain struct {
 	handOff   bool
 }
 
-func (c *liveChain) chainKeys(ctx context.Context) ([]string, error) {
+func (c *liveChain) chainKeys(ctx context.Context) (signingKeys, error) {
 	client, err := connectapi.NewAuthorizedClient(c.f.HTTP(), connectapi.NewTokens(c.f.Portal))
 	if err != nil {
-		return nil, err
+		return signingKeys{}, err
 	}
 	list, err := client.ListDeviceKeysWithResponse(ctx)
 	if err != nil {
-		return nil, err
+		return signingKeys{}, err
 	}
 	if list.JSON200 == nil {
-		return nil, errors.New(msg.T("chain_unreadable", list.StatusCode()))
+		return signingKeys{}, errors.New(msg.T("chain_unreadable", list.StatusCode()))
 	}
-	keys := make([]string, 0, len(list.JSON200.Items))
+	var keys signingKeys
 	for _, item := range list.JSON200.Items {
-		keys = append(keys, item.PublicKey)
+		if item.RevokedAt == nil {
+			keys.live = append(keys.live, item.PublicKey)
+		}
+	}
+	if retired := list.JSON200.RetiredKeyIds; retired != nil {
+		keys.revoked = *retired
 	}
 	return keys, nil
+}
+
+func (c *liveChain) renewKey() error {
+	key, err := devicekey.New()
+	if err != nil {
+		return err
+	}
+	// The browser that approved the sign-in was sent the old key, so it cannot continue with this one.
+	c.handOff = false
+	return devicekey.Replace(c.portal, key)
 }
 
 func (c *liveChain) hasPasskey(ctx context.Context) (bool, error) {

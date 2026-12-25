@@ -14,7 +14,7 @@ import (
 func TestMeshSigner(t *testing.T) {
 	portal := newPortalKey(t)
 	var keys KeySet
-	if err := keys.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := keys.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	now := vectorNow
@@ -46,8 +46,8 @@ func TestMeshSigner(t *testing.T) {
 	if check(valid, now) == nil {
 		t.Fatal("accepted before keys and revocations were configured")
 	}
-	revoked := map[string]policy.RevokedKey{}
-	c.SetMeshSignerTrust(&keys, func() map[string]policy.RevokedKey { return revoked })
+	var revoked policy.Revocations
+	c.SetMeshSignerTrust(&keys, func() policy.Revocations { return revoked })
 	if err := check(valid, now); err != nil {
 		t.Fatal(err)
 	}
@@ -82,13 +82,19 @@ func TestMeshSigner(t *testing.T) {
 	if check(bad, now) == nil {
 		t.Fatal("accepted invalid signature")
 	}
-	for _, id := range []string{root, key} {
-		revoked[id] = policy.RevokedKey{}
-		if check(valid, now) == nil {
-			t.Fatal("accepted revoked key", id)
-		}
-		delete(revoked, id)
+	revoked = revoked.With(user, key, policy.RevokedKey{})
+	if check(valid, now) == nil {
+		t.Fatal("accepted revoked key")
 	}
+	revoked = policy.Revocations{}.With("other", key, policy.RevokedKey{})
+	if err := check(valid, now); err != nil {
+		t.Fatal("another member's revocation refused the signer", err)
+	}
+	revoked = policy.Revocations{}.With(user, root, policy.RevokedKey{})
+	if err := check(valid, now); err != nil {
+		t.Fatal("a revoked root refused a live signer", err)
+	}
+	revoked = nil
 	for _, state := range [][3]string{{"DISABLED", root, root}, {"ACTIVE", "new", root}, {"ACTIVE", root, "new"}} {
 		put(state[0], state[1], state[2])
 		if check(valid, now) == nil {
@@ -100,7 +106,7 @@ func TestMeshSigner(t *testing.T) {
 	if check(valid, now) != nil || check(valid, body.ExpiresAt.Time) == nil {
 		t.Fatal("wrong validity boundary")
 	}
-	if err := keys.AcceptOrigin([]JWK{newPortalKey(t).jwk}); err != nil {
+	if err := keys.AcceptOrigin(PortalKeys{Keys: []JWK{newPortalKey(t).jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(check(valid, now), ErrUntrustedKey) {

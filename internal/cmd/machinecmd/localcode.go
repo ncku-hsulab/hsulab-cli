@@ -11,8 +11,8 @@ import (
 
 	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
+	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
-	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/core"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 )
 
@@ -47,15 +47,8 @@ func enrollLocal(ctx contextT, f *cmdutil.Factory, name, kind, joinSecret string
 		return cmdutil.Confirm(f.IOStreams, yes, msg.T("signer_words_question"))
 	}
 	pin := func(ctx contextT, signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) error {
-		body, err := core.GenesisJSON(signers, envelope, machineProof)
-		if err != nil {
-			return err
-		}
-		var out map[string]uint64
-		if err := localapi.NewClient(localapi.Endpoint).Post(ctx, "genesis", body, &out); err != nil {
-			return &clierr.Error{Exit: clierr.ExitInvalid, Code: "genesis_rejected", Message: err.Error()}
-		}
-		return nil
+		_, err := daemoncmd.InstallGenesis(ctx, localapi.Endpoint, localapi.GenesisRequest{Signers: signers, Envelope: envelope, MachineProof: machineProof})
+		return err
 	}
 	return enrollDevice(ctx, api, id.Ed25519, id.X25519, name, kind, joinSecret, f.IOStreams.ErrOut, show, 3*time.Second, confirm, pin)
 }

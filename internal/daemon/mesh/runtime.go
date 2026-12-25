@@ -56,7 +56,7 @@ func (r *Runtime) ActiveStreams() int {
 	return 0
 }
 
-func (r *Runtime) valid() bool { return r.Allowed != nil && r.Allowed() && r.Handshake.active() }
+func (r *Runtime) valid() bool { return r.Allowed != nil && r.Allowed() && !r.Handshake.Peer.Revoked }
 
 func (r *Runtime) Recheck() {
 	if r.valid() {

@@ -1,6 +1,14 @@
 package daemoncmd
 
-import "testing"
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"testing"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/directory"
+)
 
 func TestVerifierForDerivesTheRPIDFromTheStoredOrigin(t *testing.T) {
 	cases := []struct {
@@ -37,5 +45,36 @@ func TestVerifierForRefusesOtherOrigins(t *testing.T) {
 		if _, err := verifierFor(bad); err == nil {
 			t.Errorf("%q must be refused", bad)
 		}
+	}
+}
+
+func TestNewVerifierTrustsPortalMemberKeys(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := policy.KeyIDFor(pub)
+	jwk := directory.JWK{KID: id, X: policy.EncodeBase64URL(pub)}
+	other, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := directory.JWK{KID: policy.KeyIDFor(other), X: policy.EncodeBase64URL(other)}
+	var keys directory.KeySet
+	v, err := newVerifier("", &keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := v.MemberKey(id); ok {
+		t.Fatal("a key is trusted before Portal listed it")
+	}
+	if err := keys.AcceptOrigin(directory.PortalKeys{Keys: []directory.JWK{stream}, MemberKeys: []directory.JWK{jwk}}); err != nil {
+		t.Fatal(err)
+	}
+	if key, ok := v.MemberKey(id); !ok || !key.Equal(pub) {
+		t.Fatal("the verifier does not follow the key set")
+	}
+	if v.RPID != Verifier.RPID || v.Now == nil {
+		t.Fatalf("%+v", v)
 	}
 }

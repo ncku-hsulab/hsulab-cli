@@ -33,6 +33,7 @@ func (c terminalConn) SetWriteDeadline(t time.Time) error { return c.wire.SetWri
 
 type terminalLogin struct {
 	requester      policystore.Requester
+	links          []policy.Envelope
 	key            policy.TerminalKey
 	grant, account string
 }
@@ -76,7 +77,7 @@ func acceptTerminal(ctx context.Context, wire net.Conn, local noise.Keypair, mac
 			key.Key.ID != device || key.UserID != user || key.MachineID != machine {
 			return errSSH
 		}
-		login = terminalLogin{requester: req, key: key, grant: grant, account: account}
+		login = terminalLogin{requester: req, links: proof.Links, key: key, grant: grant, account: account}
 		if !allowed(login) {
 			return errSSH
 		}
@@ -86,6 +87,23 @@ func acceptTerminal(ctx context.Context, wire net.Conn, local noise.Keypair, mac
 		return nil, terminalLogin{}, err
 	}
 	return terminalConn{Conn: secure, wire: wire}, login, nil
+}
+
+// terminalAllowed reports whether the browser terminal l may open, or stay open, on this machine at now: its key and the
+// chain that proved it still count, and the grant and the certificate still allow its account. The caller checks the edge.
+func terminalAllowed(store *policystore.Store, machine string, l terminalLogin, now time.Time) bool {
+	if store.TerminalLive(now, l.links, l.key) != nil ||
+		(sshd.Gate{Policy: store}).Allow(now, store.Refresh(l.requester), l.grant, l.account) != nil {
+		return false
+	}
+	idx, err := sshd.BuildIndex(store, now)
+	if err != nil || idx.MachineID != machine {
+		return false
+	}
+	req := l.requester
+	carrier := sshd.Carrier{Entry: sshd.TunnelEntry{UserID: req.UserID, DeviceKeyID: req.DeviceKeyID, RootKeyID: req.RootKeyID, GrantID: l.grant, Account: l.account}}
+	_, reason := sshd.Decide(idx, req.UserID+":"+l.grant+":"+req.DeviceKeyID, l.account, now, carrier)
+	return reason == sshd.ReasonActive
 }
 
 func (s *OwnerSSH) serveTerminal(g *generation, conn net.Conn, r *remote, key noise.Keypair) error {
@@ -103,26 +121,12 @@ func (s *OwnerSSH) serveTerminal(g *generation, conn net.Conn, r *remote, key no
 
 	// The mesh grant admits the edge only. The browser must separately
 	// hold the exact certificate grant and login on this machine.
-	sshGate := sshd.Gate{Policy: s.Store}
 	allowed := func(l terminalLogin) bool {
 		now := time.Now()
-		if !gate.attached(source.Addr(), r, now) || s.Store.TerminalKeyLive(now, l.key) != nil {
-			return false
-		}
 		target := g.activity.Target()
 		q := authz.Packet{Source: source.Addr(), Key: r.peer.Binding.PublicKey(), Protocol: "TCP", Port: clientstream.SSHPort, Account: l.account, ConnectCertificate: true}
-		if target.Machine() != dst.Node() || !target.Authorize(r.peer, q, now) ||
-			sshGate.Allow(now, s.Store.Refresh(l.requester), l.grant, l.account) != nil {
-			return false
-		}
-		idx, err := sshd.BuildIndex(s.Store, now)
-		if err != nil || idx.MachineID != dst.Node() {
-			return false
-		}
-		req := l.requester
-		carrier := sshd.Carrier{Entry: sshd.TunnelEntry{UserID: req.UserID, DeviceKeyID: req.DeviceKeyID, RootKeyID: req.RootKeyID, GrantID: l.grant, Account: l.account}}
-		_, reason := sshd.Decide(idx, req.UserID+":"+l.grant+":"+req.DeviceKeyID, l.account, now, carrier)
-		return reason == sshd.ReasonActive
+		return gate.attached(source.Addr(), r, now) && target.Machine() == dst.Node() && target.Authorize(r.peer, q, now) &&
+			terminalAllowed(s.Store, dst.Node(), l, now)
 	}
 	secure, login, err := acceptTerminal(g.ctx, conn, key, dst.Node(), s.Store.VerifyTerminalRequester, allowed)
 	if err != nil {

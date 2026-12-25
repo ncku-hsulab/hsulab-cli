@@ -24,11 +24,10 @@ func TestMeshNeighbor(t *testing.T) {
 	localDoc := baseDoc(local, 1, "", now)
 	s := &Store{doc: &localDoc, state: policy.MachineState{
 		MachineID: machineID, MachineKeyID: machineKeyID, OwnerUserID: local.userID, Kind: "PERSONAL",
-		RevokedKeys: map[string]policy.RevokedKey{},
 	}}
 	cache := directory.NewCache(func() time.Time { return now })
 	var keys directory.KeySet
-	if err := keys.AcceptOrigin([]directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}); err != nil {
+	if err := keys.AcceptOrigin(directory.PortalKeys{Keys: []directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}}); err != nil {
 		t.Fatal(err)
 	}
 	cache.SetMeshSignerTrust(&keys, s.RevokedKeys)
@@ -112,11 +111,21 @@ func TestMeshNeighbor(t *testing.T) {
 		change(n)
 		reject(n)
 	}
-	for _, id := range []string{owner.pin.ID, machine.pin.ID, device.pin.ID} {
-		s.state.RevokedKeys[id] = policy.RevokedKey{}
+	for _, id := range []string{machine.pin.ID, device.pin.ID} {
+		s.state.RevokedKeys = policy.Revocations{}.With(owner.userID, id, policy.RevokedKey{})
 		reject(m)
-		delete(s.state.RevokedKeys, id)
+		// Another member's revocation of the same key does not count.
+		s.state.RevokedKeys = policy.Revocations{}.With(local.userID, id, policy.RevokedKey{})
+		if _, _, _, _, err := s.MeshNeighbor(m, now); err != nil {
+			t.Fatal("another member's revocation closed the neighbor", err)
+		}
 	}
+	// The root only names the chain (PROTOCOL.md 12.35).
+	s.state.RevokedKeys = policy.Revocations{}.With(owner.userID, owner.pin.ID, policy.RevokedKey{})
+	if _, _, peer, _, err := s.MeshNeighbor(m, now); err != nil || peer.ChainRootKeyID != owner.pin.ID {
+		t.Fatal("a revoked root closed a neighbor whose signer is live", err)
+	}
+	s.state.RevokedKeys = nil
 	s.state.OwnerUserID = owner.userID
 	reject(m)
 	s.state.OwnerUserID = local.userID

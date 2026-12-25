@@ -5,6 +5,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	crand "crypto/rand"
 	"crypto/tls"
@@ -120,14 +121,14 @@ type Deps struct {
 	// sends nothing.
 	SshdStatus func() *controlv1.SshdStatus
 	// Directory holds Portal's verified snapshot for role and admin decisions, and PortalKeys the
-	// trusted Portal stream keys (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). Nil
+	// trusted Portal keys (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). Nil
 	// disables the proof exchange; role grants then fail closed.
 	Directory  *directory.Cache
 	PortalKeys *directory.KeySet
 	// FetchPortalKeys reads Portal's P2 key set from the Portal origin over HTTPS (PROTOCOL.md 12.1c, H2). It is the
 	// only source of Portal keys: the relay's copy is ignored. Nil means no key can be fetched, so proofs signed by
 	// keys not yet trusted wait.
-	FetchPortalKeys func(ctx context.Context) ([]directory.JWK, error)
+	FetchPortalKeys func(ctx context.Context) (directory.PortalKeys, error)
 	// KeysRetry is the shortest time between two Portal key fetches (zero uses portalKeysRetry).
 	KeysRetry time.Duration
 	// Accounts is the shared-server side (account removal, confirmed creation, ledger report). Nil
@@ -149,6 +150,10 @@ type Daemon struct {
 	status Status
 	// pendingProof is a directory proof that waits for the Portal key set that verifies it (under mu).
 	pendingProof *directory.Proof
+	// policyMu lets one policy version at a time be accepted: the session's read loop and directoryWatch both do it.
+	policyMu sync.Mutex
+	// waitingPolicies are the versions kept until the next Portal key set, in order (under policyMu, mustWait).
+	waitingPolicies []*controlv1.Policy
 	// keysFetchedAt is when the Portal keys were last fetched from the origin (under mu); keysWanted asks
 	// directoryWatch to fetch them again.
 	keysFetchedAt time.Time
@@ -202,6 +207,9 @@ func New(deps Deps) *Daemon {
 	}
 	if deps.InventoryRecheck == 0 {
 		deps.InventoryRecheck = inventory.MaxAge
+	}
+	if deps.KeysRetry == 0 {
+		deps.KeysRetry = portalKeysRetry
 	}
 	return &Daemon{deps: deps, keysWanted: make(chan struct{}, 1)}
 }
@@ -505,9 +513,9 @@ func (d *Daemon) pings(ctx context.Context, send func(*controlv1.Envelope), pong
 
 // applyRevocations applies one relay revocation batch and returns the sequence the policy store reached. A device-key
 // revocation counts only with a signed hsulab.key-revocation/1 document that the directory verifies (H-3). An item
-// without a document, or with one that does not parse, is ignored and logged once; the relay's position fields are never
-// used. The other kinds go to the policy store by sequence. The directory resolves the documents before the sequence
-// advances, so a failure leaves the sequence unacknowledged and the relay resends the batch.
+// without a document, or with one that does not parse, is ignored; the relay's position fields are never used. The other
+// kinds go to the policy store by sequence. The directory resolves the documents before the sequence advances, so a
+// failure leaves the sequence unacknowledged and the relay resends the batch.
 func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) {
 	items := make([]policystore.Revocation, 0, len(batch.Items))
 	var signed []policy.Envelope
@@ -519,7 +527,8 @@ func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) 
 		}
 		devices++
 		if len(it.KeyRevocation) == 0 {
-			d.noteUnsignedRevocation(it)
+			// Normal: the relay reports the end of every browser key this way. It revokes nothing here.
+			d.deps.Log.Debug("revocation without a document", "keyId", it.SubjectId)
 			continue
 		}
 		var env policy.Envelope
@@ -537,7 +546,7 @@ func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) 
 	return d.deps.Policy.ApplyRevocations(items)
 }
 
-// noteUnsignedRevocation logs a relay device-key item that carries no verifying document, once per position.
+// noteUnsignedRevocation logs a relay device-key item whose document does not parse, once per position.
 func (d *Daemon) noteUnsignedRevocation(it *controlv1.Revocation) {
 	if d.deps.Directory != nil {
 		d.deps.Directory.NoteUnsigned("relay", it.SubjectId, it.RevokedAtChainSeq, it.RevokedAtHeadHash)
@@ -555,31 +564,73 @@ func (d *Daemon) resolveRevocations(signed []policy.Envelope) error {
 	return d.deps.Policy.ApplyDeviceKeyRevocations(docs)
 }
 
+// acceptPolicy verifies a policy version and tells Connect where the policy stands (PolicyResult, PROTOCOL.md 6): the
+// dashboard's 已生效 waits for it. After a refusal the last good policy stays in force. Only the code is logged, never
+// free text. The session's read loop and directoryWatch both call it, so it must not touch catchingUp or
+// caughtReductions.
+func (d *Daemon) acceptPolicy(p *controlv1.Policy, send func(*controlv1.Envelope)) {
+	d.policyMu.Lock()
+	defer d.policyMu.Unlock()
+	d.acceptPolicyLocked(p, send)
+}
+
+// retryWaitingPolicies checks the waiting versions again, in order. One that must still wait is kept again.
+func (d *Daemon) retryWaitingPolicies(send func(*controlv1.Envelope)) {
+	d.policyMu.Lock()
+	defer d.policyMu.Unlock()
+	waiting := d.waitingPolicies
+	d.waitingPolicies = nil
+	for _, p := range waiting {
+		d.acceptPolicyLocked(p, send)
+	}
+}
+
+func (d *Daemon) acceptPolicyLocked(p *controlv1.Policy, send func(*controlv1.Envelope)) {
+	// A new session delivers the versions after the accepted one again.
+	d.waitingPolicies = slices.DeleteFunc(d.waitingPolicies, func(w *controlv1.Policy) bool {
+		return bytes.Equal(w.GetEnvelope(), p.GetEnvelope())
+	})
+	_, err := d.deps.Policy.Accept(p.GetEnvelope(), d.deps.Now())
+	version, _ := d.deps.Policy.Version()
+	if err != nil {
+		code := policy.CodeOf(err)
+		d.deps.Log.Warn("policy rejected", "code", code)
+		if d.mustWait(code) {
+			d.waitingPolicies = append(d.waitingPolicies, p)
+		}
+		d.sendReport(send, &controlv1.PolicyResult{Version: version, Ok: false, ErrorCode: code})
+		return
+	}
+	// Connect cleared the reductions before this version (PROTOCOL.md 12.20 S1, 12.26). ReplaceReductions drops those
+	// still waiting for ReplayComplete.
+	if err := d.deps.Policy.ClearReductionsBefore(p.GetFeedSeq()); err != nil {
+		d.deps.Log.Warn("reductions not cleared", "error", err.Error())
+	}
+	d.deps.Log.Info("policy accepted", "version", version)
+	d.recheckStreams() // Hook: open streams are checked against the new policy.
+	d.sendReport(send, &controlv1.PolicyResult{Version: version, Ok: true})
+}
+
+// maxWaitingPolicies bounds what a relay can make the daemon keep.
+const maxWaitingPolicies = 64
+
+// mustWait reports whether a version refused with code is kept until the next Portal key set. Its chain may hold a link
+// by a member key this daemon does not have yet, or it follows a version that waits for that reason. The relay sends each
+// version once in a session (PROTOCOL.md 12.35 rule 8), so a dropped one would stay unapplied until the next session.
+func (d *Daemon) mustWait(code string) bool {
+	if len(d.waitingPolicies) >= maxWaitingPolicies {
+		return false
+	}
+	return code == policy.CodeSignerNotInPreviousSet || (code == policy.CodePolicyVersionGap && len(d.waitingPolicies) > 0)
+}
+
 // handle applies one relay message. It returns done when the session must end.
 func (d *Daemon) handle(ctx context.Context, env *controlv1.Envelope, send func(*controlv1.Envelope), pong chan struct{}) (bool, error) {
 	switch b := env.Body.(type) {
 	case *controlv1.Envelope_Welcome:
 		// Welcome is only valid once per session; ignore repeats.
 	case *controlv1.Envelope_Policy:
-		// PolicyResult tells Connect where the policy stands (PROTOCOL.md 6): the dashboard's 已生效
-		// waits for it. Without it appliedPolicyVersion stayed empty and every change read 「等待確認」.
-		if _, err := d.deps.Policy.Accept(b.Policy.Envelope, d.deps.Now()); err != nil {
-			// The last good policy stays in force. The code is logged, not sent as free text.
-			code := policy.CodeOf(err)
-			d.deps.Log.Warn("policy rejected", "code", code)
-			version, _ := d.deps.Policy.Version()
-			d.sendReport(send, &controlv1.PolicyResult{
-				Version: version, Ok: false, ErrorCode: code,
-			})
-		} else {
-			d.clearSupersededReductions(b.Policy.GetFeedSeq())
-			version, _ := d.deps.Policy.Version()
-			d.deps.Log.Info("policy accepted", "version", version)
-			d.recheckStreams() // Hook: open streams are checked against the new policy.
-			d.sendReport(send, &controlv1.PolicyResult{
-				Version: version, Ok: true,
-			})
-		}
+		d.acceptPolicy(b.Policy, send)
 	case *controlv1.Envelope_Revocations:
 		seq, err := d.applyRevocations(b.Revocations)
 		if err != nil {
@@ -837,14 +888,4 @@ func metricsMessage(s metrics.Sample) *controlv1.Metrics {
 		msg.Disks = append(msg.Disks, &controlv1.DiskUsage{Mount: d.Mount, UsedBytes: d.UsedBytes})
 	}
 	return msg
-}
-
-// clearSupersededReductions lifts the reductions a policy version accepted at feedSeq supersedes: Connect cleared the
-// ones accepted before it (Policy.feed_seq, PROTOCOL.md 12.20 S1, 12.26). They go from the overlay and, during a Welcome
-// replay, from the reductions still waiting for ReplayComplete. Only the session's read loop calls it.
-func (d *Daemon) clearSupersededReductions(feedSeq uint64) {
-	if err := d.deps.Policy.ClearReductionsBefore(feedSeq); err != nil {
-		d.deps.Log.Warn("reductions not cleared", "error", err.Error())
-	}
-	d.caughtReductions = slices.DeleteFunc(d.caughtReductions, func(r policystore.Reduction) bool { return r.Seq < feedSeq })
 }

@@ -209,7 +209,7 @@ func TestEnrollWithNamesCancelRollsBackTheInstall(t *testing.T) {
 	if !errors.As(err, &ce) || ce.Code != "canceled" || rec.rollbacks != 1 {
 		t.Fatalf("got %v, rollbacks %d", err, rec.rollbacks)
 	}
-	if !strings.Contains(errOut.String(), "已移除剛安裝的 hsulabd，沒有變更") {
+	if !strings.Contains(errOut.String(), "已取消，已移除剛安裝的 hsulabd。") {
 		t.Fatalf("status %q", errOut.String())
 	}
 }
@@ -224,6 +224,37 @@ func TestEnrollWithNamesFailureAfterInstallRollsBack(t *testing.T) {
 	}
 	if _, err := enrollWithNames(context.Background(), plan); !errors.Is(err, boom) || rec.rollbacks != 1 {
 		t.Fatalf("got %v, rollbacks %d", err, rec.rollbacks)
+	}
+}
+
+// After Connect approved the machine, a failed or canceled run says what to remove, and never that nothing changed.
+func TestEnrollWithNamesNamesTheMachineConnectHolds(t *testing.T) {
+	boom := errors.New("genesis refused")
+	for name, tc := range map[string]struct {
+		registered, installed, cancel bool
+		want                          string
+	}{
+		"failed":                 {true, true, false, "加入失敗，已移除剛安裝的 hsulabd。\nConnect 已登記 gpu1，請先在 Portal 移除這台機器再重試。\n"},
+		"canceled":               {true, false, true, "Connect 已登記 gpu1，請先在 Portal 移除這台機器再重試。\n"},
+		"failed before approval": {false, true, false, "加入失敗，已移除剛安裝的 hsulabd。\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			streams, _, _, errOut := iostreams.Test()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			_, err := enrollWithNames(ctx, namePlan{
+				chooser: newNameChooser(streams, true, nil), explicit: "gpu1", rollback: (&rollbackRecorder{}).rollback,
+				attempt: func(context.Context, string) (enrollResult, error) {
+					if tc.cancel {
+						cancel()
+					}
+					return enrollResult{Name: "gpu1", registered: tc.registered, installed: tc.installed}, boom
+				},
+			})
+			if err == nil || errOut.String() != tc.want {
+				t.Fatalf("%v, status %q", err, errOut.String())
+			}
+		})
 	}
 }
 

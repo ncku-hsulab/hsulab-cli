@@ -32,7 +32,7 @@ func (routeAuth) VerifyTerminalRequester(policy.RequesterProof, []byte, time.Tim
 	return policystore.Requester{}, policy.TerminalKey{}, errors.New("no terminals")
 }
 
-func (routeAuth) TerminalKeyLive(time.Time, policy.TerminalKey) error { return nil }
+func (routeAuth) TerminalLive(time.Time, []policy.Envelope, policy.TerminalKey) error { return nil }
 
 func (routeAuth) ReplayChain([]policy.Envelope) error { return nil }
 

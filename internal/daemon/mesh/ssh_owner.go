@@ -60,6 +60,30 @@ func ownerAccounts(local docs.Member, target authz.Target, peer authz.Peer, now 
 	return out
 }
 
+// ownerLogins returns those of accounts that the owner peer p may use on this machine at now with keys. There are none
+// once the owner revoked one of keys, which ends an open connection too.
+func ownerLogins(store *policystore.Store, machine string, p authz.Peer, keys, accounts []string, now time.Time) []string {
+	idx, err := sshd.BuildIndex(store, now)
+	if err != nil || !idx.Enabled || idx.MachineID != machine {
+		return nil
+	}
+	if slices.ContainsFunc(keys, func(k string) bool { return idx.RevokedDeviceKeys.Has(p.User, k) }) {
+		return nil
+	}
+	var out []string
+	for _, e := range idx.Entries {
+		if e.UserID != p.User || e.RootKeyID != p.ChainRootKeyID || e.GrantID != policystore.GrantOwner {
+			continue
+		}
+		for _, a := range accounts {
+			if slices.Contains(e.Accounts, a) {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
 func (s *OwnerSSH) start(g *generation) {
 	ln, err := g.stack.ListenOverlaySSH()
 	if err != nil {
@@ -119,25 +143,7 @@ func (s *OwnerSSH) serve(g *generation, conn net.Conn) {
 		if !slices.Equal(accounts, ownerAccounts(g.logins.Load().local, g.activity.Target(), p, time.Now())) {
 			return false
 		}
-		idx, err := sshd.BuildIndex(s.Store, time.Now())
-		if err != nil || !idx.Enabled || idx.MachineID != g.stack.Binding().Node() {
-			return false
-		}
-		for _, k := range keys {
-			if slices.Contains(idx.RevokedDeviceKeys, k) {
-				return false
-			}
-		}
-		var matched []string
-		for _, e := range idx.Entries {
-			if e.UserID == p.User && e.RootKeyID == p.ChainRootKeyID && e.GrantID == policystore.GrantOwner {
-				for _, a := range accounts {
-					if slices.Contains(e.Accounts, a) {
-						matched = append(matched, a)
-					}
-				}
-			}
-		}
+		matched := ownerLogins(s.Store, g.stack.Binding().Node(), p, keys, accounts, time.Now())
 		if len(matched) == 0 {
 			return false
 		}

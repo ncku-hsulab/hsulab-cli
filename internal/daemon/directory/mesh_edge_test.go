@@ -15,7 +15,7 @@ func TestMeshEdge(t *testing.T) {
 	now := vectorNow
 	cache := NewCache(clock)
 	var keys KeySet
-	if err := keys.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := keys.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	cache.SetMeshSignerTrust(&keys, nil)
@@ -65,7 +65,7 @@ func TestMeshEdge(t *testing.T) {
 	tampered := proof
 	tampered.Body = strings.Replace(s, edge.jwk.X, portal.jwk.X, 1)
 	reject(tampered, "gateway", now)
-	if err := keys.AcceptOrigin([]JWK{newPortalKey(t).jwk}); err != nil {
+	if err := keys.AcceptOrigin(PortalKeys{Keys: []JWK{newPortalKey(t).jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	reject(proof, "gateway", now)

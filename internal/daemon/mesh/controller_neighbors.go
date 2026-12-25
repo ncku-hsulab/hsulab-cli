@@ -5,6 +5,7 @@ package mesh
 import (
 	"context"
 	"crypto/ecdh"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -69,6 +70,25 @@ func (c *Controller) attachPeer(ctx context.Context, g *generation, r *Runtime) 
 	}
 }
 
+// claimedName reads the name in a machine's newest rules without trusting them.
+// Use it only to keep the name from others.
+func claimedName(m *controlv1.MeshMachine) string {
+	history := m.GetPolicies()
+	if len(history) == 0 {
+		return ""
+	}
+	env, err := policy.DecodeEnvelope(history[len(history)-1])
+	if err != nil {
+		return ""
+	}
+	raw, err := policy.DecodeBase64URL(env.Payload)
+	var p docs.Policy
+	if err != nil || json.Unmarshal(raw, &p) != nil || p.Enrollment == nil {
+		return ""
+	}
+	return p.Enrollment.Name
+}
+
 // A neighbor has no readable remote policy. The recipient's own signed
 // policy is always the only authority for delivery, including UDP and ICMP.
 func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapshot, want map[string]*controllerPeer, incoming authz.Target, revoked map[string]bool, pairs policystore.MeshPairs, now time.Time) {
@@ -81,6 +101,17 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		b := m.Policy.Enrollment()
 		ids[id], names[b.Name], ips[m.Address], keys[m.Pin.ID] = true, true, true, true
 	}
+	// A machine that was left out keeps its place: nobody else's machine may
+	// take over its name, address or key while it is closed.
+	for _, m := range c.view.GetMachines() {
+		if snap.Refused[m.GetMachineId()] == nil {
+			continue
+		}
+		ids[m.GetMachineId()], names[claimedName(m)], keys[policy.KeyIDFor(m.GetPublicKey())] = true, true, true
+		if ip, ok := protocol.ParseNodeIP(m.GetAddress()); ok {
+			ips[ip] = true
+		}
+	}
 	lookup := dir.MeshNeighbor
 	if paired, ok := dir.(pairDirectory); ok && len(pairs) != 0 {
 		lookup = func(n *controlv1.MeshNeighbor, at time.Time) (docs.Card, policy.PinnedKey, authz.Peer, time.Time, error) {
@@ -91,7 +122,7 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		card, pin, peer, until, err := lookup(n, now)
 		id, key, b, grant, dial := card.Machine, pin.ID, card.Enrollment, n.GetGrantId(), n.GetDial()
 		ip, leased := protocol.ParseNodeIP(n.GetAddress())
-		if err != nil || !leased || !now.Before(until) || revoked[key] || revoked[grant] || grant == "" || ids[id] || keys[key] || names[b.Name] || ips[ip] {
+		if err != nil || !leased || !now.Before(until) || revoked[grant] || grant == "" || ids[id] || keys[key] || names[b.Name] || ips[ip] {
 			continue
 		}
 		var groups []docs.VerifiedGroup
@@ -114,7 +145,7 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		}
 		ctx, stop := context.WithCancel(g.ctx)
 		ext := &neighbor{card: card, reciprocal: n.GetReciprocal()}
-		h := Handshake{Local: local, Remote: Enrollment{id, pin, ip}, Peer: peer, GrantID: grant, Revoked: func(k string) bool { return revoked[k] }}
+		h := Handshake{Local: local, Remote: Enrollment{id, pin, ip}, Peer: peer, GrantID: grant}
 		r := &Runtime{Keys: c.Keys, Handshake: h, shared: g.activity, CrossOwner: true, Allowed: func() bool {
 			at := time.Now()
 			return ctx.Err() == nil && at.Unix() < ext.expires.Load() && (dial || g.activity.Target().AllowsDialGrant(peer, id, grant, at))

@@ -190,7 +190,8 @@ type handoverView struct {
 }
 
 func proposeHandover(ctx context.Context, f *cmdutil.Factory, ref string, target connectapi.AuthorityTarget, previous connectapi.ProposeAuthorityRequestPreviousOwner, yes bool) error {
-	if err := ensureSigner(ctx, f); err != nil {
+	key, err := ensureSigner(ctx, f)
+	if err != nil {
 		return err
 	}
 	api, err := newConnect(f)
@@ -223,7 +224,7 @@ func proposeHandover(ctx context.Context, f *cmdutil.Factory, ref string, target
 	change := *resp.JSON201
 	view := handoverView{ID: change.Id.String(), MachineID: id.String(), Machine: m.Name, Target: targetName, PreviousOwner: string(previous), Status: string(change.Status)}
 	if change.Status == connectapi.AuthorityChangeStatusPENDINGSIGNATURE {
-		version, err := signAndSubmit(ctx, f, api, id, change)
+		version, err := signAndSubmit(ctx, key, api, id, change)
 		if err != nil {
 			return err
 		}
@@ -252,7 +253,8 @@ func proposeHandover(ctx context.Context, f *cmdutil.Factory, ref string, target
 }
 
 func acceptHandover(ctx context.Context, f *cmdutil.Factory, ref string, yes bool) error {
-	if err := ensureSigner(ctx, f); err != nil {
+	key, err := ensureSigner(ctx, f)
+	if err != nil {
 		return err
 	}
 	api, err := newConnect(f)
@@ -280,10 +282,6 @@ func acceptHandover(ctx context.Context, f *cmdutil.Factory, ref string, yes boo
 	}
 	question := msg.T("handover_confirm_accept", deref(change.MachineName), strings.Join(wordlist.Fingerprint(payload), " "))
 	if err := cmdutil.ConfirmCtx(ctx, f.IOStreams, yes, question); err != nil {
-		return err
-	}
-	key, err := enrollmentKey(f)
-	if err != nil {
 		return err
 	}
 	_, chains, err := chainProof(ctx, api)
@@ -368,7 +366,8 @@ func cancelHandover(ctx context.Context, f *cmdutil.Factory, ref string) error {
 }
 
 func completeHandover(ctx context.Context, f *cmdutil.Factory, ref string, yes bool) error {
-	if err := ensureSigner(ctx, f); err != nil {
+	key, err := ensureSigner(ctx, f)
+	if err != nil {
 		return err
 	}
 	api, err := newConnect(f)
@@ -394,7 +393,7 @@ func completeHandover(ctx context.Context, f *cmdutil.Factory, ref string, yes b
 	if err := cmdutil.ConfirmCtx(ctx, f.IOStreams, yes, question); err != nil {
 		return err
 	}
-	version, err := signAndSubmit(ctx, f, api, machine, full)
+	version, err := signAndSubmit(ctx, key, api, machine, full)
 	if err != nil {
 		return err
 	}
@@ -404,18 +403,14 @@ func completeHandover(ctx context.Context, f *cmdutil.Factory, ref string, yes b
 	return printView(f, handoverView{ID: full.Id.String(), MachineID: machine.String(), Machine: deref(full.MachineName), Status: string(connectapi.AuthorityChangeStatusAPPLIED), Version: version})
 }
 
-// signAndSubmit signs the change's final document with this computer's device key and submits it. Connect applies
+// signAndSubmit signs the change's final document with key, this computer's device key, and submits it. Connect applies
 // it only when it is the exact document the change describes, so the document is checked against the change first.
-func signAndSubmit(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, machine connectapi.Id, change connectapi.AuthorityChange) (int64, error) {
+func signAndSubmit(ctx context.Context, key *deviceKey, api *connectapi.ClientWithResponses, machine connectapi.Id, change connectapi.AuthorityChange) (int64, error) {
 	payload, doc, err := changeDocument(change)
 	if err != nil {
 		return 0, err
 	}
 	if err := checkDocumentMatches(doc, change); err != nil {
-		return 0, err
-	}
-	key, err := enrollmentKey(f)
-	if err != nil {
 		return 0, err
 	}
 	_, chains, err := chainProof(ctx, api)

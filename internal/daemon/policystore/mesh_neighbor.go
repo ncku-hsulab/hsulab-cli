@@ -62,7 +62,7 @@ func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, no
 		}
 	}
 	peer := authz.Peer{Kind: "shared", DeviceKey: n.pin.ID}
-	check := []string{n.pin.ID}
+	signer := "" // of a personal machine: Portal's receipt attests the signer of a lab machine
 	if b.Kind == KindLabMachine {
 		if (!paired && (kind != "PERSONAL" || !m.GetDial() || m.GetReciprocal())) ||
 			(kind == KindLabMachine && m.GetDial() != (local < n.card.Machine)) {
@@ -73,21 +73,20 @@ func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, no
 			return denyNeighbor()
 		}
 		roles, active := dir.Member(b.Owner)
-		if !active || !dir.PasskeyBound(b.Owner, root) || !dir.ChainRootCurrent(b.Owner, root) || dir.ChainRootReplaced(b.Owner, root) {
+		if !active || !dir.PasskeyBound(b.Owner, root) {
 			return denyNeighbor()
 		}
 		peer = authz.Peer{Kind: "machine", DeviceKey: n.pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}
-		check = append(check, n.signerID, root)
+		// The root only names the chain, so it may be revoked. The signer may not.
+		signer = n.signerID
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.removed || s.doc == nil || s.state.MachineID != local || s.state.MachineKeyID != localKey || s.state.OwnerUserID != owner || s.state.Kind != kind {
 		return denyNeighbor()
 	}
-	for _, key := range check {
-		if _, revoked := s.state.RevokedKeys[key]; revoked {
-			return denyNeighbor()
-		}
+	if s.state.RevokedKeys.HasMachineKey(b.Kind, b.Owner, n.pin.ID) || s.keyRevokedLocked(b.Owner, signer) {
+		return denyNeighbor()
 	}
 	if _, revoked := s.state.Revoked[m.GrantId]; revoked {
 		return denyNeighbor()
@@ -140,7 +139,7 @@ func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, trust meshSigner
 		Type: sig.Type, KeyID: sig.KeyID, PublicKey: policy.EncodeBase64URL(m.SignerPublicKey),
 	})
 	if err != nil || signer.ID == pin.ID || signer.ID == localKey ||
-		(signer.Type == policy.KeyTypeEd25519 && (sig.AuthenticatorData != "" || sig.ClientDataJSON != "" || signer.ID == root)) {
+		(signer.Type == policy.KeyTypeEd25519 && signer.ID == root) {
 		return verifiedNeighbor{}, errMeshTrust
 	}
 	// The daemon's verifier reads current revocations through a callback.

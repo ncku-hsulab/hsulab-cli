@@ -64,17 +64,6 @@ func newFxOwner(t *testing.T) fxOwner {
 // the root to the device and is what the device sends as its proof.
 func (o fxOwner) proofFor(t *testing.T, devicePub ed25519.PublicKey, n noise.Keypair) []policy.Envelope {
 	t.Helper()
-	return o.proofOfKind(t, devicePub, n, "")
-}
-
-// machineProofFor is proofFor for a MACHINE link: the key a daemon opens streams with.
-func (o fxOwner) machineProofFor(t *testing.T, machinePub ed25519.PublicKey, n noise.Keypair) []policy.Envelope {
-	t.Helper()
-	return o.proofOfKind(t, machinePub, n, policy.KindMachine)
-}
-
-func (o fxOwner) proofOfKind(t *testing.T, devicePub ed25519.PublicKey, n noise.Keypair, kind string) []policy.Envelope {
-	t.Helper()
 	dev, err := policy.NewEd25519Key(devicePub)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +74,7 @@ func (o fxOwner) proofOfKind(t *testing.T, devicePub ed25519.PublicKey, n noise.
 	}
 	link := policy.DeviceLink{
 		Type: policy.TypeDeviceLink, UserID: o.userID, ChainSeq: 1, PrevHash: policy.HashBase64URL(raw),
-		NewKey: dev.Ref("cli"), NoiseKey: policy.EncodeBase64URL(n.Public), Label: "cli", Kind: kind,
+		NewKey: dev.Ref("cli"), NoiseKey: policy.EncodeBase64URL(n.Public), Label: "cli",
 	}
 	payload, err := jcs.Marshal(link)
 	if err != nil {
@@ -98,11 +87,32 @@ func (o fxOwner) proofOfKind(t *testing.T, devicePub ed25519.PublicKey, n noise.
 	return []policy.Envelope{o.root, policy.NewEnvelope(payload, sig)}
 }
 
+// machineProofFor is what a daemon with the machine key and Noise key n sends as its proof: the owner's chain, then the
+// approval bundle that enrolled the machine.
+func (o fxOwner) machineProofFor(t *testing.T, machinePub ed25519.PublicKey, n noise.Keypair) []policy.Envelope {
+	t.Helper()
+	doc := o.doc(n, []policy.Grant{})
+	doc.MachineID, doc.MachineKeyID = "22222222-3333-4444-8555-666666666666", policy.KeyIDFor(machinePub)
+	bundle, err := policy.DecodeEnvelope(o.approvalFor(t, doc, machinePub, n.Public))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []policy.Envelope{o.root, {Payload: bundle.Payload, Signatures: bundle.Signatures}}
+}
+
 // genesis is version 1 of a machine's policy, signed by the owner's chain. It names the machine's
 // Noise key and publishes jupyter on 8888 with the given grants.
 func (o fxOwner) genesis(t *testing.T, machine noise.Keypair, grants []policy.Grant, edits ...func(*policy.MachinePolicy)) []byte {
 	t.Helper()
-	doc := policy.MachinePolicy{
+	doc := o.doc(machine, grants)
+	for _, edit := range edits {
+		edit(&doc)
+	}
+	return o.approvalFor(t, doc, make([]byte, 32), machine.Public)
+}
+
+func (o fxOwner) doc(machine noise.Keypair, grants []policy.Grant) policy.MachinePolicy {
+	return policy.MachinePolicy{
 		Type: policy.TypeMachinePolicy, MachineID: fxMachineID, MachineKeyID: fxMachineKeyID,
 		NoiseKeyID: policy.KeyIDFor(machine.Public), Version: 1, Kind: "PERSONAL", OwnerUserID: o.userID,
 		Signers:       []policy.SignerChain{{UserID: o.userID, RootKeyID: o.pin.ID}},
@@ -112,10 +122,6 @@ func (o fxOwner) genesis(t *testing.T, machine noise.Keypair, grants []policy.Gr
 		Grants:        grants,
 		IssuedAt:      policy.NewTimestamp(time.Now().UTC()),
 	}
-	for _, edit := range edits {
-		edit(&doc)
-	}
-	return o.approvalFor(t, doc, machine.Public)
 }
 
 // fxMachineID is the machine the fixture's genesis describes (a valid UUID).
@@ -193,15 +199,14 @@ func anchoredClientStore(t *testing.T, o fxOwner) *policystore.Store {
 }
 
 // approvalFor builds the enrollment approval bundle for doc (PROTOCOL.md 12.1a). The MACHINE link is the root's next
-// chain entry for the zero Ed25519 key, which the fixture's machine key ID names, with the given Noise key. The root
-// signs the bundle and attaches its own link as the chain proof.
-func (o fxOwner) approvalFor(t *testing.T, doc policy.MachinePolicy, noisePub []byte) []byte {
+// chain entry for the given machine and Noise keys. The root signs the bundle and attaches its own link as the chain proof.
+func (o fxOwner) approvalFor(t *testing.T, doc policy.MachinePolicy, machinePub, noisePub []byte) []byte {
 	t.Helper()
 	rootPayload, err := policy.DecodeBase64URL(o.root.Payload)
 	if err != nil {
 		t.Fatal(err)
 	}
-	machine, err := policy.NewEd25519Key(make([]byte, 32))
+	machine, err := policy.NewEd25519Key(machinePub)
 	if err != nil {
 		t.Fatal(err)
 	}

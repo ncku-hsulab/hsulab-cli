@@ -238,6 +238,9 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 }
 
+// CodePortalUnreachable is the Problem code of a genesis whose chain needs Portal's keys, which could not be fetched.
+const CodePortalUnreachable = "portal_unreachable"
+
 func (p *Problem) Error() string { return p.Message }
 
 // ErrNoDaemon means the socket or pipe is not there or refuses connections.

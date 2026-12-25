@@ -253,19 +253,33 @@ It works once per machine. ` + "`hsulab connect machine add --ssh`" + ` calls it
 			if err := json.Unmarshal(data, &req); err != nil {
 				return clierr.UsageError("%s", msg.T("bad_genesis", err))
 			}
-			body, err := core.GenesisJSON(req.Signers, req.Envelope, req.MachineProof)
+			out, err := InstallGenesis(cmd.Context(), layoutFor(h).Endpoint, req)
 			if err != nil {
 				return err
-			}
-			var out map[string]uint64
-			if err := localapi.NewClient(layoutFor(h).Endpoint).Post(cmd.Context(), "genesis", body, &out); err != nil {
-				return &clierr.Error{Exit: clierr.ExitInvalid, Code: "genesis_rejected", Message: err.Error()}
 			}
 			return printResult(f, out, msg.T("policy_accepted", uintText(out["version"])))
 		},
 	}
 	cmd.Flags().StringVar(&file, "file", "-", "JSON request file, or - for stdin")
 	return cmd
+}
+
+// InstallGenesis hands the approved enrollment to the hsulabd at endpoint and returns its answer, the policy version.
+func InstallGenesis(ctx context.Context, endpoint string, req localapi.GenesisRequest) (map[string]uint64, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]uint64
+	err = localapi.NewClient(endpoint).Post(ctx, "genesis", body, &out)
+	var problem *localapi.Problem
+	switch {
+	case err == nil:
+		return out, nil
+	case errors.As(err, &problem) && problem.Code == localapi.CodePortalUnreachable:
+		return nil, &clierr.Error{Exit: clierr.ExitError, Code: problem.Code, Message: msg.T("genesis_portal_unreachable")}
+	}
+	return nil, &clierr.Error{Exit: clierr.ExitInvalid, Code: "genesis_rejected", Message: err.Error()}
 }
 
 // printResult renders value as JSON or table, with a one-line human summary.
