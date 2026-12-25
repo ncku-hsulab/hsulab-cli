@@ -4422,7 +4422,7 @@ type ClientInterface interface {
 	// CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -4435,7 +4435,7 @@ type ClientInterface interface {
 	// CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -4455,6 +4455,9 @@ type ClientInterface interface {
 	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	//
+	// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+	// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
@@ -4469,6 +4472,9 @@ type ClientInterface interface {
 	//
 	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+	//
+	// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+	// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4506,7 +4512,8 @@ type ClientInterface interface {
 	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+	// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4518,7 +4525,8 @@ type ClientInterface interface {
 	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+	// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5000,22 +5008,28 @@ type ClientInterface interface {
 	// Corresponds with GET /machines/{id}/metrics (the `GetMachineMetrics` operationId).
 	GetMachineMetrics(ctx context.Context, id Id, params *GetMachineMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UploadMachinePolicyWithBody Upload the next signed policy version (signed by any current signer).
+	// UploadMachinePolicyWithBody Upload the next policy version, signed by the caller as a current signer.
 	//
 	// The server checks the envelope against the chain rules (`version == current+1`,
 	// `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-	// stores it. A version conflict returns 409 with the current head.
+	// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+	// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+	// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+	// signed by the machine key instead.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /machines/{id}/policy (the `UploadMachinePolicy` operationId).
 	UploadMachinePolicyWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UploadMachinePolicy Upload the next signed policy version (signed by any current signer).
+	// UploadMachinePolicy Upload the next policy version, signed by the caller as a current signer.
 	//
 	// The server checks the envelope against the chain rules (`version == current+1`,
 	// `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-	// stores it. A version conflict returns 409 with the current head.
+	// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+	// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+	// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+	// signed by the machine key instead.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5451,7 +5465,7 @@ func (c *Client) ListDeviceKeys(ctx context.Context, reqEditors ...RequestEditor
 // CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -5474,7 +5488,7 @@ func (c *Client) CreateDeviceKeyWithBody(ctx context.Context, contentType string
 // CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -5504,6 +5518,9 @@ func (c *Client) CreateDeviceKey(ctx context.Context, body CreateDeviceKeyJSONRe
 // A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 // registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 //
+// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
@@ -5528,6 +5545,9 @@ func (c *Client) PasskeyLinkDraftWithBody(ctx context.Context, contentType strin
 //
 // A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 // registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+//
+// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5595,7 +5615,8 @@ func (c *Client) CreatePendingDeviceLink(ctx context.Context, body CreatePending
 // `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 // or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 // (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 //
 // Takes any type of body and a specified content type.
 //
@@ -5617,7 +5638,8 @@ func (c *Client) LinkPendingDeviceKeyWithBody(ctx context.Context, code string, 
 // `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 // or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 // (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -6619,11 +6641,14 @@ func (c *Client) GetMachineMetrics(ctx context.Context, id Id, params *GetMachin
 	return c.Client.Do(req)
 }
 
-// UploadMachinePolicyWithBody Upload the next signed policy version (signed by any current signer).
+// UploadMachinePolicyWithBody Upload the next policy version, signed by the caller as a current signer.
 //
 // The server checks the envelope against the chain rules (`version == current+1`,
 // `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-// stores it. A version conflict returns 409 with the current head.
+// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+// signed by the machine key instead.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6640,11 +6665,14 @@ func (c *Client) UploadMachinePolicyWithBody(ctx context.Context, id Id, content
 	return c.Client.Do(req)
 }
 
-// UploadMachinePolicy Upload the next signed policy version (signed by any current signer).
+// UploadMachinePolicy Upload the next policy version, signed by the caller as a current signer.
 //
 // The server checks the envelope against the chain rules (`version == current+1`,
 // `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-// stores it. A version conflict returns 409 with the current head.
+// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+// signed by the machine key instead.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10666,7 +10694,7 @@ type ClientWithResponsesInterface interface {
 	// CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -10679,7 +10707,7 @@ type ClientWithResponsesInterface interface {
 	// CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -10699,6 +10727,9 @@ type ClientWithResponsesInterface interface {
 	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	//
+	// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+	// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
@@ -10713,6 +10744,9 @@ type ClientWithResponsesInterface interface {
 	//
 	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+	//
+	// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+	// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10750,7 +10784,8 @@ type ClientWithResponsesInterface interface {
 	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+	// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10762,7 +10797,8 @@ type ClientWithResponsesInterface interface {
 	// `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 	// or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 	// (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+	// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+	// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11294,22 +11330,28 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /machines/{id}/metrics (the `GetMachineMetrics` operationId).
 	GetMachineMetricsWithResponse(ctx context.Context, id Id, params *GetMachineMetricsParams, reqEditors ...RequestEditorFn) (*GetMachineMetricsResponse, error)
 
-	// UploadMachinePolicyWithBodyWithResponse Upload the next signed policy version (signed by any current signer).
+	// UploadMachinePolicyWithBodyWithResponse Upload the next policy version, signed by the caller as a current signer.
 	//
 	// The server checks the envelope against the chain rules (`version == current+1`,
 	// `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-	// stores it. A version conflict returns 409 with the current head.
+	// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+	// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+	// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+	// signed by the machine key instead.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /machines/{id}/policy (the `UploadMachinePolicy` operationId).
 	UploadMachinePolicyWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadMachinePolicyResponse, error)
 
-	// UploadMachinePolicyWithResponse Upload the next signed policy version (signed by any current signer).
+	// UploadMachinePolicyWithResponse Upload the next policy version, signed by the caller as a current signer.
 	//
 	// The server checks the envelope against the chain rules (`version == current+1`,
 	// `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-	// stores it. A version conflict returns 409 with the current head.
+	// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+	// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+	// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+	// signed by the machine key instead.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11929,6 +11971,8 @@ type PasskeyLinkDraftResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Conflict
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *Unprocessable
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
@@ -11948,6 +11992,11 @@ func (r PasskeyLinkDraftResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r PasskeyLinkDraftResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PasskeyLinkDraftResponse) GetApplicationproblemJSON409() *Conflict {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -17602,7 +17651,7 @@ func (c *ClientWithResponses) ListDeviceKeysWithResponse(ctx context.Context, re
 // CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -17621,7 +17670,7 @@ func (c *ClientWithResponses) CreateDeviceKeyWithBodyWithResponse(ctx context.Co
 // CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.36), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds. A chain whose Passkey root Portal does not bind to the caller is refused with 409 `chain_root_unbound`: no machine trusts it, so start a new chain with `POST /device-keys/reset`. A link by a Passkey that the caller removed in Portal is refused with 422 `passkey_not_registered` too.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -17647,6 +17696,9 @@ func (c *ClientWithResponses) CreateDeviceKeyWithResponse(ctx context.Context, b
 // A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 // registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 //
+// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /device-keys/link-draft (the `PasskeyLinkDraft` operationId).
@@ -17667,6 +17719,9 @@ func (c *ClientWithResponses) PasskeyLinkDraftWithBodyWithResponse(ctx context.C
 //
 // A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
 // registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
+//
+// A chain whose Passkey root Portal does not bind to the caller (`passkeyKeyIds`) answers 409 `chain_root_unbound`.
+// No machine trusts such a chain: start a new one with `POST /device-keys/reset`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17722,7 +17777,8 @@ func (c *ClientWithResponses) CreatePendingDeviceLinkWithResponse(ctx context.Co
 // `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 // or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 // (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17740,7 +17796,8 @@ func (c *ClientWithResponses) LinkPendingDeviceKeyWithBodyWithResponse(ctx conte
 // `link` is an envelope with one signature over the draft payload: a passkey assertion (WebAuthn, UP and UV),
 // or an Ed25519 signature by an active CLI key of the chain. An empty chain also needs `passkeyRoot`
 // (the passkey that signed the link, from GET /api/v1/me/passkeys). The request is single-use:
-// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`.
+// a second link answers 409 `request_used`; an expired code answers 410 `request_expired`. A chain whose Passkey
+// root Portal does not bind to the caller answers 409 `chain_root_unbound` (see `POST /device-keys`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18584,11 +18641,14 @@ func (c *ClientWithResponses) GetMachineMetricsWithResponse(ctx context.Context,
 	return ParseGetMachineMetricsResponse(rsp)
 }
 
-// UploadMachinePolicyWithBodyWithResponse Upload the next signed policy version (signed by any current signer).
+// UploadMachinePolicyWithBodyWithResponse Upload the next policy version, signed by the caller as a current signer.
 //
 // The server checks the envelope against the chain rules (`version == current+1`,
 // `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-// stores it. A version conflict returns 409 with the current head.
+// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+// signed by the machine key instead.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18601,11 +18661,14 @@ func (c *ClientWithResponses) UploadMachinePolicyWithBodyWithResponse(ctx contex
 	return ParseUploadMachinePolicyResponse(rsp)
 }
 
-// UploadMachinePolicyWithResponse Upload the next signed policy version (signed by any current signer).
+// UploadMachinePolicyWithResponse Upload the next policy version, signed by the caller as a current signer.
 //
 // The server checks the envelope against the chain rules (`version == current+1`,
 // `prevHash`, signer in the previous signer set, no resurrection of revoked grant IDs) and
-// stores it. A version conflict returns 409 with the current head.
+// stores it. A version conflict returns 409 with the current head. The caller must be the signer: a version by a key
+// that is not a live key of the caller's chain, or a browser key it delegated, is refused with 403 `not_a_signer`,
+// and one by a Passkey that the caller removed in Portal with 422 `passkey_not_registered`. Only a local reset is
+// signed by the machine key instead.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -19469,6 +19532,13 @@ func ParsePasskeyLinkDraftResponse(rsp *http.Response) (*PasskeyLinkDraftRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Unprocessable
