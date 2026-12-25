@@ -129,7 +129,14 @@ func (c *Controller) Recheck() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.view != nil {
-		_ = c.refresh()
+		c.refreshAgain()
+	}
+}
+
+// refreshAgain rebuilds from the last view when no caller can report the failure. The Mesh is down until it works.
+func (c *Controller) refreshAgain() {
+	if err := c.refresh(); err != nil && c.ctx.Err() == nil {
+		slog.Warn("mesh directory refused", "error", err.Error())
 	}
 }
 
@@ -265,7 +272,9 @@ func (c *Controller) DNSProblem() string {
 func redial(ctx context.Context, s transport.Session, r *Runtime) {
 	delay := time.Second
 	for ctx.Err() == nil && r.valid() {
-		_ = r.Dial(ctx, s, func() { delay = time.Second })
+		if err := r.Dial(ctx, s, func() { delay = time.Second }); err != nil && ctx.Err() == nil {
+			logLinkFailure(r.Handshake.Remote.Machine, err)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -273,6 +282,19 @@ func redial(ctx context.Context, s transport.Session, r *Runtime) {
 		}
 		delay = min(delay*2, 20*time.Second)
 	}
+}
+
+// errAttach marks a link that both machines agreed to but this one could not set up, such as a refused host route.
+var errAttach = errors.New("mesh link not set up on this machine")
+
+// logLinkFailure says why a link to a machine ended. An offline machine or a refusal by the other side is ordinary; a
+// failure on this machine needs attention.
+func logLinkFailure(machine string, err error) {
+	level := slog.LevelInfo
+	if errors.Is(err, errAttach) {
+		level = slog.LevelWarn
+	}
+	slog.Log(context.Background(), level, "mesh link failed", "machine", machine, "error", err.Error())
 }
 
 func (c *Controller) watch(g *generation) {
@@ -285,7 +307,7 @@ func (c *Controller) watch(g *generation) {
 			if c.active == g {
 				c.shutdown()
 				if c.ctx.Err() == nil {
-					_ = c.refresh()
+					c.refreshAgain()
 				}
 			}
 			c.mu.Unlock()
@@ -294,7 +316,7 @@ func (c *Controller) watch(g *generation) {
 			_ = g.activity.Checkpoint()
 			c.mu.Lock()
 			if c.active == g {
-				_ = c.refresh()
+				c.refreshAgain()
 			}
 			c.mu.Unlock()
 		}
@@ -324,7 +346,11 @@ func (c *Controller) ServeMesh(ctx context.Context, st transport.Stream, h *cont
 	defer cancel()
 	stop := context.AfterFunc(p.ctx, cancel)
 	defer stop()
-	return p.runtime.ServeMesh(life, st, h, ready)
+	err := p.runtime.ServeMesh(life, st, h, ready)
+	if errors.Is(err, errAttach) {
+		logLinkFailure(p.runtime.Handshake.Remote.Machine, err)
+	}
+	return err
 }
 
 // Persistent idle mesh links must not block unattended daemon updates.

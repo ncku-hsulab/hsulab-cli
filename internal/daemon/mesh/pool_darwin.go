@@ -92,11 +92,11 @@ func (m *macTUN) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 }
 
 func macRouteAvailable(ctx context.Context, run macRunner, addr netip.Addr) error {
-	dst, _, err := inspectMacRoute(ctx, run, addr)
+	r, err := settledMacRoute(ctx, run, addr)
 	if err != nil {
 		return err
 	}
-	if dst != "default" && dst != "unreachable" {
+	if r.dst != "default" && r.dst != "unreachable" {
 		return fmt.Errorf("existing route for %s, refusing to replace it", addr)
 	}
 	return nil
@@ -162,8 +162,8 @@ func (m *macTUN) add(ctx context.Context, p protocol.Binding) error {
 		return fmt.Errorf("install mesh host route: %w", err)
 	}
 	m.peers[ip] = platformRoute{binding: p}
-	dst, iface, err := inspectMacRoute(ctx, m.run, ip)
-	if err != nil || dst != ip.String() || iface != m.name {
+	r, err := settledMacRoute(ctx, m.run, ip)
+	if err != nil || r.dst != ip.String() || r.iface != m.name {
 		return errors.Join(errors.New("mesh route verification failed"), err, m.remove(p))
 	}
 	return nil
@@ -182,12 +182,12 @@ func (m *macTUN) remove(p protocol.Binding) error {
 func (m *macTUN) deleteRoute(ip netip.Addr) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	dst, iface, err := inspectMacRoute(ctx, m.run, ip)
+	r, err := settledMacRoute(ctx, m.run, ip)
 	if err != nil {
 		return err
 	}
 	// Never delete a route already replaced by another VPN or administrator.
-	if dst == ip.String() && iface == m.name {
+	if r.dst == ip.String() && r.iface == m.name {
 		if _, err = m.run(ctx, "/sbin/route", "-n", "delete", macFamily(ip), "-host", ip.String(), "-interface", m.name); err != nil {
 			return fmt.Errorf("remove mesh host route: %w", err)
 		}

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +35,8 @@ type MacPair struct {
 }
 
 func routeFor(ctx context.Context, ip netip.Addr) (dst, iface string, err error) {
-	return inspectMacRoute(ctx, macCommand, ip)
+	r, err := inspectMacRoute(ctx, macCommand, ip)
+	return r.dst, r.iface, err
 }
 
 type macRunner func(context.Context, string, ...string) ([]byte, error)
@@ -61,14 +63,42 @@ func macFamily(ip netip.Addr) string {
 	return "-inet"
 }
 
-func inspectMacRoute(ctx context.Context, run macRunner, ip netip.Addr) (dst, iface string, err error) {
+// macRoute is the entry the kernel uses for one address. A cloned entry is the kernel's own cache of a wider route,
+// kept for as long as some program talks to the address.
+type macRoute struct {
+	dst, iface     string
+	cloned, scoped bool
+}
+
+// settledMacRoute returns the configured route for ip. While a peer is away, programs that keep trying to reach it (an
+// SMB mount, a browser) make the kernel clone the default route for its address, and never let that entry expire. It
+// hides what is configured and nobody owns it, so it is dropped before looking; the kernel makes it again when needed.
+func settledMacRoute(ctx context.Context, run macRunner, ip netip.Addr) (macRoute, error) {
+	for range 5 {
+		r, err := inspectMacRoute(ctx, run, ip)
+		if err != nil || !r.cloned || r.dst != ip.String() {
+			return r, err
+		}
+		args := []string{"-n", "delete", macFamily(ip), "-host", ip.String()}
+		if r.scoped {
+			args = append(args, "-ifscope", r.iface)
+		}
+		// It may expire by itself in between.
+		if out, err := run(ctx, "/sbin/route", args...); err != nil && !strings.Contains(string(out), "not in table") {
+			return macRoute{}, fmt.Errorf("drop cached route: %w", err)
+		}
+	}
+	return macRoute{}, fmt.Errorf("cached route for %s keeps coming back", ip)
+}
+
+func inspectMacRoute(ctx context.Context, run macRunner, ip netip.Addr) (r macRoute, err error) {
 	out, err := run(ctx, "/sbin/route", "-n", "get", macFamily(ip), ip.String())
 	if err != nil {
 		// A machine without an IPv6 uplink need not have a default route.
 		if ctx.Err() == nil && strings.Contains(string(out), "not in table") {
-			return "unreachable", "", nil
+			return macRoute{dst: "unreachable"}, nil
 		}
-		return "", "", fmt.Errorf("inspect host route: %w", err)
+		return macRoute{}, fmt.Errorf("inspect host route: %w", err)
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), ":")
@@ -77,15 +107,18 @@ func inspectMacRoute(ctx context.Context, run macRunner, ip netip.Addr) (dst, if
 		}
 		switch k {
 		case "destination":
-			dst = strings.TrimSpace(v)
+			r.dst = strings.TrimSpace(v)
 		case "interface":
-			iface = strings.TrimSpace(v)
+			r.iface = strings.TrimSpace(v)
+		case "flags":
+			flags := strings.Split(strings.Trim(strings.TrimSpace(v), "<>"), ",")
+			r.cloned, r.scoped = slices.Contains(flags, "WASCLONED"), slices.Contains(flags, "IFSCOPE")
 		}
 	}
-	if dst == "" || iface == "" {
-		return "", "", errors.New("incomplete host route")
+	if r.dst == "" || r.iface == "" {
+		return macRoute{}, errors.New("incomplete host route")
 	}
-	return dst, iface, nil
+	return r, nil
 }
 
 // StartMacPair consumes the authenticated stream. Failure closes all owned
