@@ -346,7 +346,7 @@ func TestEnrollDeviceShowsCodeAndReportsPendingGenesis(t *testing.T) {
 		return nil
 	}
 	var out bytes.Buffer
-	_, err := enrollDevice(context.Background(), api, policy.EncodeBase64URL(machine.Ed25519Public()), policy.EncodeBase64URL(machine.X25519Public()), "gpu1", "PERSONAL", "", &out, show, time.Millisecond,
+	res, err := enrollDevice(context.Background(), api, policy.EncodeBase64URL(machine.Ed25519Public()), policy.EncodeBase64URL(machine.X25519Public()), "gpu1", "PERSONAL", "", &out, show, time.Millisecond,
 		func(string) error { return nil }, func(context.Context, []policy.SignerChain, json.RawMessage, []policy.Envelope) error { return nil })
 	var cliErr interface{ Error() string }
 	if !errors.As(err, new(interface{ Error() string })) || err == nil {
@@ -355,6 +355,9 @@ func TestEnrollDeviceShowsCodeAndReportsPendingGenesis(t *testing.T) {
 	cliErr = err
 	if !strings.Contains(cliErr.Error(), "核准") {
 		t.Fatalf("error = %v", cliErr)
+	}
+	if !res.registered {
+		t.Fatal("Connect holds the approved machine, and the result does not say so")
 	}
 	if len(shown) != 2 || shown[1] != "ABCDE-FGHJK" {
 		t.Fatalf("shown = %v", shown)

@@ -109,6 +109,8 @@ type enrollResult struct {
 	Signers []string `json:"signers,omitempty"`
 	// installed is set once hsulabd is installed by this enrollment, so a failed attempt can roll it back.
 	installed bool
+	// registered is set once Connect holds the approved machine. This run cannot undo that when a later step fails.
+	registered bool
 }
 
 // machineWords renders the fingerprint words of a base64url Ed25519 public key.
@@ -527,6 +529,7 @@ func enrollDevice(ctx context.Context, api *connectapi.ClientWithResponses, pub,
 		}
 		switch resp.JSON200.Status {
 		case connectapi.EnrollmentStatusAPPROVED:
+			res.registered = true
 			fmt.Fprintln(out, msg.T("approved_in_portal"))
 			// The poll itself carries the genesis document (method A, with the poll secret).
 			var approved struct {

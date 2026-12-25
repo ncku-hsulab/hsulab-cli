@@ -256,7 +256,7 @@ func TestGenesisWithSilentPortal(t *testing.T) {
 			return time.Since(started), err
 		}
 		var problem *localapi.Problem
-		if took, err := enroll(w.links); !errors.As(err, &problem) || problem.Code != policy.CodeSignerNotInPreviousSet || took > 15*time.Second {
+		if took, err := enroll(w.links); !errors.As(err, &problem) || problem.Code != localapi.CodePortalUnreachable || took > 15*time.Second {
 			t.Fatal(took, err)
 		}
 		if took, err := enroll(w.links[:1]); err != nil || took != 0 {

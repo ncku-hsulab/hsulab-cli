@@ -116,7 +116,7 @@ func rerunCodeAsRoot(ctx context.Context, streams *iostreams.IOStreams, req addR
 	cmdutil.FlushTerminalInput(os.Stdin) // keystrokes typed before sudo asks must not become the password
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return canceledError(streams, false)
+			return errCanceled // The run under sudo said what it left behind.
 		}
 		return &clierr.Error{Exit: clierr.ExitForbidden, Code: "sudo_failed", Message: msg.T("sudo_failed"), Err: err}
 	}

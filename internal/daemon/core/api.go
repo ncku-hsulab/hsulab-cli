@@ -129,9 +129,10 @@ func (a *API) Genesis(ctx context.Context, req localapi.GenesisRequest) (uint64,
 		fetch, cancel := context.WithTimeout(ctx, genesisKeysTimeout)
 		loaded := a.Daemon.loadPortalKeys(fetch)
 		cancel()
-		if loaded {
-			doc, err = a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
+		if !loaded {
+			return 0, &localapi.Problem{Code: localapi.CodePortalUnreachable, Message: "the chain needs the Portal keys, which could not be fetched"}
 		}
+		doc, err = a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
 	}
 	if errors.Is(err, policystore.ErrAlreadyEnrolled) {
 		return 0, &localapi.Problem{Code: "already_enrolled", Message: err.Error()}
@@ -169,10 +170,4 @@ func (a *API) Restart(context.Context) error {
 	}
 	a.RestartFn()
 	return nil
-}
-
-// GenesisJSON builds the request body for POST /v1/genesis from an envelope, its signers and the
-// MACHINE device-link chain (machineProof) that lets the daemon originate forwards. It may be empty.
-func GenesisJSON(signers []policy.SignerChain, envelope json.RawMessage, machineProof []policy.Envelope) ([]byte, error) {
-	return json.Marshal(localapi.GenesisRequest{Signers: signers, Envelope: envelope, MachineProof: machineProof})
 }
