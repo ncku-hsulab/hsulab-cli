@@ -290,7 +290,7 @@ func (s *session) adopt(ctx context.Context) error {
 
 // healthy reports whether everything wanted is connected, readable and connects at login as asked.
 func (s *session) healthy(ctx context.Context, folders []string) bool {
-	if s.moved || s.entry.Autostart == s.opts.once || (s.entry.Autostart && !s.mount.autostartReady(s.entry)) || len(s.entry.Folders) == 0 {
+	if s.moved || s.entry.Refused || s.entry.Autostart == s.opts.once || (s.entry.Autostart && !s.mount.autostartReady(s.entry)) || len(s.entry.Folders) == 0 {
 		return false
 	}
 	now, err := s.mount.mounted(ctx, s.entry)
@@ -552,6 +552,7 @@ func (s *session) connectOnce(ctx context.Context) error {
 	} else {
 		err = s.sortOut(ctx, failed)
 	}
+	s.entry.Refused = isLoginError(err)
 	if len(s.entry.Folders) > 0 || s.entry.Credential {
 		s.state.put(s.entry)
 	}
@@ -729,17 +730,18 @@ var loginDelays = []time.Duration{
 	time.Minute, time.Minute, 2 * time.Minute, 2 * time.Minute, 3 * time.Minute,
 }
 
-// mountAtLogin connects the folders of every entry that wants it, then ends. It asks nothing, writes no log, and never
-// repeats a password the server refused. The stored password is used only after Connect named the machine's address and
+// mountMissing connects the folders of every entry that wants it and is not connected, then ends. The login item runs
+// it, on macOS every minute as well: a folder is lost when the Connect interface restarts, as after an update of
+// hsulabd. It asks nothing, writes no log, and never repeats a password the server refused. The stored password is used only after Connect named the machine's address and
 // verify reached it; until then, and when the address is no longer the one set up, it waits like for a slow network.
-func (d *deps) mountAtLogin(ctx context.Context, sleep func(context.Context, time.Duration) error) error {
+func (d *deps) mountMissing(ctx context.Context, sleep func(context.Context, time.Duration) error) error {
 	st, err := loadState(d.statePath)
 	if err != nil {
 		return err
 	}
 	var waiting []*entry
 	for _, e := range st.Entries {
-		if e.Autostart && e.Method == d.mount.method() {
+		if e.Autostart && !e.Refused && e.Method == d.mount.method() && !d.allMounted(ctx, e) {
 			waiting = append(waiting, e)
 		}
 	}
@@ -754,7 +756,8 @@ func (d *deps) mountAtLogin(ctx context.Context, sleep func(context.Context, tim
 			}
 			before := slices.Clone(e.Folders)
 			failed, err := d.mount.connect(ctx, e, "")
-			if !slices.Equal(before, e.Folders) {
+			e.Refused = isLoginError(err)
+			if e.Refused || !slices.Equal(before, e.Folders) {
 				_ = d.remember(e)
 			}
 			for _, one := range failed {
@@ -762,7 +765,7 @@ func (d *deps) mountAtLogin(ctx context.Context, sleep func(context.Context, tim
 					return false
 				}
 			}
-			return err == nil || isLoginError(err)
+			return err == nil || e.Refused
 		})
 		if len(waiting) == 0 || try >= len(loginDelays) {
 			return nil
@@ -774,7 +777,16 @@ func (d *deps) mountAtLogin(ctx context.Context, sleep func(context.Context, tim
 	return nil
 }
 
-// remember saves the mount points of e, unless setup or uninstall changed the file meanwhile.
+// allMounted reports whether every folder of e is connected now.
+func (d *deps) allMounted(ctx context.Context, e *entry) bool {
+	now, err := d.mount.mounted(ctx, e)
+	return err == nil && !slices.ContainsFunc(e.Folders, func(f folder) bool {
+		_, ok := now[strings.ToLower(f.Name)]
+		return !ok
+	})
+}
+
+// remember saves the mount points of e and whether its password was refused, unless setup or uninstall changed the file meanwhile.
 func (d *deps) remember(e *entry) error {
 	st, err := loadState(d.statePath)
 	if err != nil {
@@ -784,6 +796,6 @@ func (d *deps) remember(e *entry) error {
 	if current == nil || !slices.Equal(current.names(), e.names()) {
 		return nil
 	}
-	current.Folders = e.Folders
+	current.Folders, current.Refused = e.Folders, e.Refused
 	return st.save()
 }
