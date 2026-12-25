@@ -6,7 +6,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
-// PROTOCOL.md 12.34, rule 4: the root names the chain and need not stay live. These tests revoke it at the end of the
+// PROTOCOL.md 12.35, rule 4: the root names the chain and need not stay live. These tests revoke it at the end of the
 // chain, where its links count, and on another chain, where they do not.
 
 func revokeRoot(t *testing.T, st *Store, root string, links []policy.Envelope, head string) {
@@ -127,7 +127,7 @@ func TestRevokedRootKeepsAdministrator(t *testing.T) {
 	}
 }
 
-// PROTOCOL.md 12.35: Portal's link may follow a web-only account's root, which still names the chain.
+// PROTOCOL.md 12.36: Portal's link may follow a web-only account's root, which still names the chain.
 func TestPortalLinkFollowsImplicitRoot(t *testing.T) {
 	f := newTerminalFixture(t)
 	portal, first, added := newSigner(t), newSoftPasskey(t), newSoftPasskey(t)
@@ -148,7 +148,7 @@ func TestPortalLinkFollowsImplicitRoot(t *testing.T) {
 	}
 }
 
-// PROTOCOL.md 12.35: a chain with a link by Portal verifies with the member keys of the verifier, and with no others.
+// PROTOCOL.md 12.36: a chain with a link by Portal verifies with the member keys of the verifier, and with no others.
 func TestPortalLinkNeedsMemberKey(t *testing.T) {
 	f := newTerminalFixture(t)
 	portal, passkey := newSigner(t), newSoftPasskey(t)

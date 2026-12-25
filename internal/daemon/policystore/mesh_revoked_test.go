@@ -105,7 +105,7 @@ func (f revokedFixture) snapshot(heads map[string]docs.Head, machines ...*contro
 	return snap, ids, err
 }
 
-// PROTOCOL.md 12.34, rules 1 and 2.
+// PROTOCOL.md 12.35, rules 1 and 2.
 func TestMeshRevokedSignerHistory(t *testing.T) {
 	f := newRevokedFixture(t)
 	root, laptop := f.root, f.laptop
@@ -173,7 +173,7 @@ func mustPayload(t *testing.T, wire []byte) []byte {
 	return raw
 }
 
-// PROTOCOL.md 12.34, rule 4: the machines stay and the live key still logs in.
+// PROTOCOL.md 12.35, rule 4: the machines stay and the live key still logs in.
 func TestMeshRevokedRootKeepsMachines(t *testing.T) {
 	f := newRevokedFixture(t)
 	local := f.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), f.root, nil, f.root, f.laptop)
@@ -192,7 +192,7 @@ func TestMeshRevokedRootKeepsMachines(t *testing.T) {
 	}
 }
 
-// PROTOCOL.md 12.34, rule 4: a link by a revoked root counts only below its position and on the chain it was revoked in.
+// PROTOCOL.md 12.35, rule 4: a link by a revoked root counts only below its position and on the chain it was revoked in.
 func TestMeshRevokedRootAddsNothing(t *testing.T) {
 	f := newRevokedFixture(t)
 	thief := newSigner(t)

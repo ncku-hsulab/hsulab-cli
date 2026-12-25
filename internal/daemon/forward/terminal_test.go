@@ -318,7 +318,7 @@ func TestTerminalStreamLifetime(t *testing.T) {
 			expectClosed(t, conn)
 		})
 	}
-	// A revoked chain root ends the stream only when the chain is not the one it was revoked in (PROTOCOL.md 12.34).
+	// A revoked chain root ends the stream only when the chain is not the one it was revoked in (PROTOCOL.md 12.35).
 	for _, fork := range []bool{false, true} {
 		t.Run(fmt.Sprintf("revoked root, fork %v", fork), func(t *testing.T) {
 			w := newFxWorld(t, sshGrant)

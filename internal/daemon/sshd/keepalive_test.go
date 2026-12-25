@@ -51,7 +51,7 @@ func TestOwnerIndexStaysValidWhileDaemonHealthy(t *testing.T) {
 	}
 }
 
-// A revoked chain root only names the chain (PROTOCOL.md 12.34): a live key still logs in and gets its account, through
+// A revoked chain root only names the chain (PROTOCOL.md 12.35): a live key still logs in and gets its account, through
 // a relay tunnel and over the Mesh alike. The revoked key itself does not.
 func TestRevokedRootKeepsOwnerLogin(t *testing.T) {
 	w := newWorld(t, sshFixture, grantAlice)

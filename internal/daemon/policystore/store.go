@@ -987,7 +987,7 @@ func (s *Store) IsAdmin(userID, rootKeyID string) bool {
 }
 
 // isAdminLocked is the directory's administrator rule. The root only names the administrator's chain, so it may be
-// revoked (PROTOCOL.md 12.34). The caller holds s.mu.
+// revoked (PROTOCOL.md 12.35). The caller holds s.mu.
 func (s *Store) isAdminLocked(userID, rootKeyID string) bool {
 	return s.dir != nil && s.dir.IsAdmin(userID, rootKeyID)
 }
@@ -1183,7 +1183,7 @@ func (s *Store) terminalRevokedLocked(key policy.TerminalKey) error {
 
 // replayLocked replays a chain proof with this machine's revocations, as policy's replayState does: a link
 // signed by a revoked key must sit below the key's revocation position, on the canonical chain. It returns the
-// chain and the last link. A revoked root still names its chain (PROTOCOL.md 12.34): whether the key that signs or
+// chain and the last link. A revoked root still names its chain (PROTOCOL.md 12.35): whether the key that signs or
 // asks is live is checked where that key is used. A proof that is only an implicit Passkey root replays too, and trusts
 // no key (HasPendingRoot).
 func (s *Store) replayLocked(links []policy.Envelope) (policy.DeviceChain, policy.DeviceLink, error) {

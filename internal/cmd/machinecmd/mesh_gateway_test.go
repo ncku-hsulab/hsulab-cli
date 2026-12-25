@@ -355,7 +355,7 @@ func TestMeshGatewayFirstPolicyIsReviewed(t *testing.T) {
 	}
 }
 
-// Rules a revoked key signed may hold what a thief added (PROTOCOL.md 12.34). No unattended command signs them again,
+// Rules a revoked key signed may hold what a thief added (PROTOCOL.md 12.35). No unattended command signs them again,
 // not even to take a port away or because the port is already in them.
 func TestMeshRevokedSignerIsNeverSignedUnseen(t *testing.T) {
 	g := newGatewayRun(t)

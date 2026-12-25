@@ -235,7 +235,7 @@ func editOwnerSSH(doc *docs.Policy, accounts []string, clearSSH bool) error {
 type nextMesh struct {
 	docs.Policy
 	// closed: the signed rules count for nothing until they are signed again, because the key that signed them is
-	// revoked or they name an outdated identity. They may hold what a stolen key added (PROTOCOL.md 12.34).
+	// revoked or they name an outdated identity. They may hold what a stolen key added (PROTOCOL.md 12.35).
 	closed bool
 }
 

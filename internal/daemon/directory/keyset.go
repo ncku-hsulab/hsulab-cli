@@ -36,7 +36,7 @@ type JWK struct {
 type PortalKeys struct {
 	// Keys are the STREAM keys. They sign directory snapshots and proofs.
 	Keys []JWK `json:"keys"`
-	// MemberKeys sign only the links that add a member's Passkey (PROTOCOL.md 12.35). An older Portal lists none.
+	// MemberKeys sign only the links that add a member's Passkey (PROTOCOL.md 12.36). An older Portal lists none.
 	MemberKeys []JWK `json:"memberKeys,omitempty"`
 }
 

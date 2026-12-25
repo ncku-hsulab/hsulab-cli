@@ -49,7 +49,7 @@ to the others stay. The log names it once per change with a code, for example
 signer_revoked. Its name, address and key stay reserved, so another person's
 machine cannot take its place. A fault of the local machine closes the mesh.
 Only the newest rules need a signature by a key that is not revoked. A revoked
-chain root still names the chain of the live keys (PROTOCOL.md 12.34).
+chain root still names the chain of the live keys (PROTOCOL.md 12.35).
 
 | Platform | Device selected by the daemon |
 |---|---|

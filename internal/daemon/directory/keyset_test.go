@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// PROTOCOL.md 12.35, rule 2: a member key never signs a proof, and a stream key never signs a link.
+// PROTOCOL.md 12.36, rule 2: a member key never signs a proof, and a stream key never signs a link.
 func TestMemberKeysAreApartFromStreamKeys(t *testing.T) {
 	stream, member := newPortalKey(t), newPortalKey(t)
 	path := filepath.Join(t.TempDir(), "keys.json")

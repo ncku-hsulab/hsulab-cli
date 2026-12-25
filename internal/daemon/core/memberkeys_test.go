@@ -62,7 +62,7 @@ func (k testKey) sign(t *testing.T, payload []byte) policy.Envelope {
 	return policy.NewEnvelope(payload, sig)
 }
 
-// memberKeyWorld is a daemon whose owner's chain holds a Passkey that Portal added (PROTOCOL.md 12.35).
+// memberKeyWorld is a daemon whose owner's chain holds a Passkey that Portal added (PROTOCOL.md 12.36).
 type memberKeyWorld struct {
 	t              *testing.T
 	d              *Daemon

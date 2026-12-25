@@ -72,7 +72,7 @@ type IndexEntry struct {
 // BuildIndex derives the index from the verified policy at now. It is pure given the policy
 // source, so it is tested with fixtures. An entry names a chain by its root, which may be revoked:
 // Decide refuses the certificate of a revoked key, and the tunnel proves the key that logs in
-// (PROTOCOL.md 12.34). Role grants are left out: their membership is not known offline, so they
+// (PROTOCOL.md 12.35). Role grants are left out: their membership is not known offline, so they
 // fail closed for certificate logins. Administrators are listed from the fresh verified directory
 // with an expiry (adminsAllowed.sshAccounts). A person the account map names nowhere gets the
 // same-name default (PROTOCOL.md 12.5).

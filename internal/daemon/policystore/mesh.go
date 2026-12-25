@@ -123,7 +123,7 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 
 // verifyMeshGenesis checks that raw enrolled machine id with the key pin, and that this key is not revoked. The key
 // that signed the enrollment may be: the newest rules name the machine key, and a live key signed them (PROTOCOL.md
-// 12.34, rule 1).
+// 12.35, rule 1).
 func verifyMeshGenesis(verifier policy.Verifier, revoked map[string]policy.RevokedKey, id string, raw []byte, pin policy.PinnedKey) (policy.VerifiedApproval, error) {
 	env, err := policy.DecodeEnvelope(raw)
 	if err != nil {

@@ -68,7 +68,7 @@ func verifierFor(origin string) (policy.Verifier, error) {
 
 // newVerifier is the daemon's one verifier: every document and chain it checks goes through it. It judges time by the
 // daemon's clock (session-key delegations, the high-risk window) and trusts the member keys Portal lists for the links
-// Portal signs (PROTOCOL.md 12.35).
+// Portal signs (PROTOCOL.md 12.36).
 func newVerifier(origin string, portalKeys *directory.KeySet) (policy.Verifier, error) {
 	v, err := verifierFor(origin)
 	if err != nil {
