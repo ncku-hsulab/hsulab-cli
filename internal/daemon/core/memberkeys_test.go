@@ -130,9 +130,12 @@ func newMemberKeyWorld(t *testing.T, retry time.Duration) *memberKeyWorld {
 	if w.settings, err = OpenSettings(filepath.Join(dir, "settings.json")); err != nil {
 		t.Fatal(err)
 	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cache := directory.NewCache(nil)
+	cache.SetVerifier(verifier, log)
 	w.d = New(Deps{
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Policy: w.store, Settings: w.settings,
-		Directory: directory.NewCache(nil), PortalKeys: portalKeys, KeysRetry: retry,
+		Log: log, Policy: w.store, Settings: w.settings,
+		Directory: cache, PortalKeys: portalKeys, KeysRetry: retry,
 		FetchPortalKeys: func(context.Context) (directory.PortalKeys, error) {
 			w.fetches.Add(1)
 			if w.down.Load() {

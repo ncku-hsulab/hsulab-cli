@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -119,10 +120,10 @@ func TestRelayDeviceKeyNeedsDirectory(t *testing.T) {
 	}
 }
 
-// laptops extends the owner's chain by n computers that the root linked.
-func (w *memberKeyWorld) laptops(n int) ([]testKey, []policy.Envelope) {
+// laptops extends the owner's chain in links by n computers that the root linked.
+func (w *memberKeyWorld) laptops(links []policy.Envelope, n int) ([]testKey, []policy.Envelope) {
 	w.t.Helper()
-	links := w.links[:1:1]
+	links = slices.Clone(links)
 	var added []testKey
 	for range n {
 		head, err := policy.LinkHeadHash(links[len(links)-1])
@@ -174,33 +175,36 @@ func (w *memberKeyWorld) relays(env policy.Envelope) {
 	}
 }
 
+// lists delivers env in Portal's signed snapshot.
+func (w *memberKeyWorld) lists(env policy.Envelope) {
+	w.t.Helper()
+	body, err := json.Marshal(directory.Snapshot{
+		Format: 1, Generation: 1, KeyID: w.stream.pin.ID, IssuedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		Users: []directory.User{}, Roles: []directory.Role{}, Revocations: []directory.SnapshotRevocation{{Envelope: &env}},
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if !w.d.loadPortalKeys(w.t.Context()) {
+		w.t.Fatal("no Portal keys")
+	}
+	w.d.acceptDirectoryProof(directory.Proof{
+		Body: string(body), Signature: policy.EncodeBase64URL(ed25519.Sign(w.stream.priv, body)), KID: w.stream.pin.ID,
+	})
+}
+
 // PROTOCOL.md 12.35 rule 9: a daemon that starts on a state file of v0.1.42 records the revocations as soon as the relay
 // or the directory sends the signed documents, although the file says that their feed positions were applied. Until then
 // its table is empty.
 func TestOldStateGetsNamedRevocations(t *testing.T) {
 	for name, deliver := range map[string]func(*memberKeyWorld, policy.Envelope){
-		"relay": (*memberKeyWorld).relays,
-		"directory": func(w *memberKeyWorld, env policy.Envelope) {
-			w.t.Helper()
-			body, err := json.Marshal(directory.Snapshot{
-				Format: 1, Generation: 1, KeyID: w.stream.pin.ID, IssuedAt: time.Now().UTC().Format(time.RFC3339Nano),
-				Users: []directory.User{}, Roles: []directory.Role{}, Revocations: []directory.SnapshotRevocation{{Envelope: &env}},
-			})
-			if err != nil {
-				w.t.Fatal(err)
-			}
-			if !w.d.loadPortalKeys(w.t.Context()) {
-				w.t.Fatal("no Portal keys")
-			}
-			w.d.acceptDirectoryProof(directory.Proof{
-				Body: string(body), Signature: policy.EncodeBase64URL(ed25519.Sign(w.stream.priv, body)), KID: w.stream.pin.ID,
-			})
-		},
+		"relay":     (*memberKeyWorld).relays,
+		"directory": (*memberKeyWorld).lists,
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newMemberKeyWorld(t, time.Hour)
 			w.enroll()
-			laptops, links := w.laptops(1)
+			laptops, links := w.laptops(w.links[:1], 1)
 			var fields map[string]any
 			raw, err := os.ReadFile(w.path)
 			if err != nil {
@@ -238,7 +242,7 @@ func TestRevokedKeyCannotRevoke(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newMemberKeyWorld(t, time.Hour)
 			w.enroll()
-			laptops, links := w.laptops(2)
+			laptops, links := w.laptops(w.links[:1], 2)
 			if revokedFirst {
 				w.relays(w.revocation(w.root, laptops[0], links[:2]))
 			}
@@ -247,5 +251,21 @@ func TestRevokedKeyCannotRevoke(t *testing.T) {
 				t.Fatalf("revoked %v", got)
 			}
 		})
+	}
+}
+
+// A revocation in the held snapshot whose chain needs a member key counts as soon as Portal lists that key.
+func TestSnapshotRevocationWaitsForMemberKey(t *testing.T) {
+	w := newMemberKeyWorld(t, time.Hour)
+	w.enroll()
+	laptops, links := w.laptops(w.links, 1)
+	revoked := func() bool { return w.store.RevokedKeys().Has(portalLinkUser, laptops[0].pin.ID) }
+	w.lists(w.revocation(w.root, laptops[0], links))
+	if revoked() {
+		t.Fatal("a chain with an unknown member key counted")
+	}
+	w.listed.Store(true)
+	if !w.d.refreshPortalKeys(t.Context(), func(*controlv1.Envelope) {}) || !revoked() {
+		t.Fatal("the held snapshot was not checked again with the new member key")
 	}
 }
