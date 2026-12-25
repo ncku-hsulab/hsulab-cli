@@ -4422,7 +4422,7 @@ type ClientInterface interface {
 	// CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -4435,7 +4435,7 @@ type ClientInterface interface {
 	// CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -4449,7 +4449,11 @@ type ClientInterface interface {
 	//
 	// The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 	// payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-	// live key. `POST /device-keys` takes the signed link.
+	// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+	// that no link follows yet.
+	//
+	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4460,7 +4464,11 @@ type ClientInterface interface {
 	//
 	// The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 	// payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-	// live key. `POST /device-keys` takes the signed link.
+	// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+	// that no link follows yet.
+	//
+	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5443,7 +5451,7 @@ func (c *Client) ListDeviceKeys(ctx context.Context, reqEditors ...RequestEditor
 // CreateDeviceKeyWithBody Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -5466,7 +5474,7 @@ func (c *Client) CreateDeviceKeyWithBody(ctx context.Context, contentType string
 // CreateDeviceKey Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -5490,7 +5498,11 @@ func (c *Client) CreateDeviceKey(ctx context.Context, body CreateDeviceKeyJSONRe
 //
 // The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 // payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-// live key. `POST /device-keys` takes the signed link.
+// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+// that no link follows yet.
+//
+// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5511,7 +5523,11 @@ func (c *Client) PasskeyLinkDraftWithBody(ctx context.Context, contentType strin
 //
 // The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 // payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-// live key. `POST /device-keys` takes the signed link.
+// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+// that no link follows yet.
+//
+// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10650,7 +10666,7 @@ type ClientWithResponsesInterface interface {
 	// CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -10663,7 +10679,7 @@ type ClientWithResponsesInterface interface {
 	// CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 	//
 	// Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+	// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	// - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 	// - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 	// The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -10677,7 +10693,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 	// payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-	// live key. `POST /device-keys` takes the signed link.
+	// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+	// that no link follows yet.
+	//
+	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10688,7 +10708,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 	// payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-	// live key. `POST /device-keys` takes the signed link.
+	// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+	// that no link follows yet.
+	//
+	// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+	// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17578,7 +17602,7 @@ func (c *ClientWithResponses) ListDeviceKeysWithResponse(ctx context.Context, re
 // CreateDeviceKeyWithBodyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -17597,7 +17621,7 @@ func (c *ClientWithResponses) CreateDeviceKeyWithBodyWithResponse(ctx context.Co
 // CreateDeviceKeyWithResponse Add a device or passkey to the caller's chain. Requires a link signed by an existing chain key (for a passkey, Portal may sign it instead), or a passkey root on an empty chain.
 //
 // Three bodies share this route (PROTOCOL.md 12.1a, "Passkey-rooted chain creation"):
-// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`.
+// - `{kind, label, publicKey, link}` (CreateDeviceKeyRequest): a link signed by an existing chain key. The link of a passkey may be signed by a Portal member key instead (PROTOCOL.md 12.35), also when no key of the chain is live any more. An empty chain is refused with 403 `passkey_root_required`, a key that was revoked before with 409 `device_key_revoked`, and a Portal signature on any other link with 422 `portal_link_invalid`. A passkey that Portal does not list for the caller is refused with 422 `passkey_not_registered`, whoever signed its link. Right after a registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 // - `{passkeyRoot, link}` (PasskeyRootLinkRequest): on an empty chain of an account with a passkey, the first CLI key. `link` is the D6 device link at chainSeq 1 with an empty prevHash, signed by the passkey itself (WebAuthn, UV). Connect stores the passkey as the implicit root at chainSeq 0 and the link in one transaction.
 // - `{chainRoot}` (ChainRootRequest): the dashboard's 簽名裝置 page creates a passkey root alone, from a signed `hsulab.chain-root/1` document.
 // The passkey root bodies are refused with 422 `passkey_not_registered` when the account has no passkey. Any body on a non-empty chain other than a normal link is refused with 409 `chain_exists`.
@@ -17617,7 +17641,11 @@ func (c *ClientWithResponses) CreateDeviceKeyWithResponse(ctx context.Context, b
 //
 // The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 // payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-// live key. `POST /device-keys` takes the signed link.
+// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+// that no link follows yet.
+//
+// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17634,7 +17662,11 @@ func (c *ClientWithResponses) PasskeyLinkDraftWithBodyWithResponse(ctx context.C
 //
 // The server computes the payload and challenge, and the client re-checks them. A live key of the chain signs the
 // payload, or Portal does (`POST /api/v1/me/passkeys/{id}/chain-link`, PROTOCOL.md 12.35), so the chain needs no
-// live key. `POST /device-keys` takes the signed link.
+// live key. `POST /device-keys` takes the signed link. `prevHash` is empty when the chain holds only a passkey root
+// that no link follows yet.
+//
+// A passkey that Portal does not list for the caller answers 422 `passkey_not_registered`. Right after a
+// registration this can be temporary, until Connect has Portal's new directory: ask again for a few seconds.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
