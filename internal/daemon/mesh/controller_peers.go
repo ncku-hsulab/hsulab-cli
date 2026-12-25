@@ -12,28 +12,9 @@ import (
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/authz"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/docs"
-	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
-	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
-
-// The local revocation feed can precede the next scoped view. Drop only
-// explicitly revoked remote device keys before re-verifying every retained
-// signed chain. Never remove the local entry or advance an omitted head.
-func withoutRevokedPeers(v *controlv1.MeshView, local string, revoked map[string]bool) *controlv1.MeshView {
-	if len(revoked) == 0 || v == nil {
-		return v
-	}
-	out := &controlv1.MeshView{Groups: v.GetGroups()}
-	for _, m := range v.GetMachines() {
-		if m.GetMachineId() != local && revoked[policy.KeyIDFor(m.GetPublicKey())] {
-			continue
-		}
-		out.Machines = append(out.Machines, m)
-	}
-	return out
-}
 
 type controllerPeer struct {
 	groups   []docs.VerifiedGroup
@@ -87,7 +68,7 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 	want := make(map[string]*controllerPeer, len(g.peers))
 	for other, member := range snap.Machines {
 		key := member.Pin.ID
-		if other == id || revoked[key] {
+		if other == id {
 			continue
 		}
 		peer := facts[other]
@@ -114,7 +95,7 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 			continue
 		}
 		ctx, cancel := context.WithCancel(g.ctx)
-		h := Handshake{Local: local, Remote: remote, Peer: peer, GrantID: grant, Revoked: func(k string) bool { return revoked[k] }}
+		h := Handshake{Local: local, Remote: remote, Peer: peer, GrantID: grant}
 		self := facts[id]
 		r := &Runtime{Keys: c.Keys, Handshake: h, shared: g.activity, Allowed: func() bool {
 			if ctx.Err() != nil {
@@ -130,7 +111,7 @@ func (c *Controller) reconcile(g *generation, local Enrollment, snap docs.Snapsh
 	}
 	incoming.Groups = nil
 	c.neighbors(g, local, snap, want, incoming, revoked, pairs, now)
-	c.edges(g, local, snap, want, incoming, revoked, now)
+	c.edges(g, local, snap, want, incoming, now)
 	for key, p := range g.peers {
 		if want[key] != p {
 			if p.timer != nil {

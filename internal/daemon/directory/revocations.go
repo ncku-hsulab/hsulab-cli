@@ -87,19 +87,21 @@ var conflictPlaceholder = policy.EncodeBase64URL(make([]byte, 32))
 //
 // Every document that counts is returned, two for one key included: the caller's table decides between them
 // (policystore.ApplyDeviceKeyRevocations).
-func (c *Cache) VerifyRevocations(signed []policy.Envelope, userPins []policy.SignerChain, held map[string]policy.RevokedKey) []policy.KeyRevocation {
+func (c *Cache) VerifyRevocations(signed []policy.Envelope, userPins []policy.SignerChain, held policy.Revocations) []policy.KeyRevocation {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	admins, adminPins := c.adminSetLocked()
 	pins := append(slices.Clone(userPins), adminPins...)
 	docs := append(slices.Clone(c.snapSigned), signed...)
-	fed := make([]policy.UnsignedRevocation, 0, len(held))
-	for id, at := range held {
-		head := at.HeadHash
-		if head == "" {
-			head = conflictPlaceholder
+	var fed []policy.UnsignedRevocation
+	for user, keys := range held {
+		for id, at := range keys {
+			head := at.HeadHash
+			if head == "" {
+				head = conflictPlaceholder
+			}
+			fed = append(fed, policy.UnsignedRevocation{UserID: user, KeyID: id, ChainSeq: at.ChainSeq, HeadHash: head})
 		}
-		fed = append(fed, policy.UnsignedRevocation{KeyID: id, ChainSeq: at.ChainSeq, HeadHash: head})
 	}
 	set := c.verifier.ResolveRevocations(admins, pins, docs, fed)
 	refused := map[int]bool{}

@@ -53,7 +53,7 @@ func TestRelayUnsignedDeviceKeyIgnored(t *testing.T) {
 	if err != nil || seq != 1 {
 		t.Fatalf("seq %d err %v, want seq 1 without error", seq, err)
 	}
-	if _, revoked := store.MachineState().RevokedKeys[key]; revoked {
+	if len(store.RevokedKeys()) != 0 {
 		t.Fatal("an unsigned relay position revoked the device key")
 	}
 }
@@ -84,7 +84,7 @@ func TestRelayForgedSignedRevocationIgnored(t *testing.T) {
 	if err != nil || seq != 1 {
 		t.Fatalf("seq %d err %v, want seq 1 without error", seq, err)
 	}
-	if _, revoked := store.MachineState().RevokedKeys[key]; revoked {
+	if len(store.RevokedKeys()) != 0 {
 		t.Fatal("a forged signed revocation revoked the device key")
 	}
 }
@@ -98,7 +98,7 @@ func TestRelayMalformedDocumentIgnored(t *testing.T) {
 	if _, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{item}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, revoked := store.MachineState().RevokedKeys[key]; revoked {
+	if len(store.RevokedKeys()) != 0 {
 		t.Fatal("a malformed document revoked the device key")
 	}
 }
@@ -111,7 +111,7 @@ func TestRelayDeviceKeyNeedsDirectory(t *testing.T) {
 	if _, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{unsignedKeyItem(1, key, 2)}}); err == nil {
 		t.Fatal("a device-key batch was applied without a directory")
 	}
-	if _, revoked := store.MachineState().RevokedKeys[key]; revoked || store.RevocationSeq() != 0 {
+	if revoked := store.RevokedKeys(); len(revoked) != 0 || store.RevocationSeq() != 0 {
 		t.Fatalf("state changed without a directory: revoked=%v seq=%d", revoked, store.RevocationSeq())
 	}
 }

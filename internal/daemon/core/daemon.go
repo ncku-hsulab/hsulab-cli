@@ -559,7 +559,12 @@ func (d *Daemon) resolveRevocations(signed []policy.Envelope) error {
 	if d.deps.Directory == nil {
 		return errors.New("device-key revocations need the directory")
 	}
-	docs := d.deps.Directory.VerifyRevocations(signed, d.deps.Policy.PinnedSigners(), d.deps.Policy.RevokedKeys())
+	pins := d.deps.Policy.PinnedSigners()
+	users := make([]string, 0, len(pins))
+	for _, sc := range pins {
+		users = append(users, sc.UserID)
+	}
+	docs := d.deps.Directory.VerifyRevocations(signed, pins, d.deps.Policy.RevokedKeys(users...))
 	return d.deps.Policy.ApplyDeviceKeyRevocations(docs)
 }
 

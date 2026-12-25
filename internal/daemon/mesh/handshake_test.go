@@ -41,7 +41,7 @@ func handshakePair(t *testing.T) (Handshake, Handshake) {
 		})
 		return Handshake{
 			Local: Enrollment{Machine: name, Pin: pin, IP: addr}, Signed: doc,
-			Peer: authz.Peer{Kind: "machine"}, Revoked: func(string) bool { return false }, GrantID: "grant",
+			Peer: authz.Peer{Kind: "machine"}, GrantID: "grant",
 		}
 	}
 	a, b := node("a", "10.77.1.1"), node("b", "10.77.1.2")
@@ -110,7 +110,7 @@ func TestMeshHandshakeReject(t *testing.T) {
 			case "grant":
 				hdr.GrantId = "wrong"
 			case "revoked":
-				h.Revoked = func(id string) bool { return id == a.Local.Pin.ID }
+				h.Peer.Revoked = true
 			case "lease":
 				h.Remote.IP = netip.MustParseAddr("10.77.1.9")
 			case "pin":

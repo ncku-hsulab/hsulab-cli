@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
@@ -21,9 +23,9 @@ import (
 // every change and on each refresh, so a live index stays valid; a stale one stops answering within this window.
 const IndexOwnerTTL = 10 * time.Minute
 
-// IndexVersion is the layout of the principals index. Version 2 adds the chain root of each entry,
-// which the tunnel check compares; an older file is refused until the daemon rewrites it.
-const IndexVersion = 2
+// IndexVersion is the layout of the principals index. Version 3 lists the revoked keys by member; an older file is
+// refused until the daemon rewrites it.
+const IndexVersion = 3
 
 // Reason codes printed by the principals helper. They reach the sshd log, never the peer.
 const (
@@ -48,9 +50,9 @@ type Index struct {
 	// nothing for every key.
 	Enabled bool         `json:"enabled"`
 	Entries []IndexEntry `json:"entries"`
-	// RevokedDeviceKeys are device key IDs whose certificates are refused in every case, including
-	// the owner's chain entries, which carry no device key of their own.
-	RevokedDeviceKeys []string `json:"revokedDeviceKeys,omitempty"`
+	// RevokedDeviceKeys are the revoked keys by member. A member's certificate for one is refused in every case,
+	// including the owner's chain entries, which carry no device key of their own.
+	RevokedDeviceKeys policy.Revocations `json:"revokedDeviceKeys,omitempty"`
 }
 
 // IndexEntry is one grant (or owner chain) that may log in with a certificate, for the accounts
@@ -96,7 +98,6 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		return idx, nil
 	}
 	idx.Enabled = true
-	idx.RevokedDeviceKeys = p.RevokedDeviceKeys()
 	admins, adminsUntil := p.Admins()
 	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
 	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
@@ -156,6 +157,11 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		entry.ValidBefore = until.UTC().Format(time.RFC3339)
 		idx.Entries = append(idx.Entries, entry)
 	}
+	users := make([]string, 0, len(idx.Entries))
+	for _, e := range idx.Entries {
+		users = append(users, e.UserID)
+	}
+	idx.RevokedDeviceKeys = p.RevokedKeys(users...)
 	return idx, nil
 }
 
@@ -203,7 +209,7 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 		return nil, ReasonBadKeyID
 	}
 	userID, grantID, deviceKeyID := parts[0], parts[1], parts[2]
-	if slices.Contains(idx.RevokedDeviceKeys, deviceKeyID) {
+	if idx.RevokedDeviceKeys.Has(userID, deviceKeyID) {
 		return nil, ReasonDeviceRevoked
 	}
 	code := ReasonUnknownGrant

@@ -33,9 +33,11 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
+// Directory verifies what the relay sends. It decides which machines take part: a machine whose key its owner revoked is
+// in no snapshot and is no neighbor.
 type Directory interface {
 	MeshSnapshot(*controlv1.MeshView, map[string]docs.Head) (docs.Snapshot, map[string]authz.Peer, error)
-	MeshRevocations() map[string]bool
+	RevokedGrants() map[string]bool
 }
 
 // Controller owns the active carrier and a single network stack. A new session
@@ -179,14 +181,14 @@ func (c *Controller) refresh() (err error) {
 		}
 	}
 	id := c.Local()
-	revoked := c.Directory.MeshRevocations()
-	snap, facts, err := c.Directory.MeshSnapshot(withoutRevokedPeers(c.view, id, revoked), c.heads)
+	revoked := c.Directory.RevokedGrants()
+	snap, facts, err := c.Directory.MeshSnapshot(c.view, c.heads)
 	if err != nil {
 		return err
 	}
 	c.noteRefused(snap.Refused)
 	m, ok := snap.Machines[id]
-	if !ok || revoked[m.Pin.ID] || c.ctx.Err() != nil {
+	if !ok || c.ctx.Err() != nil {
 		return errHandshake
 	}
 	var pairs policystore.MeshPairs

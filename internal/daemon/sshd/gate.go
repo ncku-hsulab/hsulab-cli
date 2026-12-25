@@ -17,8 +17,8 @@ type Policy interface {
 	Authorize(now time.Time, req policystore.Requester, kind policystore.Kind, target policystore.Target) policystore.Decision
 	// PortalCertDisabled reports the disable_portal_cert reduction (Portal-certificate logins only).
 	PortalCertDisabled() bool
-	// RevokedDeviceKeys lists the revoked device key IDs (revocation of a chain key).
-	RevokedDeviceKeys() []string
+	// RevokedKeys returns the revocation table for a decision about the keys of userIDs (policystore.Store.RevokedKeys).
+	RevokedKeys(userIDs ...string) policy.Revocations
 	// LoginAccounts lists the accounts one user chain logs in as: the account map, else (sameName) the
 	// same-name default (policystore.Store.LoginAccounts).
 	LoginAccounts(userID, rootKeyID string, sameName bool) []string

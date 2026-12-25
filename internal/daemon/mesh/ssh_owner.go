@@ -124,7 +124,7 @@ func (s *OwnerSSH) serve(g *generation, conn net.Conn) {
 			return false
 		}
 		for _, k := range keys {
-			if slices.Contains(idx.RevokedDeviceKeys, k) {
+			if idx.RevokedDeviceKeys.Has(p.User, k) {
 				return false
 			}
 		}

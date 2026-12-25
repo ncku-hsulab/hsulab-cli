@@ -56,7 +56,7 @@ func TestMeshLabHistory(t *testing.T) {
 	cache := directory.NewCache(time.Now)
 	cache.SetMeshSignerTrust(&keys, nil)
 	s.SetDirectory(cache)
-	s.state.RevokedKeys = map[string]policy.RevokedKey{enroller.pin.ID: {}, old.pin.ID: {}}
+	s.state.RevokedKeys = policy.Revocations{g.OwnerUserID: {enroller.pin.ID: {}, old.pin.ID: {}}}
 	m := &controlv1.MeshMachine{MachineId: machineID, Address: "10.77.1.4", GenesisPolicy: genesis, PublicKey: make([]byte, 32)}
 	view := &controlv1.MeshView{Machines: []*controlv1.MeshMachine{m}}
 	p := docs.Policy{
@@ -101,7 +101,7 @@ func TestMeshLabHistory(t *testing.T) {
 			t.Fatal("invalid history accepted")
 		}
 	}
-	s.state.RevokedKeys[machineKeyID] = policy.RevokedKey{}
+	s.state.RevokedKeys = s.state.RevokedKeys.With(g.OwnerUserID, machineKeyID, policy.RevokedKey{})
 	if _, _, err := s.MeshSnapshot(view, nil); err == nil {
 		t.Fatal("revoked machine accepted")
 	}

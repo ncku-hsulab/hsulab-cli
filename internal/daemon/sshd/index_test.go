@@ -169,13 +169,14 @@ func TestDecideRefusesRevokedDeviceKey(t *testing.T) {
 	idx := Index{
 		Version: IndexVersion, Enabled: true,
 		Entries:           []IndexEntry{{GrantID: policystore.GrantOwner, UserID: user, Accounts: []string{"alice"}}},
-		RevokedDeviceKeys: []string{dev},
+		RevokedDeviceKeys: policy.Revocations{user: {dev: {}}},
 	}
 	keyID := user + ":" + policystore.GrantOwner + ":" + dev
 	if accounts, code := Decide(idx, keyID, "alice", time.Now(), carrierFor(keyID, "", "alice")); accounts != nil || code != ReasonDeviceRevoked {
 		t.Fatalf("revoked device: accounts=%v code=%s", accounts, code)
 	}
-	idx.RevokedDeviceKeys = nil
+	// Another member's revocation of the same key does not count.
+	idx.RevokedDeviceKeys = policy.Revocations{"0f0e0d0c-0b0a-4908-8706-050403020100": {dev: {}}}
 	if accounts, code := Decide(idx, keyID, "alice", time.Now(), carrierFor(keyID, "", "alice")); len(accounts) != 1 || code != ReasonActive {
 		t.Fatalf("live device refused: accounts=%v code=%s", accounts, code)
 	}
@@ -195,7 +196,7 @@ func TestDecideTerminalKeyID(t *testing.T) {
 	if _, code := Decide(idx, user+":g-device:"+terminal, "alice", now, carrierFor(user+":g-device:"+terminal, testRoot, "alice")); code != ReasonDeviceMismatch {
 		t.Fatalf("terminal key under a device-bound grant: %s", code)
 	}
-	idx.RevokedDeviceKeys = []string{terminal}
+	idx.RevokedDeviceKeys = policy.Revocations{user: {terminal: {}}}
 	if _, code := Decide(idx, user+":g-active:"+terminal, "alice", now, carrierFor(user+":g-active:"+terminal, testRoot, "alice")); code != ReasonDeviceRevoked {
 		t.Fatalf("revoked terminal key: %s", code)
 	}

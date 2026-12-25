@@ -46,8 +46,8 @@ func TestMeshSigner(t *testing.T) {
 	if check(valid, now) == nil {
 		t.Fatal("accepted before keys and revocations were configured")
 	}
-	revoked := map[string]policy.RevokedKey{}
-	c.SetMeshSignerTrust(&keys, func() map[string]policy.RevokedKey { return revoked })
+	var revoked policy.Revocations
+	c.SetMeshSignerTrust(&keys, func(...string) policy.Revocations { return revoked })
 	if err := check(valid, now); err != nil {
 		t.Fatal(err)
 	}
@@ -82,16 +82,19 @@ func TestMeshSigner(t *testing.T) {
 	if check(bad, now) == nil {
 		t.Fatal("accepted invalid signature")
 	}
-	revoked[key] = policy.RevokedKey{}
+	revoked = revoked.With(user, key, policy.RevokedKey{})
 	if check(valid, now) == nil {
 		t.Fatal("accepted revoked key")
 	}
-	delete(revoked, key)
-	revoked[root] = policy.RevokedKey{}
+	revoked = policy.Revocations{}.With("other", key, policy.RevokedKey{})
+	if err := check(valid, now); err != nil {
+		t.Fatal("another member's revocation refused the signer", err)
+	}
+	revoked = policy.Revocations{}.With(user, root, policy.RevokedKey{})
 	if err := check(valid, now); err != nil {
 		t.Fatal("a revoked root refused a live signer", err)
 	}
-	delete(revoked, root)
+	revoked = nil
 	for _, state := range [][3]string{{"DISABLED", root, root}, {"ACTIVE", "new", root}, {"ACTIVE", root, "new"}} {
 		put(state[0], state[1], state[2])
 		if check(valid, now) == nil {

@@ -70,13 +70,13 @@ func TestMeshLoginKeys(t *testing.T) {
 		t.Fatal("stale directory accepted")
 	}
 	f.st.SetDirectory(dir)
-	if err = f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: device, RevokedAtChainSeq: 3}}); err != nil {
+	if err = f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: owner.userID, KeyID: device, RevokedAtChainSeq: 3}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := get(); !slices.Equal(got, []string{owner.pin.ID}) {
 		t.Fatal("revoked CLI device remained or owner lost")
 	}
-	if err = f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: owner.pin.ID}}); err != nil {
+	if err = f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: owner.userID, KeyID: owner.pin.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	if len(get()) > 0 {

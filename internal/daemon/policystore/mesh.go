@@ -5,7 +5,6 @@ package policystore
 import (
 	"encoding/json"
 	"errors"
-	"maps"
 	"time"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/authz"
@@ -35,7 +34,6 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 	local, localKey, owner, kind := s.state.MachineID, s.state.MachineKeyID, s.state.OwnerUserID, s.state.Kind
 	installed, version, head := s.doc != nil && !s.removed, s.state.Version, s.state.HeadHash
 	dir := s.dir
-	revoked := maps.Clone(s.state.RevokedKeys)
 	verifier := s.verifier
 	s.mu.Unlock()
 	// A daemon receives scoped pair proofs, never an administrator roster.
@@ -55,7 +53,7 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 		if unexpected[id] {
 			return none, errMeshTrust
 		}
-		ap, err := verifyMeshGenesis(verifier, revoked, id, raw, pin)
+		ap, err := s.verifyMeshGenesis(verifier, id, raw, pin)
 		if err != nil {
 			return none, err
 		}
@@ -77,7 +75,7 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 		if !ok {
 			return none, errMeshTrust
 		}
-		return identity.Authority{Verifier: verifier, Chains: []policy.SignerChain{chain}, Revoked: revoked}, nil
+		return identity.Authority{Verifier: verifier, Chains: []policy.SignerChain{chain}, Revoked: s.RevokedKeys(chain.UserID)}, nil
 	}}
 	now := time.Now()
 	trust.MachineVersion = func(id string, env policy.Envelope, version uint64, approval []byte, current identity.Authority) (identity.Authority, error) {
@@ -121,10 +119,10 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 	return snap, peers, nil
 }
 
-// verifyMeshGenesis checks that raw enrolled machine id with the key pin, and that this key is not revoked. The key
-// that signed the enrollment may be: the newest rules name the machine key, and a live key signed them (PROTOCOL.md
-// 12.35, rule 1).
-func verifyMeshGenesis(verifier policy.Verifier, revoked map[string]policy.RevokedKey, id string, raw []byte, pin policy.PinnedKey) (policy.VerifiedApproval, error) {
+// verifyMeshGenesis checks that raw enrolled machine id with the key pin, and that its owner did not revoke this key. The
+// key that signed the enrollment may be revoked: the newest rules name the machine key, and a live key signed them
+// (PROTOCOL.md 12.35, rule 1).
+func (s *Store) verifyMeshGenesis(verifier policy.Verifier, id string, raw []byte, pin policy.PinnedKey) (policy.VerifiedApproval, error) {
 	env, err := policy.DecodeEnvelope(raw)
 	if err != nil {
 		return policy.VerifiedApproval{}, err
@@ -133,8 +131,8 @@ func verifyMeshGenesis(verifier policy.Verifier, revoked map[string]policy.Revok
 	if err != nil {
 		return policy.VerifiedApproval{}, err
 	}
-	_, machineRevoked := revoked[pin.ID]
-	if machineRevoked || ap.Genesis.MachineID != id || ap.Genesis.MachineKeyID != pin.ID {
+	owner := ap.Genesis.OwnerUserID
+	if s.RevokedKeys(owner).Has(owner, pin.ID) || ap.Genesis.MachineID != id || ap.Genesis.MachineKeyID != pin.ID {
 		return policy.VerifiedApproval{}, errMeshTrust
 	}
 	return ap, nil
@@ -179,15 +177,14 @@ func meshPeer(dir Directory, g policy.MachinePolicy, m docs.Member) (authz.Peer,
 	return authz.Peer{Kind: "machine", DeviceKey: m.Pin.ID, User: b.Owner, Owner: b.Owner, Roles: roles, ChainRootKeyID: chain.RootKeyID}, nil
 }
 
-func (s *Store) MeshRevocations() map[string]bool {
+// RevokedGrants returns the revoked grant IDs. Whether a machine's key is revoked depends on its owner, so MeshSnapshot,
+// MeshNeighbor and MeshGroupNeighbor decide that themselves.
+func (s *Store) RevokedGrants() map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := map[string]bool{}
-	for k := range s.state.Revoked {
-		r[k] = true
-	}
-	for k := range s.state.RevokedKeys {
-		r[k] = true
+	for id := range s.state.Revoked {
+		r[id] = true
 	}
 	return r
 }

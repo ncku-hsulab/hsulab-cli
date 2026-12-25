@@ -115,7 +115,7 @@ func TestMeshSSHGate(t *testing.T) {
 	wrong := meta
 	wrong.src = netip.AddrPortFrom(meta.src.Addr(), 51001)
 	assert(wrong, valid, false)
-	idx.RevokedDeviceKeys = []string{req.DeviceKeyID}
+	idx.RevokedDeviceKeys = policy.Revocations{req.UserID: {req.DeviceKeyID: {}}}
 	assert(meta, valid, false)
 	idx.RevokedDeviceKeys = nil
 	idx.MachineID = "another"

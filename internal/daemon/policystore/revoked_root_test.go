@@ -9,7 +9,7 @@ import (
 // PROTOCOL.md 12.35, rule 4: the root names the chain and need not stay live. These tests revoke it at the end of the
 // chain, where its links count, and on another chain, where they do not.
 
-func revokeRoot(t *testing.T, st *Store, root string, links []policy.Envelope, head string) {
+func revokeRoot(t *testing.T, st *Store, user, root string, links []policy.Envelope, head string) {
 	t.Helper()
 	if head == "" {
 		var err error
@@ -17,7 +17,7 @@ func revokeRoot(t *testing.T, st *Store, root string, links []policy.Envelope, h
 			t.Fatal(err)
 		}
 	}
-	if err := st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: root, RevokedAtChainSeq: uint64(len(links)), RevokedAtHeadHash: head}}); err != nil {
+	if err := st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: user, KeyID: root, RevokedAtChainSeq: uint64(len(links)), RevokedAtHeadHash: head}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -26,7 +26,7 @@ var otherHead = policy.HashBase64URL([]byte("another chain"))
 
 func TestRevokedRootKeepsLiveDevice(t *testing.T) {
 	f := newProofFixture(t)
-	revokeRoot(t, f.st, f.owner.pin.ID, f.proof, "")
+	revokeRoot(t, f.st, f.owner.userID, f.owner.pin.ID, f.proof, "")
 	req, err := f.st.VerifyRequester(f.proof, f.noise)
 	if err != nil || !req.Owner {
 		t.Fatal("a live device of the chain was refused", err)
@@ -46,7 +46,7 @@ func TestRevokedRootKeepsLiveDevice(t *testing.T) {
 
 func TestRevokedRootFork(t *testing.T) {
 	f := newProofFixture(t)
-	revokeRoot(t, f.st, f.owner.pin.ID, f.proof, otherHead)
+	revokeRoot(t, f.st, f.owner.userID, f.owner.pin.ID, f.proof, otherHead)
 	if _, err := f.st.VerifyRequester(f.proof, f.noise); policy.CodeOf(err) != policy.CodeRevokedSignerFork {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestRevokedRootKeepsLiveTerminal(t *testing.T) {
 	f := newTerminalFixture(t)
 	k := newBrowserKey(t)
 	proof := f.byPasskey(t, k, machineID, f.now)
-	revokeRoot(t, f.st, f.owner.pin.ID, f.links, "")
+	revokeRoot(t, f.st, f.owner.userID, f.owner.pin.ID, f.links, "")
 	req, key, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now)
 	if err != nil || !req.Owner {
 		t.Fatal("a terminal of a live Passkey was refused", err)
@@ -78,7 +78,7 @@ func TestRevokedRootForkEndsTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	revokeRoot(t, f.st, f.owner.pin.ID, f.links, otherHead)
+	revokeRoot(t, f.st, f.owner.userID, f.owner.pin.ID, f.links, otherHead)
 	if err := f.st.TerminalLive(f.now, proof.Links, key); policy.CodeOf(err) != policy.CodeRevokedSignerFork {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestRevokedImplicitRootEndsTerminal(t *testing.T) {
 	if err != nil || f.st.TerminalLive(f.now, proof.Links, key) != nil {
 		t.Fatal(err)
 	}
-	revokeRoot(t, f.st, passkey.pin.ID, f.links, otherHead)
+	revokeRoot(t, f.st, f.owner.userID, passkey.pin.ID, f.links, otherHead)
 	if _, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err == nil || f.st.TerminalLive(f.now, proof.Links, key) == nil {
 		t.Fatal("a revoked Passkey keeps its terminal")
 	}
@@ -121,7 +121,7 @@ func TestRevokedImplicitRootEndsTerminal(t *testing.T) {
 func TestRevokedRootKeepsAdministrator(t *testing.T) {
 	f := newTerminalFixture(t)
 	f.st.SetDirectory(fakeDirectory{ok: true, admin: true, passkeys: []string{f.owner.pin.ID}})
-	revokeRoot(t, f.st, f.owner.pin.ID, f.links, "")
+	revokeRoot(t, f.st, f.owner.userID, f.owner.pin.ID, f.links, "")
 	if !f.st.IsAdmin(f.owner.userID, f.owner.pin.ID) || f.st.IsAdmin(f.owner.userID, f.passkey.pin.ID) {
 		t.Fatal("the administrator is not named by their chain root")
 	}

@@ -23,7 +23,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 		return nil
 	}
 	s.mu.Lock()
-	verifier, revoked := s.verifier, maps.Clone(s.state.RevokedKeys)
+	verifier, revoked := s.verifier, s.revokedLocked(user)
 	s.mu.Unlock()
 
 	// Independently bind the offered machine to its genesis, the expected
@@ -31,7 +31,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 	// by the policy payload's signature, so replay them below as well.
 	anchor := policy.SignerChain{UserID: user, RootKeyID: root}
 	trust := docs.Trust{Machine: func(machine string, raw []byte, pin policy.PinnedKey) (identity.Authority, error) {
-		ap, err := verifyMeshGenesis(verifier, revoked, machine, raw, pin)
+		ap, err := s.verifyMeshGenesis(verifier, machine, raw, pin)
 		if err != nil {
 			return identity.Authority{}, err
 		}
@@ -56,13 +56,13 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.doc == nil || s.dir == nil || !maps.Equal(revoked, s.state.RevokedKeys) || !s.dir.PasskeyBound(user, root) {
+	if s.doc == nil || s.dir == nil || !maps.Equal(revoked.Of(user), s.revokedLocked(user).Of(user)) || !s.dir.PasskeyBound(user, root) {
 		return nil
 	}
 	var ids []string
 	seen := map[string]bool{}
 	for _, proof := range env.Chains {
-		chain, _, e := s.replayLocked(proof.Links)
+		chain, e := s.replayLocked(proof.Links)
 		if e != nil || chain.UserID != user || len(chain.Keys) == 0 || chain.Keys[0].ID != root {
 			continue
 		}
@@ -73,7 +73,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 		}
 		// DeviceChain keeps MACHINE links in Machines, separate from Keys.
 		for _, key := range chain.Keys {
-			if _, bad := revoked[key.ID]; bad || key.Type != policy.KeyTypeEd25519 || key.ID == enrollment.KeyID || seen[key.ID] {
+			if revoked.Has(user, key.ID) || key.Type != policy.KeyTypeEd25519 || key.ID == enrollment.KeyID || seen[key.ID] {
 				continue
 			}
 			seen[key.ID] = true

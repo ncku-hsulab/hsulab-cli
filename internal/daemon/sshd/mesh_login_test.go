@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 )
 
 func TestMeshOwnerPrincipals(t *testing.T) {
@@ -46,7 +48,7 @@ func TestMeshOwnerPrincipals(t *testing.T) {
 	check(carrier, tunnelDev, "alice", ReasonActive)
 	check(carrier, tunnelDev, "other", ReasonTunnelAccountMismatch)
 	check(carrier, "sha256:other", "alice", ReasonTunnelDeviceMismatch)
-	idx.RevokedDeviceKeys = []string{tunnelDev}
+	idx.RevokedDeviceKeys = policy.Revocations{tunnelUser: {tunnelDev: {}}}
 	check(carrier, tunnelDev, "alice", ReasonDeviceRevoked)
 	idx.RevokedDeviceKeys = nil
 	closeLogin()

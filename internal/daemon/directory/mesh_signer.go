@@ -45,7 +45,7 @@ type meshSignerBody struct {
 
 // SetMeshSignerTrust binds verification to the rotating Portal stream keys
 // and the daemon's verified revocation table, never to relay-supplied keys.
-func (c *Cache) SetMeshSignerTrust(keys *KeySet, revoked func() map[string]policy.RevokedKey) {
+func (c *Cache) SetMeshSignerTrust(keys *KeySet, revoked func(userIDs ...string) policy.Revocations) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.streamKeys, c.revokedKeys = keys, revoked
@@ -90,7 +90,7 @@ func (c *Cache) VerifyMeshSigner(proof MeshSignerProof, user, root, key string, 
 	// The policy store itself consults the directory. Never take its lock
 	// while holding the directory lock. A revoked root still names the chain:
 	// only the key that signed must be live.
-	if _, ok := revoked()[key]; ok {
+	if revoked(user).Has(user, key) {
 		return errMeshSigner
 	}
 	c.mu.Lock()

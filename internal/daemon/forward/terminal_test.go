@@ -306,7 +306,7 @@ func TestTerminalStreamLifetime(t *testing.T) {
 			term := newFxTerminal(t, w.owner, now)
 			conn, m := open(t, w, term, &fakeClock{now: now})
 			id := map[string]string{"terminal": term.keyID, "passkey": term.passkey.ID}[which]
-			if err := w.targetStore.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: id}}); err != nil {
+			if err := w.targetStore.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: w.owner.userID, KeyID: id}}); err != nil {
 				t.Fatal(err)
 			}
 			for sp := range m.splices {
@@ -332,7 +332,7 @@ func TestTerminalStreamLifetime(t *testing.T) {
 			if fork {
 				head = policy.HashBase64URL([]byte("another chain"))
 			}
-			if err := w.targetStore.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: w.owner.pin.ID, RevokedAtChainSeq: uint64(len(links)), RevokedAtHeadHash: head}}); err != nil {
+			if err := w.targetStore.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: w.owner.userID, KeyID: w.owner.pin.ID, RevokedAtChainSeq: uint64(len(links)), RevokedAtHeadHash: head}}); err != nil {
 				t.Fatal(err)
 			}
 			m.Recheck()

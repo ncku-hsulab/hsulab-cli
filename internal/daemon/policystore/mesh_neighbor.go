@@ -85,10 +85,8 @@ func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, no
 	if s.removed || s.doc == nil || s.state.MachineID != local || s.state.MachineKeyID != localKey || s.state.OwnerUserID != owner || s.state.Kind != kind {
 		return denyNeighbor()
 	}
-	for _, key := range check {
-		if _, revoked := s.state.RevokedKeys[key]; revoked {
-			return denyNeighbor()
-		}
+	if s.keyRevokedLocked(b.Owner, check...) {
+		return denyNeighbor()
 	}
 	if _, revoked := s.state.Revoked[m.GrantId]; revoked {
 		return denyNeighbor()

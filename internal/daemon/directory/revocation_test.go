@@ -14,7 +14,7 @@ import (
 )
 
 // Device-key revocations count only with a verifying document (H-3). The fixture is hsulab-connect-protocol's
-// key-revocation vectors (testdata/vectors/key-revocation.json, v0.16.0), copied to testdata/key-revocation.json.
+// key-revocation vectors (testdata/vectors/key-revocation.json, v0.22.1), copied to testdata/key-revocation.json.
 
 var vectorNow = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 
@@ -27,7 +27,7 @@ type revocationSet struct {
 	Name        string            `json:"name"`
 	Revocations []policy.Envelope `json:"revocations"`
 	Expect      struct {
-		ChainRevoked map[string]policy.RevokedKey `json:"chainRevoked"`
+		ChainRevoked policy.Revocations `json:"chainRevoked"`
 	} `json:"expect"`
 }
 
@@ -96,6 +96,17 @@ func revocationCache(t *testing.T, path string) (*Cache, *strings.Builder) {
 	return c, &log
 }
 
+// revoked returns the positions the vector expects.
+func (s revocationSet) revoked() map[memberKey]policy.RevokedKey {
+	out := map[memberKey]policy.RevokedKey{}
+	for user, keys := range s.Expect.ChainRevoked {
+		for id, at := range keys {
+			out[memberKey{user, id}] = at
+		}
+	}
+	return out
+}
+
 func putSnapshot(t *testing.T, c *Cache, snap Snapshot) {
 	t.Helper()
 	if err := c.Put(snap); err != nil {
@@ -103,11 +114,15 @@ func putSnapshot(t *testing.T, c *Cache, snap Snapshot) {
 	}
 }
 
-// positions returns the position each document names, keyed by key, as a list per key.
-func positions(docs []policy.KeyRevocation) map[string][]policy.RevokedKey {
-	out := map[string][]policy.RevokedKey{}
+// memberKey is one key of one member.
+type memberKey struct{ userID, keyID string }
+
+// positions returns the position each document names, as a list per key of a member.
+func positions(docs []policy.KeyRevocation) map[memberKey][]policy.RevokedKey {
+	out := map[memberKey][]policy.RevokedKey{}
 	for _, d := range docs {
-		out[d.KeyID] = append(out[d.KeyID], policy.RevokedKey{ChainSeq: d.RevokedAtChainSeq, HeadHash: d.RevokedAtHeadHash})
+		k := memberKey{d.UserID, d.KeyID}
+		out[k] = append(out[k], policy.RevokedKey{ChainSeq: d.RevokedAtChainSeq, HeadHash: d.RevokedAtHeadHash})
 	}
 	return out
 }
@@ -119,7 +134,7 @@ func TestVerifiedRevocationsAllReturned(t *testing.T) {
 	c, _ := revocationCache(t, "")
 	putSnapshot(t, c, adminSnapshot(v, 1))
 	got := positions(c.VerifyRevocations(set.Revocations, v.UserPins, nil))
-	for id, want := range set.Expect.ChainRevoked {
+	for id, want := range set.revoked() {
 		if len(got[id]) != 2 || !slices.Contains(got[id], want) {
 			t.Fatalf("positions of %s = %+v, want both documents with %+v", id, got[id], want)
 		}
@@ -154,10 +169,10 @@ func TestRevokedSignerDocumentRefused(t *testing.T) {
 	c, _ := revocationCache(t, "")
 	putSnapshot(t, c, adminSnapshot(v, 1))
 	got := positions(c.VerifyRevocations(set.Revocations, v.UserPins, nil))
-	if len(got) != len(set.Expect.ChainRevoked) {
+	if len(got) != len(set.revoked()) {
 		t.Fatalf("revoked = %+v, want %+v", got, set.Expect.ChainRevoked)
 	}
-	for id, want := range set.Expect.ChainRevoked {
+	for id, want := range set.revoked() {
 		if len(got[id]) != 1 || got[id][0] != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
 		}
@@ -178,7 +193,7 @@ func TestForgedSignedRevocationIgnored(t *testing.T) {
 		t.Fatalf("a forged document revoked a key: %+v", got)
 	}
 	got := positions(c.VerifyRevocations(set.Revocations, v.UserPins, nil))
-	for id, want := range set.Expect.ChainRevoked {
+	for id, want := range set.revoked() {
 		if len(got[id]) != 1 || got[id][0] != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
 		}
@@ -190,12 +205,12 @@ func TestUnsignedRevocationsIgnored(t *testing.T) {
 	v := loadRevocationVectors(t)
 	set := v.set(t, lowerWinsSet)
 	c, log := revocationCache(t, "")
-	var key string
+	var key memberKey
 	var at policy.RevokedKey
-	for key, at = range set.Expect.ChainRevoked {
+	for key, at = range set.revoked() {
 	}
 	snap := adminSnapshot(v, 1)
-	snap.Revocations = []SnapshotRevocation{{KeyID: key, ChainSeq: at.ChainSeq, HeadHash: at.HeadHash}}
+	snap.Revocations = []SnapshotRevocation{{KeyID: key.keyID, ChainSeq: at.ChainSeq, HeadHash: at.HeadHash}}
 	putSnapshot(t, c, snap)
 	snap.Generation = 2
 	putSnapshot(t, c, snap)
@@ -216,7 +231,7 @@ func TestSnapshotSignedRevocationCounts(t *testing.T) {
 	snap.Revocations = []SnapshotRevocation{{Envelope: &set.Revocations[1]}}
 	putSnapshot(t, c, snap)
 	got := positions(c.VerifyRevocations(nil, v.UserPins, nil))
-	for id, want := range set.Expect.ChainRevoked {
+	for id, want := range set.revoked() {
 		if len(got[id]) != 1 || got[id][0] != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
 		}

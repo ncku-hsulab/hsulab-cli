@@ -51,7 +51,7 @@ func (f revokedFixture) withLinks(links ...policy.Envelope) revokedFixture {
 // revoke records that key was revoked after both links of the chain.
 func (f revokedFixture) revoke(key signer) {
 	f.t.Helper()
-	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: key.pin.ID, RevokedAtChainSeq: 2, RevokedAtHeadHash: f.head}}); err != nil {
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: f.root.userID, KeyID: key.pin.ID, RevokedAtChainSeq: 2, RevokedAtHeadHash: f.head}}); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -83,16 +83,35 @@ func (f revokedFixture) machine(id, name, addr string, pub ed25519.PublicKey, en
 		f.t.Fatal(err)
 	}
 	m := &controlv1.MeshMachine{MachineId: id, Address: addr, PublicKey: pub, GenesisPolicy: genesis}
-	p := docs.Policy{Type: docs.PolicyType, Machine: id, Grants: []docs.Grant{}, Enrollment: &docs.Enrollment{Owner: f.root.userID, Kind: "PERSONAL", Name: name, KeyID: pin.ID}}
+	p := docs.Policy{Type: docs.PolicyType, Machine: id, Salt: encodeRaw(make([]byte, 32)), Grants: []docs.Grant{}, Enrollment: &docs.Enrollment{Owner: f.root.userID, Kind: "PERSONAL", Name: name, KeyID: pin.ID}}
 	if edit != nil {
 		edit(&p)
 	}
 	for _, by := range signers {
 		p.Version++
-		m.Policies = append(m.Policies, by.sign(f.t, p, f.links))
+		m.Policies = append(m.Policies, f.signRules(by, p))
 		p.PrevHash = policy.HashBase64URL(labJSON(f.t, p))
 	}
 	return m
+}
+
+// signRules is one version of a machine's rules as Connect stores it: the signature covers the commitment to them.
+func (f revokedFixture) signRules(by signer, p docs.Policy) []byte {
+	f.t.Helper()
+	commitment, err := docs.CommitmentFor(p)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	env, err := policy.DecodeEnvelope(by.sign(f.t, commitment, f.links))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	env.Payload = policy.EncodeBase64URL(labJSON(f.t, p))
+	raw, err := env.Canonical()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return raw
 }
 
 func (f revokedFixture) snapshot(heads map[string]docs.Head, machines ...*controlv1.MeshMachine) (docs.Snapshot, []string, error) {
@@ -151,12 +170,12 @@ func (f revokedFixture) resign(m *controlv1.MeshMachine, who signer) *controlv1.
 	f.t.Helper()
 	last := mustPayload(f.t, m.Policies[len(m.Policies)-1])
 	p := docs.Policy{
-		Type: docs.PolicyType, Machine: m.MachineId, Version: uint64(len(m.Policies)) + 1, PrevHash: policy.HashBase64URL(last), Grants: []docs.Grant{},
+		Type: docs.PolicyType, Machine: m.MachineId, Salt: encodeRaw(make([]byte, 32)), Version: uint64(len(m.Policies)) + 1, PrevHash: policy.HashBase64URL(last), Grants: []docs.Grant{},
 		Enrollment: &docs.Enrollment{Owner: f.root.userID, Kind: "PERSONAL", Name: "gpu", KeyID: policy.KeyIDFor(m.PublicKey)},
 	}
 	return &controlv1.MeshMachine{
 		MachineId: m.MachineId, Address: m.Address, PublicKey: m.PublicKey, GenesisPolicy: m.GenesisPolicy,
-		Policies: append(slices.Clone(m.Policies), who.sign(f.t, p, f.links)),
+		Policies: append(slices.Clone(m.Policies), f.signRules(who, p)),
 	}
 }
 
@@ -253,10 +272,18 @@ func TestMeshLeavesOutOneMachine(t *testing.T) {
 			t.Fatal("this machine's own fault did not refuse the view", name)
 		}
 	}
-	// A revoked machine key closes that machine whatever signed its rules.
-	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: policy.KeyIDFor(good.PublicKey), RevokedAtChainSeq: 2, RevokedAtHeadHash: f.head}}); err != nil {
-		t.Fatal(err)
+	revoke := func(user string) {
+		t.Helper()
+		if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: user, KeyID: policy.KeyIDFor(good.PublicKey), RevokedAtChainSeq: 2, RevokedAtHeadHash: f.head}}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	revoke(newSigner(t).userID)
+	if _, ids, err := f.snapshot(nil, local, good); err != nil || len(ids) != 2 {
+		t.Fatal("another member's revocation closed the machine", ids, err)
+	}
+	// A machine key that its owner revoked closes that machine whatever signed its rules.
+	revoke(f.root.userID)
 	if _, ids, err := f.snapshot(nil, local, good, entry(nil)); err != nil || !slices.Equal(ids, []string{machineID, g2ID}) {
 		t.Fatal("a revoked machine key was accepted or stopped the others", ids, err)
 	}
@@ -281,13 +308,13 @@ func TestVerifyMeshGenesis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ap, err := verifyMeshGenesis(f.st.verifier, nil, g1ID, m.GenesisPolicy, pin); err != nil || ap.Genesis.MachineID != g1ID {
+	if ap, err := f.st.verifyMeshGenesis(f.st.verifier, g1ID, m.GenesisPolicy, pin); err != nil || ap.Genesis.MachineID != g1ID {
 		t.Fatal(err)
 	}
-	if _, err := verifyMeshGenesis(f.st.verifier, nil, g2ID, m.GenesisPolicy, pin); err == nil {
+	if _, err := f.st.verifyMeshGenesis(f.st.verifier, g2ID, m.GenesisPolicy, pin); err == nil {
 		t.Fatal("the genesis enrolled another machine")
 	}
-	if _, err := verifyMeshGenesis(f.st.verifier, nil, g1ID, m.GenesisPolicy, newSigner(t).pin); err == nil {
+	if _, err := f.st.verifyMeshGenesis(f.st.verifier, g1ID, m.GenesisPolicy, newSigner(t).pin); err == nil {
 		t.Fatal("the genesis enrolled another key")
 	}
 }

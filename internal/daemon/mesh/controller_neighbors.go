@@ -122,7 +122,7 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		card, pin, peer, until, err := lookup(n, now)
 		id, key, b, grant, dial := card.Machine, pin.ID, card.Enrollment, n.GetGrantId(), n.GetDial()
 		ip, leased := protocol.ParseNodeIP(n.GetAddress())
-		if err != nil || !leased || !now.Before(until) || revoked[key] || revoked[grant] || grant == "" || ids[id] || keys[key] || names[b.Name] || ips[ip] {
+		if err != nil || !leased || !now.Before(until) || revoked[grant] || grant == "" || ids[id] || keys[key] || names[b.Name] || ips[ip] {
 			continue
 		}
 		var groups []docs.VerifiedGroup
@@ -145,7 +145,7 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 		}
 		ctx, stop := context.WithCancel(g.ctx)
 		ext := &neighbor{card: card, reciprocal: n.GetReciprocal()}
-		h := Handshake{Local: local, Remote: Enrollment{id, pin, ip}, Peer: peer, GrantID: grant, Revoked: func(k string) bool { return revoked[k] }}
+		h := Handshake{Local: local, Remote: Enrollment{id, pin, ip}, Peer: peer, GrantID: grant}
 		r := &Runtime{Keys: c.Keys, Handshake: h, shared: g.activity, CrossOwner: true, Allowed: func() bool {
 			at := time.Now()
 			return ctx.Err() == nil && at.Unix() < ext.expires.Load() && (dial || g.activity.Target().AllowsDialGrant(peer, id, grant, at))

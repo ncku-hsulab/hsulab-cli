@@ -61,7 +61,7 @@ func TestRevokedRootKeepsOwnerLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	root, owner := doc.Signers[0].RootKeyID, doc.Signers[0].UserID
-	if err := w.store.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: root}}); err != nil {
+	if err := w.store.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: owner, KeyID: root}}); err != nil {
 		t.Fatal(err)
 	}
 	idx, err := BuildIndex(w.store, now)

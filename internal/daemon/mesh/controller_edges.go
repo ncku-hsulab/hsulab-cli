@@ -19,7 +19,7 @@ type edgeDirectory interface {
 
 // Edges only originate connections. Never advertise a machine's LAN
 // candidates or create a DNS entry for a service identity.
-func (c *Controller) edges(g *generation, local Enrollment, snap docs.Snapshot, want map[string]*controllerPeer, incoming authz.Target, revoked map[string]bool, now time.Time) {
+func (c *Controller) edges(g *generation, local Enrollment, snap docs.Snapshot, want map[string]*controllerPeer, incoming authz.Target, now time.Time) {
 	dir, ok := c.Directory.(edgeDirectory)
 	edges := c.view.GetEdges()
 	if !ok || len(edges) == 0 || len(edges) > 2 {
@@ -42,7 +42,7 @@ func (c *Controller) edges(g *generation, local Enrollment, snap docs.Snapshot, 
 		}
 		pin, until, err := dir.MeshEdge(e, now)
 		key := pin.ID
-		if err != nil || !now.Before(until) || seen[key] || revoked[key] || want[key] != nil {
+		if err != nil || !now.Before(until) || seen[key] || want[key] != nil {
 			continue
 		}
 		seen[key], seen[kind] = true, true
@@ -53,7 +53,7 @@ func (c *Controller) edges(g *generation, local Enrollment, snap docs.Snapshot, 
 		}
 		ctx, stop := context.WithCancel(g.ctx)
 		ext := &neighbor{}
-		h := Handshake{Local: local, Remote: Enrollment{kind, pin, ip}, Peer: peer, GrantID: grant, Revoked: func(k string) bool { return revoked[k] }}
+		h := Handshake{Local: local, Remote: Enrollment{kind, pin, ip}, Peer: peer, GrantID: grant}
 		r := &Runtime{Keys: c.Keys, Handshake: h, shared: g.activity, Allowed: func() bool {
 			at := time.Now()
 			return ctx.Err() == nil && at.Unix() < ext.expires.Load() && g.activity.Target().AllowsDialGrant(peer, kind, grant, at)

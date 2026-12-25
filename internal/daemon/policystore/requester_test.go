@@ -146,7 +146,7 @@ func TestWrongRootRefusedByGrant(t *testing.T) {
 // Revoking the device key by chain position stops its links from verifying afterwards.
 func TestRevokedDeviceRefused(t *testing.T) {
 	f := newProofFixture(t)
-	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: policy.KeyIDFor(f.device), RevokedAtChainSeq: 2}}); err != nil {
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: f.owner.userID, KeyID: policy.KeyIDFor(f.device), RevokedAtChainSeq: 2}}); err != nil {
 		t.Fatal(err)
 	}
 	req, err := f.st.VerifyRequester(f.proof, f.noise)
@@ -157,7 +157,7 @@ func TestRevokedDeviceRefused(t *testing.T) {
 		t.Fatal("revoked device authorized")
 	}
 	// Revoking the root at position 0 invalidates the device's link, which the root signed.
-	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: f.owner.pin.ID}}); err != nil {
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: f.owner.userID, KeyID: f.owner.pin.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.st.VerifyRequester(f.proof, f.noise); err == nil {
@@ -259,7 +259,7 @@ func TestRevokedSignerForkRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{
-		{KeyID: eKey.ID, RevokedAtChainSeq: 3, RevokedAtHeadHash: policy.HashBase64URL(fRaw)},
+		{UserID: owner.userID, KeyID: eKey.ID, RevokedAtChainSeq: 3, RevokedAtHeadHash: policy.HashBase64URL(fRaw)},
 	}); err != nil {
 		t.Fatal(err)
 	}
