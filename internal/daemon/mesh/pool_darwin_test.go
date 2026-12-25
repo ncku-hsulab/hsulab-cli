@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -113,6 +115,124 @@ func TestMeshMacHostRoutes(t *testing.T) {
 				t.Fatal("double remove")
 			}
 		})
+	}
+}
+
+// A program that keeps trying to reach a peer while it is away leaves a cloned route behind, which must not keep the
+// peer out. A configured route still does.
+func TestMeshMacCachedRoute(t *testing.T) {
+	const ip, name = "10.77.2.2", "utunTest"
+	for _, tc := range []struct {
+		name     string
+		under    string // interface of a configured host route
+		clones   int    // how often the kernel clones the default route again
+		attached bool
+	}{
+		{name: "one cached entry", clones: 1, attached: true},
+		{name: "recreated during setup", clones: 3, attached: true},
+		{name: "configured route below", clones: 1, under: "utunOther"},
+		{name: "never settles", clones: 1000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner, clones, cached := tc.under, tc.clones-1, true
+			run := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+				switch {
+				case args[1] == "get" && cached:
+					return []byte("destination: " + ip + "\ninterface: en0\nflags: <UP,GATEWAY,HOST,DONE,WASCLONED,IFSCOPE,IFREF,GLOBAL>\n"), nil
+				case args[1] == "get" && owner != "":
+					return []byte("destination: " + ip + "\ninterface: " + owner + "\nflags: <UP,HOST,DONE,STATIC>\n"), nil
+				case args[1] == "get":
+					return []byte("destination: default\ninterface: en0\nflags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n"), nil
+				case args[1] == "add":
+					if owner != "" {
+						t.Fatal("replaced a configured route")
+					}
+					owner = name
+					if clones > 0 {
+						cached, clones = true, clones-1
+					}
+				case slices.Equal(args[1:], []string{"delete", "-inet", "-host", ip, "-ifscope", "en0"}):
+					cached = clones > 100
+				case slices.Equal(args[1:], []string{"delete", "-inet", "-host", ip, "-interface", name}) && owner == name:
+					owner = ""
+				default:
+					t.Fatalf("unexpected route command %v", args)
+				}
+				return nil, nil
+			}
+			m := &macTUN{local: makeEndpoint(t, "local", "10.77.2.1").peer.Binding, name: name, run: run, peers: make(platformRoutes)}
+			p := makeEndpoint(t, "peer", ip).peer.Binding
+			if err := m.AddPeer(p); (err == nil) != tc.attached {
+				t.Fatalf("attach: %v", err)
+			}
+			if !tc.attached {
+				if owner != tc.under {
+					t.Fatalf("route now belongs to %q", owner)
+				}
+				return
+			}
+			cached = true // traffic goes on while the peer leaves
+			if err := m.RemovePeer(p); err != nil || owner != "" {
+				t.Fatalf("own route left behind a cached one: %v", err)
+			}
+		})
+	}
+}
+
+// The same against the real kernel: a connection attempt clones the route, then the peer attaches.
+func TestMacCachedRouteKernel(t *testing.T) {
+	if os.Getenv("HSULAB_TEST_UTUN") != "1" || os.Geteuid() != 0 {
+		t.Skip("requires explicit privileged utun test")
+	}
+	peer := makeEndpoint(t, "peer", "10.77.254.251").peer.Binding
+	addr := peer.Address()
+	stop := make(chan struct{})
+	dialer := net.Dialer{Timeout: 300 * time.Millisecond}
+	var dials sync.WaitGroup
+	dials.Go(func() {
+		for {
+			c, err := dialer.DialContext(t.Context(), "tcp", netip.AddrPortFrom(addr, 445).String())
+			if err == nil {
+				_ = c.Close()
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+	})
+	defer func() { close(stop); dials.Wait() }()
+	cloned := func() macRoute {
+		t.Helper()
+		for range 50 {
+			if r, err := inspectMacRoute(t.Context(), macCommand, addr); err == nil && r.cloned && r.dst == addr.String() {
+				return r
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatal("the kernel did not clone a route")
+		return macRoute{}
+	}
+	t.Logf("before: %+v", cloned())
+	nic, err := CreateMacTUN(t.Context(), makeEndpoint(t, "local", "10.77.254.250").peer.Binding, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = nic.Close() }()
+	m := nic.(*macTUN)
+	for i := range 3 {
+		if err := m.AddPeer(peer); err != nil {
+			t.Fatalf("attach %d: %v", i, err)
+		}
+		time.Sleep(time.Second)
+		if r, err := inspectMacRoute(t.Context(), macCommand, addr); err != nil || r.iface != m.name || r.cloned {
+			t.Fatalf("attach %d did not hold: %+v %v", i, r, err)
+		}
+		if err := m.RemovePeer(peer); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("after %d: %+v", i, cloned())
 	}
 }
 

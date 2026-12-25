@@ -5,6 +5,7 @@ package mesh
 import (
 	"context"
 	"crypto/ecdh"
+	"fmt"
 	"net/netip"
 	"reflect"
 	"sync/atomic"
@@ -61,7 +62,10 @@ func (c *Controller) attachPeer(ctx context.Context, g *generation, r *Runtime) 
 		if e != nil && p.Direct != nil {
 			_ = p.Direct.Conn.Close()
 		}
-		return pair, e
+		if e != nil {
+			return nil, fmt.Errorf("%w: %w", errAttach, e)
+		}
+		return pair, nil
 	}
 }
 

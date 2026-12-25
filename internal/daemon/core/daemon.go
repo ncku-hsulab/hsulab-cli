@@ -144,12 +144,7 @@ type Status struct {
 
 // Daemon runs the control loop.
 type Daemon struct {
-	deps Deps
-	// pathID identifies this daemon run in Hello (PROTOCOL.md 12.1a, re-probe): a random 128-bit value
-	// created once per run. A restarted daemon has a new pathId, so the relay replaces the old carrier
-	// and sends the full catch-up (AccessView included) instead of treating it as a second carrier.
-	pathID []byte
-
+	deps   Deps
 	mu     sync.Mutex
 	status Status
 	// pendingProof is a directory proof that waits for the Portal key set that verifies it (under mu).
@@ -208,12 +203,19 @@ func New(deps Deps) *Daemon {
 	if deps.InventoryRecheck == 0 {
 		deps.InventoryRecheck = inventory.MaxAge
 	}
-	pathID := make([]byte, 16)
-	if _, err := crand.Read(pathID); err != nil {
-		deps.Log.Warn("no path id: the relay cannot tell a restarted daemon apart", "error", err)
-		pathID = nil
+	return &Daemon{deps: deps, keysWanted: make(chan struct{}, 1)}
+}
+
+// newPathID names one relay session in Hello (PROTOCOL.md 12.34): a random 128-bit value drawn for every connection.
+// After a network change the relay can still hold the previous carrier for a while. A new pathId makes it replace that
+// carrier at once and send the full catch-up, where a repeated one would make this session a spare without control.
+func (d *Daemon) newPathID() []byte {
+	id := make([]byte, 16)
+	if _, err := crand.Read(id); err != nil {
+		d.deps.Log.Warn("no path id: the relay cannot tell this session from the previous one", "error", err)
+		return nil
 	}
-	return &Daemon{deps: deps, pathID: pathID, keysWanted: make(chan struct{}, 1)}
+	return id
 }
 
 // ActiveSessions counts open data streams (forwards). The updater installs only when it is zero,
@@ -357,7 +359,7 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 		RevocationsSeen: d.deps.Policy.RevocationSeq(),
 		PolicyVersion:   policyVersion,
 		PolicyHeadHash:  head,
-		PathId:          d.pathID,
+		PathId:          d.newPathID(),
 	}
 	if d.deps.Mesh != nil {
 		hello.Caps = append(hello.Caps, "mesh")

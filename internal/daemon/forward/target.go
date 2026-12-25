@@ -89,7 +89,7 @@ func (m *Manager) serveTarget(ctx context.Context, st transport.Stream, ready fu
 	ready = func() { releasePeer(); held() }
 	if mesh {
 		if err := m.cfg.Mesh.ServeMesh(ctx, st, hdr, ready); err != nil {
-			m.refused(slog.LevelInfo, "mesh stream closed")
+			m.refused(slog.LevelInfo, "mesh stream closed", "peer", hdr.GetRequester().GetDeviceKeyId(), "error", err.Error())
 		}
 		return
 	}
