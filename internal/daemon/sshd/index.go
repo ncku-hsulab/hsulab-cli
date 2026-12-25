@@ -70,10 +70,12 @@ type IndexEntry struct {
 }
 
 // BuildIndex derives the index from the verified policy at now. It is pure given the policy
-// source, so it is tested with fixtures. Role grants are left out: their membership is not known
-// offline, so they fail closed for certificate logins. Administrators are listed from the fresh
-// verified directory with an expiry (adminsAllowed.sshAccounts). A person the account map names
-// nowhere gets the same-name default (PROTOCOL.md 12.5).
+// source, so it is tested with fixtures. An entry names a chain by its root, which may be revoked:
+// Decide refuses the certificate of a revoked key, and the tunnel proves the key that logs in
+// (PROTOCOL.md 12.34). Role grants are left out: their membership is not known offline, so they
+// fail closed for certificate logins. Administrators are listed from the fresh verified directory
+// with an expiry (adminsAllowed.sshAccounts). A person the account map names nowhere gets the
+// same-name default (PROTOCOL.md 12.5).
 func BuildIndex(p Policy, now time.Time) (Index, error) {
 	return buildIndex(p, now, true)
 }
@@ -95,11 +97,9 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	}
 	idx.Enabled = true
 	idx.RevokedDeviceKeys = p.RevokedDeviceKeys()
-	revoked := func(keyID string) bool { return keyID != "" && slices.Contains(idx.RevokedDeviceKeys, keyID) }
 	admins, adminsUntil := p.Admins()
 	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
-	// machine a signer counts only while they are a current administrator (VerifyRequester's rule). A revoked root
-	// keeps the entry, because it still names the chain of the owner's live keys on the Mesh (rootRevoked).
+	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
 	for _, s := range doc.Signers {
 		if !p.OwnerActive(s.UserID) {
 			continue
@@ -121,9 +121,6 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// certificate logins at the next directory refresh, and at the latest when the snapshot goes stale.
 	if len(doc.AdminsAllowed.SSHAccounts) > 0 && !adminsUntil.IsZero() {
 		for _, a := range admins {
-			if revoked(a.RootKeyID) {
-				continue
-			}
 			req := policystore.Requester{UserID: a.UserID, RootKeyID: a.RootKeyID, Admin: true}
 			allowed := allowedAccounts(p, now, req, policystore.GrantAdmin, doc.AdminsAllowed.SSHAccounts)
 			if len(allowed) == 0 {
@@ -139,7 +136,7 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	// directory snapshot that shows the person ACTIVE (PROTOCOL.md 12.1c, H4).
 	dirUntil, dirFresh := p.DirectoryFreshUntil()
 	for _, g := range doc.Grants {
-		if g.Grantee.Type != "user" || !slices.Contains(g.Permissions, "SSH") || revoked(g.DeviceKey) {
+		if g.Grantee.Type != "user" || !slices.Contains(g.Permissions, "SSH") {
 			continue
 		}
 		accounts := p.LoginAccounts(g.Grantee.ID, g.Grantee.ChainRootKeyID, sameName)
@@ -148,31 +145,18 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		}
 		req := policystore.Requester{UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID}
 		allowed := allowedAccounts(p, now, req, g.ID, accounts)
-		if len(allowed) == 0 {
+		if len(allowed) == 0 || !dirFresh {
 			continue
 		}
-		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID, Accounts: allowed}
-		if g.Grantee.Type == "user" {
-			if !dirFresh {
-				continue
-			}
-			until := dirUntil
-			if g.ExpiresAt != nil && g.ExpiresAt.Before(until) {
-				until = g.ExpiresAt.Time
-			}
-			entry.ValidBefore = until.UTC().Format(time.RFC3339)
-		} else if g.ExpiresAt != nil {
-			entry.ValidBefore = g.ExpiresAt.Time.UTC().Format(time.RFC3339)
+		until := dirUntil
+		if g.ExpiresAt != nil && g.ExpiresAt.Before(until) {
+			until = g.ExpiresAt.Time
 		}
+		entry := IndexEntry{GrantID: g.ID, UserID: g.Grantee.ID, DeviceKeyID: g.DeviceKey, RootKeyID: g.Grantee.ChainRootKeyID, Accounts: allowed}
+		entry.ValidBefore = until.UTC().Format(time.RFC3339)
 		idx.Entries = append(idx.Entries, entry)
 	}
 	return idx, nil
-}
-
-// rootRevoked reports whether the chain root of e is revoked. Such an entry serves only the owner's logins from their
-// own machine over the Mesh, where MeshLoginKeys has proven the live keys. Everything else ends with the root (H-8).
-func (idx Index) rootRevoked(e IndexEntry) bool {
-	return e.RootKeyID != "" && slices.Contains(idx.RevokedDeviceKeys, e.RootKeyID)
 }
 
 // allowedAccounts keeps the accounts that Authorize accepts for this requester and grant.
@@ -229,10 +213,6 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 		}
 		if e.DeviceKeyID != "" && e.DeviceKeyID != deviceKeyID {
 			code = ReasonDeviceMismatch
-			continue
-		}
-		if carrier.Entry.Mesh == nil && idx.rootRevoked(e) {
-			code = ReasonDeviceRevoked
 			continue
 		}
 		if e.ValidBefore != "" {

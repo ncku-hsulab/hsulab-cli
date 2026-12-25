@@ -356,10 +356,7 @@ func (m *Manager) serveSSH(ctx context.Context, st transport.Stream, hdr *contro
 		return
 	}
 	target := policystore.Target{GrantID: grantID, Account: account}
-	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH, terminal: terminal, release: release}
-	if terminal == nil {
-		sp.links = proof.Links
-	}
+	sp := &splice{req: requester, target: target, local: local, peer: conn, kind: policystore.KindSSH, links: proof.Links, terminal: terminal, release: release}
 	m.spMu.Lock()
 	m.splices[sp] = struct{}{}
 	m.spMu.Unlock()

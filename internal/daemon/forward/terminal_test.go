@@ -10,6 +10,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -185,8 +187,9 @@ func echoOnce(t *testing.T, conn io.ReadWriteCloser) {
 func expectClosed(t *testing.T, conn io.ReadWriteCloser) {
 	t.Helper()
 	_ = setDeadline(conn, time.Now().Add(5*time.Second))
-	if _, err := conn.Read(make([]byte, 1)); err == nil {
-		t.Fatal("terminal stream still open")
+	_, err := conn.Read(make([]byte, 1))
+	if timeout := net.Error(nil); err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+		t.Fatal("terminal stream still open", err)
 	}
 }
 
@@ -308,6 +311,31 @@ func TestTerminalStreamLifetime(t *testing.T) {
 			}
 			m.Recheck()
 			expectClosed(t, conn)
+		})
+	}
+	// A revoked chain root ends the stream only when the chain is not the one it was revoked in (PROTOCOL.md 12.34).
+	for _, fork := range []bool{false, true} {
+		t.Run(fmt.Sprintf("revoked root, fork %v", fork), func(t *testing.T) {
+			w := newFxWorld(t, sshGrant)
+			term := newFxTerminal(t, w.owner, now)
+			conn, m := open(t, w, term, &fakeClock{now: now})
+			links := term.proof.Links
+			head, err := policy.LinkHeadHash(links[len(links)-1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fork {
+				head = policy.HashBase64URL([]byte("another chain"))
+			}
+			if err := w.targetStore.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: w.owner.pin.ID, RevokedAtChainSeq: uint64(len(links)), RevokedAtHeadHash: head}}); err != nil {
+				t.Fatal(err)
+			}
+			m.Recheck()
+			if fork {
+				expectClosed(t, conn)
+				return
+			}
+			echoOnce(t, conn)
 		})
 	}
 }

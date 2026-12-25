@@ -51,36 +51,37 @@ func TestOwnerIndexStaysValidWhileDaemonHealthy(t *testing.T) {
 	}
 }
 
-// A revoked chain root ends the owner's certificate logins, except from the owner's own machine over the Mesh with a
-// key that is still live (PROTOCOL.md 12.34).
-func TestRevokedRootEndsOwnerLogin(t *testing.T) {
+// A revoked chain root only names the chain (PROTOCOL.md 12.34): a live key still logs in and gets its account, through
+// a relay tunnel and over the Mesh alike. The revoked key itself does not.
+func TestRevokedRootKeepsOwnerLogin(t *testing.T) {
 	w := newWorld(t, sshFixture, grantAlice)
 	now := time.Now()
-	before, _ := BuildIndex(w.store, now)
-	if !ownerLogin(t, before, w, now) {
-		t.Fatal("owner login refused before revocation")
-	}
 	doc, err := w.store.Policy()
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootKey := doc.Signers[0].RootKeyID
-	if err := w.store.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: rootKey}}); err != nil {
+	root, owner := doc.Signers[0].RootKeyID, doc.Signers[0].UserID
+	if err := w.store.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: root}}); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := BuildIndex(w.store, now)
-	if ownerLogin(t, after, w, now) {
-		t.Fatal("owner login still allowed after its chain root was revoked")
+	idx, err := BuildIndex(w.store, now)
+	if err != nil {
+		t.Fatal(err)
 	}
-	owner := doc.Signers[0].UserID
-	carrier := Carrier{Entry: TunnelEntry{UserID: owner, GrantID: "owner", RootKeyID: rootKey, Mesh: &MeshLogin{Keys: []string{"sha256:dev", rootKey}, Accounts: []string{"alice"}}}}
-	if _, code := Decide(after, owner+":owner:sha256:dev", "alice", now, carrier); code != ReasonActive {
-		t.Fatal("a live key of the owner's own machine was refused", code)
+	if !ownerLogin(t, idx, w, now) {
+		t.Fatal("a live key was refused because its chain root is revoked")
 	}
-	if _, code := Decide(after, owner+":owner:"+rootKey, "alice", now, carrier); code != ReasonDeviceRevoked {
-		t.Fatal("the revoked root still logs in", code)
+	if !indexAllows(idx, ConfirmRequest{GrantID: "owner", UserID: owner, Account: "alice"}) {
+		t.Fatal("no account can be created because the chain root is revoked")
 	}
-	if indexAllows(after, ConfirmRequest{GrantID: "owner", UserID: owner, Account: "alice"}) {
-		t.Fatal("an account can still be created through a revoked root")
+	tunnel := Carrier{Entry: TunnelEntry{UserID: owner, GrantID: "owner", RootKeyID: root, DeviceKeyID: root, Account: "alice"}}
+	mesh := Carrier{Entry: TunnelEntry{UserID: owner, GrantID: "owner", RootKeyID: root, Mesh: &MeshLogin{Keys: []string{"sha256:dev", root}, Accounts: []string{"alice"}}}}
+	for _, carrier := range []Carrier{tunnel, mesh} {
+		if _, code := Decide(idx, owner+":owner:"+root, "alice", now, carrier); code != ReasonDeviceRevoked {
+			t.Fatal("the revoked key still logs in", code)
+		}
+	}
+	if _, code := Decide(idx, owner+":owner:sha256:dev", "alice", now, mesh); code != ReasonActive {
+		t.Fatal("a live key was refused over the Mesh", code)
 	}
 }

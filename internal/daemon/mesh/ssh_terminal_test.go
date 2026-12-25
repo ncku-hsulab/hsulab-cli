@@ -5,8 +5,10 @@ package mesh
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -76,7 +78,10 @@ func TestMeshTerminalReceiver(t *testing.T) {
 			result := make(chan error, 1)
 			go func() {
 				defer right.Close()
-				secure, _, err := acceptTerminal(ctx, terminalPipe{right}, target, machine, verify, allowed)
+				secure, login, err := acceptTerminal(ctx, terminalPipe{right}, target, machine, verify, allowed)
+				if err == nil && !slices.EqualFunc(login.links, req.Proof.Links, func(a, b policy.Envelope) bool { return a.Payload == b.Payload }) {
+					err = errors.New("the login lost its chain")
+				}
 				if err == nil && tc == "accepted" {
 					buf := make([]byte, 4)
 					if _, err = io.ReadFull(secure, buf); err == nil {
@@ -110,5 +115,21 @@ func TestMeshTerminalReceiver(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+type terminalFacts struct{ key, chain error }
+
+func (f terminalFacts) TerminalKeyLive(time.Time, policy.TerminalKey) error { return f.key }
+func (f terminalFacts) ReplayChain([]policy.Envelope) error                 { return f.chain }
+
+// An open terminal ends when one of its keys is revoked, and when its chain no longer proves them (PROTOCOL.md 12.34).
+func TestMeshTerminalLive(t *testing.T) {
+	var l terminalLogin
+	if !l.live(terminalFacts{}, time.Now()) {
+		t.Fatal("a live terminal ended")
+	}
+	if l.live(terminalFacts{key: errSSH}, time.Now()) || l.live(terminalFacts{chain: errSSH}, time.Now()) {
+		t.Fatal("the terminal outlived its keys or its chain")
 	}
 }

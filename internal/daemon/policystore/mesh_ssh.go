@@ -71,7 +71,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 	var ids []string
 	seen := map[string]bool{}
 	for _, proof := range env.Chains {
-		chain, _, e := s.replayLinksLocked(proof.Links, false)
+		chain, _, e := s.replayLocked(proof.Links, false)
 		if e != nil || chain.UserID != user || len(chain.Keys) == 0 || chain.Keys[0].ID != root {
 			continue
 		}

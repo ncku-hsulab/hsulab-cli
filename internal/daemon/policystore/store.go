@@ -968,7 +968,6 @@ func (s *Store) chainRootReplacedLocked(userID, rootKeyID string) bool {
 func (s *Store) Admins() ([]policy.SignerChain, time.Time) {
 	s.mu.Lock()
 	dir := s.dir
-	revoked := maps.Clone(s.state.RevokedKeys)
 	s.mu.Unlock()
 	if dir == nil {
 		return nil, time.Time{}
@@ -977,11 +976,7 @@ func (s *Store) Admins() ([]policy.SignerChain, time.Time) {
 	if !ok {
 		return nil, time.Time{}
 	}
-	// A revoked chain root loses the administrator rule at once (H-8).
-	return slices.DeleteFunc(chains, func(sc policy.SignerChain) bool {
-		_, bad := revoked[sc.RootKeyID]
-		return bad
-	}), until
+	return chains, until
 }
 
 // IsAdmin reports whether the chain userID / rootKeyID is an administrator now (isAdminLocked).
@@ -991,16 +986,10 @@ func (s *Store) IsAdmin(userID, rootKeyID string) bool {
 	return s.isAdminLocked(userID, rootKeyID)
 }
 
-// isAdminLocked is the directory's administrator rule for a chain whose root this daemon has not revoked: a revoked
-// chain root loses the administrator rule at once (H-8). The caller holds s.mu.
+// isAdminLocked is the directory's administrator rule. The root only names the administrator's chain, so it may be
+// revoked (PROTOCOL.md 12.34). The caller holds s.mu.
 func (s *Store) isAdminLocked(userID, rootKeyID string) bool {
-	if s.dir == nil {
-		return false
-	}
-	if _, revoked := s.state.RevokedKeys[rootKeyID]; revoked {
-		return false
-	}
-	return s.dir.IsAdmin(userID, rootKeyID)
+	return s.dir != nil && s.dir.IsAdmin(userID, rootKeyID)
 }
 
 // ConflictHead is the head recorded for a device key that verified revocations name with two different heads at one chain
@@ -1185,26 +1174,12 @@ func (s *Store) terminalRevokedLocked(key policy.TerminalKey) error {
 	return nil
 }
 
-// replayLocked is replayLinksLocked for a login or a stream. A revoked chain root ends every chain it roots, whatever
-// the position of the revocation: its devices were attested by that root, so neither may pass through it (H-8).
-func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
-	chain, last, err := s.replayLinksLocked(links, allowPending)
-	if err != nil {
-		return policy.DeviceChain{}, policy.DeviceLink{}, err
-	}
-	if len(chain.Keys) > 0 {
-		if _, bad := s.state.RevokedKeys[chain.Keys[0].ID]; bad {
-			return policy.DeviceChain{}, policy.DeviceLink{}, &policy.Error{Code: policy.CodeSignerRevoked, Detail: "chain root " + chain.Keys[0].ID + " is revoked"}
-		}
-	}
-	return chain, last, nil
-}
-
-// replayLinksLocked replays a chain proof with this machine's revocations, as policy's replayState does: a link
+// replayLocked replays a chain proof with this machine's revocations, as policy's replayState does: a link
 // signed by a revoked key must sit below the key's revocation position, on the canonical chain. It returns the
-// chain and the last link. allowPending keeps a proof that is only an implicit Passkey root (a terminal key or
-// its delegation then decides whether that root is trusted); otherwise such a proof is refused.
-func (s *Store) replayLinksLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
+// chain and the last link. A revoked root still names its chain (PROTOCOL.md 12.34): whether the key that signs or
+// asks is live is checked where that key is used. allowPending keeps a proof that is only an implicit Passkey root (a
+// terminal key or its delegation then decides whether that root is trusted); otherwise such a proof is refused.
+func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
 	if len(links) == 0 || len(links) > policy.MaxChainLinks {
 		return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain proof must have 1 to %d links", policy.MaxChainLinks)
 	}
@@ -1256,15 +1231,16 @@ func (s *Store) replayLinksLocked(links []policy.Envelope, allowPending bool) (p
 	return chain, last, nil
 }
 
-// ReplayChain replays a stream's chain proof against the current revocations and policy. Rechecks call it for every
-// open stream, so a revoked signer, a revoked chain root or a fork closes the stream at once (H-8).
+// ReplayChain replays the chain proof an open stream was accepted with against the current revocations. Rechecks call
+// it for every stream, so a link that no longer counts closes the stream (H-8). A proof that is only a Passkey root
+// belongs to a browser terminal, whose keys TerminalKeyLive checks.
 func (s *Store) ReplayChain(links []policy.Envelope) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.doc == nil {
 		return ErrNoPolicy
 	}
-	_, _, err := s.replayLocked(links, false)
+	_, _, err := s.replayLocked(links, true)
 	return err
 }
 

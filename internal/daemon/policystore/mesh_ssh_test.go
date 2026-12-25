@@ -80,6 +80,6 @@ func TestMeshLoginKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(get()) > 0 {
-		t.Fatal("revoked root accepted")
+		t.Fatal("rules signed by the revoked root still prove login keys")
 	}
 }

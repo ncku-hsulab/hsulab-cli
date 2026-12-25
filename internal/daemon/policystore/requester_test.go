@@ -39,6 +39,28 @@ func deviceLink(t *testing.T, owner signer, prev policy.Envelope, seq uint64, de
 	return policy.NewEnvelope(payload, sig)
 }
 
+// portalLink adds passkey to the chain in links, signed by Portal's member key instead of a key of the chain.
+func portalLink(t *testing.T, portal signer, userID string, links []policy.Envelope, passkey policy.PinnedKey) policy.Envelope {
+	t.Helper()
+	head, err := policy.LinkHeadHash(links[len(links)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := jcs.Marshal(policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: userID, ChainSeq: uint64(len(links)), PrevHash: head,
+		NewKey: passkey.Ref("passkey"), Label: "passkey",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return policy.NewEnvelope(payload, policy.SignPortalLink(portal.priv, payload))
+}
+
+// trustMember is a Verifier.MemberKey that knows only portal.
+func trustMember(portal signer) func(string) (ed25519.PublicKey, bool) {
+	return func(id string) (ed25519.PublicKey, bool) { return portal.pub, id == portal.pin.ID }
+}
+
 // proofFixture is an owner whose root is pinned by a policy that grants the owner's device g1
 // (forward to db:5432). It returns the store and the device's chain proof.
 type proofFixture struct {

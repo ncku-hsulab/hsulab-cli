@@ -33,8 +33,20 @@ func (c terminalConn) SetWriteDeadline(t time.Time) error { return c.wire.SetWri
 
 type terminalLogin struct {
 	requester      policystore.Requester
+	links          []policy.Envelope
 	key            policy.TerminalKey
 	grant, account string
+}
+
+// terminalStore answers what may end an open terminal (policystore.Store).
+type terminalStore interface {
+	TerminalKeyLive(time.Time, policy.TerminalKey) error
+	ReplayChain([]policy.Envelope) error
+}
+
+// live reports whether the keys behind the login and the chain that proved them still count.
+func (l terminalLogin) live(store terminalStore, now time.Time) bool {
+	return store.TerminalKeyLive(now, l.key) == nil && store.ReplayChain(l.links) == nil
 }
 
 type terminalVerifier func(policy.RequesterProof, []byte, time.Time) (policystore.Requester, policy.TerminalKey, error)
@@ -76,7 +88,7 @@ func acceptTerminal(ctx context.Context, wire net.Conn, local noise.Keypair, mac
 			key.Key.ID != device || key.UserID != user || key.MachineID != machine {
 			return errSSH
 		}
-		login = terminalLogin{requester: req, key: key, grant: grant, account: account}
+		login = terminalLogin{requester: req, links: proof.Links, key: key, grant: grant, account: account}
 		if !allowed(login) {
 			return errSSH
 		}
@@ -106,7 +118,7 @@ func (s *OwnerSSH) serveTerminal(g *generation, conn net.Conn, r *remote, key no
 	sshGate := sshd.Gate{Policy: s.Store}
 	allowed := func(l terminalLogin) bool {
 		now := time.Now()
-		if !gate.attached(source.Addr(), r, now) || s.Store.TerminalKeyLive(now, l.key) != nil {
+		if !gate.attached(source.Addr(), r, now) || !l.live(s.Store, now) {
 			return false
 		}
 		target := g.activity.Target()

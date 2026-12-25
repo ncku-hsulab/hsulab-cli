@@ -33,12 +33,17 @@ func newRevokedFixture(t *testing.T) revokedFixture {
 	if _, err := f.st.InstallGenesis([]policy.SignerChain{f.root.chain()}, f.root.approval(t, baseDoc(f.root, 1, "", f.now)), f.now); err != nil {
 		t.Fatal(err)
 	}
-	link := deviceLink(t, f.root, f.root.link, 1, f.laptop.pub, make([]byte, 32))
-	f.links = []policy.Envelope{f.root.link, link}
-	var err error
-	if f.head, err = policy.LinkHeadHash(link); err != nil {
-		t.Fatal(err)
+	return f.withLinks(f.root.link, deviceLink(t, f.root, f.root.link, 1, f.laptop.pub, make([]byte, 32)))
+}
+
+// withLinks is the fixture with another chain of the same root.
+func (f revokedFixture) withLinks(links ...policy.Envelope) revokedFixture {
+	f.t.Helper()
+	head, err := policy.LinkHeadHash(links[len(links)-1])
+	if err != nil {
+		f.t.Fatal(err)
 	}
+	f.links, f.head = links, head
 	return f
 }
 
@@ -60,7 +65,7 @@ func (f revokedFixture) machine(id, name, addr string, pub ed25519.PublicKey, en
 		f.t.Fatal(err)
 	}
 	payload, err := policy.NewApprovalPayload(g, policy.DeviceLink{
-		Type: policy.TypeDeviceLink, UserID: f.root.userID, ChainSeq: 2, PrevHash: f.head,
+		Type: policy.TypeDeviceLink, UserID: f.root.userID, ChainSeq: uint64(len(f.links)), PrevHash: f.head,
 		NewKey: pin.Ref("machine"), NoiseKey: encodeRaw(make([]byte, 32)), Label: "machine", Kind: policy.KindMachine,
 	})
 	if err != nil {
@@ -184,14 +189,29 @@ func TestMeshRevokedRootKeepsMachines(t *testing.T) {
 	if got := keys(); !slices.Equal(got, []string{f.laptop.pin.ID}) {
 		t.Fatal("expected only the live key to log in", got)
 	}
-	// Streams and logins with a chain proof keep their rule: they end with the root.
-	if err := f.st.ReplayChain(f.links); policy.CodeOf(err) != policy.CodeSignerRevoked {
-		t.Fatal("a stream may still pass through a revoked root", err)
+}
+
+// PROTOCOL.md 12.34, rule 4: a link by a revoked root counts only below its position and on the chain it was revoked in.
+func TestMeshRevokedRootAddsNothing(t *testing.T) {
+	f := newRevokedFixture(t)
+	thief := newSigner(t)
+	late := f.withLinks(f.root.link, f.links[1], deviceLink(t, f.root, f.links[1], 2, thief.pub, make([]byte, 32)))
+	fork := f.withLinks(f.root.link, deviceLink(t, f.root, f.root.link, 1, thief.pub, make([]byte, 32)))
+	machine := func(f revokedFixture, by signer) *controlv1.MeshMachine {
+		return f.machine(g1ID, "desktop", "10.77.1.11", newSigner(t).pub, f.root, nil, by)
 	}
-	// Without the link where the root was revoked, the proof cannot show its position.
-	short := revokedFixture{t: t, st: f.st, root: f.root, laptop: f.laptop, links: f.links[:1], head: f.head, now: f.now}
-	if _, _, err := short.snapshot(nil, short.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), f.root, nil, f.root)); err == nil {
-		t.Fatal("rules by the revoked root accepted")
+	added, forked := machine(late, f.laptop), machine(fork, thief)
+	for _, m := range []*controlv1.MeshMachine{added, forked} {
+		if len(f.st.MeshLoginKeys(m, f.root.userID, f.root.pin.ID)) == 0 {
+			t.Fatal("fixture refused before the revocation")
+		}
+	}
+	f.revoke(f.root)
+	if f.st.MeshLoginKeys(added, f.root.userID, f.root.pin.ID) != nil {
+		t.Fatal("a key the root added after its revocation logs in")
+	}
+	if f.st.MeshLoginKeys(forked, f.root.userID, f.root.pin.ID) != nil {
+		t.Fatal("a key on a fork of the chain logs in")
 	}
 }
 
