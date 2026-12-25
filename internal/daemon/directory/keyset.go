@@ -131,9 +131,8 @@ func (k *KeySet) AcceptOrigin(set PortalKeys) error {
 	return nil
 }
 
-// FetchPortalKeys reads Portal's P2 key set from the Portal origin (origin is https://host[:port]) and returns it.
-// The relay never supplies these keys (PROTOCOL.md 12.1c, H2). A non-200 answer, an oversized body or a body
-// without STREAM keys is an error.
+// FetchPortalKeys reads and decodes Portal's P2 key set from the Portal origin (origin is https://host[:port]).
+// AcceptOrigin decides whether the set is trusted. The relay never supplies these keys (PROTOCOL.md 12.1c, H2).
 func FetchPortalKeys(ctx context.Context, client *http.Client, origin string) (PortalKeys, error) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
@@ -161,9 +160,6 @@ func FetchPortalKeys(ctx context.Context, client *http.Client, origin string) (P
 	var set PortalKeys
 	if err := json.Unmarshal(raw, &set); err != nil {
 		return PortalKeys{}, fmt.Errorf("directory: portal keys: %w", err)
-	}
-	if len(set.Keys) == 0 {
-		return PortalKeys{}, errors.New("directory: portal keys: empty set")
 	}
 	return set, nil
 }
