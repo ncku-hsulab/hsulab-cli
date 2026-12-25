@@ -204,10 +204,10 @@ func TestTerminalRequesterSignedByPasskey(t *testing.T) {
 	if key.SignerKeyID != f.passkey.pin.ID || key.DelegationKeyID != "" || key.Key.ID != k.pin.ID {
 		t.Fatalf("terminal key = %+v", key)
 	}
-	if err := f.st.TerminalKeyLive(f.now.Add(7*time.Hour), key); err != nil {
+	if err := f.st.TerminalLive(f.now.Add(7*time.Hour), f.links, key); err != nil {
 		t.Fatalf("an open stream must stay up until expiresAt: %v", err)
 	}
-	if err := f.st.TerminalKeyLive(f.now.Add(8*time.Hour), key); err == nil {
+	if err := f.st.TerminalLive(f.now.Add(8*time.Hour), f.links, key); err == nil {
 		t.Fatal("stream allowed to stay open at expiresAt")
 	}
 }
@@ -223,7 +223,7 @@ func TestTerminalRequesterSignedBySessionKey(t *testing.T) {
 		t.Fatalf("requester %+v, key %+v", req, key)
 	}
 	// The delegation (one hour) expires long before the key: the open stream stays up (12.8, "Delegation expiry").
-	if err := f.st.TerminalKeyLive(f.now.Add(3*time.Hour), key); err != nil {
+	if err := f.st.TerminalLive(f.now.Add(3*time.Hour), f.links, key); err != nil {
 		t.Fatalf("delegation expiry closed the stream: %v", err)
 	}
 	// Without its delegation, the session key's signature proves nothing.
@@ -299,7 +299,7 @@ func TestTerminalRequesterRefusals(t *testing.T) {
 }
 
 // Revoking the terminal key, its signer or the Passkey behind its session key refuses new streams and ends open
-// ones (TerminalKeyLive, which Recheck asks).
+// ones (TerminalLive, which Recheck asks).
 func TestTerminalRequesterRevocations(t *testing.T) {
 	for _, which := range []string{"terminal", "signer", "delegation"} {
 		t.Run(which, func(t *testing.T) {
@@ -315,7 +315,7 @@ func TestTerminalRequesterRevocations(t *testing.T) {
 			if _, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err == nil {
 				t.Fatal("new stream allowed after the revocation")
 			}
-			if err := f.st.TerminalKeyLive(f.now, key); err == nil {
+			if err := f.st.TerminalLive(f.now, f.links, key); err == nil {
 				t.Fatal("open stream kept after the revocation")
 			}
 		})

@@ -932,8 +932,8 @@ func (s *Store) DirectoryFreshUntil() (time.Time, bool) {
 type Directory interface {
 	// Member returns the roles of an ACTIVE user. ok is false without a fresh snapshot or for an absent or inactive user.
 	Member(userID string) (roles []string, ok bool)
-	// PasskeyBound reports whether rootKeyID is a signing Passkey and the current chain root of userID in a fresh
-	// snapshot (PROTOCOL.md 12.1a). Roles apply to a chain only through such a root.
+	// PasskeyBound reports whether rootKeyID is a signing Passkey and the current chain root of the ACTIVE user userID in
+	// a fresh snapshot (PROTOCOL.md 12.1a). Roles and Mesh facts apply to a chain only through such a root.
 	PasskeyBound(userID, rootKeyID string) bool
 	// PasskeyKeyIDs returns the signing Passkey key IDs of userID. fresh is false without a fresh snapshot.
 	PasskeyKeyIDs(userID string) (ids []string, fresh bool)
@@ -1089,9 +1089,13 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	if s.doc == nil {
 		return Requester{}, ErrNoPolicy
 	}
-	chain, last, err := s.replayLocked(links, false)
+	chain, last, err := s.replayLocked(links)
 	if err != nil {
 		return Requester{}, err
+	}
+	// Only a browser terminal may come from a root that no link follows yet (VerifyTerminalRequester).
+	if chain.HasPendingRoot() {
+		return Requester{}, errors.New("passkey root is not followed by a link")
 	}
 	pinned, err := policy.DecodeBase64URL(last.NoiseKey)
 	if err != nil || !bytes.Equal(pinned, noiseStatic) {
@@ -1117,7 +1121,7 @@ func (s *Store) VerifyTerminalRequester(proof policy.RequesterProof, noiseStatic
 	if s.doc == nil {
 		return Requester{}, policy.TerminalKey{}, ErrNoPolicy
 	}
-	chain, _, err := s.replayLocked(proof.Links, true)
+	chain, _, err := s.replayLocked(proof.Links)
 	if err != nil {
 		return Requester{}, policy.TerminalKey{}, err
 	}
@@ -1151,16 +1155,19 @@ func (s *Store) VerifyTerminalRequester(proof policy.RequesterProof, noiseStatic
 	return s.requesterLocked(chain.UserID, key.Key.ID, root), key, nil
 }
 
-// TerminalKeyLive reports whether a stream opened with key may stay open at now: before its expiresAt, and
-// with none of the key, its signer or the delegating Passkey revoked. The delegation expiring does not end it
-// (PROTOCOL.md 12.8, "Delegation expiry").
-func (s *Store) TerminalKeyLive(now time.Time, key policy.TerminalKey) error {
+// TerminalLive returns nil while a browser terminal opened with key and the chain proof links may stay open at now:
+// before the key's expiresAt, with none of the key, its signer or the delegating Passkey revoked, and with a chain that
+// still replays. The delegation expiring does not end it (PROTOCOL.md 12.8, "Delegation expiry").
+func (s *Store) TerminalLive(now time.Time, links []policy.Envelope, key policy.TerminalKey) error {
 	if !now.Before(key.ExpiresAt) {
 		return errors.New("terminal_key_expired")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.terminalRevokedLocked(key)
+	if err := s.terminalRevokedLocked(key); err != nil {
+		return err
+	}
+	return s.replayChainLocked(links)
 }
 
 // terminalRevokedLocked refuses a terminal key when it, its signer or the Passkey that delegated its session
@@ -1177,9 +1184,9 @@ func (s *Store) terminalRevokedLocked(key policy.TerminalKey) error {
 // replayLocked replays a chain proof with this machine's revocations, as policy's replayState does: a link
 // signed by a revoked key must sit below the key's revocation position, on the canonical chain. It returns the
 // chain and the last link. A revoked root still names its chain (PROTOCOL.md 12.34): whether the key that signs or
-// asks is live is checked where that key is used. allowPending keeps a proof that is only an implicit Passkey root (a
-// terminal key or its delegation then decides whether that root is trusted); otherwise such a proof is refused.
-func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
+// asks is live is checked where that key is used. A proof that is only an implicit Passkey root replays too, and trusts
+// no key (HasPendingRoot).
+func (s *Store) replayLocked(links []policy.Envelope) (policy.DeviceChain, policy.DeviceLink, error) {
 	if len(links) == 0 || len(links) > policy.MaxChainLinks {
 		return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain proof must have 1 to %d links", policy.MaxChainLinks)
 	}
@@ -1225,22 +1232,22 @@ func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy
 			return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("%w", &policy.Error{Code: policy.CodeRevokedSignerFork, Detail: "a link signed by revoked key " + id + " is not on the canonical chain"})
 		}
 	}
-	if chain.HasPendingRoot() && !allowPending {
-		return policy.DeviceChain{}, policy.DeviceLink{}, errors.New("passkey root is not followed by a link it signed")
-	}
 	return chain, last, nil
 }
 
-// ReplayChain replays the chain proof an open stream was accepted with against the current revocations. Rechecks call
-// it for every stream, so a link that no longer counts closes the stream (H-8). A proof that is only a Passkey root
-// belongs to a browser terminal, whose keys TerminalKeyLive checks.
+// ReplayChain replays the chain proof an open tunnel was accepted with against the current revocations. Rechecks call
+// it, so a link that no longer counts closes the tunnel (H-8). TerminalLive does the same for a browser terminal.
 func (s *Store) ReplayChain(links []policy.Envelope) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.replayChainLocked(links)
+}
+
+func (s *Store) replayChainLocked(links []policy.Envelope) error {
 	if s.doc == nil {
 		return ErrNoPolicy
 	}
-	_, _, err := s.replayLocked(links, true)
+	_, _, err := s.replayLocked(links)
 	return err
 }
 

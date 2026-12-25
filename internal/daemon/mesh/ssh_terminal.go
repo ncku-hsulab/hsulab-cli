@@ -38,17 +38,6 @@ type terminalLogin struct {
 	grant, account string
 }
 
-// terminalStore answers what may end an open terminal (policystore.Store).
-type terminalStore interface {
-	TerminalKeyLive(time.Time, policy.TerminalKey) error
-	ReplayChain([]policy.Envelope) error
-}
-
-// live reports whether the keys behind the login and the chain that proved them still count.
-func (l terminalLogin) live(store terminalStore, now time.Time) bool {
-	return store.TerminalKeyLive(now, l.key) == nil && store.ReplayChain(l.links) == nil
-}
-
 type terminalVerifier func(policy.RequesterProof, []byte, time.Time) (policystore.Requester, policy.TerminalKey, error)
 
 // The edge has already verified BrowserHello and rewritten the header. Verify
@@ -118,7 +107,7 @@ func (s *OwnerSSH) serveTerminal(g *generation, conn net.Conn, r *remote, key no
 	sshGate := sshd.Gate{Policy: s.Store}
 	allowed := func(l terminalLogin) bool {
 		now := time.Now()
-		if !gate.attached(source.Addr(), r, now) || !l.live(s.Store, now) {
+		if !gate.attached(source.Addr(), r, now) || s.Store.TerminalLive(now, l.links, l.key) != nil {
 			return false
 		}
 		target := g.activity.Target()

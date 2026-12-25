@@ -117,19 +117,3 @@ func TestMeshTerminalReceiver(t *testing.T) {
 		})
 	}
 }
-
-type terminalFacts struct{ key, chain error }
-
-func (f terminalFacts) TerminalKeyLive(time.Time, policy.TerminalKey) error { return f.key }
-func (f terminalFacts) ReplayChain([]policy.Envelope) error                 { return f.chain }
-
-// An open terminal ends when one of its keys is revoked, and when its chain no longer proves them (PROTOCOL.md 12.34).
-func TestMeshTerminalLive(t *testing.T) {
-	var l terminalLogin
-	if !l.live(terminalFacts{}, time.Now()) {
-		t.Fatal("a live terminal ended")
-	}
-	if l.live(terminalFacts{key: errSSH}, time.Now()) || l.live(terminalFacts{chain: errSSH}, time.Now()) {
-		t.Fatal("the terminal outlived its keys or its chain")
-	}
-}

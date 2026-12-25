@@ -309,6 +309,11 @@ func TestTerminalStreamLifetime(t *testing.T) {
 			if err := w.targetStore.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: id}}); err != nil {
 				t.Fatal(err)
 			}
+			for sp := range m.splices {
+				if err := m.proofLive(now, sp); err == nil || err.Error() != "terminal_key_revoked" {
+					t.Fatal("the log would not say why the terminal ended", err)
+				}
+			}
 			m.Recheck()
 			expectClosed(t, conn)
 		})

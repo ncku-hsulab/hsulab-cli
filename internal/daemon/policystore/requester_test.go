@@ -46,6 +46,9 @@ func portalLink(t *testing.T, portal signer, userID string, links []policy.Envel
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(links[len(links)-1].Signatures) == 0 {
+		head = "" // An implicit Passkey root has no head.
+	}
 	payload, err := jcs.Marshal(policy.DeviceLink{
 		Type: policy.TypeDeviceLink, UserID: userID, ChainSeq: uint64(len(links)), PrevHash: head,
 		NewKey: passkey.Ref("passkey"), Label: "passkey",

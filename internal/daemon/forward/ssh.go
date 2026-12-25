@@ -406,17 +406,11 @@ func (m *Manager) openTunnel(local net.Conn, sshAddr string, req policystore.Req
 	return func() { m.cfg.SSHTunnels.Close(clientEP) }, nil
 }
 
-// recheckSSH returns nil when an SSH splice may stay open: the gate still allows it and, for a browser
-// terminal, its key has not expired or been revoked. Otherwise it returns the stable reason. req is the
-// splice's requester recomputed as of now.
+// recheckSSH returns nil while the gate still allows an SSH splice. Otherwise it returns the stable reason. req is
+// the splice's requester recomputed as of now.
 func (m *Manager) recheckSSH(now time.Time, sp *splice, req policystore.Requester) error {
 	if m.cfg.SSH == nil {
 		return errSSHDisabled
-	}
-	if sp.terminal != nil {
-		if err := m.cfg.Policy.TerminalKeyLive(now, *sp.terminal); err != nil {
-			return errors.New(policy.CodeOf(err))
-		}
 	}
 	return m.cfg.SSH.Allow(now, req, sp.target.GrantID, sp.target.Account)
 }

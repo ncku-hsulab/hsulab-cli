@@ -64,8 +64,36 @@ func TestRevokedRootKeepsLiveTerminal(t *testing.T) {
 	if err != nil || !req.Owner {
 		t.Fatal("a terminal of a live Passkey was refused", err)
 	}
-	if f.st.TerminalKeyLive(f.now, key) != nil || f.st.ReplayChain(proof.Links) != nil {
+	if f.st.TerminalLive(f.now, proof.Links, key) != nil {
 		t.Fatal("the open terminal ended")
+	}
+}
+
+// An open terminal also ends when the chain that proved it is not the one its root was revoked in.
+func TestRevokedRootForkEndsTerminal(t *testing.T) {
+	f := newTerminalFixture(t)
+	k := newBrowserKey(t)
+	proof := f.byPasskey(t, k, machineID, f.now)
+	_, key, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revokeRoot(t, f.st, f.owner.pin.ID, f.links, otherHead)
+	if err := f.st.TerminalLive(f.now, proof.Links, key); policy.CodeOf(err) != policy.CodeRevokedSignerFork {
+		t.Fatal(err)
+	}
+}
+
+// Only a browser terminal may come from a chain that is just a Passkey root: no device is proven by it.
+func TestImplicitRootProvesNoDevice(t *testing.T) {
+	f := newTerminalFixture(t)
+	root, err := policy.PasskeyRootDescriptor(f.owner.userID, []byte("credential"), newSoftPasskey(t).cose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The root link carries no Noise key, so an empty one would match it.
+	if req, err := f.st.VerifyRequester([]policy.Envelope{root}, nil); err == nil {
+		t.Fatal("a Passkey root was accepted as a device", req)
 	}
 }
 
@@ -81,11 +109,11 @@ func TestRevokedImplicitRootEndsTerminal(t *testing.T) {
 	k := newBrowserKey(t)
 	proof := f.byPasskey(t, k, machineID, f.now)
 	_, key, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now)
-	if err != nil || f.st.ReplayChain(proof.Links) != nil {
+	if err != nil || f.st.TerminalLive(f.now, proof.Links, key) != nil {
 		t.Fatal(err)
 	}
 	revokeRoot(t, f.st, passkey.pin.ID, f.links, otherHead)
-	if _, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err == nil || f.st.TerminalKeyLive(f.now, key) == nil {
+	if _, _, err := f.st.VerifyTerminalRequester(proof, k.noise, f.now); err == nil || f.st.TerminalLive(f.now, proof.Links, key) == nil {
 		t.Fatal("a revoked Passkey keeps its terminal")
 	}
 }
@@ -96,6 +124,27 @@ func TestRevokedRootKeepsAdministrator(t *testing.T) {
 	revokeRoot(t, f.st, f.owner.pin.ID, f.links, "")
 	if !f.st.IsAdmin(f.owner.userID, f.owner.pin.ID) || f.st.IsAdmin(f.owner.userID, f.passkey.pin.ID) {
 		t.Fatal("the administrator is not named by their chain root")
+	}
+}
+
+// PROTOCOL.md 12.35: Portal's link may follow a web-only account's root, which still names the chain.
+func TestPortalLinkFollowsImplicitRoot(t *testing.T) {
+	f := newTerminalFixture(t)
+	portal, first, added := newSigner(t), newSoftPasskey(t), newSoftPasskey(t)
+	f.st.verifier.MemberKey = trustMember(portal)
+	root, err := policy.PasskeyRootDescriptor(f.owner.userID, []byte("credential"), first.cose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.passkey = added
+	f.links = []policy.Envelope{root, portalLink(t, portal, f.owner.userID, []policy.Envelope{root}, added.pin)}
+	k := newBrowserKey(t)
+	req, _, err := f.st.VerifyTerminalRequester(f.byPasskey(t, k, machineID, f.now), k.noise, f.now)
+	if err != nil || req.RootKeyID != first.pin.ID {
+		t.Fatal(req, err)
+	}
+	if req.Owner {
+		t.Fatal("a root that the policy does not pin became the owner")
 	}
 }
 
