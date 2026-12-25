@@ -213,7 +213,7 @@ func TestNoPasswordBeforeTheMachineIsProved(t *testing.T) {
 		used = func(what string) { t.Errorf("%s: %s", name, what) }
 		tc.change(e)
 		waits := 0
-		if err := e.mountAtLogin(t.Context(), func(context.Context, time.Duration) error { waits++; return nil }); err != nil {
+		if err := e.mountMissing(t.Context(), func(context.Context, time.Duration) error { waits++; return nil }); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		want := len(loginDelays)

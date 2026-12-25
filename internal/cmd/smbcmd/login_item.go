@@ -10,8 +10,8 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/fsutil"
 )
 
-// loginItem is the one file that runs `hsulab connect smb mount` when the person signs in. The command ends by itself
-// once the folders are connected, so nothing restarts it, and it writes no log.
+// loginItem is the one file that runs `hsulab connect smb mount`. The command ends by itself once the folders are
+// connected, and it writes no log.
 type loginItem struct {
 	path string
 	data []byte
@@ -43,17 +43,17 @@ func xmlText(s string) string {
 	return b.String()
 }
 
-// launchAgent is the macOS login item. launchd reads it at the next login; loading it now would only repeat the mount
-// setup just made.
+const launchAgentLabel = "net.hsulab.connect-smb"
+
+// launchAgent is the macOS login item. It runs at login and every minute; a run ends at once while the folders are there.
 func launchAgent(home, exe, configDir string) loginItem {
-	const label = "net.hsulab.connect-smb"
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>` + label + `</string>
+  <string>` + launchAgentLabel + `</string>
   <key>ProgramArguments</key>
   <array>
 `)
@@ -68,6 +68,8 @@ func launchAgent(home, exe, configDir string) loginItem {
   </dict>
   <key>RunAtLoad</key>
   <true/>
+  <key>StartInterval</key>
+  <integer>60</integer>
   <key>LimitLoadToSessionType</key>
   <string>Aqua</string>
   <key>ProcessType</key>
@@ -75,7 +77,7 @@ func launchAgent(home, exe, configDir string) loginItem {
 </dict>
 </plist>
 `)
-	return loginItem{path: filepath.Join(home, "Library", "LaunchAgents", label+".plist"), data: []byte(b.String())}
+	return loginItem{path: filepath.Join(home, "Library", "LaunchAgents", launchAgentLabel+".plist"), data: []byte(b.String())}
 }
 
 // desktopAutostart is the XDG autostart entry of a Linux desktop: it runs inside the session, where the secret service

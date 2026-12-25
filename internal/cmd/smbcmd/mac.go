@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
@@ -25,8 +27,24 @@ func (*macMounter) method() string                  { return "macos" }
 func (*macMounter) byAddress() bool                 { return false }
 func (*macMounter) readsBack() bool                 { return true }
 func (*macMounter) preflight(context.Context) error { return nil }
-func (m *macMounter) autostart(on bool) error       { return m.item.set(on) }
 func (m *macMounter) autostartReady(*entry) bool    { return m.item.ready() }
+
+// autostart also loads or unloads the login item, so that it works before the next login. Without a graphical session,
+// as over SSH, launchd refuses and the next login loads it.
+func (m *macMounter) autostart(on bool) error {
+	if on == m.item.ready() {
+		return nil
+	}
+	if err := m.item.set(on); err != nil {
+		return err
+	}
+	domain := "gui/" + strconv.Itoa(os.Getuid())
+	_, _, _ = m.run(context.Background(), command{Name: "/bin/launchctl", Args: []string{"bootout", domain + "/" + launchAgentLabel}})
+	if on {
+		_, _, _ = m.run(context.Background(), command{Name: "/bin/launchctl", Args: []string{"bootstrap", domain, m.item.path}})
+	}
+	return nil
+}
 
 // securityArgs selects the Keychain item of e.
 func (m *macMounter) securityArgs(verb string, e *entry, flags ...string) []string {

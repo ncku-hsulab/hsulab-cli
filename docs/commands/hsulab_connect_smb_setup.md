@@ -5,7 +5,8 @@ Sign in to a machine's shared folders and connect them
 ### Synopsis
 
 Checks that this computer can reach the machine, asks for the account and password there, lists the
-folders you can open, connects the ones you choose, and connects them again at login.
+folders you can open, connects the ones you choose, and connects them again at login. On macOS a folder
+that was lost comes back within a minute.
 
 Run it again at any time: it keeps what works, repairs the rest, and adds the folders you name.
 

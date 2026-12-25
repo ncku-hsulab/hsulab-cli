@@ -129,7 +129,8 @@ func newSetupCmd(f *cmdutil.Factory) *cobra.Command {
 		Use:   "setup <machine> [folder...]",
 		Short: "Sign in to a machine's shared folders and connect them",
 		Long: `Checks that this computer can reach the machine, asks for the account and password there, lists the
-folders you can open, connects the ones you choose, and connects them again at login.
+folders you can open, connects the ones you choose, and connects them again at login. On macOS a folder
+that was lost comes back within a minute.
 
 Run it again at any time: it keeps what works, repairs the rest, and adds the folders you name.`,
 		Example: `  hsulab connect smb setup nas
@@ -207,13 +208,13 @@ setup stored. Files on the machine, and folders or passwords you added yourself,
 // newMountCmd is the login connection: the login item runs it.
 func newMountCmd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use: "mount", Short: "Connect the folders at login (run by the login item)", Hidden: true, Args: cobra.NoArgs,
+		Use: "mount", Short: "Connect the folders that are missing (run by the login item)", Hidden: true, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			d, err := newDeps(f)
 			if err != nil {
 				return err
 			}
-			return d.mountAtLogin(cmd.Context(), func(ctx context.Context, wait time.Duration) error {
+			return d.mountMissing(cmd.Context(), func(ctx context.Context, wait time.Duration) error {
 				select {
 				case <-ctx.Done():
 					return ctx.Err()

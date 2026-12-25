@@ -107,7 +107,7 @@ func TestSambaSetupWithTheSystemMounter(t *testing.T) {
 		if err := e.mount.disconnect(t.Context(), lost); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.mountAtLogin(t.Context(), nil); err != nil {
+		if err := e.mountMissing(t.Context(), nil); err != nil {
 			t.Fatal(err)
 		}
 		step(actionUnchanged)

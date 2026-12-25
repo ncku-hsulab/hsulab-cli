@@ -88,6 +88,7 @@ func (m *fakeMac) run(_ context.Context, c command) (string, string, error) {
 			m.t.Fatal(err)
 		}
 		m.keychain[words[slices.Index(words, "-a")+1]] = string(password)
+	case "launchctl bootout", "launchctl bootstrap":
 	case "mount -t":
 		var out strings.Builder
 		out.WriteString("//someone@192.0.2.9/home on /Volumes/theirs (smbfs, nodev)\n")
@@ -417,23 +418,52 @@ func TestMountAtLoginIsBounded(t *testing.T) {
 		return dial(ctx, address)
 	}
 	sleep := func(context.Context, time.Duration) error { waits++; return nil }
-	if err := e.mountAtLogin(t.Context(), sleep); err != nil || waits != 3 || len(e.mac.mounts) != 1 {
+	if err := e.mountMissing(t.Context(), sleep); err != nil || waits != 3 || len(e.mac.mounts) != 1 {
 		t.Fatalf("waits %d, mounts %v, %v", waits, e.mac.mounts, err)
 	}
 	if now, _ := os.ReadFile(e.statePath); string(now) != string(saved) {
 		t.Fatal("a login that changes nothing must not write")
 	}
 	// A machine that never answers ends the helper.
+	clear(e.mac.mounts)
 	waits, up = 0, 1000
-	if err := e.mountAtLogin(t.Context(), sleep); err != nil || waits != len(loginDelays) {
+	if err := e.mountMissing(t.Context(), sleep); err != nil || waits != len(loginDelays) {
 		t.Fatalf("waits %d, %v", waits, err)
 	}
 	// A refused password is tried once.
 	clear(e.mac.mounts)
 	waits, up = 0, 0
 	e.mac.password = "new-secret"
-	if err := e.mountAtLogin(t.Context(), sleep); err != nil || waits != 0 {
+	if err := e.mountMissing(t.Context(), sleep); err != nil || waits != 0 {
 		t.Fatalf("refused password: waits %d, %v", waits, err)
+	}
+	// Not even by the next runs, until setup stored one that works.
+	e.mac.password = secret
+	if err := e.mountMissing(t.Context(), sleep); err != nil || len(e.mac.mounts) != 0 {
+		t.Fatalf("a refused password was used again: %v, %v", e.mac.mounts, err)
+	}
+	e.stdin(secret)
+	if _, err := e.setup(t.Context(), "nas", []string{"home"}, setupOptions{username: "hsu_a", passwordStdin: true}); err != nil {
+		t.Fatal(err)
+	}
+	clear(e.mac.mounts)
+	if err := e.mountMissing(t.Context(), sleep); err != nil || len(e.mac.mounts) != 1 {
+		t.Fatalf("after setup: %v, %v", e.mac.mounts, err)
+	}
+}
+
+func TestMountMissingLeavesConnectedFoldersAlone(t *testing.T) {
+	e := newEnv(t)
+	e.stdin(secret)
+	if _, err := e.setup(t.Context(), "nas", []string{"home"}, setupOptions{username: "hsu_a", passwordStdin: true}); err != nil {
+		t.Fatal(err)
+	}
+	e.network.Dial = func(context.Context, string) (net.Conn, error) {
+		t.Error("the network was used while the folder is connected")
+		return nil, errors.New("no")
+	}
+	if err := e.mountMissing(t.Context(), nil); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -545,7 +575,7 @@ func TestWindowsDrives(t *testing.T) {
 	}
 	// After sign-in the login connection makes the drive again, on the same letter.
 	delete(w.connected, 'Y')
-	if err := e.mountAtLogin(t.Context(), nil); err != nil || !w.connected['Y'].connected {
+	if err := e.mountMissing(t.Context(), nil); err != nil || !w.connected['Y'].connected {
 		t.Fatalf("at sign-in: %v, %v", err, w.connected)
 	}
 	if _, err := e.uninstall(t.Context(), "nas"); err != nil || len(w.connected) != 2 || len(w.accounts) != 0 || w.run {

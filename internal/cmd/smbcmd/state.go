@@ -36,6 +36,9 @@ type entry struct {
 	Domain    string   `json:"domain,omitempty"`
 	Folders   []folder `json:"folders"`
 	Autostart bool     `json:"autostart"`
+	// Refused is true once the server refused the stored password. Nothing uses it again before the next setup:
+	// a server blocks a computer that keeps trying.
+	Refused bool `json:"refused,omitempty"`
 	// Credential is true once setup stored the password. KeepCredential marks one that replaced an item the person
 	// already had: it stays after uninstall.
 	Credential     bool `json:"credential"`
