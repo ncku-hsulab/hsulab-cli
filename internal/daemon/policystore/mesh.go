@@ -75,7 +75,7 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 		if !ok {
 			return none, errMeshTrust
 		}
-		return identity.Authority{Verifier: verifier, Chains: []policy.SignerChain{chain}, Revoked: s.RevokedKeys(chain.UserID)}, nil
+		return identity.Authority{Verifier: verifier, Chains: []policy.SignerChain{chain}, Revoked: s.RevokedKeys()}, nil
 	}}
 	now := time.Now()
 	trust.MachineVersion = func(id string, env policy.Envelope, version uint64, approval []byte, current identity.Authority) (identity.Authority, error) {
@@ -132,7 +132,7 @@ func (s *Store) verifyMeshGenesis(verifier policy.Verifier, id string, raw []byt
 		return policy.VerifiedApproval{}, err
 	}
 	owner := ap.Genesis.OwnerUserID
-	if s.RevokedKeys(owner).Has(owner, pin.ID) || ap.Genesis.MachineID != id || ap.Genesis.MachineKeyID != pin.ID {
+	if s.RevokedKeys().Has(owner, pin.ID) || ap.Genesis.MachineID != id || ap.Genesis.MachineKeyID != pin.ID {
 		return policy.VerifiedApproval{}, errMeshTrust
 	}
 	return ap, nil

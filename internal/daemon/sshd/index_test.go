@@ -182,6 +182,37 @@ func TestDecideRefusesRevokedDeviceKey(t *testing.T) {
 	}
 }
 
+// The index of a machine refuses the certificate of a key that its own member revoked, and of no other.
+func TestIndexCarriesTheRevocationsByMember(t *testing.T) {
+	for name, tc := range map[string]struct {
+		user string // empty means the owner
+		code string
+	}{
+		"revoked by the owner":  {code: ReasonDeviceRevoked},
+		"revoked by a stranger": {user: "0f0e0d0c-0b0a-4908-8706-050403020100", code: ReasonActive},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, sshOn, func(owner) []policy.Grant { return []policy.Grant{} })
+			user := tc.user
+			if user == "" {
+				user = w.owner.userID
+			}
+			if err := w.store.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: user, KeyID: w.deviceKeyID, RevokedAtChainSeq: 2, RevokedAtHeadHash: "head"}}); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			idx, err := BuildIndex(w.store, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keyID := w.owner.userID + ":" + policystore.GrantOwner + ":" + w.deviceKeyID
+			if _, code := Decide(idx, keyID, "alice", now, carrierFor(keyID, w.owner.pin.ID, "alice")); code != tc.code {
+				t.Fatalf("code %s, want %s", code, tc.code)
+			}
+		})
+	}
+}
+
 // A browser terminal's certificate names its terminal key as the device part (`<user>:<grant>:<terminalKeyId>`,
 // PROTOCOL.md 12.8). The index treats it like any device key of that user: entries that bind no device accept
 // it, a device-bound grant does not, and its revocation (a device_key feed item) refuses it.

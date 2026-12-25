@@ -68,6 +68,7 @@ type memberKeyWorld struct {
 	t              *testing.T
 	d              *Daemon
 	store          *policystore.Store
+	path           string // the policy store's file
 	machine        *keys.Identity
 	settings       *SettingsStore
 	root           testKey
@@ -122,7 +123,8 @@ func newMemberKeyWorld(t *testing.T, retry time.Duration) *memberKeyWorld {
 	if w.machine, err = keys.Generate(); err != nil {
 		t.Fatal(err)
 	}
-	if w.store, err = policystore.Open(filepath.Join(dir, "policy.json"), "", w.machine.KeyID(), nil, verifier); err != nil {
+	w.path = filepath.Join(dir, "policy.json")
+	if w.store, err = policystore.Open(w.path, "", w.machine.KeyID(), nil, verifier); err != nil {
 		t.Fatal(err)
 	}
 	if w.settings, err = OpenSettings(filepath.Join(dir, "settings.json")); err != nil {
@@ -203,6 +205,38 @@ func TestGenesisLoadsMemberKeys(t *testing.T) {
 	w.listed.Store(true)
 	if version, err := api.Genesis(t.Context(), req); err != nil || version != 1 {
 		t.Fatal(version, err)
+	}
+}
+
+// The proof of an enrolled machine ends in its approval bundle. The daemon keeps it only when it names the machine's own
+// Noise key.
+func TestGenesisStoresTheMachineProof(t *testing.T) {
+	w := newMemberKeyWorld(t, time.Hour)
+	api := &API{Daemon: w.d, Policy: w.store, Keys: w.machine, Settings: w.settings, Now: time.Now}
+	approval := w.genesis(w.links[:1])
+	bundle, err := policy.DecodeEnvelope(approval)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := []policy.Envelope{w.links[0], {Payload: bundle.Payload, Signatures: bundle.Signatures}}
+	if _, err := api.Genesis(t.Context(), localapi.GenesisRequest{Signers: w.signers(), Envelope: approval, MachineProof: proof}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.settings.Get(); len(got.MachineProof) != 2 || got.OwnerUserID != portalLinkUser {
+		t.Fatalf("settings %+v", got)
+	}
+	req, err := w.store.VerifyRequester(proof, w.machine.X25519Public())
+	if err != nil || !req.Machine || req.DeviceKeyID != w.machine.KeyID() || req.UserID != portalLinkUser || req.RootKeyID != w.root.pin.ID {
+		t.Fatalf("%+v %v", req, err)
+	}
+
+	other := newMemberKeyWorld(t, time.Hour)
+	other.root = w.root
+	api = &API{Daemon: other.d, Policy: other.store, Keys: other.machine, Settings: other.settings, Now: time.Now}
+	var problem *localapi.Problem
+	_, err = api.Genesis(t.Context(), localapi.GenesisRequest{Signers: w.signers(), Envelope: other.genesis(w.links[:1]), MachineProof: proof})
+	if !errors.As(err, &problem) || problem.Code != "machine_proof_invalid" || len(other.settings.Get().MachineProof) != 0 {
+		t.Fatal("the proof of another machine was accepted", err)
 	}
 }
 
@@ -303,7 +337,7 @@ func TestFailedKeyFetchIsTriedAgain(t *testing.T) {
 	}
 }
 
-// The versions after a waiting one wait too: the relay sends only the newest again, so a dropped one would never apply.
+// The versions after a waiting one wait too: the relay sends each once in a session, so a dropped one would stay unapplied.
 func TestLaterVersionsWaitInOrder(t *testing.T) {
 	w := newMemberKeyWorld(t, time.Hour)
 	w.enroll()
@@ -319,7 +353,7 @@ func TestLaterVersionsWaitInOrder(t *testing.T) {
 	}
 	w.refused(v2, policy.CodeSignerNotInPreviousSet)
 	w.refused(v3, policy.CodePolicyVersionGap)
-	w.refused(v3, policy.CodePolicyVersionGap) // A new session delivers the newest version again.
+	w.refused(v3, policy.CodePolicyVersionGap) // A new session delivers it again.
 
 	sent := make(chan *controlv1.Envelope, 64)
 	send := func(e *controlv1.Envelope) { sent <- e }
@@ -346,7 +380,7 @@ func TestLaterVersionsWaitInOrder(t *testing.T) {
 	}
 }
 
-// A new session keeps the waiting versions, because its relay sends only the newest one.
+// A new session applies the waiting versions itself, also when the relay sends none.
 func TestWaitingVersionsOutliveTheSession(t *testing.T) {
 	w := newMemberKeyWorld(t, time.Hour)
 	w.enroll()

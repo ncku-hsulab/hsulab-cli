@@ -23,7 +23,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 		return nil
 	}
 	s.mu.Lock()
-	verifier, revoked := s.verifier, s.revokedLocked(user)
+	verifier, revoked := s.verifier, s.state.RevokedKeys
 	s.mu.Unlock()
 
 	// Independently bind the offered machine to its genesis, the expected
@@ -56,13 +56,13 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.doc == nil || s.dir == nil || !maps.Equal(revoked.Of(user), s.revokedLocked(user).Of(user)) || !s.dir.PasskeyBound(user, root) {
+	if s.doc == nil || s.dir == nil || !maps.Equal(revoked.Of(user), s.state.RevokedKeys.Of(user)) || !s.dir.PasskeyBound(user, root) {
 		return nil
 	}
 	var ids []string
 	seen := map[string]bool{}
 	for _, proof := range env.Chains {
-		chain, e := s.replayLocked(proof.Links)
+		_, chain, e := s.replayLocked(proof.Links)
 		if e != nil || chain.UserID != user || len(chain.Keys) == 0 || chain.Keys[0].ID != root {
 			continue
 		}

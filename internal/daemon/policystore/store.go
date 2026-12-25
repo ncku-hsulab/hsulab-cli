@@ -126,63 +126,16 @@ type persisted struct {
 	Envelope      []byte               `json:"envelope,omitempty"`
 	Revoked       []string             `json:"revokedGrants"`
 	// RevokedKeys is the one revocation table of this daemon (policy.MachineState.RevokedKeys). See
-	// ApplyDeviceKeyRevocations.
-	RevokedKeys policy.Revocations `json:"revokedKeys,omitempty"`
-	// UnnamedRevokedKeys is that table as v0.1.42 and earlier wrote it, by key ID only (Store.unnamedRevoked).
-	UnnamedRevokedKeys map[string]policy.RevokedKey `json:"revokedDeviceKeys,omitempty"`
-	DisabledUsers      []string                     `json:"disabledUsers"`
-	Removed            bool                         `json:"removed"`
-	RevocationSeq      uint64                       `json:"revocationSeq"`
-	Reductions         []Reduction                  `json:"reductions,omitempty"`
-	ReductionSeq       uint64                       `json:"reductionSeq,omitempty"`
+	// ApplyDeviceKeyRevocations. A file of v0.1.42 or earlier has none: its own table names no member and is not read,
+	// and the relay sends the signed revocations on every connection (PROTOCOL.md 12.35 rule 9).
+	RevokedKeys   policy.Revocations `json:"revokedKeys,omitempty"`
+	DisabledUsers []string           `json:"disabledUsers"`
+	Removed       bool               `json:"removed"`
+	RevocationSeq uint64             `json:"revocationSeq"`
+	Reductions    []Reduction        `json:"reductions,omitempty"`
+	ReductionSeq  uint64             `json:"reductionSeq,omitempty"`
 	// ReductionsClearedBelow is the greatest Policy.feed_seq accepted: reductions with a lower seq were cleared.
 	ReductionsClearedBelow uint64 `json:"reductionsClearedBelow,omitempty"`
-}
-
-// upgradeRevokedKeys rewrites a state file written before the one revocation table (v0.1.27 and earlier) into the
-// layout of v0.1.42. Those files hold revokedDeviceKeys as a list of key IDs and their positions in a separate
-// revokedDeviceKeySeq map, whose values are a RevokedKey or, before protocol v0.2.0, a bare chain length. Each listed
-// key keeps the position the old daemon held for it (an empty one when it had none), so no revocation is lost across
-// the update. Any other file is returned unchanged.
-func upgradeRevokedKeys(data []byte) ([]byte, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return nil, err
-	}
-	list := bytes.TrimSpace(fields["revokedDeviceKeys"])
-	if len(list) == 0 || list[0] != '[' {
-		return data, nil
-	}
-	var ids []string
-	if err := json.Unmarshal(list, &ids); err != nil {
-		return nil, fmt.Errorf("revokedDeviceKeys: %w", err)
-	}
-	var positions map[string]json.RawMessage
-	if raw, ok := fields["revokedDeviceKeySeq"]; ok {
-		if err := json.Unmarshal(raw, &positions); err != nil {
-			return nil, fmt.Errorf("revokedDeviceKeySeq: %w", err)
-		}
-	}
-	keys := make(map[string]policy.RevokedKey, len(ids))
-	for _, id := range ids {
-		var at policy.RevokedKey
-		if raw, ok := positions[id]; ok {
-			var seq uint64
-			if err := json.Unmarshal(raw, &seq); err == nil {
-				at = policy.RevokedKey{ChainSeq: seq}
-			} else if err := json.Unmarshal(raw, &at); err != nil {
-				return nil, fmt.Errorf("revoked key %s: %w", id, err)
-			}
-		}
-		keys[id] = at
-	}
-	table, err := json.Marshal(keys)
-	if err != nil {
-		return nil, err
-	}
-	fields["revokedDeviceKeys"] = table
-	delete(fields, "revokedDeviceKeySeq")
-	return json.Marshal(fields)
 }
 
 // Store is safe for concurrent use.
@@ -198,9 +151,6 @@ type Store struct {
 	users   map[string]struct{}
 	removed bool
 	revSeq  uint64
-	// unnamedRevoked are the revocations of a state file that did not say whose they are (v0.1.42 and earlier). Each
-	// counts for every member and is never dropped (revokedLocked). It is not changed after Open.
-	unnamedRevoked map[string]policy.RevokedKey
 	// reductions is the overlay on top of the signed policy: the reductions the relay holds in force (ReplaceReductions
 	// after each Welcome replay, ApplyReductions live, ClearReductionsBefore when a version supersedes them).
 	reductions []Reduction
@@ -227,10 +177,6 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 	}
 	if err != nil {
 		return nil, err
-	}
-	data, err = upgradeRevokedKeys(data)
-	if err != nil {
-		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
 	var p persisted
 	if err := json.Unmarshal(data, &p); err != nil {
@@ -280,7 +226,6 @@ func Open(path, machineID, machineKeyID string, genesis []policy.SignerChain, v 
 	for _, id := range p.Revoked {
 		s.state.Revoked[id] = struct{}{}
 	}
-	s.unnamedRevoked = p.UnnamedRevokedKeys
 	for _, id := range p.DisabledUsers {
 		s.users[id] = struct{}{}
 	}
@@ -376,12 +321,10 @@ func (s *Store) InstallGenesis(signers []policy.SignerChain, envelopeBytes []byt
 	next := s.state
 	next.MachineID = ""
 	next.Signers = slices.Clone(signers)
-	next.RevokedKeys = s.revokedLocked(usersOf(next.Signers)...)
 	doc, state, err := next.AcceptApproval(env, s.verifier, now)
 	if err != nil {
 		return policy.MachinePolicy{}, err
 	}
-	state.RevokedKeys = s.state.RevokedKeys // An approval revokes no key.
 	canonical, err := env.Canonical()
 	if err != nil {
 		return policy.MachinePolicy{}, err
@@ -408,13 +351,10 @@ func (s *Store) Accept(envelopeBytes []byte, now time.Time) (policy.MachinePolic
 	if err != nil {
 		return policy.MachinePolicy{}, err
 	}
-	state := s.state
-	state.RevokedKeys = s.revokedLocked(append(usersOf(state.Signers), state.OwnerUserID)...)
-	doc, next, err := state.AcceptPolicy(env, s.verifier, now)
+	doc, next, err := s.state.AcceptPolicy(env, s.verifier, now)
 	if err != nil {
 		return policy.MachinePolicy{}, err
 	}
-	next.RevokedKeys = s.state.RevokedKeys // A policy revokes no key.
 	canonical, err := env.Canonical()
 	if err != nil {
 		return policy.MachinePolicy{}, err
@@ -1035,7 +975,7 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	if s.doc == nil {
 		return Requester{}, ErrNoPolicy
 	}
-	chain, err := s.replayLocked(links)
+	link, chain, err := s.replayLocked(links)
 	if err != nil {
 		return Requester{}, err
 	}
@@ -1043,21 +983,12 @@ func (s *Store) VerifyRequester(links []policy.Envelope, noiseStatic []byte) (Re
 	if chain.HasPendingRoot() {
 		return Requester{}, errors.New("passkey root is not followed by a link")
 	}
-	// The chain replayed, so its last link is a valid device link.
-	raw, err := policy.DecodeBase64URL(links[len(links)-1].Payload)
-	if err != nil {
-		return Requester{}, err
-	}
-	var last policy.DeviceLink
-	if err := json.Unmarshal(raw, &last); err != nil {
-		return Requester{}, err
-	}
-	pinned, err := policy.DecodeBase64URL(last.NoiseKey)
+	pinned, err := policy.DecodeBase64URL(link.NoiseKey)
 	if err != nil || !bytes.Equal(pinned, noiseStatic) {
 		return Requester{}, errors.New("device noise key does not match the handshake")
 	}
-	req := s.requesterLocked(chain.UserID, last.NewKey.KeyID, chain.Keys[0].ID)
-	return s.machineRightsLocked(req, last.Kind == policy.KindMachine), nil
+	req := s.requesterLocked(chain.UserID, link.NewKey.KeyID, chain.Keys[0].ID)
+	return s.machineRightsLocked(req, link.Kind == policy.KindMachine), nil
 }
 
 // VerifyTerminalRequester proves a browser terminal from a v2 requester proof (PROTOCOL.md 12.8, "Requester
@@ -1076,7 +1007,7 @@ func (s *Store) VerifyTerminalRequester(proof policy.RequesterProof, noiseStatic
 	if s.doc == nil {
 		return Requester{}, policy.TerminalKey{}, ErrNoPolicy
 	}
-	chain, err := s.replayLocked(proof.Links)
+	_, chain, err := s.replayLocked(proof.Links)
 	if err != nil {
 		return Requester{}, policy.TerminalKey{}, err
 	}
@@ -1137,12 +1068,8 @@ func (s *Store) terminalRevokedLocked(key policy.TerminalKey) error {
 // replayLocked replays a chain proof with the revocations of the member it names (policy.Verifier.ReplayChain). A
 // revoked root still names its chain (PROTOCOL.md 12.35): whether the key that signs or asks is live is checked where
 // that key is used. A proof that is only an implicit Passkey root replays too, and trusts no key (HasPendingRoot).
-func (s *Store) replayLocked(links []policy.Envelope) (policy.DeviceChain, error) {
-	chain, err := s.verifier.ReplayChain(links, s.state.RevokedKeys)
-	if err != nil || len(s.unnamedRevoked) == 0 {
-		return chain, err
-	}
-	return s.verifier.ReplayChain(links, s.revokedLocked(chain.UserID))
+func (s *Store) replayLocked(links []policy.Envelope) (policy.DeviceLink, policy.DeviceChain, error) {
+	return s.verifier.ReplayChain(links, s.state.RevokedKeys)
 }
 
 // ReplayChain replays the chain proof an open tunnel was accepted with against the current revocations. Rechecks call
@@ -1157,7 +1084,7 @@ func (s *Store) replayChainLocked(links []policy.Envelope) error {
 	if s.doc == nil {
 		return ErrNoPolicy
 	}
-	_, err := s.replayLocked(links)
+	_, _, err := s.replayLocked(links)
 	return err
 }
 
@@ -1344,7 +1271,6 @@ func (s *Store) saveLocked() error {
 		Envelope:               s.env,
 		Revoked:                sortedKeys(s.state.Revoked),
 		RevokedKeys:            s.state.RevokedKeys,
-		UnnamedRevokedKeys:     s.unnamedRevoked,
 		DisabledUsers:          sortedKeys(s.users),
 		Removed:                s.removed,
 		RevocationSeq:          s.revSeq,

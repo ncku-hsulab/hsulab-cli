@@ -54,37 +54,14 @@ func mergeRevocation(cur policy.RevokedKey, held bool, at policy.RevokedKey) pol
 	return cur
 }
 
-// RevokedKeys returns the revocation table for a decision about the keys of userIDs. The caller must not change it.
-func (s *Store) RevokedKeys(userIDs ...string) policy.Revocations {
+// RevokedKeys returns the revocation table, by member. The caller must not change it.
+func (s *Store) RevokedKeys() policy.Revocations {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.revokedLocked(userIDs...)
-}
-
-// revokedLocked is the one place that reads the revocation table: every decision about a key of userIDs asks it. The
-// revocations of an old state file name no member, so they count for each of userIDs. The caller holds s.mu.
-func (s *Store) revokedLocked(userIDs ...string) policy.Revocations {
-	table := s.state.RevokedKeys
-	for _, user := range userIDs {
-		for id, at := range s.unnamedRevoked {
-			cur, held := table.Of(user)[id]
-			table = table.With(user, id, mergeRevocation(cur, held, at))
-		}
-	}
-	return table
+	return s.state.RevokedKeys
 }
 
 // keyRevokedLocked reports whether userID revoked one of keyIDs. The caller holds s.mu.
 func (s *Store) keyRevokedLocked(userID string, keyIDs ...string) bool {
-	table := s.revokedLocked(userID)
-	return slices.ContainsFunc(keyIDs, func(id string) bool { return table.Has(userID, id) })
-}
-
-// usersOf returns the users of chains.
-func usersOf(chains []policy.SignerChain) []string {
-	users := make([]string, 0, len(chains))
-	for _, c := range chains {
-		users = append(users, c.UserID)
-	}
-	return users
+	return slices.ContainsFunc(keyIDs, func(id string) bool { return s.state.RevokedKeys.Has(userID, id) })
 }

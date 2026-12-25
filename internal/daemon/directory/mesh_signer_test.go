@@ -47,7 +47,7 @@ func TestMeshSigner(t *testing.T) {
 		t.Fatal("accepted before keys and revocations were configured")
 	}
 	var revoked policy.Revocations
-	c.SetMeshSignerTrust(&keys, func(...string) policy.Revocations { return revoked })
+	c.SetMeshSignerTrust(&keys, func() policy.Revocations { return revoked })
 	if err := check(valid, now); err != nil {
 		t.Fatal(err)
 	}

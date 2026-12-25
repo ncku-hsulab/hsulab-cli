@@ -97,7 +97,8 @@ JSON
 	jq -e ".machineId != null and .machineId != \"\" and .policyVersion == 1 and .connected == true" /tmp/status.json >/dev/null ||
 		fail "the new daemon lost the enrollment or the relay" /tmp/new.log
 	if grep "level=ERROR" /tmp/new.log; then fail "the new daemon logged errors" /tmp/new.log; fi
-	jq -e ".revocationSeq == 2 and ((.revokedKeys // .revokedDeviceKeys) | length) == 1 and (.revokedGrants | length) == 1" /var/lib/hsulabd/policy.json >/dev/null ||
+	# The key revocation is recorded under the member it names, from the signed document that the relay sent again.
+	jq -e ".revocationSeq == 2 and ([.revokedKeys[] | keys[]] | length) == 1 and (has(\"revokedDeviceKeys\") | not) and (.revokedGrants | length) == 1" /var/lib/hsulabd/policy.json >/dev/null ||
 		fail "the new daemon lost revocations in its policy file" /tmp/new.log
 	jq -e --arg acc hsulab-test ".enabled == true and ([.entries[] | select(.grantId == \"owner\") | .accounts[]] | index(\$acc) != null)" /etc/hsulab/ssh_principals.json >/dev/null ||
 		{ cat /etc/hsulab/ssh_principals.json; fail "the new daemon did not keep the owner in the principals index" /tmp/new.log; }

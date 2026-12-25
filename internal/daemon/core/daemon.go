@@ -559,12 +559,7 @@ func (d *Daemon) resolveRevocations(signed []policy.Envelope) error {
 	if d.deps.Directory == nil {
 		return errors.New("device-key revocations need the directory")
 	}
-	pins := d.deps.Policy.PinnedSigners()
-	users := make([]string, 0, len(pins))
-	for _, sc := range pins {
-		users = append(users, sc.UserID)
-	}
-	docs := d.deps.Directory.VerifyRevocations(signed, pins, d.deps.Policy.RevokedKeys(users...))
+	docs := d.deps.Directory.VerifyRevocations(signed, d.deps.Policy.PinnedSigners(), d.deps.Policy.RevokedKeys())
 	return d.deps.Policy.ApplyDeviceKeyRevocations(docs)
 }
 
@@ -590,7 +585,7 @@ func (d *Daemon) retryWaitingPolicies(send func(*controlv1.Envelope)) {
 }
 
 func (d *Daemon) acceptPolicyLocked(p *controlv1.Policy, send func(*controlv1.Envelope)) {
-	// A new session delivers the newest version again.
+	// A new session delivers the versions after the accepted one again.
 	d.waitingPolicies = slices.DeleteFunc(d.waitingPolicies, func(w *controlv1.Policy) bool {
 		return bytes.Equal(w.GetEnvelope(), p.GetEnvelope())
 	})
@@ -619,8 +614,8 @@ func (d *Daemon) acceptPolicyLocked(p *controlv1.Policy, send func(*controlv1.En
 const maxWaitingPolicies = 64
 
 // mustWait reports whether a version refused with code is kept until the next Portal key set. Its chain may hold a link
-// by a member key this daemon does not have yet, or it follows a version that waits for that reason. The relay sends
-// only the newest version again, so a dropped one would leave a gap that a new session cannot fill.
+// by a member key this daemon does not have yet, or it follows a version that waits for that reason. The relay sends each
+// version once in a session (PROTOCOL.md 12.35 rule 8), so a dropped one would stay unapplied until the next session.
 func (d *Daemon) mustWait(code string) bool {
 	if len(d.waitingPolicies) >= maxWaitingPolicies {
 		return false

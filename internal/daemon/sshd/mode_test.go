@@ -35,8 +35,8 @@ func (f *flipPolicy) LoginAccounts(userID, rootKeyID string, sameName bool) []st
 	return f.inner.LoginAccounts(userID, rootKeyID, sameName)
 }
 
-func (f *flipPolicy) RevokedKeys(userIDs ...string) policy.Revocations {
-	return f.inner.RevokedKeys(userIDs...)
+func (f *flipPolicy) RevokedKeys() policy.Revocations {
+	return f.inner.RevokedKeys()
 }
 
 func (f *flipPolicy) Admins() ([]policy.SignerChain, time.Time) { return f.inner.Admins() }

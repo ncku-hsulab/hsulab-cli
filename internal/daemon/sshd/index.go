@@ -157,11 +157,7 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 		entry.ValidBefore = until.UTC().Format(time.RFC3339)
 		idx.Entries = append(idx.Entries, entry)
 	}
-	users := make([]string, 0, len(idx.Entries))
-	for _, e := range idx.Entries {
-		users = append(users, e.UserID)
-	}
-	idx.RevokedDeviceKeys = p.RevokedKeys(users...)
+	idx.RevokedDeviceKeys = p.RevokedKeys()
 	return idx, nil
 }
 
