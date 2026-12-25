@@ -1,6 +1,7 @@
 package devicecmd
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -33,6 +34,8 @@ type fakeConnect struct {
 	linkPath string
 	// chainKeys are the public keys in the person's chain, served by GET /device-keys.
 	chainKeys []string
+	// revokedKeys are the public keys that were revoked. They stay in the chain.
+	revokedKeys [][]byte
 	// rateLimited makes every code lookup answer 429.
 	rateLimited bool
 }
@@ -58,7 +61,12 @@ func (c *fakeConnect) handler(t *testing.T) http.Handler {
 		for _, k := range c.chainKeys {
 			items = append(items, map[string]any{"publicKey": k, "chainSeq": 0})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"userId": testUser, "chainRootKeyId": "root", "items": items})
+		retired := []string{}
+		for _, k := range c.revokedKeys {
+			items = append(items, map[string]any{"publicKey": policy.EncodeBase64URL(k), "chainSeq": 1, "revokedAt": time.Now()})
+			retired = append(retired, policy.KeyIDFor(k))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"userId": testUser, "chainRootKeyId": "root", "items": items, "retiredKeyIds": retired})
 	})
 	mux.HandleFunc("GET /api/v1/device-link-requests/{code}", func(w http.ResponseWriter, _ *http.Request) {
 		c.mu.Lock()
@@ -151,6 +159,44 @@ func TestLinkCreatesRequestWaitsForTheSignature(t *testing.T) {
 	}
 	if strings.Count(env.ErrOut.String(), "登入只證明你是誰") != 1 {
 		t.Fatalf("the reason is explained once:\n%s", env.ErrOut)
+	}
+}
+
+// A computer whose key was revoked asks for the approval of a new key, right after a sign-in too, where the browser still
+// has the old key and cannot continue by itself.
+func TestLinkReplacesARevokedKey(t *testing.T) {
+	c := &fakeConnect{statuses: []map[string]any{{"code": "ABCDE-FGHJK", "status": "LINKED", "label": "laptop", "words": []string{}, "publicKey": "", "expiresAt": time.Now()}}}
+	env := setup(t, c)
+	var opened []string
+	env.Factory.Browser = func(url string) error { opened = append(opened, url); return nil }
+	mgr, err := env.Factory.Auth()
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := func() []byte {
+		t.Helper()
+		key, err := devicekey.Load(mgr.Portal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return key.Ed25519Public()
+	}
+	old := load()
+	c.revokedKeys = [][]byte{old}
+	if err := EnsureChain(t.Context(), env.Factory, Session{HandOff: true}, "laptop", false); err != nil {
+		t.Fatalf("%v\n%s", err, env.ErrOut)
+	}
+	renewed := load()
+	if bytes.Equal(old, renewed) || len(c.posts) != 1 || c.posts[0]["publicKey"] != policy.EncodeBase64URL(renewed) {
+		t.Fatalf("the approval is not for a new key: %v", c.posts)
+	}
+	if len(opened) != 1 {
+		t.Fatalf("opened %v, want the approval page of the new key", opened)
+	}
+	// The next run finds the new key in the chain and leaves it.
+	c.chainKeys = append(c.chainKeys, policy.EncodeBase64URL(renewed))
+	if err := EnsureChain(t.Context(), env.Factory, Session{}, "laptop", false); err != nil || !bytes.Equal(renewed, load()) || len(c.posts) != 1 {
+		t.Fatal("an approved key was replaced", err, c.posts)
 	}
 }
 
