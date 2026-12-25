@@ -108,6 +108,10 @@ func checkResetOwner(owner string, signers []policy.SignerChain) *localapi.Probl
 	return nil
 }
 
+// genesisKeysTimeout bounds the fetch of the Portal keys during enrollment. The reply must fit in the local API's write
+// timeout (localapi.Serve, 30 seconds), or the CLI would not learn what happened.
+const genesisKeysTimeout = 10 * time.Second
+
 // Genesis implements localapi.Backend.
 func (a *API) Genesis(ctx context.Context, req localapi.GenesisRequest) (uint64, error) {
 	for _, chain := range req.Signers {
@@ -118,10 +122,17 @@ func (a *API) Genesis(ctx context.Context, req localapi.GenesisRequest) (uint64,
 	if len(req.Envelope) == 0 {
 		return 0, &localapi.Problem{Code: "envelope_missing", Message: "genesis needs the signed version-1 policy"}
 	}
-	// A new daemon has no relay session yet, so it has never fetched Portal's keys. The owner's chain may need them
-	// (PROTOCOL.md 12.36). Without them only such a chain is refused.
-	a.Daemon.loadPortalKeys(ctx)
 	doc, err := a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
+	if policy.CodeOf(err) == policy.CodeSignerNotInPreviousSet {
+		// The chain may hold a link by Portal (PROTOCOL.md 12.36). A new daemon has no relay session yet, so it has never
+		// fetched Portal's keys.
+		fetch, cancel := context.WithTimeout(ctx, genesisKeysTimeout)
+		loaded := a.Daemon.loadPortalKeys(fetch)
+		cancel()
+		if loaded {
+			doc, err = a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
+		}
+	}
 	if errors.Is(err, policystore.ErrAlreadyEnrolled) {
 		return 0, &localapi.Problem{Code: "already_enrolled", Message: err.Error()}
 	}

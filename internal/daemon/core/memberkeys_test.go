@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
@@ -203,6 +204,31 @@ func TestGenesisLoadsMemberKeys(t *testing.T) {
 	if version, err := api.Genesis(t.Context(), req); err != nil || version != 1 {
 		t.Fatal(version, err)
 	}
+}
+
+// A Portal that never answers holds up only a chain that needs its keys, and then the reply still fits in the local API's
+// write timeout (localapi.Serve, 30 seconds).
+func TestGenesisWithSilentPortal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newMemberKeyWorld(t, time.Hour)
+		w.d.deps.FetchPortalKeys = func(ctx context.Context) (directory.PortalKeys, error) {
+			<-ctx.Done()
+			return directory.PortalKeys{}, ctx.Err()
+		}
+		api := &API{Daemon: w.d, Policy: w.store, Keys: w.machine, Settings: w.settings, Now: time.Now}
+		enroll := func(proof []policy.Envelope) (time.Duration, error) {
+			started := time.Now()
+			_, err := api.Genesis(t.Context(), localapi.GenesisRequest{Signers: w.signers(), Envelope: w.genesis(proof)})
+			return time.Since(started), err
+		}
+		var problem *localapi.Problem
+		if took, err := enroll(w.links); !errors.As(err, &problem) || problem.Code != policy.CodeSignerNotInPreviousSet || took > 15*time.Second {
+			t.Fatal(took, err)
+		}
+		if took, err := enroll(w.links[:1]); err != nil || took != 0 {
+			t.Fatal("a chain without a link by Portal waited for its keys", took, err)
+		}
+	})
 }
 
 // enroll installs version 1, whose chain needs no member key.
