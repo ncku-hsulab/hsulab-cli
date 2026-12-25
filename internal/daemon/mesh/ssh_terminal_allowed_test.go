@@ -16,6 +16,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/authz"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/noise"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -238,5 +239,32 @@ func TestTerminalAllowedFollowsRevocations(t *testing.T) {
 	other.account = "root"
 	if terminalAllowed(w.store, termMachine, other, now) || terminalAllowed(w.store, "another", w.login, now) {
 		t.Fatal("a terminal for another account or machine was allowed")
+	}
+}
+
+// An owner's connection over the Mesh ends when its member revokes one of the keys it was opened with.
+func TestOwnerLoginsFollowRevocations(t *testing.T) {
+	now := time.Now()
+	const stranger = "0f0e0d0c-0b0a-4908-8706-050403020100"
+	for name, tc := range map[string]struct {
+		user string
+		want int
+	}{"by the owner": {termUser, 0}, "by a stranger": {stranger, 1}} {
+		t.Run(name, func(t *testing.T) {
+			w := newTerminalWorld(t)
+			p := authz.Peer{Kind: "machine", User: termUser, Owner: termUser, ChainRootKeyID: w.root}
+			logins := func() []string {
+				return ownerLogins(w.store, termMachine, p, []string{w.root, w.passkey}, []string{"alice", "root"}, now)
+			}
+			if got := logins(); len(got) != 1 || got[0] != "alice" {
+				t.Fatal("before the revocation", got)
+			}
+			if err := w.store.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{UserID: tc.user, KeyID: w.passkey, RevokedAtChainSeq: 2, RevokedAtHeadHash: w.head}}); err != nil {
+				t.Fatal(err)
+			}
+			if got := logins(); len(got) != tc.want {
+				t.Fatal("after the revocation", got)
+			}
+		})
 	}
 }
