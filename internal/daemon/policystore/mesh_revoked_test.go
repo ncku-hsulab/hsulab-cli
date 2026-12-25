@@ -4,6 +4,7 @@ package policystore
 
 import (
 	"crypto/ed25519"
+	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -258,5 +259,47 @@ func TestMeshLeavesOutOneMachine(t *testing.T) {
 	}
 	if _, ids, err := f.snapshot(nil, local, good, entry(nil)); err != nil || !slices.Equal(ids, []string{machineID, g2ID}) {
 		t.Fatal("a revoked machine key was accepted or stopped the others", ids, err)
+	}
+}
+
+// A machine that is left out for the directory's facts keeps the head it had before the view.
+func TestMeshLeaveOutKeepsPreviousHead(t *testing.T) {
+	const key = "machine/" + g1ID
+	old, seen := docs.Head{Version: 1, Hash: "old"}, docs.Head{Version: 2, Hash: "new"}
+	snap := docs.Snapshot{Machines: map[string]docs.Member{g1ID: {}}, Refused: map[string]error{}, Heads: map[string]docs.Head{key: seen}}
+	leaveOut(&snap, g1ID, map[string]docs.Head{key: old}, errMeshTrust)
+	if len(snap.Machines) != 0 || !errors.Is(snap.Refused[g1ID], errMeshTrust) || snap.Heads[key] != old {
+		t.Fatalf("%+v", snap)
+	}
+}
+
+// A genesis enrolls exactly one machine with one key.
+func TestVerifyMeshGenesis(t *testing.T) {
+	f := newRevokedFixture(t)
+	m := f.machine(g1ID, "desktop", "10.77.1.11", newSigner(t).pub, f.root, nil, f.root)
+	pin, err := policy.NewEd25519Key(m.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ap, err := verifyMeshGenesis(f.st.verifier, nil, g1ID, m.GenesisPolicy, pin); err != nil || ap.Genesis.MachineID != g1ID {
+		t.Fatal(err)
+	}
+	if _, err := verifyMeshGenesis(f.st.verifier, nil, g2ID, m.GenesisPolicy, pin); err == nil {
+		t.Fatal("the genesis enrolled another machine")
+	}
+	if _, err := verifyMeshGenesis(f.st.verifier, nil, g1ID, m.GenesisPolicy, newSigner(t).pin); err == nil {
+		t.Fatal("the genesis enrolled another key")
+	}
+}
+
+func TestOwnerChain(t *testing.T) {
+	owner, other := newSigner(t), newSigner(t)
+	g := baseDoc(owner, 1, "", time.Now())
+	g.Signers = []policy.SignerChain{other.chain(), owner.chain()}
+	if chain, ok := ownerChain(fakeDirectory{ok: true, passkeys: []string{owner.pin.ID, other.pin.ID}}, g); !ok || chain != owner.chain() {
+		t.Fatal("not the owner's chain", chain)
+	}
+	if _, ok := ownerChain(fakeDirectory{ok: true, passkeys: []string{other.pin.ID}}, g); ok {
+		t.Fatal("a chain that the directory does not bind to the owner")
 	}
 }

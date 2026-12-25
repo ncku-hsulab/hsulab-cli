@@ -73,7 +73,7 @@ func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, no
 			return denyNeighbor()
 		}
 		roles, active := dir.Member(b.Owner)
-		if !active || !dir.PasskeyBound(b.Owner, root) || !dir.ChainRootCurrent(b.Owner, root) || dir.ChainRootReplaced(b.Owner, root) {
+		if !active || !dir.PasskeyBound(b.Owner, root) {
 			return denyNeighbor()
 		}
 		peer = authz.Peer{Kind: "machine", DeviceKey: n.pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}

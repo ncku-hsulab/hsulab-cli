@@ -31,17 +31,12 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 	// by the policy payload's signature, so replay them below as well.
 	anchor := policy.SignerChain{UserID: user, RootKeyID: root}
 	trust := docs.Trust{Machine: func(machine string, raw []byte, pin policy.PinnedKey) (identity.Authority, error) {
-		env, err := policy.DecodeEnvelope(raw)
-		if err != nil {
-			return identity.Authority{}, err
-		}
-		ap, err := verifier.VerifyGenesisBundle(env, nil)
+		ap, err := verifyMeshGenesis(verifier, revoked, machine, raw, pin)
 		if err != nil {
 			return identity.Authority{}, err
 		}
 		g := ap.Genesis
-		if _, bad := revoked[pin.ID]; bad || g.MachineID != machine || g.MachineKeyID != pin.ID || g.Kind != "PERSONAL" ||
-			g.OwnerUserID != user || !slices.Contains(g.Signers, anchor) || s.anchorGenesis(g) != nil {
+		if g.Kind != "PERSONAL" || g.OwnerUserID != user || !slices.Contains(g.Signers, anchor) || s.anchorGenesis(g) != nil {
 			return identity.Authority{}, errMeshTrust
 		}
 		return identity.Authority{Verifier: verifier, Chains: []policy.SignerChain{anchor}, Revoked: revoked}, nil
@@ -61,11 +56,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.doc == nil || s.dir == nil || !maps.Equal(revoked, s.state.RevokedKeys) || userDisabled(s.dir, user) ||
-		!s.dir.PasskeyBound(user, root) || !s.dir.ChainRootCurrent(user, root) || s.chainRootReplacedLocked(user, root) {
-		return nil
-	}
-	if _, active := s.dir.Member(user); !active {
+	if s.doc == nil || s.dir == nil || !maps.Equal(revoked, s.state.RevokedKeys) || !s.dir.PasskeyBound(user, root) {
 		return nil
 	}
 	var ids []string
