@@ -96,10 +96,11 @@ and the name are shown first, and you confirm before anything is signed.`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host, _ := os.Hostname()
-			if err := EnsureSigner(cmd.Context(), f, s, sanitize(host)); err != nil {
+			key, err := EnsureSigner(cmd.Context(), f, s, sanitize(host))
+			if err != nil {
 				return err
 			}
-			return runApprove(cmd.Context(), f, args[0], yes)
+			return runApprove(cmd.Context(), f, key, args[0], yes)
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "approve without asking (the words are still printed)")
@@ -263,11 +264,7 @@ func runLink(ctx context.Context, f *cmdutil.Factory, deviceName string, noBrows
 	}
 }
 
-func runApprove(ctx context.Context, f *cmdutil.Factory, rawCode string, yes bool) error {
-	_, key, err := loadKey(f)
-	if err != nil {
-		return err
-	}
+func runApprove(ctx context.Context, f *cmdutil.Factory, key *devicekey.Key, rawCode string, yes bool) error {
 	code := strings.ToUpper(strings.ReplaceAll(rawCode, "-", ""))
 	c := newConnect(f)
 	var st pendingStatus

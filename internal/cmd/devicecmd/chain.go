@@ -138,11 +138,16 @@ func EnsureChain(ctx context.Context, f *cmdutil.Factory, s Session, label strin
 	return ensureChainWith(ctx, env, key.Ed25519Public(), f.IOStreams)
 }
 
-// EnsureSigner is EnsureChain for a command that is about to sign something. Without a terminal it does not start
-// an approval; the automation account, which has no person to wait for, runs as it does anywhere.
-func EnsureSigner(ctx context.Context, f *cmdutil.Factory, s Session, label string) error {
+// EnsureSigner is EnsureChain for a command that is about to sign something, and returns the key that may sign. A key
+// loaded earlier may be a revoked one that EnsureChain replaced. Without a terminal it does not start an approval; the
+// automation account, which has no person to wait for, runs as it does anywhere.
+func EnsureSigner(ctx context.Context, f *cmdutil.Factory, s Session, label string) (*devicekey.Key, error) {
 	s.Unattended = !f.IOStreams.CanPrompt() && !automation.Requested()
-	return EnsureChain(ctx, f, s, label, false)
+	if err := EnsureChain(ctx, f, s, label, false); err != nil {
+		return nil, err
+	}
+	_, key, err := loadKey(f)
+	return key, err
 }
 
 // checkChain fails unless this computer's key is already in the chain.

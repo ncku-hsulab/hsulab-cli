@@ -430,10 +430,7 @@ func joinMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWit
 
 // signMesh uploads doc signed with this computer's device key, setting the key up first when needed.
 func signMesh(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, id connectapi.Id, doc docs.Policy) (*connectapi.PolicyHead, error) {
-	if err := ensureSigner(ctx, f); err != nil {
-		return nil, err
-	}
-	key, err := enrollmentKey(f)
+	key, err := ensureSigner(ctx, f)
 	if err != nil {
 		return nil, err
 	}

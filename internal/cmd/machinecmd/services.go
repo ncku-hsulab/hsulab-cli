@@ -305,10 +305,7 @@ func runServiceChangeConfirm(cmd *cobra.Command, f *cmdutil.Factory, args []stri
 			return err
 		}
 	}
-	if err := ensureSigner(ctx, f); err != nil {
-		return err
-	}
-	key, err := enrollmentKey(f)
+	key, err := ensureSigner(ctx, f)
 	if err != nil {
 		return err
 	}
@@ -329,8 +326,8 @@ func runServiceChangeConfirm(cmd *cobra.Command, f *cmdutil.Factory, args []stri
 }
 
 // ensureSigner makes sure this computer's device key is on the person's chain, guiding through
-// sign-in and authorizing this computer when it is not yet.
-func ensureSigner(ctx context.Context, f *cmdutil.Factory) error {
+// sign-in and authorizing this computer when it is not yet, and returns that key.
+func ensureSigner(ctx context.Context, f *cmdutil.Factory) (*deviceKey, error) {
 	return devicecmd.EnsureSigner(ctx, f, authcmd.DeviceSession(f), localDeviceLabel())
 }
 
@@ -524,12 +521,7 @@ func PublishService(ctx context.Context, f *cmdutil.Factory, machineID string, p
 	if err != nil {
 		return PublicService{}, err
 	}
-	return publishService(ctx, f, api, func(ctx context.Context) (*deviceKey, error) {
-		if err := ensureSigner(ctx, f); err != nil {
-			return nil, err
-		}
-		return enrollmentKey(f)
-	}, id, port)
+	return publishService(ctx, f, api, func(ctx context.Context) (*deviceKey, error) { return ensureSigner(ctx, f) }, id, port)
 }
 
 func publishService(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, signer signerKey, id connectapi.Id, port int) (PublicService, error) {

@@ -245,10 +245,7 @@ func changeAdmin(ctx context.Context, f *cmdutil.Factory, ref string, yes bool, 
 			return err
 		}
 	}
-	if err := ensureSigner(ctx, f); err != nil {
-		return err
-	}
-	key, err := enrollmentKey(f)
+	key, err := ensureSigner(ctx, f)
 	if err != nil {
 		return err
 	}

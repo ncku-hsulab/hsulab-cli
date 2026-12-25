@@ -13,7 +13,6 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/authcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/daemoncmd"
-	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/devicecmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 	"github.com/ncku-hsulab/hsulab-cli/internal/config"
 	"github.com/ncku-hsulab/hsulab-cli/internal/elevate"
@@ -170,10 +169,6 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			return err
 		}
 	}
-	key, err := enrollmentKey(f)
-	if err != nil {
-		return err
-	}
 	api, err := newConnect(f)
 	if err != nil {
 		return err
@@ -215,7 +210,6 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 		}
 	}
 	chooser := newNameChooser(streams, req.yes, listedMachineNames(api))
-	label := localDeviceLabel()
 	if req.target != "" {
 		cmdutil.Status(streams, "%s", msg.T("plan_ssh", req.target))
 	} else {
@@ -225,7 +219,8 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			cmdutil.Status(streams, "%s", msg.T("plan_local"))
 		}
 	}
-	if err := devicecmd.EnsureSigner(ctx, f, authcmd.DeviceSession(f), label); err != nil {
+	key, err := ensureSigner(ctx, f)
+	if err != nil {
 		return err
 	}
 	res, err := enrollWithNames(ctx, namePlan{
