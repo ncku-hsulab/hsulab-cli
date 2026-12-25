@@ -1185,11 +1185,26 @@ func (s *Store) terminalRevokedLocked(key policy.TerminalKey) error {
 	return nil
 }
 
-// replayLocked replays a chain proof with this machine's revocations, as policy's replayState does: a link
+// replayLocked is replayLinksLocked for a login or a stream. A revoked chain root ends every chain it roots, whatever
+// the position of the revocation: its devices were attested by that root, so neither may pass through it (H-8).
+func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
+	chain, last, err := s.replayLinksLocked(links, allowPending)
+	if err != nil {
+		return policy.DeviceChain{}, policy.DeviceLink{}, err
+	}
+	if len(chain.Keys) > 0 {
+		if _, bad := s.state.RevokedKeys[chain.Keys[0].ID]; bad {
+			return policy.DeviceChain{}, policy.DeviceLink{}, &policy.Error{Code: policy.CodeSignerRevoked, Detail: "chain root " + chain.Keys[0].ID + " is revoked"}
+		}
+	}
+	return chain, last, nil
+}
+
+// replayLinksLocked replays a chain proof with this machine's revocations, as policy's replayState does: a link
 // signed by a revoked key must sit below the key's revocation position, on the canonical chain. It returns the
 // chain and the last link. allowPending keeps a proof that is only an implicit Passkey root (a terminal key or
 // its delegation then decides whether that root is trusted); otherwise such a proof is refused.
-func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
+func (s *Store) replayLinksLocked(links []policy.Envelope, allowPending bool) (policy.DeviceChain, policy.DeviceLink, error) {
 	if len(links) == 0 || len(links) > policy.MaxChainLinks {
 		return policy.DeviceChain{}, policy.DeviceLink{}, fmt.Errorf("chain proof must have 1 to %d links", policy.MaxChainLinks)
 	}
@@ -1237,13 +1252,6 @@ func (s *Store) replayLocked(links []policy.Envelope, allowPending bool) (policy
 	}
 	if chain.HasPendingRoot() && !allowPending {
 		return policy.DeviceChain{}, policy.DeviceLink{}, errors.New("passkey root is not followed by a link it signed")
-	}
-	// A revoked chain root ends every chain it roots, whatever the position of the revocation: its devices were attested
-	// by that root, so no login or live stream may pass through it (H-8).
-	if len(chain.Keys) > 0 {
-		if _, bad := s.state.RevokedKeys[chain.Keys[0].ID]; bad {
-			return policy.DeviceChain{}, policy.DeviceLink{}, &policy.Error{Code: policy.CodeSignerRevoked, Detail: "chain root " + chain.Keys[0].ID + " is revoked"}
-		}
 	}
 	return chain, last, nil
 }

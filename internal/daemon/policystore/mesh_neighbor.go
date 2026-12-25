@@ -77,7 +77,8 @@ func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, no
 			return denyNeighbor()
 		}
 		peer = authz.Peer{Kind: "machine", DeviceKey: n.pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}
-		check = append(check, n.signerID, root)
+		// The root only names the chain, so it may be revoked. The signer may not.
+		check = append(check, n.signerID)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

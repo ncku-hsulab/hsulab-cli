@@ -26,6 +26,9 @@ type meshLabVerifier interface {
 
 // MeshSnapshot anchors human signatures to the same Passkey roots as enrollment.
 // No claimed owner, role or shared-machine flag is inherited from a carrier.
+// Another machine whose own facts do not verify is left out (Snapshot.Refused)
+// and does not stop the others. Leaving one out only takes access away: what
+// may reach this machine is decided by its own policy.
 func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Head) (docs.Snapshot, map[string]authz.Peer, error) {
 	var empty docs.Snapshot
 	s.mu.Lock()
@@ -40,9 +43,10 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 		return empty, nil, errMeshTrust
 	}
 	// Even a list containing only empty receipts is invalid on personal machines.
+	unexpected := map[string]bool{}
 	for _, m := range view.GetMachines() {
 		if len(m.GetApprovals()) > 0 && (m.GetMachineId() != local || kind != KindLabMachine) {
-			return empty, nil, errMeshTrust
+			unexpected[m.GetMachineId()] = true
 		}
 	}
 	authority := func(chains []policy.SignerChain) identity.Authority {
@@ -51,17 +55,16 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 	genesis := map[string]policy.MachinePolicy{}
 	trust := docs.Trust{Machine: func(id string, raw []byte, pin policy.PinnedKey) (identity.Authority, error) {
 		var none identity.Authority
+		if unexpected[id] {
+			return none, errMeshTrust
+		}
 		env, err := policy.DecodeEnvelope(raw)
 		if err != nil {
 			return none, err
 		}
-		// A local LAB genesis identifies the installed machine only. Its
-		// original administrator may since have left or rotated their keys.
-		check := revoked
-		if id == local && kind == KindLabMachine {
-			check = nil
-		}
-		ap, err := verifier.VerifyGenesisBundle(env, check)
+		// The key that enrolled a machine may since be revoked: the newest
+		// rules name the machine key and a live key signed them.
+		ap, err := verifier.VerifyGenesisBundle(env, nil)
 		if err != nil {
 			return none, err
 		}
@@ -125,30 +128,43 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 	}
 	peers := map[string]authz.Peer{}
 	for id, m := range snap.Machines {
-		b, g := m.Policy.Enrollment(), genesis[id]
-		if !names.ValidLabel(b.Name) || b.Kind != g.Kind || b.Owner != g.OwnerUserID {
-			return empty, nil, errMeshTrust
+		peer, err := meshPeer(dir, genesis[id], m)
+		if err == nil {
+			peers[id] = peer
+			continue
 		}
-		peer := authz.Peer{Kind: "shared", DeviceKey: m.Pin.ID}
-		if b.Kind == "PERSONAL" {
-			roles, ok := dir.Member(b.Owner)
-			if !ok {
-				return empty, nil, errMeshTrust
-			}
-			peer.Kind, peer.User, peer.Owner, peer.Roles = "machine", b.Owner, b.Owner, roles
-			for _, sc := range g.Signers {
-				if sc.UserID == b.Owner && dir.PasskeyBound(sc.UserID, sc.RootKeyID) && dir.ChainRootCurrent(sc.UserID, sc.RootKeyID) {
-					peer.ChainRootKeyID = sc.RootKeyID
-					break
-				}
-			}
-			if peer.ChainRootKeyID == "" {
-				return empty, nil, errMeshTrust
-			}
+		if id == local {
+			return empty, nil, err
 		}
-		peers[id] = peer
+		delete(snap.Machines, id)
+		snap.Refused[id] = err
+		delete(snap.Heads, "machine/"+id)
+		if old, ok := heads["machine/"+id]; ok {
+			snap.Heads["machine/"+id] = old
+		}
 	}
 	return snap, peers, nil
+}
+
+// meshPeer compares a verified policy with the enrollment and the directory.
+func meshPeer(dir Directory, g policy.MachinePolicy, m docs.Member) (authz.Peer, error) {
+	b := m.Policy.Enrollment()
+	if !names.ValidLabel(b.Name) || b.Kind != g.Kind || b.Owner != g.OwnerUserID {
+		return authz.Peer{}, errMeshTrust
+	}
+	if b.Kind != "PERSONAL" {
+		return authz.Peer{Kind: "shared", DeviceKey: m.Pin.ID}, nil
+	}
+	roles, ok := dir.Member(b.Owner)
+	if !ok {
+		return authz.Peer{}, errMeshTrust
+	}
+	for _, sc := range g.Signers {
+		if sc.UserID == b.Owner && dir.PasskeyBound(sc.UserID, sc.RootKeyID) && dir.ChainRootCurrent(sc.UserID, sc.RootKeyID) {
+			return authz.Peer{Kind: "machine", DeviceKey: m.Pin.ID, User: b.Owner, Owner: b.Owner, Roles: roles, ChainRootKeyID: sc.RootKeyID}, nil
+		}
+	}
+	return authz.Peer{}, errMeshTrust
 }
 
 func (s *Store) MeshRevocations() map[string]bool {

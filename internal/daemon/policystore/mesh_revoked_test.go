@@ -1,0 +1,242 @@
+//go:build connect2
+
+package policystore
+
+import (
+	"crypto/ed25519"
+	"maps"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/docs"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
+)
+
+// revokedFixture is an owner with two signing keys, the chain root and a laptop, and this machine enrolled by the root.
+type revokedFixture struct {
+	t            *testing.T
+	st           *Store
+	root, laptop signer
+	links        []policy.Envelope
+	head         string
+	now          time.Time
+}
+
+func newRevokedFixture(t *testing.T) revokedFixture {
+	t.Helper()
+	f := revokedFixture{t: t, root: newSigner(t), laptop: newSigner(t), now: time.Now()}
+	f.st = openStore(t, filepath.Join(t.TempDir(), "policy.json"), nil)
+	f.st.SetDirectory(fakeDirectory{ok: true, passkeys: []string{f.root.pin.ID}})
+	if _, err := f.st.InstallGenesis([]policy.SignerChain{f.root.chain()}, f.root.approval(t, baseDoc(f.root, 1, "", f.now)), f.now); err != nil {
+		t.Fatal(err)
+	}
+	link := deviceLink(t, f.root, f.root.link, 1, f.laptop.pub, make([]byte, 32))
+	f.links = []policy.Envelope{f.root.link, link}
+	var err error
+	if f.head, err = policy.LinkHeadHash(link); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// revoke records that key was revoked after both links of the chain.
+func (f revokedFixture) revoke(key signer) {
+	f.t.Helper()
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: key.pin.ID, RevokedAtChainSeq: 2, RevokedAtHeadHash: f.head}}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// machine is a view entry enrolled by enroller, with one version of its rules per signer. edit may change the rules.
+func (f revokedFixture) machine(id, name, addr string, pub ed25519.PublicKey, enroller signer, edit func(*docs.Policy), signers ...signer) *controlv1.MeshMachine {
+	f.t.Helper()
+	g := baseDoc(f.root, 1, "", f.now)
+	g.MachineID, g.MachineKeyID = id, policy.KeyIDFor(pub)
+	pin, err := policy.NewEd25519Key(pub)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	payload, err := policy.NewApprovalPayload(g, policy.DeviceLink{
+		Type: policy.TypeDeviceLink, UserID: f.root.userID, ChainSeq: 2, PrevHash: f.head,
+		NewKey: pin.Ref("machine"), NoiseKey: encodeRaw(make([]byte, 32)), Label: "machine", Kind: policy.KindMachine,
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	sig, err := policy.SignEd25519(enroller.pin, enroller.priv, payload)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	env := policy.NewEnvelope(payload, sig)
+	env.Chains = []policy.ChainProof{{Links: f.links}}
+	genesis, err := env.Canonical()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	m := &controlv1.MeshMachine{MachineId: id, Address: addr, PublicKey: pub, GenesisPolicy: genesis}
+	p := docs.Policy{Type: docs.PolicyType, Machine: id, Grants: []docs.Grant{}, Enrollment: &docs.Enrollment{Owner: f.root.userID, Kind: "PERSONAL", Name: name, KeyID: pin.ID}}
+	if edit != nil {
+		edit(&p)
+	}
+	for _, by := range signers {
+		p.Version++
+		m.Policies = append(m.Policies, by.sign(f.t, p, f.links))
+		p.PrevHash = policy.HashBase64URL(labJSON(f.t, p))
+	}
+	return m
+}
+
+func (f revokedFixture) snapshot(heads map[string]docs.Head, machines ...*controlv1.MeshMachine) (docs.Snapshot, []string, error) {
+	f.t.Helper()
+	snap, peers, err := f.st.MeshSnapshot(&controlv1.MeshView{Machines: machines}, heads)
+	ids := slices.Sorted(maps.Keys(peers))
+	if err == nil && !slices.Equal(ids, slices.Sorted(maps.Keys(snap.Machines))) {
+		f.t.Fatal("the machines and their directory facts differ")
+	}
+	return snap, ids, err
+}
+
+// PROTOCOL.md 12.34, rules 1 and 2.
+func TestMeshRevokedSignerHistory(t *testing.T) {
+	f := newRevokedFixture(t)
+	root, laptop := f.root, f.laptop
+	local := f.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), root, nil, laptop, root)
+	oldSigner := f.machine(g1ID, "desktop", "10.77.1.11", newSigner(t).pub, root, nil, laptop, root)
+	enrolled := f.machine(g2ID, "server", "10.77.1.12", newSigner(t).pub, laptop, nil, root)
+	closed := f.machine(g3ID, "gpu", "10.77.1.13", newSigner(t).pub, root, nil, root, laptop)
+	before, ids, err := f.snapshot(nil, local, oldSigner, enrolled, closed)
+	if err != nil || len(ids) != 4 {
+		t.Fatal("fixture refused", err)
+	}
+	old := docs.Head{Version: 1, Hash: policy.HashBase64URL(mustPayload(t, closed.Policies[0]))}
+	f.revoke(laptop)
+
+	if _, ids, err = f.snapshot(before.Heads, local, oldSigner); err != nil || len(ids) != 2 {
+		t.Fatal("a revoked key in the history closed a machine", err)
+	}
+	if _, ids, err = f.snapshot(before.Heads, local, enrolled); err != nil || len(ids) != 2 {
+		t.Fatal("a revoked enrolling key closed a machine", err)
+	}
+	snap, ids, err := f.snapshot(map[string]docs.Head{"machine/" + g3ID: old}, local, oldSigner, enrolled, closed)
+	if err != nil || !slices.Equal(ids, []string{machineID, g1ID, g2ID}) {
+		t.Fatal("expected only the machine whose newest rules the revoked key signed to close", ids, err)
+	}
+	if policy.CodeOf(snap.Refused[g3ID]) != policy.CodeSignerRevoked || snap.Heads["machine/"+g3ID] != old {
+		t.Fatal("wrong reason or head for the closed machine", snap.Refused)
+	}
+	if keys := f.st.MeshLoginKeys(closed, root.userID, root.pin.ID); len(keys) != 0 {
+		t.Fatal("rules by a revoked key still prove login keys")
+	}
+	if _, _, err = f.snapshot(nil, f.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), root, nil, root, laptop)); policy.CodeOf(err) != policy.CodeSignerRevoked {
+		t.Fatal("this machine accepted newest rules by a revoked key", err)
+	}
+
+	// A live key signs again.
+	if _, ids, err = f.snapshot(before.Heads, local, f.resign(closed, root)); err != nil || len(ids) != 2 {
+		t.Fatal("signing again did not open the machine", err)
+	}
+}
+
+// resign appends a version with the same rules, signed by who.
+func (f revokedFixture) resign(m *controlv1.MeshMachine, who signer) *controlv1.MeshMachine {
+	f.t.Helper()
+	last := mustPayload(f.t, m.Policies[len(m.Policies)-1])
+	p := docs.Policy{
+		Type: docs.PolicyType, Machine: m.MachineId, Version: uint64(len(m.Policies)) + 1, PrevHash: policy.HashBase64URL(last), Grants: []docs.Grant{},
+		Enrollment: &docs.Enrollment{Owner: f.root.userID, Kind: "PERSONAL", Name: "gpu", KeyID: policy.KeyIDFor(m.PublicKey)},
+	}
+	return &controlv1.MeshMachine{
+		MachineId: m.MachineId, Address: m.Address, PublicKey: m.PublicKey, GenesisPolicy: m.GenesisPolicy,
+		Policies: append(slices.Clone(m.Policies), who.sign(f.t, p, f.links)),
+	}
+}
+
+func mustPayload(t *testing.T, wire []byte) []byte {
+	t.Helper()
+	env, err := policy.DecodeEnvelope(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := policy.DecodeBase64URL(env.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// PROTOCOL.md 12.34, rule 4: the machines stay and the live key still logs in.
+func TestMeshRevokedRootKeepsMachines(t *testing.T) {
+	f := newRevokedFixture(t)
+	local := f.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), f.root, nil, f.root, f.laptop)
+	other := f.machine(g1ID, "desktop", "10.77.1.11", newSigner(t).pub, f.root, nil, f.root, f.laptop)
+	keys := func() []string { return f.st.MeshLoginKeys(other, f.root.userID, f.root.pin.ID) }
+	if got := keys(); !slices.Equal(got, []string{f.root.pin.ID, f.laptop.pin.ID}) {
+		t.Fatal("fixture login keys", got)
+	}
+	f.revoke(f.root)
+	snap, peers, err := f.st.MeshSnapshot(&controlv1.MeshView{Machines: []*controlv1.MeshMachine{local, other}}, nil)
+	if err != nil || len(snap.Machines) != 2 || peers[g1ID].ChainRootKeyID != f.root.pin.ID {
+		t.Fatal("a revoked root closed the machines", err)
+	}
+	if got := keys(); !slices.Equal(got, []string{f.laptop.pin.ID}) {
+		t.Fatal("expected only the live key to log in", got)
+	}
+	// Streams and logins with a chain proof keep their rule: they end with the root.
+	if err := f.st.ReplayChain(f.links); policy.CodeOf(err) != policy.CodeSignerRevoked {
+		t.Fatal("a stream may still pass through a revoked root", err)
+	}
+	// Without the link where the root was revoked, the proof cannot show its position.
+	short := revokedFixture{t: t, st: f.st, root: f.root, laptop: f.laptop, links: f.links[:1], head: f.head, now: f.now}
+	if _, _, err := short.snapshot(nil, short.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), f.root, nil, f.root)); err == nil {
+		t.Fatal("rules by the revoked root accepted")
+	}
+}
+
+// Facts of another machine that do not hold leave out that machine only.
+func TestMeshLeavesOutOneMachine(t *testing.T) {
+	f := newRevokedFixture(t)
+	local := f.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), f.root, nil, f.root)
+	good := f.machine(g1ID, "desktop", "10.77.1.11", newSigner(t).pub, f.root, nil, f.root)
+	pub := newSigner(t).pub
+	entry := func(edit func(*docs.Policy)) *controlv1.MeshMachine {
+		return f.machine(g2ID, "server", "10.77.1.12", pub, f.root, edit, f.root)
+	}
+	receipt := entry(nil)
+	receipt.Approvals = [][]byte{nil}
+	noGenesis := entry(nil)
+	noGenesis.GenesisPolicy = nil
+	for name, bad := range map[string]*controlv1.MeshMachine{
+		"other owner": entry(func(p *docs.Policy) { p.Enrollment.Owner = newSigner(t).userID }),
+		"other kind":  entry(func(p *docs.Policy) { p.Enrollment.Kind = KindLabMachine }),
+		"receipt":     receipt,
+		"no genesis":  noGenesis,
+	} {
+		t.Run(name, func(t *testing.T) {
+			snap, ids, err := f.snapshot(nil, local, bad, good)
+			if err != nil || !slices.Equal(ids, []string{machineID, g1ID}) || snap.Refused[g2ID] == nil {
+				t.Fatal("one machine stopped the others", ids, err)
+			}
+			if _, ok := snap.Heads["machine/"+g2ID]; ok {
+				t.Fatal("the head of a machine that was left out moved")
+			}
+		})
+	}
+	for name, edit := range map[string]func(*docs.Policy){
+		"owner": func(p *docs.Policy) { p.Enrollment.Owner = newSigner(t).userID },
+		"kind":  func(p *docs.Policy) { p.Enrollment.Kind = KindLabMachine },
+	} {
+		if _, _, err := f.snapshot(nil, f.machine(machineID, "laptop", "10.77.1.10", make([]byte, 32), f.root, edit, f.root), good); err == nil {
+			t.Fatal("this machine's own fault did not refuse the view", name)
+		}
+	}
+	// A revoked machine key closes that machine whatever signed its rules.
+	if err := f.st.ApplyDeviceKeyRevocations([]policy.KeyRevocation{{KeyID: policy.KeyIDFor(good.PublicKey), RevokedAtChainSeq: 2, RevokedAtHeadHash: f.head}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ids, err := f.snapshot(nil, local, good, entry(nil)); err != nil || !slices.Equal(ids, []string{machineID, g2ID}) {
+		t.Fatal("a revoked machine key was accepted or stopped the others", ids, err)
+	}
+}

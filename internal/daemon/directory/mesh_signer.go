@@ -88,12 +88,9 @@ func (c *Cache) VerifyMeshSigner(proof MeshSignerProof, user, root, key string, 
 		return err
 	}
 	// The policy store itself consults the directory. Never take its lock
-	// while holding the directory lock.
-	denied := revoked()
-	if _, ok := denied[key]; ok {
-		return errMeshSigner
-	}
-	if _, ok := denied[root]; ok {
+	// while holding the directory lock. A revoked root still names the chain:
+	// only the key that signed must be live.
+	if _, ok := revoked()[key]; ok {
 		return errMeshSigner
 	}
 	c.mu.Lock()

@@ -112,11 +112,17 @@ func TestMeshNeighbor(t *testing.T) {
 		change(n)
 		reject(n)
 	}
-	for _, id := range []string{owner.pin.ID, machine.pin.ID, device.pin.ID} {
+	for _, id := range []string{machine.pin.ID, device.pin.ID} {
 		s.state.RevokedKeys[id] = policy.RevokedKey{}
 		reject(m)
 		delete(s.state.RevokedKeys, id)
 	}
+	// The root only names the chain (PROTOCOL.md 12.34).
+	s.state.RevokedKeys[owner.pin.ID] = policy.RevokedKey{}
+	if _, _, peer, _, err := s.MeshNeighbor(m, now); err != nil || peer.ChainRootKeyID != owner.pin.ID {
+		t.Fatal("a revoked root closed a neighbor whose signer is live", err)
+	}
+	delete(s.state.RevokedKeys, owner.pin.ID)
 	s.state.OwnerUserID = owner.userID
 	reject(m)
 	s.state.OwnerUserID = local.userID

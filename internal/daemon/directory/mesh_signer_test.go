@@ -82,13 +82,16 @@ func TestMeshSigner(t *testing.T) {
 	if check(bad, now) == nil {
 		t.Fatal("accepted invalid signature")
 	}
-	for _, id := range []string{root, key} {
-		revoked[id] = policy.RevokedKey{}
-		if check(valid, now) == nil {
-			t.Fatal("accepted revoked key", id)
-		}
-		delete(revoked, id)
+	revoked[key] = policy.RevokedKey{}
+	if check(valid, now) == nil {
+		t.Fatal("accepted revoked key")
 	}
+	delete(revoked, key)
+	revoked[root] = policy.RevokedKey{}
+	if err := check(valid, now); err != nil {
+		t.Fatal("a revoked root refused a live signer", err)
+	}
+	delete(revoked, root)
 	for _, state := range [][3]string{{"DISABLED", root, root}, {"ACTIVE", "new", root}, {"ACTIVE", root, "new"}} {
 		put(state[0], state[1], state[2])
 		if check(valid, now) == nil {

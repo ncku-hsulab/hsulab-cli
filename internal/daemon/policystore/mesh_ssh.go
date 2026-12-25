@@ -15,7 +15,8 @@ import (
 // MeshLoginKeys returns the CLI signing keys proven by the current personal
 // machine policy. The controller supplies the entry from its accepted view,
 // which also enforces monotonic heads across updates. A machine key, a Passkey
-// and a delegated browser session can never stand in for a CLI login.
+// and a delegated browser session can never stand in for a CLI login. A revoked
+// key is never returned. A revoked root still names the chain of the live keys.
 func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []string {
 	id, history := m.GetMachineId(), m.GetPolicies()
 	if id == "" || user == "" || root == "" || len(history) == 0 {
@@ -34,7 +35,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 		if err != nil {
 			return identity.Authority{}, err
 		}
-		ap, err := verifier.VerifyGenesisBundle(env, revoked)
+		ap, err := verifier.VerifyGenesisBundle(env, nil)
 		if err != nil {
 			return identity.Authority{}, err
 		}
@@ -70,7 +71,7 @@ func (s *Store) MeshLoginKeys(m *controlv1.MeshMachine, user, root string) []str
 	var ids []string
 	seen := map[string]bool{}
 	for _, proof := range env.Chains {
-		chain, _, e := s.replayLocked(proof.Links, false)
+		chain, _, e := s.replayLinksLocked(proof.Links, false)
 		if e != nil || chain.UserID != user || len(chain.Keys) == 0 || chain.Keys[0].ID != root {
 			continue
 		}
