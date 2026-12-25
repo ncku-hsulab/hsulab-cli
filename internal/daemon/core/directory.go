@@ -45,8 +45,8 @@ func WarnNoSnapshot(ctx context.Context, dir snapshotClock, log *slog.Logger, wi
 // no proof asks for them (PROTOCOL.md 12.1c, H2).
 const portalKeysInterval = time.Hour
 
-// portalKeysRetry is the shortest time between two fetches of the Portal keys, so a Portal that
-// is down, or a proof or chain that names an unknown key, cannot make the daemon fetch every time.
+// portalKeysRetry is how long a fetch of the Portal keys that something asks for waits after the last one, so a Portal
+// that is down, or a proof or chain that names an unknown key, cannot make the daemon fetch every time.
 const portalKeysRetry = time.Minute
 
 // portalKeysTimeout bounds one fetch of the Portal keys.
@@ -54,8 +54,8 @@ const portalKeysTimeout = 30 * time.Second
 
 // directoryWatch asks the relay for Portal's directory proof at session start and whenever the held
 // snapshot is about to go stale (PROTOCOL 12.1, "Role grants and the admin pseudo-grant"). The Portal keys come from
-// the Portal origin before the first proof, and again when a proof is signed by a key not yet trusted or a chain names an
-// unknown member key.
+// the Portal origin before the first proof, and again when a proof is signed by a key not yet trusted, a chain names an
+// unknown member key or the last fetch failed. A fetch that comes too soon is postponed, never dropped.
 func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelope)) {
 	if d.deps.Directory == nil || d.deps.PortalKeys == nil {
 		return
@@ -63,7 +63,19 @@ func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelo
 	request := func() {
 		send(&controlv1.Envelope{Body: &controlv1.Envelope_DirectoryProofRequest{DirectoryProofRequest: &controlv1.DirectoryProofRequest{}}})
 	}
-	d.refreshPortalKeys(ctx, send)
+	var keysDue <-chan time.Time // fires when a wanted fetch may start; nil while none is wanted
+	want := func() {
+		if keysDue == nil && d.deps.FetchPortalKeys != nil {
+			keysDue = time.After(d.keysWait())
+		}
+	}
+	refresh := func() {
+		keysDue = nil
+		if !d.refreshPortalKeys(ctx, send) {
+			want()
+		}
+	}
+	refresh()
 	request()
 	ticker := time.NewTicker(directoryCheckInterval)
 	defer ticker.Stop()
@@ -78,19 +90,22 @@ func (d *Daemon) directoryWatch(ctx context.Context, send func(*controlv1.Envelo
 				request()
 			}
 		case <-keysTicker.C:
-			d.refreshPortalKeys(ctx, send)
+			refresh()
 		case <-d.deps.PortalKeys.MemberKeyMissing():
-			d.wantPortalKeys()
+			want()
 		case <-d.keysWanted:
-			d.refreshPortalKeys(ctx, send)
+			want()
+		case <-keysDue:
+			refresh()
 		}
 	}
 }
 
-// refreshPortalKeys fetches Portal's keys and checks again what the daemon could not verify without them.
-func (d *Daemon) refreshPortalKeys(ctx context.Context, send func(*controlv1.Envelope)) {
+// refreshPortalKeys fetches Portal's keys and checks again what the daemon could not verify without them. It reports
+// whether the keys were fetched.
+func (d *Daemon) refreshPortalKeys(ctx context.Context, send func(*controlv1.Envelope)) bool {
 	if !d.loadPortalKeys(ctx) {
-		return
+		return false
 	}
 	if p := d.takePendingProof(); p != nil {
 		d.acceptDirectoryProof(*p)
@@ -99,10 +114,9 @@ func (d *Daemon) refreshPortalKeys(ctx context.Context, send func(*controlv1.Env
 	if err := d.resolveRevocations(nil); err != nil {
 		d.deps.Log.Warn("snapshot revocations not applied", "error", err.Error())
 	}
-	if p := d.takePendingPolicy(); p != nil {
-		d.acceptPolicy(p, send)
-	}
+	d.retryWaitingPolicies(send)
 	d.recheckStreams() // The Mesh view is verified again too.
+	return true
 }
 
 // loadPortalKeys fetches Portal's P2 key set from the Portal origin this machine was installed with and trusts it. The
@@ -128,24 +142,19 @@ func (d *Daemon) loadPortalKeys(ctx context.Context) bool {
 	return true
 }
 
-// wantPortalKeys asks directoryWatch to fetch the Portal keys again, at most once per portalKeysRetry.
-func (d *Daemon) wantPortalKeys() {
-	if d.deps.FetchPortalKeys == nil || d.keysWanted == nil {
-		return
-	}
-	retry := portalKeysRetry
-	if d.deps.KeysRetry > 0 {
-		retry = d.deps.KeysRetry
-	}
+// keysWait is how long the next wanted fetch of the Portal keys must still wait (KeysRetry). It is not positive when the
+// fetch may start now.
+func (d *Daemon) keysWait() time.Duration {
 	d.mu.Lock()
-	recent := !d.keysFetchedAt.IsZero() && time.Since(d.keysFetchedAt) < retry
-	d.mu.Unlock()
-	if recent {
-		return
-	}
+	defer d.mu.Unlock()
+	return d.deps.KeysRetry - time.Since(d.keysFetchedAt)
+}
+
+// wantPortalKeys asks directoryWatch to fetch the Portal keys again.
+func (d *Daemon) wantPortalKeys() {
 	select {
 	case d.keysWanted <- struct{}{}:
-	default:
+	default: // The request is already waiting.
 	}
 }
 
@@ -162,22 +171,6 @@ func (d *Daemon) takePendingProof() *directory.Proof {
 	defer d.mu.Unlock()
 	p := d.pendingProof
 	d.pendingProof = nil
-	return p
-}
-
-// setPendingPolicy keeps a policy until the next Portal key set, or forgets the kept one (nil).
-func (d *Daemon) setPendingPolicy(p *controlv1.Policy) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.pendingPolicy = p
-}
-
-// takePendingPolicy returns and clears the waiting policy, if any.
-func (d *Daemon) takePendingPolicy() *controlv1.Policy {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	p := d.pendingPolicy
-	d.pendingPolicy = nil
 	return p
 }
 

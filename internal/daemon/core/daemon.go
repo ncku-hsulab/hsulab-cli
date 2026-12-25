@@ -5,6 +5,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	crand "crypto/rand"
 	"crypto/tls"
@@ -14,6 +15,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"time"
 
@@ -148,9 +150,10 @@ type Daemon struct {
 	status Status
 	// pendingProof is a directory proof that waits for the Portal key set that verifies it (under mu).
 	pendingProof *directory.Proof
-	// pendingPolicy is a policy whose signer was not proven, kept until the next Portal key set (under mu): its chain
-	// may hold a link by a Portal member key that this daemon does not have yet.
-	pendingPolicy *controlv1.Policy
+	// policyMu lets one policy version at a time be accepted: the session's read loop and directoryWatch both do it.
+	policyMu sync.Mutex
+	// waitingPolicies are the versions kept until the next Portal key set, in order (under policyMu, mustWait).
+	waitingPolicies []*controlv1.Policy
 	// keysFetchedAt is when the Portal keys were last fetched from the origin (under mu); keysWanted asks
 	// directoryWatch to fetch them again.
 	keysFetchedAt time.Time
@@ -204,6 +207,9 @@ func New(deps Deps) *Daemon {
 	}
 	if deps.InventoryRecheck == 0 {
 		deps.InventoryRecheck = inventory.MaxAge
+	}
+	if deps.KeysRetry == 0 {
+		deps.KeysRetry = portalKeysRetry
 	}
 	return &Daemon{deps: deps, keysWanted: make(chan struct{}, 1)}
 }
@@ -388,7 +394,6 @@ func (d *Daemon) serve(ctx context.Context, sess transport.Session) error {
 	}
 	// The relay's catch-up follows Welcome; it ends with ReplayComplete. Only the read loop below touches these.
 	d.catchingUp, d.caughtReductions = true, nil
-	d.setPendingPolicy(nil) // The relay sends the current policy again.
 	d.setStatus(func(s *Status) { s.Connected, s.Transport, s.Problem = true, string(sess.Kind()), "" })
 	d.setSessionSend(send)
 	defer d.setSessionSend(nil)
@@ -560,24 +565,62 @@ func (d *Daemon) resolveRevocations(signed []policy.Envelope) error {
 
 // acceptPolicy verifies a policy version and tells Connect where the policy stands (PolicyResult, PROTOCOL.md 6): the
 // dashboard's 已生效 waits for it. After a refusal the last good policy stays in force. Only the code is logged, never
-// free text.
+// free text. The session's read loop and directoryWatch both call it, so it must not touch catchingUp or
+// caughtReductions.
 func (d *Daemon) acceptPolicy(p *controlv1.Policy, send func(*controlv1.Envelope)) {
+	d.policyMu.Lock()
+	defer d.policyMu.Unlock()
+	d.acceptPolicyLocked(p, send)
+}
+
+// retryWaitingPolicies checks the waiting versions again, in order. One that must still wait is kept again.
+func (d *Daemon) retryWaitingPolicies(send func(*controlv1.Envelope)) {
+	d.policyMu.Lock()
+	defer d.policyMu.Unlock()
+	waiting := d.waitingPolicies
+	d.waitingPolicies = nil
+	for _, p := range waiting {
+		d.acceptPolicyLocked(p, send)
+	}
+}
+
+func (d *Daemon) acceptPolicyLocked(p *controlv1.Policy, send func(*controlv1.Envelope)) {
+	// A new session delivers the newest version again.
+	d.waitingPolicies = slices.DeleteFunc(d.waitingPolicies, func(w *controlv1.Policy) bool {
+		return bytes.Equal(w.GetEnvelope(), p.GetEnvelope())
+	})
 	_, err := d.deps.Policy.Accept(p.GetEnvelope(), d.deps.Now())
 	version, _ := d.deps.Policy.Version()
 	if err != nil {
 		code := policy.CodeOf(err)
 		d.deps.Log.Warn("policy rejected", "code", code)
-		if code == policy.CodeSignerNotInPreviousSet {
-			d.setPendingPolicy(p)
+		if d.mustWait(code) {
+			d.waitingPolicies = append(d.waitingPolicies, p)
 		}
 		d.sendReport(send, &controlv1.PolicyResult{Version: version, Ok: false, ErrorCode: code})
 		return
 	}
-	d.setPendingPolicy(nil)
-	d.clearSupersededReductions(p.GetFeedSeq())
+	// Connect cleared the reductions before this version (PROTOCOL.md 12.20 S1, 12.26). ReplaceReductions drops those
+	// still waiting for ReplayComplete.
+	if err := d.deps.Policy.ClearReductionsBefore(p.GetFeedSeq()); err != nil {
+		d.deps.Log.Warn("reductions not cleared", "error", err.Error())
+	}
 	d.deps.Log.Info("policy accepted", "version", version)
 	d.recheckStreams() // Hook: open streams are checked against the new policy.
 	d.sendReport(send, &controlv1.PolicyResult{Version: version, Ok: true})
+}
+
+// maxWaitingPolicies bounds what a relay can make the daemon keep.
+const maxWaitingPolicies = 64
+
+// mustWait reports whether a version refused with code is kept until the next Portal key set. Its chain may hold a link
+// by a member key this daemon does not have yet, or it follows a version that waits for that reason. The relay sends
+// only the newest version again, so a dropped one would leave a gap that a new session cannot fill.
+func (d *Daemon) mustWait(code string) bool {
+	if len(d.waitingPolicies) >= maxWaitingPolicies {
+		return false
+	}
+	return code == policy.CodeSignerNotInPreviousSet || (code == policy.CodePolicyVersionGap && len(d.waitingPolicies) > 0)
 }
 
 // handle applies one relay message. It returns done when the session must end.
@@ -844,13 +887,4 @@ func metricsMessage(s metrics.Sample) *controlv1.Metrics {
 		msg.Disks = append(msg.Disks, &controlv1.DiskUsage{Mount: d.Mount, UsedBytes: d.UsedBytes})
 	}
 	return msg
-}
-
-// clearSupersededReductions lifts the reductions a policy version accepted at feedSeq supersedes: Connect cleared the
-// ones accepted before it (Policy.feed_seq, PROTOCOL.md 12.20 S1, 12.26). They go from the overlay and, during a Welcome
-// replay, from the reductions still waiting for ReplayComplete. Only the session's read loop calls it.
-func (d *Daemon) clearSupersededReductions(feedSeq uint64) {
-	if err := d.deps.Policy.ClearReductionsBefore(feedSeq); err != nil {
-		d.deps.Log.Warn("reductions not cleared", "error", err.Error())
-	}
 }

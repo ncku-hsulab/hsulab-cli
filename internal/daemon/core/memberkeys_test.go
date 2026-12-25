@@ -6,14 +6,17 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/jcs"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
@@ -22,6 +25,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/directory"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/keys"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/metrics"
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/policystore"
 )
 
@@ -69,6 +73,7 @@ type memberKeyWorld struct {
 	stream, member testKey
 	links          []policy.Envelope // the root, then the Passkey signed by Portal
 	fetches        atomic.Int32
+	down           atomic.Bool // whether Portal does not answer
 	listed         atomic.Bool // whether Portal lists the member key
 }
 
@@ -127,6 +132,9 @@ func newMemberKeyWorld(t *testing.T, retry time.Duration) *memberKeyWorld {
 		Directory: directory.NewCache(nil), PortalKeys: portalKeys, KeysRetry: retry,
 		FetchPortalKeys: func(context.Context) (directory.PortalKeys, error) {
 			w.fetches.Add(1)
+			if w.down.Load() {
+				return directory.PortalKeys{}, errors.New("portal is down")
+			}
 			set := directory.PortalKeys{Keys: []directory.JWK{w.stream.jwk()}}
 			if w.listed.Load() {
 				set.MemberKeys = []directory.JWK{w.member.jwk()}
@@ -197,26 +205,173 @@ func TestGenesisLoadsMemberKeys(t *testing.T) {
 	}
 }
 
-// A policy whose chain names an unknown member key makes the daemon fetch the keys, and is then accepted.
-func TestUnknownMemberKeyIsFetched(t *testing.T) {
-	w := newMemberKeyWorld(t, time.Nanosecond)
+// enroll installs version 1, whose chain needs no member key.
+func (w *memberKeyWorld) enroll() {
+	w.t.Helper()
 	if _, err := w.store.InstallGenesis(w.signers(), w.genesis(w.links[:1]), time.Now()); err != nil {
-		t.Fatal(err)
+		w.t.Fatal(err)
 	}
+}
+
+// nextVersion is the policy version after prev, with the hash of its payload. Its chain needs the member key.
+func (w *memberKeyWorld) nextVersion(version uint64, prev string) (*controlv1.Policy, string) {
+	w.t.Helper()
+	payload, err := jcs.Marshal(w.doc(version, prev))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return &controlv1.Policy{Envelope: w.signed(payload, w.links), FeedSeq: 10 * version}, policy.HashBase64URL(payload)
+}
+
+// refused delivers a policy that must be refused with code.
+func (w *memberKeyWorld) refused(p *controlv1.Policy, code string) {
+	w.t.Helper()
+	results := make(chan *controlv1.Envelope, 1)
+	w.d.acceptPolicy(p, func(e *controlv1.Envelope) { results <- e })
+	if r := nextPolicyResult(w.t, results); r.GetOk() || r.GetErrorCode() != code {
+		w.t.Fatalf("want %s, got %v", code, r)
+	}
+}
+
+// A policy whose chain names an unknown member key makes the daemon fetch the keys, and is then accepted. The last fetch
+// was a moment ago, so the next one is postponed, not dropped.
+func TestUnknownMemberKeyIsFetched(t *testing.T) {
+	const retry = 500 * time.Millisecond
+	w := newMemberKeyWorld(t, retry)
+	w.enroll()
 	sent := make(chan *controlv1.Envelope, 64)
+	started := time.Now()
 	w.watch(sent)
 	w.listed.Store(true)
 	_, head := w.store.Version()
-	payload, err := jcs.Marshal(w.doc(2, head))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.d.acceptPolicy(&controlv1.Policy{Envelope: w.signed(payload, w.links)}, func(e *controlv1.Envelope) { sent <- e })
-	if r := nextPolicyResult(t, sent); r.GetOk() || r.GetErrorCode() != policy.CodeSignerNotInPreviousSet {
-		t.Fatal("accepted without the member key", r)
-	}
+	v2, _ := w.nextVersion(2, head)
+	w.refused(v2, policy.CodeSignerNotInPreviousSet)
 	if r := nextPolicyResult(t, sent); !r.GetOk() || r.GetVersion() != 2 {
 		t.Fatal("not accepted with the member key", r)
+	}
+	if since := time.Since(started); since < retry || w.fetches.Load() != 2 {
+		t.Fatalf("%d fetches in %s", w.fetches.Load(), since)
+	}
+}
+
+// A fetch that failed is tried again, or a waiting policy would stay unapplied until the next hourly fetch.
+func TestFailedKeyFetchIsTriedAgain(t *testing.T) {
+	w := newMemberKeyWorld(t, 10*time.Millisecond)
+	w.enroll()
+	w.listed.Store(true)
+	w.down.Store(true)
+	sent := make(chan *controlv1.Envelope, 64)
+	w.watch(sent)
+	_, head := w.store.Version()
+	v2, _ := w.nextVersion(2, head)
+	w.refused(v2, policy.CodeSignerNotInPreviousSet)
+	deadline := time.Now().Add(5 * time.Second)
+	for n := w.fetches.Load(); w.fetches.Load() < n+2; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the failed fetch was not tried again")
+		}
+	}
+	w.down.Store(false)
+	if r := nextPolicyResult(t, sent); !r.GetOk() || r.GetVersion() != 2 {
+		t.Fatal("not accepted after Portal came back", r)
+	}
+}
+
+// The versions after a waiting one wait too: the relay sends only the newest again, so a dropped one would never apply.
+func TestLaterVersionsWaitInOrder(t *testing.T) {
+	w := newMemberKeyWorld(t, time.Hour)
+	w.enroll()
+	if _, err := w.store.ApplyReductions([]policystore.Reduction{{Seq: 25, Kind: "disable_ssh"}, {Seq: 35, Kind: "disable_portal_cert"}}); err != nil {
+		t.Fatal(err)
+	}
+	_, head := w.store.Version()
+	v2, head2 := w.nextVersion(2, head)
+	v3, head3 := w.nextVersion(3, head2)
+	w.refused(v3, policy.CodePolicyVersionGap)
+	if len(w.d.waitingPolicies) != 0 {
+		t.Fatal("a gap that no waiting version explains is kept")
+	}
+	w.refused(v2, policy.CodeSignerNotInPreviousSet)
+	w.refused(v3, policy.CodePolicyVersionGap)
+	w.refused(v3, policy.CodePolicyVersionGap) // A new session delivers the newest version again.
+
+	sent := make(chan *controlv1.Envelope, 64)
+	send := func(e *controlv1.Envelope) { sent <- e }
+	if !w.d.refreshPortalKeys(t.Context(), send) {
+		t.Fatal("keys not fetched")
+	}
+	if version, _ := w.store.Version(); version != 1 {
+		t.Fatal("accepted without the member key", version)
+	}
+	w.listed.Store(true)
+	sent = make(chan *controlv1.Envelope, 64)
+	if !w.d.refreshPortalKeys(t.Context(), send) {
+		t.Fatal("keys not fetched")
+	}
+	if version, got := w.store.Version(); version != 3 || got != head3 {
+		t.Fatal("the later version was lost", version)
+	}
+	if len(sent) != 2 {
+		t.Fatalf("%d results, want one for each version", len(sent))
+	}
+	// Each accepted version lifts the reductions that Connect cleared before it (feed seq 20 and 30).
+	if w.store.Reduced("disable_ssh", "") || !w.store.Reduced("disable_portal_cert", "") {
+		t.Fatal("the reductions do not match the accepted version")
+	}
+}
+
+// A new session keeps the waiting versions, because its relay sends only the newest one.
+func TestWaitingVersionsOutliveTheSession(t *testing.T) {
+	w := newMemberKeyWorld(t, time.Hour)
+	w.enroll()
+	w.d.deps.Sampler = metrics.NewSampler()
+	_, head := w.store.Version()
+	v2, head2 := w.nextVersion(2, head)
+	v3, _ := w.nextVersion(3, head2)
+	w.refused(v2, policy.CodeSignerNotInPreviousSet)
+	w.refused(v3, policy.CodePolicyVersionGap)
+	w.listed.Store(true)
+
+	daemonEnd, relay := net.Pipe()
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		_ = w.d.serve(ctx, &fakeSession{daemonEnd: daemonEnd, done: make(chan struct{})})
+	}()
+	defer func() { cancel(); _ = relay.Close(); <-ended }()
+	_ = relay.SetDeadline(time.Now().Add(5 * time.Second))
+	if e, err := ReadFrame(relay); err != nil || e.GetHello() == nil {
+		t.Fatal("no Hello", err)
+	}
+	if err := WriteFrame(relay, &controlv1.Envelope{Body: &controlv1.Envelope_Welcome{Welcome: &controlv1.Welcome{ProtoVersion: 1, RelayTime: timestamppb.Now()}}}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		e, err := ReadFrame(relay)
+		if err != nil {
+			t.Fatal("the waiting versions were not applied", err)
+		}
+		if r := e.GetPolicyResult(); r.GetOk() && r.GetVersion() == 3 {
+			return
+		}
+	}
+}
+
+// A relay cannot make the daemon keep any number of versions.
+func TestWaitingPoliciesAreBounded(t *testing.T) {
+	w := newMemberKeyWorld(t, time.Hour)
+	w.enroll()
+	_, head := w.store.Version()
+	v2, prev := w.nextVersion(2, head)
+	w.refused(v2, policy.CodeSignerNotInPreviousSet)
+	for version := uint64(3); version < maxWaitingPolicies+10; version++ {
+		var next *controlv1.Policy
+		next, prev = w.nextVersion(version, prev)
+		w.refused(next, policy.CodePolicyVersionGap)
+	}
+	if n := len(w.d.waitingPolicies); n != maxWaitingPolicies {
+		t.Fatalf("%d versions are kept", n)
 	}
 }
 
