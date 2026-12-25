@@ -119,8 +119,8 @@ func (s *Store) MeshSnapshot(view *controlv1.MeshView, heads map[string]docs.Hea
 	return snap, peers, nil
 }
 
-// verifyMeshGenesis checks that raw enrolled machine id with the key pin, and that its owner did not revoke this key. The
-// key that signed the enrollment may be revoked: the newest rules name the machine key, and a live key signed them
+// verifyMeshGenesis checks that raw enrolled machine id with the key pin, and that this key is not revoked
+// (policy.Revocations.HasMachineKey). The key that signed the enrollment may be revoked: the newest rules name the machine key, and a live key signed them
 // (PROTOCOL.md 12.35, rule 1).
 func (s *Store) verifyMeshGenesis(verifier policy.Verifier, id string, raw []byte, pin policy.PinnedKey) (policy.VerifiedApproval, error) {
 	env, err := policy.DecodeEnvelope(raw)
@@ -131,8 +131,8 @@ func (s *Store) verifyMeshGenesis(verifier policy.Verifier, id string, raw []byt
 	if err != nil {
 		return policy.VerifiedApproval{}, err
 	}
-	owner := ap.Genesis.OwnerUserID
-	if s.RevokedKeys().Has(owner, pin.ID) || ap.Genesis.MachineID != id || ap.Genesis.MachineKeyID != pin.ID {
+	g := ap.Genesis
+	if g.MachineID != id || g.MachineKeyID != pin.ID || s.RevokedKeys().HasMachineKey(g.Kind, g.OwnerUserID, pin.ID) {
 		return policy.VerifiedApproval{}, errMeshTrust
 	}
 	return ap, nil

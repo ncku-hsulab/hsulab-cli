@@ -317,6 +317,11 @@ func TestVerifyMeshGenesis(t *testing.T) {
 	if _, err := f.st.verifyMeshGenesis(f.st.verifier, g1ID, m.GenesisPolicy, newSigner(t).pin); err == nil {
 		t.Fatal("the genesis enrolled another key")
 	}
+	owner := f.root.userID
+	f.st.state.RevokedKeys = policy.Revocations{}.With(owner, pin.ID, policy.RevokedKey{})
+	if _, err := f.st.verifyMeshGenesis(f.st.verifier, g1ID, m.GenesisPolicy, pin); err == nil {
+		t.Fatal("the owner revoked the key of a personal machine")
+	}
 }
 
 func TestOwnerChain(t *testing.T) {

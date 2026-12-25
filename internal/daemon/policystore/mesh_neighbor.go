@@ -62,7 +62,7 @@ func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, no
 		}
 	}
 	peer := authz.Peer{Kind: "shared", DeviceKey: n.pin.ID}
-	check := []string{n.pin.ID}
+	signer := "" // of a personal machine: Portal's receipt attests the signer of a lab machine
 	if b.Kind == KindLabMachine {
 		if (!paired && (kind != "PERSONAL" || !m.GetDial() || m.GetReciprocal())) ||
 			(kind == KindLabMachine && m.GetDial() != (local < n.card.Machine)) {
@@ -78,14 +78,14 @@ func (s *Store) MeshGroupNeighbor(m *controlv1.MeshNeighbor, pairs MeshPairs, no
 		}
 		peer = authz.Peer{Kind: "machine", DeviceKey: n.pin.ID, User: b.Owner, Owner: b.Owner, ChainRootKeyID: root, Roles: roles}
 		// The root only names the chain, so it may be revoked. The signer may not.
-		check = append(check, n.signerID)
+		signer = n.signerID
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.removed || s.doc == nil || s.state.MachineID != local || s.state.MachineKeyID != localKey || s.state.OwnerUserID != owner || s.state.Kind != kind {
 		return denyNeighbor()
 	}
-	if s.keyRevokedLocked(b.Owner, check...) {
+	if s.state.RevokedKeys.HasMachineKey(b.Kind, b.Owner, n.pin.ID) || s.keyRevokedLocked(b.Owner, signer) {
 		return denyNeighbor()
 	}
 	if _, revoked := s.state.Revoked[m.GrantId]; revoked {
