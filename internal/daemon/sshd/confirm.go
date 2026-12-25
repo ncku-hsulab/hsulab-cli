@@ -107,7 +107,7 @@ func indexAllows(idx Index, req ConfirmRequest) bool {
 		return false
 	}
 	for _, e := range idx.Entries {
-		if e.GrantID != req.GrantID || e.UserID != req.UserID {
+		if e.GrantID != req.GrantID || e.UserID != req.UserID || idx.rootRevoked(e) {
 			continue
 		}
 		for _, a := range e.Accounts {

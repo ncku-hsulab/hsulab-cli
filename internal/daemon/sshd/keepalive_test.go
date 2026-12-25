@@ -51,8 +51,9 @@ func TestOwnerIndexStaysValidWhileDaemonHealthy(t *testing.T) {
 	}
 }
 
-// A revoked chain root drops the administrator entries of that chain from the index.
-func TestRevokedRootDropsOwnerEntry(t *testing.T) {
+// A revoked chain root ends the owner's certificate logins, except from the owner's own machine over the Mesh with a
+// key that is still live (PROTOCOL.md 12.34).
+func TestRevokedRootEndsOwnerLogin(t *testing.T) {
 	w := newWorld(t, sshFixture, grantAlice)
 	now := time.Now()
 	before, _ := BuildIndex(w.store, now)
@@ -70,5 +71,16 @@ func TestRevokedRootDropsOwnerEntry(t *testing.T) {
 	after, _ := BuildIndex(w.store, now)
 	if ownerLogin(t, after, w, now) {
 		t.Fatal("owner login still allowed after its chain root was revoked")
+	}
+	owner := doc.Signers[0].UserID
+	carrier := Carrier{Entry: TunnelEntry{UserID: owner, GrantID: "owner", RootKeyID: rootKey, Mesh: &MeshLogin{Keys: []string{"sha256:dev", rootKey}, Accounts: []string{"alice"}}}}
+	if _, code := Decide(after, owner+":owner:sha256:dev", "alice", now, carrier); code != ReasonActive {
+		t.Fatal("a live key of the owner's own machine was refused", code)
+	}
+	if _, code := Decide(after, owner+":owner:"+rootKey, "alice", now, carrier); code != ReasonDeviceRevoked {
+		t.Fatal("the revoked root still logs in", code)
+	}
+	if indexAllows(after, ConfirmRequest{GrantID: "owner", UserID: owner, Account: "alice"}) {
+		t.Fatal("an account can still be created through a revoked root")
 	}
 }

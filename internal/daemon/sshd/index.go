@@ -98,9 +98,10 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	revoked := func(keyID string) bool { return keyID != "" && slices.Contains(idx.RevokedDeviceKeys, keyID) }
 	admins, adminsUntil := p.Admins()
 	// The owner's chains: any device of the chain, for the accounts the account map gives them. On a lab
-	// machine a signer counts only while they are a current administrator (VerifyRequester's rule).
+	// machine a signer counts only while they are a current administrator (VerifyRequester's rule). A revoked root
+	// keeps the entry, because it still names the chain of the owner's live keys on the Mesh (rootRevoked).
 	for _, s := range doc.Signers {
-		if !p.OwnerActive(s.UserID) || revoked(s.RootKeyID) {
+		if !p.OwnerActive(s.UserID) {
 			continue
 		}
 		if p.IsLab() && !p.IsAdmin(s.UserID, s.RootKeyID) {
@@ -168,6 +169,12 @@ func buildIndex(p Policy, now time.Time, sameName bool) (Index, error) {
 	return idx, nil
 }
 
+// rootRevoked reports whether the chain root of e is revoked. Such an entry serves only the owner's logins from their
+// own machine over the Mesh, where MeshLoginKeys has proven the live keys. Everything else ends with the root (H-8).
+func (idx Index) rootRevoked(e IndexEntry) bool {
+	return e.RootKeyID != "" && slices.Contains(idx.RevokedDeviceKeys, e.RootKeyID)
+}
+
 // allowedAccounts keeps the accounts that Authorize accepts for this requester and grant.
 func allowedAccounts(p Policy, now time.Time, req policystore.Requester, grantID string, accounts []string) []string {
 	var out []string
@@ -222,6 +229,10 @@ func Decide(idx Index, keyID, user string, now time.Time, carrier Carrier) ([]st
 		}
 		if e.DeviceKeyID != "" && e.DeviceKeyID != deviceKeyID {
 			code = ReasonDeviceMismatch
+			continue
+		}
+		if carrier.Entry.Mesh == nil && idx.rootRevoked(e) {
+			code = ReasonDeviceRevoked
 			continue
 		}
 		if e.ValidBefore != "" {
