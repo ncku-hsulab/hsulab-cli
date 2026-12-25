@@ -513,9 +513,9 @@ func (d *Daemon) pings(ctx context.Context, send func(*controlv1.Envelope), pong
 
 // applyRevocations applies one relay revocation batch and returns the sequence the policy store reached. A device-key
 // revocation counts only with a signed hsulab.key-revocation/1 document that the directory verifies (H-3). An item
-// without a document, or with one that does not parse, is ignored and logged once; the relay's position fields are never
-// used. The other kinds go to the policy store by sequence. The directory resolves the documents before the sequence
-// advances, so a failure leaves the sequence unacknowledged and the relay resends the batch.
+// without a document, or with one that does not parse, is ignored; the relay's position fields are never used. The other
+// kinds go to the policy store by sequence. The directory resolves the documents before the sequence advances, so a
+// failure leaves the sequence unacknowledged and the relay resends the batch.
 func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) {
 	items := make([]policystore.Revocation, 0, len(batch.Items))
 	var signed []policy.Envelope
@@ -527,7 +527,8 @@ func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) 
 		}
 		devices++
 		if len(it.KeyRevocation) == 0 {
-			d.noteUnsignedRevocation(it)
+			// Normal: the relay reports the end of every browser key this way. It revokes nothing here.
+			d.deps.Log.Debug("revocation without a document", "keyId", it.SubjectId)
 			continue
 		}
 		var env policy.Envelope
@@ -545,7 +546,7 @@ func (d *Daemon) applyRevocations(batch *controlv1.Revocations) (uint64, error) 
 	return d.deps.Policy.ApplyRevocations(items)
 }
 
-// noteUnsignedRevocation logs a relay device-key item that carries no verifying document, once per position.
+// noteUnsignedRevocation logs a relay device-key item whose document does not parse, once per position.
 func (d *Daemon) noteUnsignedRevocation(it *controlv1.Revocation) {
 	if d.deps.Directory != nil {
 		d.deps.Directory.NoteUnsigned("relay", it.SubjectId, it.RevokedAtChainSeq, it.RevokedAtHeadHash)

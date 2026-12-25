@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/json"
 	"io"
@@ -49,9 +50,13 @@ func unsignedKeyItem(seq uint64, keyID string, chainSeq uint64) *controlv1.Revoc
 	}
 }
 
-// A device key with no signed document is not revoked by its position, and the sequence still advances.
+// A device key with no signed document is not revoked by its position, and the sequence still advances. The end of every
+// browser key arrives this way, so it is no warning.
 func TestRelayUnsignedDeviceKeyIgnored(t *testing.T) {
 	d, store := revocationDaemon(t, true)
+	var logged bytes.Buffer
+	d.deps.Log = slog.New(slog.NewTextHandler(&logged, nil))
+	d.deps.Directory.SetVerifier(revVerifier, d.deps.Log)
 	key := policy.KeyIDFor([]byte("laptop"))
 	seq, err := d.applyRevocations(&controlv1.Revocations{Items: []*controlv1.Revocation{unsignedKeyItem(1, key, 5)}})
 	if err != nil || seq != 1 {
@@ -59,6 +64,9 @@ func TestRelayUnsignedDeviceKeyIgnored(t *testing.T) {
 	}
 	if len(store.RevokedKeys()) != 0 {
 		t.Fatal("an unsigned relay position revoked the device key")
+	}
+	if logged.Len() != 0 {
+		t.Fatalf("logged %s", logged.String())
 	}
 }
 
