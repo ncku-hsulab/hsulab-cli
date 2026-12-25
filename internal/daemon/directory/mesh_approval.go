@@ -72,7 +72,7 @@ func verifyApprovalKey(proof MeshSignerProof, body any, b meshSignerBody, public
 	root := policy.SignerChain{UserID: b.UserID, RootKeyID: b.RootKeyID}
 	if err != nil || string(raw) != proof.Body || b.ExpiresAt.Sub(b.IssuedAt.Time) != 10*time.Minute || now.Before(b.IssuedAt.Time) || !now.Before(b.ExpiresAt.Time) ||
 		root.Validate() != nil || b.KeyID != sig.KeyID ||
-		(sig.Type == policy.KeyTypeEd25519 && (sig.AuthenticatorData != "" || sig.ClientDataJSON != "" || sig.KeyID == b.RootKeyID)) {
+		(sig.Type == policy.KeyTypeEd25519 && sig.KeyID == b.RootKeyID) {
 		return none, time.Time{}, errMeshSigner
 	}
 	digest, err := policy.DecodeBase64URL(hash)

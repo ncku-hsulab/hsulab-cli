@@ -139,7 +139,7 @@ func verifyMeshCard(m *controlv1.MeshNeighbor, localKey string, trust meshSigner
 		Type: sig.Type, KeyID: sig.KeyID, PublicKey: policy.EncodeBase64URL(m.SignerPublicKey),
 	})
 	if err != nil || signer.ID == pin.ID || signer.ID == localKey ||
-		(signer.Type == policy.KeyTypeEd25519 && (sig.AuthenticatorData != "" || sig.ClientDataJSON != "" || signer.ID == root)) {
+		(signer.Type == policy.KeyTypeEd25519 && signer.ID == root) {
 		return verifiedNeighbor{}, errMeshTrust
 	}
 	// The daemon's verifier reads current revocations through a callback.
