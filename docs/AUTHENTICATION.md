@@ -116,6 +116,10 @@ hsulab connect machine add --no-service --name ci1 --yes
   `https://<portal>/` serves now, checked with the system's TLS roots (as Teleport and Headscale trust
   their control server); a key that leaves the set stops verifying at once. Someone who can get a
   publicly trusted certificate for the Portal's name could serve other keys.
+- **Portal can add a member's Passkey to their device chain.** The same answer lists Portal's member keys. They sign
+  only the link that adds a Passkey, never a computer or a machine key, and never a directory. Someone who controls
+  Portal or a member's Portal account can therefore gain access to that member's personal machines. A new Passkey can
+  sign at once, without approval from another device.
 - **A relay REMOVE command is obeyed.** It only takes the machine away (a reduction): keys,
   accounts and passwords stay.
 

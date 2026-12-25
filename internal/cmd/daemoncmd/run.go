@@ -66,6 +66,18 @@ func verifierFor(origin string) (policy.Verifier, error) {
 	return policy.Verifier{RPID: host, Origins: []string{u.Scheme + "://" + u.Host}}, nil
 }
 
+// newVerifier is the daemon's one verifier: every document and chain it checks goes through it. It judges time by the
+// daemon's clock (session-key delegations, the high-risk window) and trusts the member keys Portal lists for the links
+// Portal signs (PROTOCOL.md 12.35).
+func newVerifier(origin string, portalKeys *directory.KeySet) (policy.Verifier, error) {
+	v, err := verifierFor(origin)
+	if err != nil {
+		return policy.Verifier{}, err
+	}
+	v.Now, v.MemberKey = time.Now, portalKeys.MemberKey
+	return v, nil
+}
+
 // runDaemon is the body of `hsulab daemon run`: it assembles the daemon and runs until ctx ends
 // or a restart or removal is requested.
 func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Logger) error {
@@ -80,18 +92,20 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	if created {
 		log.Info("created machine key", "keyId", ident.KeyID())
 	}
-	verifier, err := verifierFor(settings.Get().PortalOrigin)
-	if err != nil {
-		return err
-	}
-	// The verifier judges session-key delegation expiry and the high-risk window (protocol CheckHighRisk) by the daemon's
-	// clock, the same clock the daemon's own checks use (core.Daemon's Now defaults to time.Now).
-	verifier.Now = time.Now
 	denyOnFail := func(err error) error {
 		// Startup could not open state: refuse every certificate login before exiting (M-3).
 		if werr := sshd.WriteDenyAll(sshd.Paths{Root: h.Root}, settings.Get().MachineID); werr != nil {
 			log.Error("ssh deny-all index not written", "error", werr)
 		}
+		return err
+	}
+	// Before the policy store: the stored policy may rest on a chain with a link that Portal signed.
+	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath())
+	if err != nil {
+		return denyOnFail(err)
+	}
+	verifier, err := newVerifier(settings.Get().PortalOrigin, portalKeys)
+	if err != nil {
 		return err
 	}
 	store, err := policystore.Open(layout.PolicyPath(), settings.Get().MachineID, ident.KeyID(), nil, verifier)
@@ -110,14 +124,10 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 	}
 	// Key revocations are checked with the verifier the policy store uses.
 	dirCache.SetVerifier(verifier, log)
-	portalKeys, err := directory.OpenKeySet(layout.PortalKeysPath())
-	if err != nil {
-		return err
-	}
-	// Portal's stream keys come from the Portal origin this machine was installed with, never from the relay (H2).
+	// Portal's keys come from the Portal origin this machine was installed with, never from the relay (H2).
 	keysClient := &http.Client{Timeout: time.Minute}
-	fetchPortalKeys := func(ctx context.Context) ([]directory.JWK, error) {
-		return directory.FetchStreamKeys(ctx, keysClient, portalOriginOf(settings.Get().PortalOrigin))
+	fetchPortalKeys := func(ctx context.Context) (directory.PortalKeys, error) {
+		return directory.FetchPortalKeys(ctx, keysClient, portalOriginOf(settings.Get().PortalOrigin))
 	}
 	store.SetDirectory(dirCache)
 	configureMeshTrust(dirCache, portalKeys, store)

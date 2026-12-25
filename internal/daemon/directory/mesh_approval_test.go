@@ -12,7 +12,7 @@ func TestVerifyLabApproval(t *testing.T) {
 	now := vectorNow
 	portal, device := newPortalKey(t), newPortalKey(t)
 	var keys KeySet
-	if err := keys.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := keys.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	b := labApprovalBody{

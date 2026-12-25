@@ -14,7 +14,7 @@ import (
 func TestMeshSigner(t *testing.T) {
 	portal := newPortalKey(t)
 	var keys KeySet
-	if err := keys.AcceptOrigin([]JWK{portal.jwk}); err != nil {
+	if err := keys.AcceptOrigin(PortalKeys{Keys: []JWK{portal.jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	now := vectorNow
@@ -103,7 +103,7 @@ func TestMeshSigner(t *testing.T) {
 	if check(valid, now) != nil || check(valid, body.ExpiresAt.Time) == nil {
 		t.Fatal("wrong validity boundary")
 	}
-	if err := keys.AcceptOrigin([]JWK{newPortalKey(t).jwk}); err != nil {
+	if err := keys.AcceptOrigin(PortalKeys{Keys: []JWK{newPortalKey(t).jwk}}); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(check(valid, now), ErrUntrustedKey) {

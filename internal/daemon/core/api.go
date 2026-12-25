@@ -109,7 +109,7 @@ func checkResetOwner(owner string, signers []policy.SignerChain) *localapi.Probl
 }
 
 // Genesis implements localapi.Backend.
-func (a *API) Genesis(_ context.Context, req localapi.GenesisRequest) (uint64, error) {
+func (a *API) Genesis(ctx context.Context, req localapi.GenesisRequest) (uint64, error) {
 	for _, chain := range req.Signers {
 		if err := chain.Validate(); err != nil {
 			return 0, &localapi.Problem{Code: "signer_invalid", Message: err.Error()}
@@ -118,6 +118,9 @@ func (a *API) Genesis(_ context.Context, req localapi.GenesisRequest) (uint64, e
 	if len(req.Envelope) == 0 {
 		return 0, &localapi.Problem{Code: "envelope_missing", Message: "genesis needs the signed version-1 policy"}
 	}
+	// A new daemon has no relay session yet, so it has never fetched Portal's keys. The owner's chain may need them
+	// (PROTOCOL.md 12.35). Without them only such a chain is refused.
+	a.Daemon.loadPortalKeys(ctx)
 	doc, err := a.Policy.InstallGenesis(req.Signers, []byte(req.Envelope), a.Now())
 	if errors.Is(err, policystore.ErrAlreadyEnrolled) {
 		return 0, &localapi.Problem{Code: "already_enrolled", Message: err.Error()}

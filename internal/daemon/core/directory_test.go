@@ -130,8 +130,10 @@ func TestDirectoryProofFromRelayFeedsMembership(t *testing.T) {
 }
 
 // originKeys returns a FetchPortalKeys that answers with keys (the Portal origin in production).
-func originKeys(keys ...directory.JWK) func(context.Context) ([]directory.JWK, error) {
-	return func(context.Context) ([]directory.JWK, error) { return keys, nil }
+func originKeys(keys ...directory.JWK) func(context.Context) (directory.PortalKeys, error) {
+	return func(context.Context) (directory.PortalKeys, error) {
+		return directory.PortalKeys{Keys: keys}, nil
+	}
 }
 
 // TestProofBeforeKeysIsDeferredWithoutAnUntrustedWarning: a proof can arrive before the Portal keys are fetched. The
@@ -165,9 +167,9 @@ func TestProofBeforeKeysIsDeferredWithoutAnUntrustedWarning(t *testing.T) {
 	}
 	// The origin is unreachable for the first fetch and answers from the second on.
 	var fetches atomic.Int32
-	fetch := func(ctx context.Context) ([]directory.JWK, error) {
+	fetch := func(ctx context.Context) (directory.PortalKeys, error) {
 		if fetches.Add(1) == 1 {
-			return nil, errors.New("origin unreachable")
+			return directory.PortalKeys{}, errors.New("origin unreachable")
 		}
 		return originKeys(directory.JWK{KID: kid, X: policy.EncodeBase64URL(portalPub)})(ctx)
 	}

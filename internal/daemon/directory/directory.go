@@ -2,8 +2,8 @@
 // daemon can evaluate role membership and admin status offline. This is the documented weaker
 // case: roles and admin come from Portal, not from Connect (PROTOCOL U-follow-ups, user decision).
 //
-// Trust (PROTOCOL.md 12.1c, H2): the Portal stream keys (P2) come only from the Portal origin this
-// machine was installed with, over HTTPS with the system's certificate roots (FetchStreamKeys), as
+// Trust (PROTOCOL.md 12.1c, H2): the Portal keys (P2, keyset.go) come only from the Portal origin this
+// machine was installed with, over HTTPS with the system's certificate roots (FetchPortalKeys), as
 // Teleport and Headscale trust their control server. The daemon trusts exactly the set it fetched last:
 // a key that leaves the set stops verifying, and nothing accumulates. The relay never supplies keys.
 //
@@ -14,21 +14,14 @@
 package directory
 
 import (
-	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
-	"maps"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -46,12 +39,6 @@ const RefreshBefore = 2 * time.Minute
 // maxClockSkew is how far a snapshot's issuedAt may lie ahead of this machine's clock.
 const maxClockSkew = 2 * time.Minute
 
-// maxStreamKeysBody bounds the P2 response read from the Portal origin.
-const maxStreamKeysBody = 64 << 10
-
-// StreamKeysPath is Portal's public P2 path (CONNECT-BRIDGE P2).
-const StreamKeysPath = "/api/v1/connect-bridge/stream-keys"
-
 // Errors from Cache.Put. A refused snapshot leaves the held state unchanged.
 var (
 	ErrNoIssuedAt     = errors.New("directory: snapshot has no issuedAt")
@@ -59,12 +46,6 @@ var (
 	ErrSnapshotFuture = errors.New("directory: snapshot issuedAt is in the future")
 	ErrSnapshotOlder  = errors.New("directory: snapshot is older than the highest one accepted")
 )
-
-// JWK is one Portal stream key from P2: kid is the key ID and x the raw Ed25519 public key.
-type JWK struct {
-	KID string `json:"kid"`
-	X   string `json:"x"`
-}
 
 // Proof is the signed snapshot as the relay forwards it: the canonical body text, the signature
 // over its UTF-8 bytes, and the key that made it.
@@ -132,174 +113,6 @@ type User struct {
 type Role struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-}
-
-// KeySet holds the Portal stream keys this daemon trusts: exactly the set last fetched from the Portal origin
-// (AcceptOrigin). It is persisted, so a restart can verify a proof before its first fetch.
-type KeySet struct {
-	mu   sync.Mutex
-	path string
-	keys map[string]ed25519.PublicKey
-}
-
-// ErrUntrustedKey means the proof names a key the daemon does not trust.
-var ErrUntrustedKey = errors.New("directory: untrusted key")
-
-// keySetFile is the persisted set, sorted by key ID.
-type keySetFile struct {
-	Keys []JWK `json:"keys"`
-}
-
-// OpenKeySet loads the persisted set at path. A missing file is an empty set. A file that does not decode is an
-// error: the daemon then fails closed on directory decisions.
-func OpenKeySet(path string) (*KeySet, error) {
-	k := &KeySet{path: path, keys: map[string]ed25519.PublicKey{}}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return k, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var f keySetFile
-	if err := json.Unmarshal(data, &f); err != nil {
-		return nil, fmt.Errorf("directory: decode %s: %w", path, err)
-	}
-	for _, j := range f.Keys {
-		pub, err := decodeKey(j)
-		if err != nil {
-			return nil, err
-		}
-		k.keys[j.KID] = pub
-	}
-	return k, nil
-}
-
-// Trusted returns the trusted key IDs, sorted (for status output and tests).
-func (k *KeySet) Trusted() []string {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return slices.Sorted(maps.Keys(k.keys))
-}
-
-// AcceptOrigin replaces the trusted set with Portal's P2 key set as fetched from the Portal origin (FetchStreamKeys):
-// the HTTPS origin is the trust root. A key that is not in keys is no longer trusted. An empty or malformed set changes
-// nothing.
-func (k *KeySet) AcceptOrigin(keys []JWK) error {
-	if len(keys) == 0 {
-		return errors.New("directory: empty key set")
-	}
-	next := make(map[string]ed25519.PublicKey, len(keys))
-	for _, j := range keys {
-		pub, err := decodeKey(j)
-		if err != nil {
-			return err
-		}
-		next[j.KID] = pub
-	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if err := k.saveLocked(next); err != nil {
-		return err
-	}
-	k.keys = next
-	return nil
-}
-
-// FetchStreamKeys reads Portal's P2 key set from the Portal origin (origin is https://host[:port]) and returns it.
-// The relay never supplies these keys (PROTOCOL.md 12.1c, H2). A non-200 answer, an oversized body or a body
-// without keys is an error.
-func FetchStreamKeys(ctx context.Context, client *http.Client, origin string) ([]JWK, error) {
-	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return nil, fmt.Errorf("directory: portal origin %q must be an https origin", origin)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(origin, "/")+StreamKeysPath, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("directory: stream keys status %d", resp.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxStreamKeysBody+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > maxStreamKeysBody {
-		return nil, errors.New("directory: stream keys response too large")
-	}
-	var set struct {
-		Keys []JWK `json:"keys"`
-	}
-	if err := json.Unmarshal(raw, &set); err != nil {
-		return nil, fmt.Errorf("directory: stream keys: %w", err)
-	}
-	if len(set.Keys) == 0 {
-		return nil, errors.New("directory: stream keys: empty set")
-	}
-	return set.Keys, nil
-}
-
-func decodeKey(j JWK) (ed25519.PublicKey, error) {
-	raw, err := policy.DecodeBase64URL(j.X)
-	if err != nil || len(raw) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("directory: key %s is not an Ed25519 key", j.KID)
-	}
-	if policy.KeyIDFor(raw) != j.KID {
-		return nil, fmt.Errorf("directory: key id %s does not match its key", j.KID)
-	}
-	return ed25519.PublicKey(raw), nil
-}
-
-// Verify checks the proof's signature over the body bytes as received, with a key of the trusted set, and parses the
-// snapshot.
-func (k *KeySet) Verify(p Proof) (Snapshot, error) {
-	if err := k.verifySignature(p); err != nil {
-		return Snapshot{}, err
-	}
-	var snap Snapshot
-	if err := json.Unmarshal([]byte(p.Body), &snap); err != nil {
-		return Snapshot{}, fmt.Errorf("directory: snapshot body: %w", err)
-	}
-	if snap.Format != 1 || snap.KeyID != p.KID {
-		return Snapshot{}, errors.New("directory: snapshot format or key does not match")
-	}
-	return snap, nil
-}
-
-func (k *KeySet) verifySignature(p Proof) error {
-	k.mu.Lock()
-	pub, ok := k.keys[p.KID]
-	k.mu.Unlock()
-	if !ok {
-		return ErrUntrustedKey
-	}
-	sig, err := policy.DecodeBase64URL(p.Signature)
-	if err != nil || policy.EncodeBase64URL(sig) != p.Signature || !ed25519.Verify(pub, []byte(p.Body), sig) {
-		return errors.New("directory: stream signature does not verify")
-	}
-	return nil
-}
-
-// saveLocked persists keys as the trusted set. The caller holds k.mu.
-func (k *KeySet) saveLocked(keys map[string]ed25519.PublicKey) error {
-	if k.path == "" {
-		return nil
-	}
-	var f keySetFile
-	for _, id := range slices.Sorted(maps.Keys(keys)) {
-		f.Keys = append(f.Keys, JWK{KID: id, X: policy.EncodeBase64URL(keys[id])})
-	}
-	data, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(k.path, data)
 }
 
 // Cache keeps the latest verified snapshot for CacheTTL, counted from its issuedAt. It implements

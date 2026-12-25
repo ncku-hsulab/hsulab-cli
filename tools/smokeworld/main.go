@@ -361,7 +361,7 @@ func serve(dir, relayAddr, portalAddr string) error {
 	}
 	_, jwk := streamKey(w)
 	mux := http.NewServeMux()
-	mux.HandleFunc(directory.StreamKeysPath, func(rw http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc(directory.PortalKeysPath, func(rw http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(rw).Encode(map[string]any{"keys": []directory.JWK{jwk}})
 	})
 	portal := &http.Server{

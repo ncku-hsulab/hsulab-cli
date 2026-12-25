@@ -28,7 +28,7 @@ func TestMeshNeighbor(t *testing.T) {
 	}}
 	cache := directory.NewCache(func() time.Time { return now })
 	var keys directory.KeySet
-	if err := keys.AcceptOrigin([]directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}); err != nil {
+	if err := keys.AcceptOrigin(directory.PortalKeys{Keys: []directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}}); err != nil {
 		t.Fatal(err)
 	}
 	cache.SetMeshSignerTrust(&keys, s.RevokedKeys)

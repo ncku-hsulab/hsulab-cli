@@ -21,7 +21,7 @@ func TestMeshVerifyEdgeTarget(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	owner, device, machine, portal, edge := newSigner(t), newSigner(t), newSigner(t), newSigner(t), newSigner(t)
 	var keys directory.KeySet
-	if err := keys.AcceptOrigin([]directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}); err != nil {
+	if err := keys.AcceptOrigin(directory.PortalKeys{Keys: []directory.JWK{{KID: portal.pin.ID, X: policy.EncodeBase64URL(portal.pub)}}}); err != nil {
 		t.Fatal(err)
 	}
 	encode := func(v any) []byte {
