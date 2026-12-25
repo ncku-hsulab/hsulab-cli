@@ -300,9 +300,10 @@ func yesNo(b bool) string {
 	return msg.T("no")
 }
 
-func deref(s *string) string {
-	if s == nil {
-		return ""
+func deref[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
 	}
-	return *s
+	return *p
 }

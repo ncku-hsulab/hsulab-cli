@@ -36,6 +36,8 @@ type gatewayConnect struct {
 	versions uint64
 	// changed marks the signed Mesh policy as naming an outdated identity.
 	changed bool
+	// revoked marks the signed Mesh policy as signed by a revoked key.
+	revoked bool
 	// draftCode and uploadCode refuse Mesh requests with that code.
 	draftCode, uploadCode string
 	// conflictMesh answers the next Mesh upload with 409.
@@ -109,7 +111,7 @@ func (g *gatewayConnect) handler() http.Handler {
 				g.t.Error(err)
 			}
 			_ = json.NewEncoder(w).Encode(connectapi.PolicyDraft{
-				MachineId: g.machine.Id, Version: int(g.versions + 1), PrevHash: g.head, EnrollmentChanged: &g.changed,
+				MachineId: g.machine.Id, Version: int(g.versions + 1), PrevHash: g.head, EnrollmentChanged: &g.changed, SignerRevoked: &g.revoked,
 				Payload: policy.EncodeBase64URL(raw), Challenge: policy.HashBase64URL(raw), Signers: []connectapi.SignerChain{},
 			})
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/policy"):
@@ -140,7 +142,7 @@ func (g *gatewayConnect) handler() http.Handler {
 					return
 				}
 			}
-			g.mesh, g.versions, g.head, g.changed = &doc, doc.Version, policy.HashBase64URL(payload), false
+			g.mesh, g.versions, g.head, g.changed, g.revoked = &doc, doc.Version, policy.HashBase64URL(payload), false, false
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(connectapi.PolicyHead{MachineId: g.machine.Id, Version: int(doc.Version), HeadHash: g.head})
 		default:
@@ -313,6 +315,7 @@ func TestMeshGatewayFirstPolicyIsReviewed(t *testing.T) {
 	for name, setup := range map[string]func(*gatewayRun){
 		"no policy":        func(*gatewayRun) {},
 		"outdated machine": func(g *gatewayRun) { g.joined(); g.changed = true },
+		"revoked signer":   func(g *gatewayRun) { g.joined(); g.revoked = true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newGatewayRun(t)
@@ -349,6 +352,31 @@ func TestMeshGatewayFirstPolicyIsReviewed(t *testing.T) {
 			}
 			g.wantPorts(8888)
 		})
+	}
+}
+
+// Rules a revoked key signed may hold what a thief added (PROTOCOL.md 12.34). No unattended command signs them again,
+// not even to take a port away or because the port is already in them.
+func TestMeshRevokedSignerIsNeverSignedUnseen(t *testing.T) {
+	g := newGatewayRun(t)
+	g.joined()
+	if _, err := g.publish(8888); err != nil {
+		t.Fatal(err)
+	}
+	g.revoked = true
+	version, uploads := g.versions, g.uploads
+	if _, err := g.publish(8888); clierr.AsError(err).Code != "mesh_signature_required" {
+		t.Fatal("a closed machine counts as reachable", err)
+	}
+	if signed, err := withdrawGateway(t.Context(), g.api, g.signer, &g.machine, "expose-8888", 8888); signed || err != nil {
+		t.Fatal("the port was withdrawn unseen", err)
+	}
+	g.mesh, g.versions, g.head = nil, 0, ""
+	if joined, err := joinMesh(t.Context(), g.f, g.api, testMachineID); joined || err != nil {
+		t.Fatal("the first rules were signed unseen", err)
+	}
+	if version == 0 || g.versions != 0 || g.uploads != uploads {
+		t.Fatal("something was signed")
 	}
 }
 
