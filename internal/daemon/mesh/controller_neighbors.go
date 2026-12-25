@@ -5,6 +5,7 @@ package mesh
 import (
 	"context"
 	"crypto/ecdh"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -69,6 +70,25 @@ func (c *Controller) attachPeer(ctx context.Context, g *generation, r *Runtime) 
 	}
 }
 
+// claimedName reads the name in a machine's newest rules without trusting them.
+// Use it only to keep the name from others.
+func claimedName(m *controlv1.MeshMachine) string {
+	history := m.GetPolicies()
+	if len(history) == 0 {
+		return ""
+	}
+	env, err := policy.DecodeEnvelope(history[len(history)-1])
+	if err != nil {
+		return ""
+	}
+	raw, err := policy.DecodeBase64URL(env.Payload)
+	var p docs.Policy
+	if err != nil || json.Unmarshal(raw, &p) != nil || p.Enrollment == nil {
+		return ""
+	}
+	return p.Enrollment.Name
+}
+
 // A neighbor has no readable remote policy. The recipient's own signed
 // policy is always the only authority for delivery, including UDP and ICMP.
 func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapshot, want map[string]*controllerPeer, incoming authz.Target, revoked map[string]bool, pairs policystore.MeshPairs, now time.Time) {
@@ -80,6 +100,17 @@ func (c *Controller) neighbors(g *generation, local Enrollment, snap docs.Snapsh
 	for id, m := range snap.Machines {
 		b := m.Policy.Enrollment()
 		ids[id], names[b.Name], ips[m.Address], keys[m.Pin.ID] = true, true, true, true
+	}
+	// A machine that was left out keeps its place: nobody else's machine may
+	// take over its name, address or key while it is closed.
+	for _, m := range c.view.GetMachines() {
+		if snap.Refused[m.GetMachineId()] == nil {
+			continue
+		}
+		ids[m.GetMachineId()], names[claimedName(m)], keys[policy.KeyIDFor(m.GetPublicKey())] = true, true, true
+		if ip, ok := protocol.ParseNodeIP(m.GetAddress()); ok {
+			ips[ip] = true
+		}
 	}
 	lookup := dir.MeshNeighbor
 	if paired, ok := dir.(pairDirectory); ok && len(pairs) != 0 {

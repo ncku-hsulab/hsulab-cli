@@ -24,6 +24,7 @@ import (
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/authz"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/docs"
 	protocol "github.com/ncku-hsulab/hsulab-connect-protocol/pkg/mesh"
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/transport"
 	controlv1 "github.com/ncku-hsulab/hsulab-connect-protocol/proto/gen/hsulab/connect/v1"
 
@@ -56,6 +57,7 @@ type Controller struct {
 	ctx          context.Context
 	view         *controlv1.MeshView
 	heads        map[string]docs.Head
+	refused      map[string]string // machine ID to the code logged for it
 	active       *generation
 	watchTraffic bool
 }
@@ -140,6 +142,23 @@ func (c *Controller) refreshAgain() {
 	}
 }
 
+// noteRefused logs a machine that was left out of the view once, and again only when the reason changes or it is left
+// out anew. Only the code is logged: the error may quote the document.
+func (c *Controller) noteRefused(refused map[string]error) {
+	codes := make(map[string]string, len(refused))
+	for id, err := range refused {
+		code := policy.CodeOf(err)
+		if code == "" {
+			code = "machine_not_verified"
+		}
+		codes[id] = code
+		if c.refused[id] != code {
+			slog.Warn("mesh machine left out", "machine", id, "code", code)
+		}
+	}
+	c.refused = codes
+}
+
 func (c *Controller) refresh() (err error) {
 	defer func() {
 		if err != nil {
@@ -165,6 +184,7 @@ func (c *Controller) refresh() (err error) {
 	if err != nil {
 		return err
 	}
+	c.noteRefused(snap.Refused)
 	m, ok := snap.Machines[id]
 	if !ok || revoked[m.Pin.ID] || c.ctx.Err() != nil {
 		return errHandshake

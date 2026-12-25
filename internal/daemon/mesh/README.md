@@ -44,6 +44,13 @@ WireGuard key, return-flow state and host route. A failed route deletion is
 retried before reattaching that address. The callback for an older binding
 cannot remove a replacement binding.
 
+A machine whose own documents do not verify is left out of the view. The links
+to the others stay. The log names it once per change with a code, for example
+signer_revoked. Its name, address and key stay reserved, so another person's
+machine cannot take its place. A fault of the local machine closes the mesh.
+Only the newest rules need a signature by a key that is not revoked. A revoked
+chain root still names the chain of the live keys (PROTOCOL.md 12.34).
+
 | Platform | Device selected by the daemon |
 |---|---|
 | macOS, root | A fresh kernel-named utun with one exact host route per live peer. |
