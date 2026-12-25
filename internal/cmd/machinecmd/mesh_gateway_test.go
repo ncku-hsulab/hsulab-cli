@@ -364,20 +364,26 @@ func TestMeshRevokedSignerIsNeverSignedUnseen(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.revoked = true
-	version, uploads := g.versions, g.uploads
+	uploads := g.uploads
+	nothingSigned := func(command string) {
+		t.Helper()
+		if g.uploads != uploads {
+			t.Fatal("signed by", command)
+		}
+	}
 	if _, err := g.publish(8888); clierr.AsError(err).Code != "mesh_signature_required" {
 		t.Fatal("a closed machine counts as reachable", err)
 	}
+	nothingSigned("publish")
 	if signed, err := withdrawGateway(t.Context(), g.api, g.signer, &g.machine, "expose-8888", 8888); signed || err != nil {
 		t.Fatal("the port was withdrawn unseen", err)
 	}
+	nothingSigned("withdraw")
 	g.mesh, g.versions, g.head = nil, 0, ""
 	if joined, err := joinMesh(t.Context(), g.f, g.api, testMachineID); joined || err != nil {
 		t.Fatal("the first rules were signed unseen", err)
 	}
-	if version == 0 || g.versions != 0 || g.uploads != uploads {
-		t.Fatal("something was signed")
-	}
+	nothingSigned("join")
 }
 
 // A refused Mesh policy leaves no public service behind.
