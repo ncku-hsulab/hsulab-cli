@@ -183,11 +183,11 @@ func TestRevokedSignerDocumentRefused(t *testing.T) {
 	}
 }
 
-// A document that does not verify is not counted and does not hold back a valid one.
+// A document that does not verify is not counted, is logged once and does not hold back a valid one.
 func TestForgedSignedRevocationIgnored(t *testing.T) {
 	v := loadRevocationVectors(t)
 	set := v.set(t, forgedSet)
-	c, _ := revocationCache(t, "")
+	c, log := revocationCache(t, "")
 	putSnapshot(t, c, adminSnapshot(v, 1))
 	if got := c.VerifyRevocations(set.Revocations[:1], v.UserPins, nil); len(got) != 0 {
 		t.Fatalf("a forged document revoked a key: %+v", got)
@@ -197,6 +197,9 @@ func TestForgedSignedRevocationIgnored(t *testing.T) {
 		if len(got[id]) != 1 || got[id][0] != want {
 			t.Fatalf("position of %s = %+v, want %+v", id, got[id], want)
 		}
+	}
+	if n := strings.Count(log.String(), "key revocation not counted"); n != 1 {
+		t.Fatalf("the forged document was logged %d times, want once: %s", n, log.String())
 	}
 }
 

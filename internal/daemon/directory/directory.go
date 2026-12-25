@@ -137,7 +137,7 @@ type Cache struct {
 	revokedKeys func() policy.Revocations
 	// snapSigned are the verified-candidate documents of the held snapshot (see SnapshotRevocation).
 	snapSigned []policy.Envelope
-	// warned records the unsigned revocations already logged (see NoteUnsigned).
+	// warned records the ignored revocations already logged (see warnOnceLocked).
 	warned map[string]bool
 }
 

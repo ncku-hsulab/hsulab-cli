@@ -44,7 +44,12 @@ func (c *Cache) NoteUnsigned(source, keyID string, seq uint64, head string) {
 
 // noteUnsignedLocked is NoteUnsigned for a caller that holds c.mu.
 func (c *Cache) noteUnsignedLocked(source, keyID string, seq uint64, head string) {
-	key := fmt.Sprintf("%s|%s|%d|%s", source, keyID, seq, head)
+	c.warnOnceLocked(fmt.Sprintf("%s|%s|%d|%s", source, keyID, seq, head),
+		"revocation ignored: no signed document", "source", source, "keyId", keyID, "chainSeq", seq)
+}
+
+// warnOnceLocked logs a warning about the revocation named by key, once. The caller holds c.mu.
+func (c *Cache) warnOnceLocked(key, msg string, args ...any) {
 	if c.warned == nil {
 		c.warned = map[string]bool{}
 	}
@@ -52,7 +57,7 @@ func (c *Cache) noteUnsignedLocked(source, keyID string, seq uint64, head string
 		return
 	}
 	c.warned[key] = true
-	c.logger().Warn("revocation ignored: no signed document", "source", source, "keyId", keyID, "chainSeq", seq)
+	c.logger().Warn(msg, args...)
 }
 
 func (c *Cache) logger() *slog.Logger {
@@ -108,7 +113,8 @@ func (c *Cache) VerifyRevocations(signed []policy.Envelope, userPins []policy.Si
 	for _, r := range set.Rejected() {
 		if r.Source == policy.SourceSigned {
 			refused[r.Index] = true
-			c.logger().Warn("key revocation not counted", "code", r.Code)
+			// The relay sends every member's documents on each connection, also of members this daemon cannot check.
+			c.warnOnceLocked("signed|"+policy.HashBase64URL([]byte(docs[r.Index].Payload)), "key revocation not counted", "code", r.Code)
 		}
 	}
 	var out []policy.KeyRevocation
