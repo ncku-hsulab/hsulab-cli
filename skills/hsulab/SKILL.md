@@ -182,6 +182,8 @@ no identity. Use a JWT library; examples for Node.js, Python and Go are on
 
 **OIDC app.** Create it with `--redirect-uri` set to the app's callback, then `hsulab app sso get <app>` prints the issuer,
 discovery URL and client ID. The user runs `hsulab app sso secret <app>` and stores the secret themselves.
+With `hsulab app create` or `hsulab app sso set-oidc`, add `--fresh-strong-auth` alongside `--redirect-uri` to require
+fresh strong authentication at each sign-in. Omitting the flag preserves this setting. Use `--fresh-strong-auth=false` to turn it off.
 
 ## Routes
 

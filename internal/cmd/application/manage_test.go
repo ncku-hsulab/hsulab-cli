@@ -130,18 +130,20 @@ func TestCreateBookmarkAndSSO(t *testing.T) {
 
 	if err := env.Run(NewCmd, "create", "--kind", "sso", "--protocol", "oidc", "--slug", "grafana", "--name", "Grafana",
 		"--url", "https://grafana.apps.hsulab.net", "--category", "監控", "--role", "member",
-		"--redirect-uri", "https://grafana.apps.hsulab.net/login/generic_oauth"); err != nil {
+		"--redirect-uri", "https://grafana.apps.hsulab.net/login/generic_oauth", "--fresh-strong-auth"); err != nil {
 		t.Fatal(err)
 	}
 	sso := p.sent("POST", appsPath)[1].body
 	settings, _ := sso["protocolSettings"].(map[string]any)
-	if sso["type"] != "OIDC" || settings["type"] != "OIDC" || settings["redirectUris"].([]any)[0] != "https://grafana.apps.hsulab.net/login/generic_oauth" {
+	if sso["type"] != "OIDC" || settings["type"] != "OIDC" || settings["freshStrongAuth"] != true || settings["redirectUris"].([]any)[0] != "https://grafana.apps.hsulab.net/login/generic_oauth" {
 		t.Fatalf("sso body: %v", sso)
 	}
 
 	// Flags of another kind are refused before anything is sent.
 	before := len(p.calls)
 	for _, args := range [][]string{
+		{"create", "--kind", "sso", "--protocol", "oidc", "--slug", "a", "--name", "A", "--url", "https://a", "--category", "c", "--role", "member", "--fresh-strong-auth"},
+		{"create", "--kind", "sso", "--protocol", "saml", "--slug", "a", "--name", "A", "--url", "https://a", "--category", "c", "--role", "member", "--fresh-strong-auth"},
 		{"create", "--kind", "bookmark", "--slug", "a", "--name", "A", "--url", "https://a", "--category", "c", "--role", "member", "--upstream", "10.0.0.1:80"},
 		{"create", "--kind", "bookmark", "--slug", "a", "--name", "A", "--url", "https://a", "--category", "c", "--role", "member", "--redirect-uri", "https://a/cb"},
 		{"create", "--kind", "sso", "--slug", "a", "--name", "A", "--url", "https://a", "--category", "c", "--role", "member"},
@@ -156,6 +158,33 @@ func TestCreateBookmarkAndSSO(t *testing.T) {
 	}
 	if len(p.calls) != before {
 		t.Fatal("a refused command must not call the Portal")
+	}
+}
+
+func TestSetOIDCFreshStrongAuth(t *testing.T) {
+	path := appsPath + "/" + grafanaID + "/sso"
+	for _, tc := range []struct {
+		flag string
+		want any
+	}{
+		{"", nil},
+		{"--fresh-strong-auth", true},
+		{"--fresh-strong-auth=false", false},
+	} {
+		p := newFake()
+		p.answers["GET "+path] = reply(`{"version":1,"settings":{"type":"OIDC","freshStrongAuth":true}}`)
+		p.answers["PUT "+path] = reply(`{"version":2}`)
+		args := []string{"sso", "set-oidc", "grafana", "--redirect-uri", "https://grafana.apps.hsulab.net/cb"}
+		if tc.flag != "" {
+			args = append(args, tc.flag)
+		}
+		if err := cmdtest.New(t, p, nil).Run(NewCmd, args...); err != nil {
+			t.Fatal(err)
+		}
+		settings := p.sent("PUT", path)[0].body["settings"].(map[string]any)
+		if got, ok := settings["freshStrongAuth"]; ok != (tc.want != nil) || got != tc.want {
+			t.Fatalf("flag %q sent %v", tc.flag, settings)
+		}
 	}
 }
 

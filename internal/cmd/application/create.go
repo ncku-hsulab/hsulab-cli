@@ -20,7 +20,7 @@ type createOptions struct {
 	// SSO settings given at creation.
 	redirects, postLogout, scopes []string
 	authMethod, signing           string
-	noPKCE                        bool
+	noPKCE, freshStrongAuth       bool
 	metadata, nameID              string
 	encrypted                     bool
 	hosted                        *route.Hosted
@@ -104,6 +104,7 @@ without settings ` + "`hsulab app sso set-oidc|set-saml … --enable`" + `, othe
 	flags.StringVar(&opts.authMethod, "auth-method", "client_secret_basic", "sso oidc: client_secret_basic, client_secret_post or none")
 	flags.StringVar(&opts.signing, "signing-alg", "ES256", "sso oidc: ES256 or RS256")
 	flags.BoolVar(&opts.noPKCE, "no-pkce", false, "sso oidc: do not require PKCE")
+	flags.BoolVar(&opts.freshStrongAuth, "fresh-strong-auth", false, "sso oidc: require fresh strong authentication at each sign-in (requires --redirect-uri)")
 	flags.StringVar(&opts.metadata, "metadata", "", "sso saml: SP metadata XML, @file or - for stdin")
 	flags.StringVar(&opts.nameID, "name-id", "subject", "sso saml: NameID subject, username or email")
 	flags.BoolVar(&opts.encrypted, "encrypted", false, "sso saml: encrypt assertions")
@@ -266,7 +267,7 @@ func (s appStatus) print(t *output.Table) {
 	}
 }
 
-var ssoOnlyFlags = []string{"redirect-uri", "post-logout-uri", "scope", "auth-method", "signing-alg", "no-pkce", "metadata", "name-id", "encrypted"}
+var ssoOnlyFlags = []string{"redirect-uri", "post-logout-uri", "scope", "auth-method", "signing-alg", "no-pkce", "fresh-strong-auth", "metadata", "name-id", "encrypted"}
 
 // ssoSettings builds the protocol settings when they are given at creation (nil otherwise).
 func (o *createOptions) ssoSettings(cmd *cobra.Command, f *cmdutil.Factory) (*portal.ApplicationSsoSettings, portal.CreateApplicationType, error) {
@@ -277,16 +278,22 @@ func (o *createOptions) ssoSettings(cmd *cobra.Command, f *cmdutil.Factory) (*po
 			return nil, "", clierr.UsageError("%s", msg.T("saml_flag_on_oidc"))
 		}
 		if len(o.redirects) == 0 {
+			if changed("fresh-strong-auth") {
+				return nil, "", clierr.UsageError("%s", msg.T("create_needs", "--redirect-uri"))
+			}
 			return nil, portal.CreateApplicationTypeOIDC, nil
 		}
 		settings := oidcSettings(o.redirects, o.postLogout, o.scopes, o.authMethod, o.signing, o.noPKCE)
+		if changed("fresh-strong-auth") {
+			settings.FreshStrongAuth = &o.freshStrongAuth
+		}
 		var union portal.ApplicationSsoSettings
 		if err := union.FromOidcApplicationSettings(settings); err != nil {
 			return nil, "", err
 		}
 		return &union, portal.CreateApplicationTypeOIDC, nil
 	case "saml":
-		for _, flag := range []string{"redirect-uri", "post-logout-uri", "scope", "auth-method", "signing-alg", "no-pkce"} {
+		for _, flag := range []string{"redirect-uri", "post-logout-uri", "scope", "auth-method", "signing-alg", "no-pkce", "fresh-strong-auth"} {
 			if changed(flag) {
 				return nil, "", clierr.UsageError("%s", msg.T("oidc_flag_on_saml"))
 			}

@@ -22,14 +22,15 @@ hsulab app sso set-oidc <app> [flags]
 ### Options
 
 ```
-      --auth-method string        client_secret_basic, client_secret_post or none (default "client_secret_basic")
-      --enable[=true|false]       enable the application after saving (no effect when it is already enabled)
-  -h, --help[=true|false]         help for set-oidc
-      --no-pkce[=true|false]      do not require PKCE (confidential HTTPS clients only)
-      --post-logout-uri strings   exact post-logout URL (repeatable)
-      --redirect-uri strings      exact callback URL (repeatable, required)
-      --scope strings             allowed scopes (default [openid,profile,email,roles])
-      --signing-alg string        ID token signing algorithm: ES256 or RS256 (default "ES256")
+      --auth-method string               client_secret_basic, client_secret_post or none (default "client_secret_basic")
+      --enable[=true|false]              enable the application after saving (no effect when it is already enabled)
+      --fresh-strong-auth[=true|false]   require fresh strong authentication at each sign-in (omit to keep the current setting, =false to disable)
+  -h, --help[=true|false]                help for set-oidc
+      --no-pkce[=true|false]             do not require PKCE (confidential HTTPS clients only)
+      --post-logout-uri strings          exact post-logout URL (repeatable)
+      --redirect-uri strings             exact callback URL (repeatable, required)
+      --scope strings                    allowed scopes (default [openid,profile,email,roles])
+      --signing-alg string               ID token signing algorithm: ES256 or RS256 (default "ES256")
 ```
 
 ### Options inherited from parent commands

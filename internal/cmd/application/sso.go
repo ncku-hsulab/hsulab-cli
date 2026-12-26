@@ -88,7 +88,7 @@ func newSSOGetCmd(f *cmdutil.Factory) *cobra.Command {
 func newSetOIDCCmd(f *cmdutil.Factory) *cobra.Command {
 	var redirects, postLogout, scopes []string
 	var authMethod, signing string
-	var noPKCE, enable bool
+	var noPKCE, freshStrongAuth, enable bool
 	cmd := &cobra.Command{
 		Use:   "set-oidc <app>",
 		Short: "Configure OpenID Connect for an application",
@@ -100,6 +100,9 @@ A disabled application rejects every sign-in; --enable enables it after saving.`
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			settings := oidcSettings(redirects, postLogout, scopes, authMethod, signing, noPKCE)
+			if cmd.Flags().Changed("fresh-strong-auth") {
+				settings.FreshStrongAuth = &freshStrongAuth
+			}
 			var union portal.ApplicationSsoSettings
 			if err := union.FromOidcApplicationSettings(settings); err != nil {
 				return err
@@ -115,6 +118,7 @@ A disabled application rejects every sign-in; --enable enables it after saving.`
 	flags.StringVar(&authMethod, "auth-method", "client_secret_basic", "client_secret_basic, client_secret_post or none")
 	flags.StringVar(&signing, "signing-alg", "ES256", "ID token signing algorithm: ES256 or RS256")
 	flags.BoolVar(&noPKCE, "no-pkce", false, "do not require PKCE (confidential HTTPS clients only)")
+	flags.BoolVar(&freshStrongAuth, "fresh-strong-auth", false, "require fresh strong authentication at each sign-in (omit to keep the current setting, =false to disable)")
 	_ = cmd.MarkFlagRequired("redirect-uri")
 	return cmd
 }

@@ -204,6 +204,11 @@
           "default": "false"
         },
         {
+          "name": "fresh-strong-auth",
+          "usage": "sso oidc: require fresh strong authentication at each sign-in (requires --redirect-uri)",
+          "default": "false"
+        },
+        {
           "name": "ingress",
           "usage": "where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)",
           "default": "wan"
@@ -811,6 +816,11 @@
         {
           "name": "enable",
           "usage": "enable the application after saving (no effect when it is already enabled)",
+          "default": "false"
+        },
+        {
+          "name": "fresh-strong-auth",
+          "usage": "require fresh strong authentication at each sign-in (omit to keep the current setting, =false to disable)",
           "default": "false"
         },
         {

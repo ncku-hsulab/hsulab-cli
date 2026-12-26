@@ -5228,9 +5228,10 @@ type NasStatus struct {
 		Username      string                 `json:"username"`
 		Version       int                    `json:"version"`
 	} `json:"account"`
-	Configured bool    `json:"configured"`
-	DsmUrl     string  `json:"dsmUrl"`
-	SmbPath    *string `json:"smbPath"`
+	Configured       bool                `json:"configured"`
+	ConnectMachineId *openapi_types.UUID `json:"connectMachineId"`
+	DsmUrl           string              `json:"dsmUrl"`
+	SmbPath          *string             `json:"smbPath"`
 }
 
 // NasStatusAccountStatus defines model for NasStatus.Account.Status.
@@ -5355,6 +5356,7 @@ type NotificationSettingsCategoriesUnavailable string
 // OidcApplicationSettings defines model for OidcApplicationSettings.
 type OidcApplicationSettings struct {
 	AuthMethod             OidcApplicationSettingsAuthMethod       `json:"authMethod"`
+	FreshStrongAuth        *bool                                   `json:"freshStrongAuth,omitempty"`
 	PkceRequired           *bool                                   `json:"pkceRequired,omitempty"`
 	PostLogoutRedirectUris *[]string                               `json:"postLogoutRedirectUris,omitempty"`
 	RedirectUris           []string                                `json:"redirectUris"`
