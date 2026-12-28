@@ -8,6 +8,7 @@ Preview access from all your other personal machines, including future ones.
 An account enables SSH and HsuLab certificates and maps your HsuLab identity to that
 existing local login. Ports are private Mesh access. Existing grants stay in place,
 including an existing all-ports grant. Use --apply to sign changes without a prompt.
+With --account --apply, repair the SSH client on this enrolled computer too.
 The target must be your personal machine. A submitted policy may still be pending on the daemon.
 
 ```

@@ -267,7 +267,10 @@ grant in the target's access policy.
 
 ### First use on a new personal computer
 
-The owner runs `hsulab connect machine add --personal` once in a terminal under their regular OS account.
+First distinguish a machine that will receive connections from a trusted computer that will manage the account.
+For enrollment alone use `hsulab connect machine add --code`. This leaves no CLI login or personal signing
+authority on the target. A later "not signed in" there is expected. Run owner configuration on the already
+authorized source computer. For a trusted personal computer, the owner runs `hsulab connect machine add --personal` once in a terminal under their regular OS account.
 They sign in, verify the words and approve the device. This installs the daemon and SSH client configuration,
 joins Mesh, and enables inbound HsuLab certificate SSH for that local login on Linux/macOS when OpenSSH is
 running. Windows supports outbound SSH. Other personal machines of this account can reach TCP 22 on the
@@ -280,6 +283,9 @@ When the owner has asked you to manage their personal machines, you may apply th
 and private service ports from a device they already authorized. No extra prompt is required for each signature.
 Use this only for the same owner's PERSONAL destinations. The source includes **all** their personal machines,
 including future ones. Check `hsulab connect machine show gpu1` and the Mesh draft before changing a target.
+Online means the destination can reach Connect. If a requested account mapping is missing, preview and apply it
+on the authorized source first. An SSH failure before that step cannot establish a network outage.
+Use the destination's actual machine name and local login, even when its Portal username is different.
 
 ```sh
 hsulab connect machine personal gpu1 --account alice --port TCP:8888
@@ -297,6 +303,12 @@ within the owner's requested scope. Do not add a public route.
 
 A result of `submitted` still needs verification. If Mesh submission fails after SSH was saved, inspect the two
 policies and retry just the requested configuration. An unchanged policy needs no new signature.
+With an account and `--apply`, the enrolled source computer also repairs its local SSH configuration.
+A new destination matching the existing wildcard requires no repeat setup. For an older source with a missing
+block or key, run `hsulab connect ssh setup gpu1` once under the installation owner as part of the requested task.
+An incoming SSH request's `reviewUrl` opens the Portal review for web terminal access. Do not promise native
+SSH to a different owner. LAB join tokens pin the issuing administrator’s chain. Only the person may create,
+handle and redeem those single-display secrets.
 Stop for an ownership change, a revoked signer, a restricted device grant or a pending reduction.
 Do not switch to administrator access, remove restrictions or answer human review prompts.
 

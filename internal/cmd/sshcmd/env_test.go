@@ -211,3 +211,27 @@ func TestTunnelEndClosesStdoutAndExitsSilently(t *testing.T) {
 	}
 	_ = pr.Close()
 }
+
+func TestSetupKeepsLinkedConfig(t *testing.T) {
+	e := testEnv(t)
+	target := filepath.Join(e.Home, "original")
+	if err := os.MkdirAll(filepath.Dir(e.ConfigPath()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("Host other\n  User alice\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, e.ConfigPath()); err != nil {
+		t.Skip(err)
+	}
+	if _, err := Setup(t.Context(), e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Readlink(e.ConfigPath()); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(target)
+	if err != nil || !HasBlock(content) || !strings.Contains(string(content), "Host other") {
+		t.Fatal("lost user configuration", err)
+	}
+}

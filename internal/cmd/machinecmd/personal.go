@@ -87,6 +87,7 @@ func newPersonalCmd(f *cmdutil.Factory) *cobra.Command {
 An account enables SSH and HsuLab certificates and maps your HsuLab identity to that
 existing local login. Ports are private Mesh access. Existing grants stay in place,
 including an existing all-ports grant. Use --apply to sign changes without a prompt.
+With --account --apply, repair the SSH client on this enrolled computer too.
 The target must be your personal machine. A submitted policy may still be pending on the daemon.`,
 		Example: `  hsulab connect machine personal gpu1 --account alice --port TCP:8888
   hsulab connect machine personal gpu1 --account alice --port TCP:8888 --apply`,
@@ -112,6 +113,15 @@ The target must be your personal machine. A submitted policy may still be pendin
 			result, err := personalAccess(ctx, api, id, accounts, requested, apply, func(ctx context.Context) (*deviceKey, error) { return ensureSigner(ctx, f) })
 			if err != nil {
 				return err
+			}
+			if apply && len(accounts) > 0 {
+				if _, ok := LocalMachineID(ctx); ok {
+					if err := sshcmd.SetupClient(ctx, f); err != nil {
+						return &clierr.Error{Exit: clierr.ExitError, Code: "personal_client_setup_failed", Message: "Personal policy " + result.Status + ". Local SSH setup failed: " + err.Error(), Hint: "Run hsulab connect ssh setup to repair the client.", Err: err}
+					}
+				} else {
+					cmdutil.Status(f.IOStreams, "Local SSH setup skipped. Check hsulab daemon status under the installation owner.")
+				}
 			}
 			return p.Print(result, func(t *output.Table) {
 				t.Field(result.Machine, result.Status)

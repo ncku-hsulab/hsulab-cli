@@ -3,6 +3,7 @@
 # against the real command tree. Placeholders in angle brackets stand for one argument.
 hsulab auth login
 hsulab connect machine add --code
+hsulab connect machine add --personal
 hsulab connect machine add --ssh user@host --name gpu1
 hsulab connect machine join-token --count 10 --expires 1h
 hsulab connect machine add --kind LAB --join-secret <token>

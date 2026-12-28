@@ -209,7 +209,7 @@ hsulab connect machine personal workstation --port UDP:5000 --apply
 Without `--apply` this previews the result. The device signs only the changed policies. Repeating
 the command keeps existing logins and ports, including pre-existing all-port grants. An explicit mapping
 takes precedence over an implicit same-name login. Include that login with another `--account` to retain it.
-Check `hsulab connect ssh status gpu1` and test the connection after submission. Run clients under the OS
+When you apply an account mapping from an enrolled computer, the CLI repairs its local SSH configuration and key if needed. The same block covers future machines. Check `hsulab connect ssh status gpu1` and test the connection after submission. Run clients under the OS
 account that installed hsulabd. On Windows, check both the user CLI and the service version.
 
 For manual review, the following Mesh command replaces the entire owner SSH login list.

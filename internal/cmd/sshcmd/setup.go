@@ -184,9 +184,28 @@ func status(ctx context.Context, e Env, only string) (Report, error) {
 	return rep, nil
 }
 
+// Atomic replacements must preserve a user's dotfiles symlink.
+func (e Env) writableConfigPath() (string, error) {
+	path := e.ConfigPath()
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return filepath.EvalSymlinks(path)
+	}
+	return path, nil
+}
+
 // installBlock writes the managed block and reports what it did.
 func installBlock(e Env) (string, error) {
-	path := e.ConfigPath()
+	path, err := e.writableConfigPath()
+	if err != nil {
+		return "", err
+	}
 	old, mode, err := readConfig(path)
 	if err != nil {
 		return "", err
@@ -268,7 +287,10 @@ func (e Env) directReady(ctx context.Context, fix bool) Check {
 // The user's private key stays, because the user may have registered it elsewhere. A config file
 // that setup created empty stays as an empty file.
 func Uninstall(e Env) (Report, error) {
-	path := e.ConfigPath()
+	path, err := e.writableConfigPath()
+	if err != nil {
+		return Report{}, err
+	}
 	old, mode, err := readConfig(path)
 	if err != nil {
 		return Report{}, err

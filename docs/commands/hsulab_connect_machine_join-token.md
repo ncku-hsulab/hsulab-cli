@@ -6,7 +6,7 @@ Create a join token for bulk lab enrollment (signed by your device key)
 
 Creates a lab join token: the secret is shown once, and only its hash is sent to Connect,
 inside a document signed by your CLI device key. Portal cannot create join tokens. Machines
-that join with a token start with no grants.
+that join with a token pin the issuing administrator’s chain and start with no grants.
 
 ```
 hsulab connect machine join-token [flags]
