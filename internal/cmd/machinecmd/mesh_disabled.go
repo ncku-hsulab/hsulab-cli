@@ -11,6 +11,11 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 )
 
+func registerPersonalAdd(*cobra.Command, *addRequest) {}
+func personalLogin() (string, error)                  { return "", nil }
+func finishPersonal(context.Context, *cmdutil.Factory, *connectapi.ClientWithResponses, *deviceKey, string, string) error {
+	return nil
+}
 func registerMesh(*cobra.Command, *cmdutil.Factory) {}
 
 // This build signs no Mesh policy.

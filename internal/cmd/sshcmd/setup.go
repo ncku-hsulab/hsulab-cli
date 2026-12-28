@@ -113,6 +113,17 @@ func Setup(ctx context.Context, e Env) (Report, error) {
 	return setup(ctx, e, "")
 }
 
+// SetupClient installs the local SSH block and key without touching any other machine.
+func SetupClient(ctx context.Context, f *cmdutil.Factory) error {
+	e, err := productionEnv(f)
+	if err != nil {
+		return err
+	}
+	e.Remote = nil
+	_, err = Setup(ctx, e)
+	return err
+}
+
 // SetupMachine is Setup for one machine: it prepares this computer the same way, then checks and fixes only
 // machine. No other machine is listed, asked for a certificate or contacted.
 func SetupMachine(ctx context.Context, e Env, machine string) (Report, error) {
@@ -141,7 +152,7 @@ func setup(ctx context.Context, e Env, only string) (Report, error) {
 		}
 	}
 	local := e.local(ctx)
-	if !local.DaemonUp {
+	if !local.DaemonUp && local.MeshIssue == "" {
 		rep.Checks = append(rep.Checks, e.directReady(ctx, true))
 	}
 	rep.Machines, rep.Checks = e.checkMachines(ctx, true, rep.Checks, only)
@@ -166,7 +177,7 @@ func status(ctx context.Context, e Env, only string) (Report, error) {
 	if e.Remote == nil {
 		return rep, nil
 	}
-	if !e.local(ctx).DaemonUp {
+	if local := e.local(ctx); !local.DaemonUp && local.MeshIssue == "" {
 		rep.Checks = append(rep.Checks, e.directReady(ctx, false))
 	}
 	rep.Machines, rep.Checks = e.checkMachines(ctx, false, rep.Checks, only)

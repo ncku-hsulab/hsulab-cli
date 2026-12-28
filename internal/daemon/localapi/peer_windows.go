@@ -63,7 +63,7 @@ func pipePeerOf(c net.Conn) (Peer, error) {
 	}
 	defer func() { _ = windows.CloseHandle(proc) }()
 	var tok windows.Token
-	if err := windows.OpenProcessToken(proc, windows.TOKEN_QUERY, &tok); err != nil {
+	if err := windows.OpenProcessToken(proc, windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &tok); err != nil {
 		return Peer{}, fmt.Errorf("client token: %w", err)
 	}
 	defer func() { _ = tok.Close() }()
@@ -81,7 +81,13 @@ func tokenPeer(tok windows.Token) (Peer, error) {
 	if err != nil {
 		return Peer{}, err
 	}
-	member, err := tok.IsMember(admins)
+	// CheckTokenMembership requires an impersonation token, even for a read-only check.
+	var identity windows.Token
+	if err := windows.DuplicateTokenEx(tok, windows.TOKEN_QUERY, nil, windows.SecurityIdentification, windows.TokenImpersonation, &identity); err != nil {
+		return Peer{}, fmt.Errorf("client identification token: %w", err)
+	}
+	defer func() { _ = identity.Close() }()
+	member, err := identity.IsMember(admins)
 	if err != nil {
 		return Peer{}, fmt.Errorf("client token membership: %w", err)
 	}

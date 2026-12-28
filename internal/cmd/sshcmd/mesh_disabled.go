@@ -4,6 +4,8 @@ package sshcmd
 
 import "context"
 
+const requiresMesh = false
+
 // HostSuffix is the suffix used by the managed SSH configuration.
 const HostSuffix = ".ssh.hsulab.internal"
 

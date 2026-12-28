@@ -41,6 +41,7 @@ key; Connect stores only the public key and the signed policy.
 * [hsulab connect machine join-token](hsulab_connect_machine_join-token.md)	 - Create a join token for bulk lab enrollment (signed by your device key)
 * [hsulab connect machine list](hsulab_connect_machine_list.md)	 - List machines you own or that are shared with you
 * [hsulab connect machine mesh](hsulab_connect_machine_mesh.md)	 - Review or change who may connect to a machine; nothing changes without --sign
+* [hsulab connect machine personal](hsulab_connect_machine_personal.md)	 - Connect your personal machines using your authorized device
 * [hsulab connect machine remove](hsulab_connect_machine_remove.md)	 - Remove a machine and revoke everything it granted
 * [hsulab connect machine requests](hsulab_connect_machine_requests.md)	 - Review, approve or deny access requests to your machines
 * [hsulab connect machine reset-lock](hsulab_connect_machine_reset-lock.md)	 - Re-pin this machine after you reset signing

@@ -148,6 +148,8 @@ func exitFor(code string) clierr.ExitCode {
 // daemonRefusal explains a local hsulabd that could not open the tunnel.
 func daemonRefusal(p *localapi.Problem, name string) error {
 	switch p.Code {
+	case "mesh_owner_required":
+		return &clierr.Error{Exit: clierr.ExitForbidden, Code: p.Code, Message: msg.T("mesh_owner_required")}
 	case "not_connected":
 		return &clierr.Error{Exit: clierr.ExitError, Code: p.Code, Message: msg.T("daemon_offline")}
 	case "machine_unknown":

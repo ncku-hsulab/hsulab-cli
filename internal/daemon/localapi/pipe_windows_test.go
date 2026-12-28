@@ -27,6 +27,25 @@ func TestOwnerReachesTheAPIThroughThePipe(t *testing.T) {
 	t.Cleanup(func() { _ = ln.Close() })
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	accepted := make(chan Peer, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			close(accepted)
+			return
+		}
+		accepted <- c.(peerCarrier).peerInfo()
+		_ = c.Close()
+	}()
+	conn, err := dialer(name)(ctx, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := <-accepted
+	_ = conn.Close()
+	if peer.SID != user.User.Sid.String() {
+		t.Fatalf("pipe lost owner SID: %+v", peer)
+	}
 	go func() { _ = Serve(ctx, ln, &fakeBackend{}) }()
 
 	client := NewClient(name)

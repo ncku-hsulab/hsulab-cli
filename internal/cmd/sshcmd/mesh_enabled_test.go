@@ -25,3 +25,12 @@ func TestMeshSSHNames(t *testing.T) {
 		t.Fatal("legacy SSH alias still accepted")
 	}
 }
+
+func TestMeshPreflightRequiresLocalDaemon(t *testing.T) {
+	local := productionLocal(t.Context(), t.TempDir()+"/missing.sock")
+	report, _ := (Preflight{Local: local}).Run(t.Context(), "gpu1.hsulab.internal", "alice")
+	c, failed := report.FirstFailure()
+	if report.Ready || !failed || c.Code != "local_daemon_unreachable" {
+		t.Fatal(report)
+	}
+}
