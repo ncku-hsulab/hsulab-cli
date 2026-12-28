@@ -97,11 +97,7 @@ func finishPersonal(ctx context.Context, f *cmdutil.Factory, api *connectapi.Cli
 		return err
 	}
 	if login != "" {
-		if sshcmd.CheckLocalSSHD(ctx) != nil {
-			cmdutil.Status(f.IOStreams, "SSH permissions submitted for %s. No listener on 127.0.0.1:22. Check OpenSSH or Remote Login on this computer. No new signature is needed.", login)
-		} else {
-			cmdutil.Status(f.IOStreams, "SSH permissions submitted for %s. Local port 22 is listening. Remote login has not been tested.", login)
-		}
+		return checkPersonalSSH(ctx, f.IOStreams, login, sshcmd.CheckLocalSSHD, startPersonalSSH)
 	} else {
 		cmdutil.Status(f.IOStreams, "Personal Mesh and outbound SSH configured.")
 	}

@@ -191,3 +191,37 @@ func TestPersonalChooseLogin(t *testing.T) {
 		t.Fatal(promptErr, err, got)
 	}
 }
+
+func TestPersonalSSHConsent(t *testing.T) {
+	t.Setenv("CI", "")
+	t.Setenv("HSULAB_NO_TTY", "")
+	for _, tc := range []struct {
+		answer   string
+		up, want bool
+	}{{"yes", false, true}, {"", false, false}, {"n", false, false}, {"offline", false, false}, {"online", true, false}} {
+		t.Run("answer-"+tc.answer, func(t *testing.T) {
+			streams, _, _, _ := iostreams.Test()
+			started := false
+			check := func(context.Context) error {
+				if tc.up || started {
+					return nil
+				}
+				return os.ErrNotExist
+			}
+			start := func(context.Context, *iostreams.IOStreams) error { started = true; return nil }
+			done := make(chan error, 1)
+			if tc.answer != "offline" && !tc.up {
+				tty, feed := iostreams.NewFeeder()
+				defer feed.End()
+				streams = tty
+				go func() { done <- feed.Answer("區網", tc.answer) }()
+			} else {
+				done <- nil
+			}
+			err := checkPersonalSSH(t.Context(), streams, "alice", check, start)
+			if promptErr := <-done; promptErr != nil || err != nil || started != tc.want {
+				t.Fatal(promptErr, err, started)
+			}
+		})
+	}
+}
