@@ -1406,6 +1406,15 @@
               },
               "rolesOnly": {
                 "type": "boolean"
+              },
+              "userIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "minItems": 1,
+                "maxItems": 200
               }
             },
             "required": [
@@ -2084,6 +2093,29 @@
           },
           "labDomainsAllowed": {
             "type": "boolean"
+          },
+          "accessPeople": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "username": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "displayName",
+                "username"
+              ]
+            }
           },
           "roles": {
             "type": "array",

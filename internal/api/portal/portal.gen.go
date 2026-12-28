@@ -4172,8 +4172,9 @@ type AppRouteAccessPolicy struct {
 		Enabled bool `json:"enabled"`
 	} `json:"externals"`
 	Members struct {
-		Enabled   bool `json:"enabled"`
-		RolesOnly bool `json:"rolesOnly"`
+		Enabled   bool                  `json:"enabled"`
+		RolesOnly bool                  `json:"rolesOnly"`
+		UserIds   *[]openapi_types.UUID `json:"userIds,omitempty"`
 	} `json:"members"`
 	Mode AppRouteAccessPolicyMode `json:"mode"`
 }
@@ -4417,6 +4418,11 @@ type AppRouteUpstreamScheme string
 
 // AppRoutesOverview defines model for AppRoutesOverview.
 type AppRoutesOverview struct {
+	AccessPeople *[]struct {
+		DisplayName string             `json:"displayName"`
+		Id          openapi_types.UUID `json:"id"`
+		Username    string             `json:"username"`
+	} `json:"accessPeople,omitempty"`
 	AllowAnyUpstream  bool              `json:"allowAnyUpstream"`
 	Configured        bool              `json:"configured"`
 	Gateways          []GatewayAgent    `json:"gateways"`

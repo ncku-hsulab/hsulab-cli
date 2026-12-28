@@ -2926,6 +2926,11 @@
           "default": "false"
         },
         {
+          "name": "member-id",
+          "usage": "require sign-in and replace the member list with these user UUIDs, including the owner (repeatable)",
+          "default": "[]"
+        },
+        {
           "name": "name",
           "usage": "display name",
           "default": ""
