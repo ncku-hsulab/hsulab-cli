@@ -191,6 +191,7 @@ fresh strong authentication at each sign-in. Omitting the flag preserves this se
 hsulab route list                             # --zone member|lab|infra
 hsulab route get notebook                     # ID, hostname, app slug or label
 hsulab route update notebook --access roles --role member
+hsulab route update notebook --member-id <owner-uuid> --member-id <other-user-uuid>
 hsulab route update notebook --rule /api=token --rule /admin=sso@members
 hsulab route check notebook --anonymous --path /api   # what the gateway decides, and why
 hsulab route history notebook                 # who changed what; "more": true means --limit cut it

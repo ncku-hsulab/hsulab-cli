@@ -28,6 +28,7 @@ hsulab route update <id|hostname|label> [flags]
       --ingress string           where the URL works: wan (public internet, *.apps.hsulab.net) or internal (lab network or VPN only, *.int.hsulab.net)
       --insecure[=true|false]    accept an invalid upstream TLS certificate
       --listed[=true|false]      顯示在應用目錄: show it in the app directory
+      --member-id strings        require sign-in and replace the member list with these user UUIDs, including the owner (repeatable)
       --name string              display name
       --protocol string          upstream protocol: http or https
       --role strings             role allowed when --access roles (repeatable)

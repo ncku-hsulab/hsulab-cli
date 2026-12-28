@@ -74,6 +74,7 @@ func TestUpdateSendsTheAccessPolicy(t *testing.T) {
 		args []string
 		want string
 	}{
+		{[]string{"--member-id", "10000000-0000-4000-8000-000000000001"}, `{"externals":{"enabled":false},"members":{"enabled":true,"rolesOnly":true,"userIds":["10000000-0000-4000-8000-000000000001"]},"mode":"SIGN_IN"}`},
 		{[]string{"--externals"}, `{"externals":{"enabled":true},"members":{"enabled":true,"rolesOnly":false},"mode":"SIGN_IN"}`},
 		{[]string{"--access", "external"}, `{"externals":{"enabled":true},"members":{"enabled":false,"rolesOnly":false},"mode":"SIGN_IN"}`},
 		{[]string{"--access", "roles", "--role", "member", "--externals"}, `{"externals":{"enabled":true},"members":{"enabled":true,"rolesOnly":true},"mode":"SIGN_IN"}`},

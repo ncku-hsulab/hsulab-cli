@@ -199,6 +199,8 @@ var msg = i18n.Register("route", i18n.Catalog{
 	"role_needs_roles":            {En: "--role only applies with --access roles", Zh: "--role 只能搭配 --access roles"},
 	"access_public":               {En: "no sign-in", Zh: "免登入"},
 	"access_any_account":          {En: "single sign-on", Zh: "單一登入"},
+	"invalid_member_id":           {En: "invalid member UUID %q", Zh: "成員 UUID 無效 %q"},
+	"access_members":              {En: "specific members (%d)", Zh: "限特定成員（%d 人）"},
 	"access_roles":                {En: "single sign-on (roles: %s)", Zh: "單一登入（角色：%s）"},
 	"access_externals":            {En: "external people", Zh: "外部人員"},
 	"hint_route_list":             {En: "see the routes: hsulab route list", Zh: "查看路由：hsulab route list"},

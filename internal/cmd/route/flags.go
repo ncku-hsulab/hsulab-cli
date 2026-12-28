@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
 	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
@@ -13,6 +14,7 @@ import (
 // accessFlags are the access settings shared by `service` and `route update`. They mirror the
 // web form: who may open the route, from where, and per-path exceptions.
 type accessFlags struct {
+	members        []string
 	access         string
 	roles          []string
 	allow          []string
@@ -65,6 +67,7 @@ func parseAccess(value string) (portal.AppRouteInputAccess, error) {
 // withAccess is base with --access applied: who may open the route (Gateway v2 access policy).
 func withAccess(base portal.AppRouteAccessPolicy, access portal.AppRouteInputAccess) portal.AppRouteAccessPolicy {
 	policy := base
+	policy.Members.UserIds = nil
 	policy.Mode = portal.AppRouteAccessPolicyModeSIGNIN
 	policy.Members.Enabled, policy.Members.RolesOnly = true, false
 	switch access {
@@ -200,7 +203,7 @@ func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 // sent as the whole access policy, the current one with --access and --externals applied.
 func (a *accessFlags) patch(cmd *cobra.Command, current portal.AppRouteAccessPolicy, patch map[string]any) error {
 	changed := cmd.Flags().Changed
-	if changed("access") || changed("externals") {
+	if changed("access") || changed("externals") || changed("member-id") {
 		policy := current
 		if changed("access") {
 			access, err := parseAccess(a.access)
@@ -211,6 +214,19 @@ func (a *accessFlags) patch(cmd *cobra.Command, current portal.AppRouteAccessPol
 				return clierr.UsageError("%s", msg.T("external_needs_externals"))
 			}
 			policy = withAccess(current, access)
+		}
+		if changed("member-id") {
+			ids := make([]uuid.UUID, 0, len(a.members))
+			for _, value := range a.members {
+				id, err := uuid.Parse(value)
+				if err != nil {
+					return clierr.UsageError("%s", msg.T("invalid_member_id", value))
+				}
+				ids = append(ids, id)
+			}
+			policy = withAccess(current, portal.AppRouteInputAccessSSOROLES)
+			policy.Members.UserIds = &ids
+			patch["accessRoles"] = []string{}
 		}
 		if changed("externals") {
 			if !a.externals && !policy.Members.Enabled {
@@ -274,9 +290,12 @@ func describeAccess(r portal.AppRoute) string {
 	}
 	var parts []string
 	if p.Members.Enabled {
-		if p.Members.RolesOnly {
+		switch {
+		case p.Members.UserIds != nil:
+			parts = append(parts, msg.T("access_members", len(*p.Members.UserIds)))
+		case p.Members.RolesOnly:
 			parts = append(parts, msg.T("access_roles", strings.Join(r.AccessRoles, ",")))
-		} else {
+		default:
 			parts = append(parts, msg.T("access_any_account"))
 		}
 	}
