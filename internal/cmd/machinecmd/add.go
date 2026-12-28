@@ -24,6 +24,7 @@ import (
 type addRequest struct {
 	target, name, kind, joinSecret string
 	yes, code                      bool
+	personal                       bool
 	// noService (hidden, automation account only) skips the service install: hsulabd already runs in the
 	// foreground (`hsulab daemon run`), as in a container without systemd.
 	noService bool
@@ -52,6 +53,7 @@ Run it in a terminal: a person signs in, approves and types the sudo password.`,
 			return runAdd(cmd.Context(), f, req)
 		},
 	}
+	registerPersonalAdd(cmd, &req)
 	cmd.Flags().StringVar(&req.target, "ssh", "", "enroll over SSH: user@host (run from your computer)")
 	cmd.Flags().StringVar(&req.name, "name", "", "machine name, a DNS label such as gpu1; derived when omitted")
 	cmd.Flags().StringVar(&req.kind, "kind", "PERSONAL", "PERSONAL or LAB")
@@ -138,6 +140,9 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	if err := checkNoService(req, account != nil); err != nil {
 		return err
 	}
+	if req.personal && (req.kind != "PERSONAL" || req.code || req.target != "" || req.noService || account != nil) {
+		return clierr.UsageError("--personal requires local personal enrollment with your own sign-in")
+	}
 	if req.code {
 		return runCodeEnrollment(ctx, f, req)
 	}
@@ -146,7 +151,14 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	}
 	// The automation account signs in with its key, so there is nothing to choose: it enrolls this computer
 	// unless --ssh says otherwise.
-	if req.target == "" && req.joinSecret == "" && account == nil {
+	var login string
+	if req.personal {
+		login, err = personalLogin()
+		if err != nil {
+			return err
+		}
+		req.yes = true
+	} else if req.target == "" && req.joinSecret == "" && account == nil {
 		choice, err := chooseGuided(ctx, f, req)
 		if err != nil {
 			return err
@@ -238,7 +250,13 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	}
 	cmdutil.Status(streams, "%s", msg.T("added", res.Name))
 	// A join token's holder is not a signer, so an administrator finishes that machine in the Portal.
-	if req.joinSecret == "" {
+	if req.personal {
+		if err := finishPersonal(ctx, f, api, key, res.MachineID, login); err != nil {
+			failure := *clierr.AsError(err)
+			failure.Message = "Enrolled " + res.Name + ". Do not enroll again. Check personal access and SSH setup. " + failure.Message
+			return &failure
+		}
+	} else if req.joinSecret == "" {
 		if joined, err := joinMesh(ctx, f, api, res.MachineID); err != nil || !joined {
 			cmdutil.Status(streams, "%s", msg.T("mesh_not_joined", res.Name))
 		} else if req.kind == "LAB" {

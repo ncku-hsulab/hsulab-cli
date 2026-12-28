@@ -158,7 +158,62 @@ The first time a computer manages machines it is **authorized** once (`hsulab de
 key with a Passkey or a computer you already authorized. The Portal cannot approve on your behalf. `hsulab approve`
 signs a change that a browser without a Passkey asked for, after you compare its six words.
 
-After updating, review and sign each enrolled machine. Signing the owner grant enables TCP, UDP and ping from other enrolled personal machines, with SSH logins set separately. Use `--no-owner-access` to omit the owner grant.
+### One-line personal setup
+
+For **a new computer you control**, run the following as the regular OS user who will use Connect.
+On Linux or macOS (Bash or Zsh):
+
+```sh
+(set -o pipefail && curl -fsSL https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.sh | sh) && "$HOME/.local/bin/hsulab" connect machine add --personal
+```
+
+On Windows, use an elevated PowerShell under the same Windows user:
+
+```powershell
+irm https://raw.githubusercontent.com/ncku-hsulab/hsulab-cli/main/install.ps1 | iex; if ($?) { & "$env:LOCALAPPDATA\Programs\hsulab\hsulab.exe" connect machine add --personal }
+```
+
+If already installed, run `hsulab connect machine add --personal` alone. Add `--name gpu1` to choose a name.
+Sign in if prompted, match the device words and approve the new device once. System installation may
+require sudo. The device signs enrollment and access locally. No separate manual Mesh signature is needed.
+Each additional computer follows the same process. Previously configured destinations already include
+future personal devices of the same owner.
+
+This option installs the SSH client configuration. On Linux and macOS it enables HsuLab certificate login
+as **the current local user** over TCP 22 from the owner's other personal computers. The OS must run OpenSSH
+(macOS Remote Login). Windows is an outbound SSH client. No additional service ports are granted by this option.
+If enrollment succeeded but a later step failed, repair access as below and run `hsulab connect ssh setup`.
+Do not enroll the machine a second time. If the daemon is unreachable, check its original OS user and service status. The CLI preserves existing installations when it cannot verify their enrollment.
+
+### Connecting personal computers
+
+On each computer you control, run `hsulab connect machine add` once. Follow the terminal prompts to sign in,
+authorize that device and install hsulabd. Skip enrollment on computers already listed by `hsulab daemon status`.
+The default owner grant covers **all** personal machines on that account, including ones added later. It can
+permit TCP, UDP and ping even when SSH is off. A shared host needs a separate access plan.
+
+Before connecting, check each destination with `hsulab connect machine show gpu1` and
+`hsulab connect machine mesh gpu1`. The HsuLab account needs a mapping to a local login on the target,
+SSH and Portal certificates must be enabled there, and the Mesh grant must permit the login.
+An authorized device can apply these changes for the signed-in owner's personal computers without another
+interactive confirmation. Use one command per destination. Specify an existing, non-system login.
+A private port grants reachability to a running service. It creates no public URL.
+
+```sh
+hsulab connect machine personal gpu1 --account alice --port TCP:8888
+hsulab connect machine personal gpu1 --account alice --port TCP:8888 --apply
+hsulab connect machine personal gpu2 --account bob --apply
+hsulab connect machine personal workstation --port UDP:5000 --apply
+```
+
+Without `--apply` this previews the result. The device signs only the changed policies. Repeating
+the command keeps existing logins and ports, including pre-existing all-port grants. An explicit mapping
+takes precedence over an implicit same-name login. Include that login with another `--account` to retain it.
+When you apply an account mapping from an enrolled computer, the CLI repairs its local SSH configuration and key if needed. The same block covers future machines. Check `hsulab connect ssh status gpu1` and test the connection after submission. Run clients under the OS
+account that installed hsulabd. On Windows, check both the user CLI and the service version.
+
+For manual review, the following Mesh command replaces the entire owner SSH login list.
+It assumes the machine already maps the owner to `alice`.
 
 ```sh
 hsulab connect machine mesh gpu1 --owner-ssh-account alice

@@ -30,13 +30,14 @@ hsulab connect machine add [flags]
 ### Options
 
 ```
-      --code[=true|false]    enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)
-  -h, --help[=true|false]    help for add
-      --join-secret string   LAB only: the secret of a signed join token (its administrator signers approve the machine)
-      --kind string          PERSONAL or LAB (default "PERSONAL")
-      --name string          machine name, a DNS label such as gpu1; derived when omitted
-      --ssh string           enroll over SSH: user@host (run from your computer)
-  -y, --yes[=true|false]     do not ask for confirmation
+      --code[=true|false]       enroll this computer with a code: shows a user code and words to approve on another signed-in device (no sign-in here; needs sudo)
+  -h, --help[=true|false]       help for add
+      --join-secret string      LAB only: the secret of a signed join token (its administrator signers approve the machine)
+      --kind string             PERSONAL or LAB (default "PERSONAL")
+      --name string             machine name, a DNS label such as gpu1; derived when omitted
+      --personal[=true|false]   set up this personal computer and its SSH client, allowing your other personal machines to SSH as this OS user on Linux/macOS
+      --ssh string              enroll over SSH: user@host (run from your computer)
+  -y, --yes[=true|false]        do not ask for confirmation
 ```
 
 ### Options inherited from parent commands

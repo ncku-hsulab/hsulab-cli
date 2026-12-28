@@ -47,6 +47,7 @@ would add, asks to confirm, then signs the next policy version with this compute
 
 // accessRequestRow is the printed shape of one request.
 type accessRequestRow struct {
+	ReviewURL   string   `json:"reviewUrl,omitempty"`
 	ID          string   `json:"id"`
 	Machine     string   `json:"machine"`
 	Requester   string   `json:"requester"`
@@ -108,7 +109,15 @@ func newRequestsListCmd(f *cmdutil.Factory) *cobra.Command {
 			now := time.Now()
 			rows := make([]accessRequestRow, 0, len(items))
 			for _, it := range items {
-				rows = append(rows, requestRow(it, now))
+				row := requestRow(it, now)
+				if !outgoing && it.Status == connectapi.AccessRequestStatusPENDING && slices.Contains(it.Permissions, connectapi.AccessRequestPermissionsSSH) {
+					cfg, err := f.Config()
+					if err != nil {
+						return err
+					}
+					row.ReviewURL = requestURL(cfg.PortalURL(), row.ID)
+				}
+				rows = append(rows, row)
 			}
 			printer, err := f.Printer()
 			if err != nil {
@@ -117,7 +126,7 @@ func newRequestsListCmd(f *cmdutil.Factory) *cobra.Command {
 			return printer.Print(rows, func(t *output.Table) {
 				t.Header("ID", msg.T("col_machine"), msg.T("col_requester"), msg.T("col_permissions"), msg.T("col_accounts"), msg.T("col_until"), msg.T("col_status"))
 				for _, r := range rows {
-					t.Row(r.ID, r.Machine, r.Requester, strings.Join(r.Permissions, ","), strings.Join(r.Accounts, ","), r.Until, r.Status)
+					t.Row(r.ID, r.Machine, r.Requester, strings.Join(r.Permissions, ","), strings.Join(r.Accounts, ","), r.Until, strings.TrimSpace(r.Status+" "+r.ReviewURL))
 				}
 			})
 		},

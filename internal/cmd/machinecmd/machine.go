@@ -205,7 +205,7 @@ func newJoinTokenCmd(f *cmdutil.Factory) *cobra.Command {
 		Short: "Create a join token for bulk lab enrollment (signed by your device key)",
 		Long: `Creates a lab join token: the secret is shown once, and only its hash is sent to Connect,
 inside a document signed by your CLI device key. Portal cannot create join tokens. Machines
-that join with a token start with no grants.`,
+that join with a token pin the issuing administrator’s chain and start with no grants.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if count < 1 || count > 1000 {
@@ -222,15 +222,20 @@ that join with a token start with no grants.`,
 			if err != nil {
 				return err
 			}
+			issuer, _, err := chainProof(cmd.Context(), api)
+			if err != nil {
+				return err
+			}
 			secret := make([]byte, 32)
 			if _, err := rand.Read(secret); err != nil {
 				return err
 			}
 			now := time.Now().UTC()
 			doc := policy.JoinToken{
-				Type:      "hsulab.join-token/1",
+				Type:      policy.TypeLabJoin,
 				TokenID:   uuid.NewString(),
-				IssuedBy:  key.KeyID(),
+				IssuedBy:  issuer.UserID,
+				Signers:   []policy.SignerChain{issuer},
 				Kind:      "LAB",
 				MaxUses:   count,
 				IssuedAt:  policy.NewTimestamp(now),

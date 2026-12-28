@@ -106,12 +106,8 @@ func (l *localRunner) install(ctx context.Context, args []string) ([]byte, error
 	}
 	out, errOut, err := l.step(ctx, remoteInstall, args, nil)
 	if err != nil && strings.Contains(string(errOut), "already exists") {
-		// Installed but not running (stopped, or a broken earlier install): replace it.
-		cmdutil.Status(l.streams, "%s", msg.T("replacing_stopped_daemon"))
-		if err := l.uninstallOld(ctx); err != nil {
-			return nil, err
-		}
-		out, errOut, err = l.step(ctx, remoteInstall, args, nil)
+		// Another OS account can see the installation but cannot read its enrollment.
+		return nil, &clierr.Error{Exit: clierr.ExitConflict, Code: "daemon_owner_unknown", Message: msg.T("daemon_owner_unknown")}
 	}
 	if _, err := l.result(ctx, out, errOut, err); err != nil {
 		return out, err

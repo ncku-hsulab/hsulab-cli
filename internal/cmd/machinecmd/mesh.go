@@ -160,7 +160,7 @@ func registerMesh(parent *cobra.Command, f *cmdutil.Factory) {
 	group.register(cmd)
 	role.register(cmd)
 	ingress.register(cmd)
-	parent.AddCommand(cmd)
+	parent.AddCommand(cmd, newPersonalCmd(f))
 }
 
 // signCommand is the command line of cmd with --sign, for a person to run.

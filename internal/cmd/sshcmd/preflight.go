@@ -56,6 +56,7 @@ type Local struct {
 	// whether one answers at all.
 	MachineID string
 	DaemonUp  bool
+	MeshIssue string
 	// GOOS is this computer's operating system.
 	GOOS string
 	// SSHD reports whether this computer's sshd accepts connections on port 22.
@@ -91,6 +92,10 @@ func (p Preflight) Run(ctx context.Context, host, login string) (rep MachineRepo
 	rep = MachineReport{Machine: name, Host: host, Login: login}
 	add := func(c Check) { rep.Checks = append(rep.Checks, c) }
 	defer func() { rep.Ready = !rep.failed() }()
+	if code := p.Local.MeshIssue; code != "" {
+		add(Check{Name: "local_daemon", State: StateFail, Code: code, Message: msg.T(code)})
+		return rep, Machine{}
+	}
 
 	m, err := p.Remote.Resolve(ctx, name)
 	if err != nil {

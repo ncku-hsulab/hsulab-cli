@@ -360,7 +360,7 @@ func TestSetupChecksEveryMachine(t *testing.T) {
 	if err != nil || len(st.Machines) != 1 || !st.Machines[0].Ready || st.Machines[0].Route != RouteDirect {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
-	if lines := machineLines(st.Machines[0]); lines[0] != "ready: ssh "+gpu1+" · logs in as alice" {
+	if lines := machineLines(st.Machines[0]); lines[0] != "configured, connection untested: ssh "+gpu1+" · logs in as alice" {
 		t.Fatalf("lines = %q", lines)
 	}
 	// Uninstall removes the per-machine certificates too; the key stays.

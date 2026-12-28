@@ -10,6 +10,8 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/localapi"
 )
 
+const requiresMesh = true
+
 // HostSuffix is the suffix used by the managed SSH configuration.
 const HostSuffix = ".hsulab.internal"
 
@@ -35,7 +37,7 @@ func productionProxy(ctx context.Context, d ProxyDeps, host, port, account strin
 		if errors.As(err, &problem) {
 			return daemonRefusal(problem, name)
 		}
-		return &clierr.Error{Exit: clierr.ExitError, Code: "daemon_offline", Message: msg.T("daemon_offline")}
+		return &clierr.Error{Exit: clierr.ExitError, Code: "local_daemon_unreachable", Message: msg.T("local_daemon_unreachable")}
 	}
 	defer func() { _ = conn.Close() }()
 	return d.spliceTunnel(ctx, m, br, conn, func() { closeWriteOf(conn) }, func() { _ = conn.Close() })

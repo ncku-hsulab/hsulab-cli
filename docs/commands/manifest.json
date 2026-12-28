@@ -1407,6 +1407,11 @@
           "default": ""
         },
         {
+          "name": "personal",
+          "usage": "set up this personal computer and its SSH client, allowing your other personal machines to SSH as this OS user on Linux/macOS",
+          "default": "false"
+        },
+        {
           "name": "ssh",
           "usage": "enroll over SSH: user@host (run from your computer)",
           "default": ""
@@ -1685,6 +1690,30 @@
         {
           "name": "terminal-account",
           "usage": "Replace web terminal logins. Repeat for each SSH account already authorized on the machine. Connect verifies access on submission.",
+          "default": "[]"
+        }
+      ],
+      "operations": []
+    },
+    {
+      "path": "hsulab connect machine personal",
+      "use": "personal \u003cmachine\u003e",
+      "short": "Connect your personal machines using your authorized device",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "account",
+          "usage": "add an existing local SSH login for the owner (repeatable)",
+          "default": "[]"
+        },
+        {
+          "name": "apply",
+          "usage": "sign and submit the owner changes with this authorized device",
+          "default": "false"
+        },
+        {
+          "name": "port",
+          "usage": "add one private service port, e.g. TCP:8888 or UDP:5000 (repeatable)",
           "default": "[]"
         }
       ],

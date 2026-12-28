@@ -53,6 +53,11 @@ func productionLocal(ctx context.Context, endpoint string) Local {
 	var st localapi.Status
 	if err := localapi.NewClient(endpoint).Get(ctx, "status", &st); err == nil {
 		l.DaemonUp, l.MachineID = true, st.MachineID
+		if requiresMesh && (!st.Connected || st.MachineID == "") {
+			l.MeshIssue = "daemon_offline"
+		}
+	} else if requiresMesh {
+		l.MeshIssue = "local_daemon_unreachable"
 	}
 	return l
 }

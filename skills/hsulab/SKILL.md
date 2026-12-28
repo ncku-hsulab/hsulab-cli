@@ -56,7 +56,7 @@ Names that look alike:
    - access: `--access public|external`, `--externals`, `--role`, `--allow`, `--rule`, `route externals`, `route
      guests add` (`--invite` sends email), `route requests approve`, `route sign-out-all`, `route revert`;
    - machines: anything under `connect machine` except `list`, `show`, `service list`, `requests list` and `mesh`
-     without `--sign`;
+     without `--sign`, and the delegated personal access workflow below;
    - accounts, roles, tokens, SSO settings (`app sso`, `route sso`) and handing an app on (`app owner set`).
      `user create` and `user invite` send email.
 2. **`--yes` is the user's answer, not yours.** Without a terminal, commands that confirm stop with exit 2 and
@@ -66,7 +66,7 @@ Names that look alike:
 3. **Never handle secrets.** Do not ask for, type or store passwords, codes, Passkeys or tokens. Do not run
    `hsulab auth token`. `app sso secret`, `token create|rotate`, `app token create|rotate` and `route tokens
    create|rotate` print a secret once: let the user run them in their own terminal.
-4. **People sign and approve.** Leave Passkey approvals, six-word comparisons and sudo passwords to the person.
+4. **People authorize devices.** Leave Passkey approvals, six-word comparisons and sudo passwords to the person.
    Never put `sudo` in front of `hsulab`: commands that need root ask for it themselves.
 5. **Work in drafts** and let the user review before publishing.
 6. **Prefer dedicated commands** to `hsulab api`, and never use it to get around a refusal.
@@ -265,6 +265,53 @@ hsulab daemon status                          # hsulabd on this computer
 `<machine>` is a name from the list, or an ID. Reaching a machine needs hsulabd running on both computers and a
 grant in the target's access policy.
 
+### First use on a new personal computer
+
+First distinguish a machine that will receive connections from a trusted computer that will manage the account.
+For enrollment alone use `hsulab connect machine add --code`. This leaves no CLI login or personal signing
+authority on the target. A later "not signed in" there is expected. Run owner configuration on the already
+authorized source computer. For a trusted personal computer, the owner runs `hsulab connect machine add --personal` once in a terminal under their regular OS account.
+They sign in, verify the words and approve the device. This installs the daemon and SSH client configuration,
+joins Mesh, and enables inbound HsuLab certificate SSH for that local login on Linux/macOS when OpenSSH is
+running. Windows supports outbound SSH. Other personal machines of this account can reach TCP 22 on the
+new Unix destination. Additional service ports require an explicit request. Do not repeat enrollment on
+a registered machine. For an existing device use the delegated workflow below.
+
+### Delegated personal access
+
+When the owner has asked you to manage their personal machines, you may apply the requested login mappings
+and private service ports from a device they already authorized. No extra prompt is required for each signature.
+Use this only for the same owner's PERSONAL destinations. The source includes **all** their personal machines,
+including future ones. Check `hsulab connect machine show gpu1` and the Mesh draft before changing a target.
+Online means the destination can reach Connect. If a requested account mapping is missing, preview and apply it
+on the authorized source first. An SSH failure before that step cannot establish a network outage.
+Use the destination's actual machine name and local login, even when its Portal username is different.
+
+```sh
+hsulab connect machine personal gpu1 --account alice --port TCP:8888
+hsulab connect machine personal gpu1 --account alice --port TCP:8888 --apply
+hsulab connect machine personal gpu2 --account bob --apply
+hsulab connect machine personal workstation --port UDP:5000 --apply
+```
+
+Repeat per destination with its actual existing login and requested ports. A login enables SSH and HsuLab
+certificates, sets the owner's account mapping and allows SSH on the owner Mesh grant. A port alone leaves
+SSH unchanged. Preserve the intended same-name login explicitly when adding its first mapping.
+Existing signed privileges stay, even when `ownerPorts` is already `all`. Only an unconfigured owner grant starts
+with the requested ports. To advertise an existing private service, use `hsulab connect machine service add gpu1 --name notebook --port 8888`
+within the owner's requested scope. Do not add a public route.
+
+A result of `submitted` still needs verification. If Mesh submission fails after SSH was saved, inspect the two
+policies and retry just the requested configuration. An unchanged policy needs no new signature.
+With an account and `--apply`, the enrolled source computer also repairs its local SSH configuration.
+A new destination matching the existing wildcard requires no repeat setup. For an older source with a missing
+block or key, run `hsulab connect ssh setup gpu1` once under the installation owner as part of the requested task.
+An incoming SSH request's `reviewUrl` opens the Portal review for web terminal access. Do not promise native
+SSH to a different owner. LAB join tokens pin the issuing administrator’s chain. Only the person may create,
+handle and redeem those single-display secrets.
+Stop for an ownership change, a revoked signer, a restricted device grant or a pending reduction.
+Do not switch to administrator access, remove restrictions or answer human review prompts.
+
 ### Change who may connect
 
 `mesh` with flags prints the changed policy as a draft and exits 0. **Nothing is applied until a person runs the same
@@ -331,6 +378,16 @@ script of theirs pipes it with `--password-stdin`. Without a terminal these comm
 next step. All take `-o json`.
 
 ### SSH
+
+For any number of computers, record each machine name, owner, kind and intended local login separately. On each source, check `hsulab daemon status` and `hsulab connect ssh status gpu1` for each destination. A successful account login alone does not enroll a computer. Keep an existing enrollment. For a new computer, have its owner complete the terminal prompts for device authorization and installation once.
+
+Use the local account specified for that destination. Never guess it from an email address. The owner grant covers the same owner’s other personal machines, including future ones. The Mesh SSH account list, the machine’s account mapping and the client SSH configuration are separate. An administrator grant would affect other administrators too. Do not use it to repair a personal login.
+
+If the client reports `daemon_owner_unknown`, `mesh_owner_required` or `local_daemon_unreachable`, check the source OS user and
+`hsulab daemon status`. An active system service may reject a different local account. Keep the daemon
+owner and its keys unchanged. An older Windows daemon may also need its update.
+
+The ready flag only covers preflight checks. For a requested connection, verify the remote identity with `ssh -o BatchMode=yes alice@gpu1.hsulab.internal id -un`. Check the reverse direction separately when requested. Report unavailable routes, missing grants and pending changes per machine.
 
 `hsulab connect ssh setup gpu1` writes one managed block to `~/.ssh/config` and checks the machine; then
 `ssh alice@gpu1.hsulab.internal` works with a certificate that renews itself. `hsulab connect ssh status gpu1` says what is
