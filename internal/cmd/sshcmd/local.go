@@ -31,18 +31,21 @@ func dialLocalSSHD(ctx context.Context) (net.Conn, error) {
 	return d.DialContext(ctx, "tcp", localSSHDAddr)
 }
 
+// CheckLocalSSHD checks the loopback listener used by hsulabd, without attempting a login.
+func CheckLocalSSHD(ctx context.Context) error {
+	c, err := dialLocalSSHD(ctx)
+	if err == nil {
+		_ = c.Close()
+	}
+	return err
+}
+
 // productionLocal reads this computer's state: the machine its hsulabd runs as (GET /v1/status), its
 // sshd, and its accounts.
 func productionLocal(ctx context.Context, endpoint string) Local {
 	l := Local{
 		GOOS: runtime.GOOS,
-		SSHD: func(ctx context.Context) error {
-			c, err := dialLocalSSHD(ctx)
-			if err == nil {
-				_ = c.Close()
-			}
-			return err
-		},
+		SSHD: CheckLocalSSHD,
 		AccountExists: func(name string) bool {
 			_, err := user.Lookup(name)
 			return err == nil

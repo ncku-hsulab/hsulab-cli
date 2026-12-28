@@ -9,7 +9,9 @@ import (
 	"reflect"
 	"testing"
 
+	connectapi "github.com/ncku-hsulab/hsulab-cli/internal/api/connect"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
+	"github.com/ncku-hsulab/hsulab-cli/internal/iostreams"
 
 	"github.com/google/uuid"
 	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/docs"
@@ -40,7 +42,7 @@ func TestPersonalAccess(t *testing.T) {
 	}
 	never := func(context.Context) (*deviceKey, error) { t.Fatal("unexpected signing"); return nil, nil }
 	run := func(apply bool, sign signerKey) personalResult {
-		result, err := personalAccess(t.Context(), g.api, g.machine.Id, accounts, ports, apply, sign)
+		result, err := personalAccess(t.Context(), g.api, g.machine.Id, accounts, ports, "", apply, sign)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,8 +69,19 @@ func TestPersonalAccess(t *testing.T) {
 	if r := run(true, never); r.Status != "unchanged" {
 		t.Fatal(r)
 	}
+	r, err := personalAccess(t.Context(), g.api, g.machine.Id, []string{"bob"}, ports, "alice", true, g.signer)
+	if err != nil || !r.PolicyChange || !r.MeshChange || !reflect.DeepEqual(r.Accounts, []string{"bob"}) {
+		t.Fatal(r, err)
+	}
+	if len(g.mesh.Grants) != 2 || g.mesh.Grants[1].Grantee.Type != "web-terminal" || !reflect.DeepEqual(g.mesh.Grants[1].SSHAccounts, []string{"bob"}) {
+		t.Fatal("stale terminal grant")
+	}
+	updated, err := g.store.Policy()
+	if err != nil || !reflect.DeepEqual(policy.MappedSSHAccounts(updated, updated.OwnerUserID, updated.Signers[0].RootKeyID), []string{"bob"}) {
+		t.Fatal("stale owner mapping", err)
+	}
 	g.machine.Mine = false
-	if _, err := personalAccess(t.Context(), g.api, g.machine.Id, accounts, ports, true, never); err == nil {
+	if _, err := personalAccess(t.Context(), g.api, g.machine.Id, accounts, ports, "", true, never); err == nil {
 		t.Fatal("accepted another owner")
 	}
 }
@@ -85,6 +98,7 @@ func TestPersonalRefusals(t *testing.T) {
 		}
 	}
 	for _, change := range []func(*gatewayRun){
+		func(g *gatewayRun) { g.machine.Sshd = &connectapi.SshdStatus{LoginAccounts: &[]string{"bob"}} },
 		func(g *gatewayRun) { g.changed = true },
 		func(g *gatewayRun) { g.revoked = true },
 		func(g *gatewayRun) { g.machine.Kind = "LAB" },
@@ -93,7 +107,7 @@ func TestPersonalRefusals(t *testing.T) {
 	} {
 		g := personalFixture(t)
 		change(g)
-		if _, err := personalAccess(t.Context(), g.api, g.machine.Id, []string{"alice"}, []docs.Range{gatewayRange(22)}, true, g.signer); err == nil || g.uploads != 0 {
+		if _, err := personalAccess(t.Context(), g.api, g.machine.Id, []string{"alice"}, []docs.Range{gatewayRange(22)}, "", true, g.signer); err == nil || g.uploads != 0 {
 			t.Fatal("unsafe change")
 		}
 	}
@@ -104,7 +118,7 @@ func TestPersonalPortPreservesOtherGrants(t *testing.T) {
 	g.joined()
 	g.mesh.Grants[0].Ports = docs.Ports{Ranges: []docs.Range{gatewayRange(8000)}}
 	old := g.mesh.Grants[1]
-	result, err := personalAccess(t.Context(), g.api, g.machine.Id, nil, []docs.Range{gatewayRange(9000)}, true, g.signer)
+	result, err := personalAccess(t.Context(), g.api, g.machine.Id, nil, []docs.Range{gatewayRange(9000)}, "", true, g.signer)
 	if err != nil || g.uploads != 0 || !result.MeshChange || !reflect.DeepEqual(old, g.mesh.Grants[1]) || len(result.Ports.Ranges) != 2 {
 		t.Fatal(result, err)
 	}
@@ -114,7 +128,7 @@ func TestPersonalPartialRetry(t *testing.T) {
 	g := personalFixture(t)
 	g.conflictMesh = true
 	run := func() (personalResult, error) {
-		return personalAccess(t.Context(), g.api, g.machine.Id, []string{"alice"}, []docs.Range{gatewayRange(22)}, true, g.signer)
+		return personalAccess(t.Context(), g.api, g.machine.Id, []string{"alice"}, []docs.Range{gatewayRange(22)}, "", true, g.signer)
 	}
 	if _, err := run(); err == nil || g.uploads != 1 || g.versions != 0 {
 		t.Fatal("expected a pending mesh edit", err)
@@ -153,5 +167,27 @@ func TestPersonalEnrollmentFinishesLocally(t *testing.T) {
 				t.Fatal(grant)
 			}
 		})
+	}
+}
+
+func TestPersonalChooseLogin(t *testing.T) {
+	t.Setenv("CI", "")
+	t.Setenv("HSULAB_NO_TTY", "")
+	f := cmdtest.New(t, nil, nil).Factory
+	names := []string{"alice", "bob"}
+	if got, err := chooseLogin(t.Context(), f, "alice", names); err != nil || got != "alice" {
+		t.Fatal(got, err)
+	}
+	if _, err := chooseLogin(t.Context(), f, "missing", names); err == nil {
+		t.Fatal("silently chose a different user")
+	}
+	streams, feed := iostreams.NewFeeder()
+	defer feed.End()
+	f.IOStreams = streams
+	done := make(chan error, 1)
+	go func() { done <- feed.Answer("找不到對應帳號", "3") }()
+	got, err := chooseLogin(t.Context(), f, "missing", names)
+	if promptErr := <-done; promptErr != nil || err != nil || got != "bob" {
+		t.Fatal(promptErr, err, got)
 	}
 }

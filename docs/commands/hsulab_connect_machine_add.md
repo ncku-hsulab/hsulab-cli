@@ -35,6 +35,7 @@ hsulab connect machine add [flags]
       --join-secret string      LAB only: the secret of a signed join token (its administrator signers approve the machine)
       --kind string             PERSONAL or LAB (default "PERSONAL")
       --name string             machine name, a DNS label such as gpu1; derived when omitted
+      --no-ssh[=true|false]     join with --personal without granting inbound SSH
       --personal[=true|false]   set up this personal computer and its SSH client, allowing your other personal machines to SSH as this OS user on Linux/macOS
       --ssh string              enroll over SSH: user@host (run from your computer)
   -y, --yes[=true|false]        do not ask for confirmation

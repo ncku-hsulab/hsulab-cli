@@ -287,10 +287,18 @@ Online means the destination can reach Connect. If a requested account mapping i
 on the authorized source first. An SSH failure before that step cannot establish a network outage.
 Use the destination's actual machine name and local login, even when its Portal username is different.
 
+Personal enrollment enables inbound SSH by default on Linux and macOS. Use
+`hsulab connect machine add --personal --no-ssh` for outbound only. If the current OS user is
+not an ordinary login, choose a local account or skip inbound SSH. Never guess from the Portal name.
+For an authorized owner's SSH mapping prefer `personal` over a Mesh-only edit. Use
+`--replace-account` only for a specified obsolete login. It preserves other logins. On a sole-owner
+machine the web terminal follows the login. Shared access needs separate review.
+
 ```sh
 hsulab connect machine personal gpu1 --account alice --port TCP:8888
 hsulab connect machine personal gpu1 --account alice --port TCP:8888 --apply
 hsulab connect machine personal gpu2 --account bob --apply
+hsulab connect machine personal gpu3 --replace-account oldlogin --account alice --apply
 hsulab connect machine personal workstation --port UDP:5000 --apply
 ```
 

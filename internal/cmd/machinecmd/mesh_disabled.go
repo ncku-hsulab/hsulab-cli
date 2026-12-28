@@ -11,8 +11,9 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
 )
 
-func registerPersonalAdd(*cobra.Command, *addRequest) {}
-func personalLogin() (string, error)                  { return "", nil }
+func registerPersonalAdd(*cobra.Command, *addRequest)                        {}
+func guidedPersonal(context.Context, *cmdutil.Factory) (bool, string, error) { return false, "", nil }
+func personalLogin(context.Context, *cmdutil.Factory) (string, error)        { return "", nil }
 func finishPersonal(context.Context, *cmdutil.Factory, *connectapi.ClientWithResponses, *deviceKey, string, string) error {
 	return nil
 }
