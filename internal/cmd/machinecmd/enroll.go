@@ -661,7 +661,7 @@ func installBinary(ctx context.Context, ssh sshRunner, target string) error {
 	}
 	if _, err := ssh.Run(ctx, target, install, nil, true); err != nil {
 		e := &clierr.Error{Exit: clierr.ExitError, Code: "ssh_install_failed", Message: msg.T("ssh_install_failed", targetLabel(target), causeOf(err)), Err: err}
-		if inner := clierr.AsError(err); inner.Code == "already_enrolled" {
+		if inner := clierr.AsError(err); inner.Code == "already_enrolled" || inner.Code == "daemon_owner_unknown" {
 			return inner
 		}
 		return e

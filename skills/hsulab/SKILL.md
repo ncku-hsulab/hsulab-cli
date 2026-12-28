@@ -371,11 +371,11 @@ For any number of computers, record each machine name, owner, kind and intended 
 
 Use the local account specified for that destination. Never guess it from an email address. The owner grant covers the same owner’s other personal machines, including future ones. The Mesh SSH account list, the machine’s account mapping and the client SSH configuration are separate. An administrator grant would affect other administrators too. Do not use it to repair a personal login.
 
-If the client reports `mesh_owner_required` or `local_daemon_unreachable`, check the source OS user and
+If the client reports `daemon_owner_unknown`, `mesh_owner_required` or `local_daemon_unreachable`, check the source OS user and
 `hsulab daemon status`. An active system service may reject a different local account. Keep the daemon
 owner and its keys unchanged. An older Windows daemon may also need its update.
 
-For a requested connection, verify the remote identity with `ssh -o BatchMode=yes alice@gpu1.hsulab.internal id -un`. Check the reverse direction separately when requested. Report unavailable routes, missing grants and pending changes per machine.
+The ready flag only covers preflight checks. For a requested connection, verify the remote identity with `ssh -o BatchMode=yes alice@gpu1.hsulab.internal id -un`. Check the reverse direction separately when requested. Report unavailable routes, missing grants and pending changes per machine.
 
 `hsulab connect ssh setup gpu1` writes one managed block to `~/.ssh/config` and checks the machine; then
 `ssh alice@gpu1.hsulab.internal` works with a certificate that renews itself. `hsulab connect ssh status gpu1` says what is

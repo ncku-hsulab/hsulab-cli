@@ -42,7 +42,7 @@ var msg = i18n.Register("sshcmd", i18n.Catalog{
 	"block_absent":             {En: "not set up; run hsulab connect ssh setup", Zh: "尚未設定，請執行 hsulab connect ssh setup"},
 	"key_present":              {En: "present", Zh: "已建立"},
 	"key_absent":               {En: "not created yet", Zh: "尚未建立"},
-	"ready":                    {En: "ready: ssh %s", Zh: "可以連線：ssh %s"},
+	"ready":                    {En: "configured, connection untested: ssh %s", Zh: "設定就緒，尚未測試連線：ssh %s"},
 
 	// Preflight: one line each, what is wrong and what to do, and where.
 	"pf_signed_out":             {En: "You're not signed in to HsuLab. Run: hsulab auth login", Zh: "尚未登入 HsuLab。請執行：hsulab auth login"},

@@ -76,8 +76,8 @@ func TestLocalInstallStopsOnAnEnrolledComputer(t *testing.T) {
 	}
 }
 
-// Installed but not answering: the install says "already exists"; the old one is removed and the install retried.
-func TestLocalInstallReplacesAStoppedDaemon(t *testing.T) {
+// A stopped daemon and a daemon rejecting a different user look the same.
+func TestLocalInstallPreservesAnUnreachableDaemon(t *testing.T) {
 	stubStatus(t, localapi.Status{}, false)
 	n := 0
 	calls := stubSudo(t, func(ctx context.Context) *exec.Cmd {
@@ -89,10 +89,11 @@ func TestLocalInstallReplacesAStoppedDaemon(t *testing.T) {
 	})
 	streams, _, _, _ := iostreams.Test()
 	l := &localRunner{exe: "/bin/hsulab", streams: streams}
-	if _, err := l.Run(context.Background(), "", remoteInstall, nil, true); err != nil {
-		t.Fatal(err)
+	err := installBinary(t.Context(), l, "")
+	if err == nil || clierr.AsError(err).Code != "daemon_owner_unknown" {
+		t.Fatalf("expected an owner check: %v", err)
 	}
-	if len(*calls) != 3 || argvTail((*calls)[1]) != "daemon uninstall --yes --purge" || argvTail((*calls)[2]) != "daemon install --yes" {
+	if len(*calls) != 1 || argvTail((*calls)[0]) != "daemon install --yes" || l.installedThisRun() {
 		t.Fatalf("calls %v", *calls)
 	}
 }

@@ -183,7 +183,7 @@ This option installs the SSH client configuration. On Linux and macOS it enables
 as **the current local user** over TCP 22 from the owner's other personal computers. The OS must run OpenSSH
 (macOS Remote Login). Windows is an outbound SSH client. No additional service ports are granted by this option.
 If enrollment succeeded but a later step failed, repair access as below and run `hsulab connect ssh setup`.
-Do not enroll the machine a second time.
+Do not enroll the machine a second time. If the daemon is unreachable, check its original OS user and service status. The CLI preserves existing installations when it cannot verify their enrollment.
 
 ### Connecting personal computers
 
