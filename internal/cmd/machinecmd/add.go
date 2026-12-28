@@ -24,7 +24,7 @@ import (
 type addRequest struct {
 	target, name, kind, joinSecret string
 	yes, code                      bool
-	personal                       bool
+	personal, noSSH                bool
 	// noService (hidden, automation account only) skips the service install: hsulabd already runs in the
 	// foreground (`hsulab daemon run`), as in a container without systemd.
 	noService bool
@@ -140,6 +140,9 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	if err := checkNoService(req, account != nil); err != nil {
 		return err
 	}
+	if req.noSSH && !req.personal {
+		return clierr.UsageError("--no-ssh requires --personal")
+	}
 	if req.personal && (req.kind != "PERSONAL" || req.code || req.target != "" || req.noService || account != nil) {
 		return clierr.UsageError("--personal requires local personal enrollment with your own sign-in")
 	}
@@ -153,7 +156,9 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 	// unless --ssh says otherwise.
 	var login string
 	if req.personal {
-		login, err = personalLogin()
+		if !req.noSSH {
+			login, err = personalLogin(ctx, f)
+		}
 		if err != nil {
 			return err
 		}
@@ -164,6 +169,13 @@ func runAdd(ctx context.Context, f *cmdutil.Factory, req addRequest) error {
 			return err
 		}
 		switch choice {
+		case guidedThis:
+			if req.kind == "PERSONAL" && !req.yes && streams.CanPrompt() {
+				req.personal, login, err = guidedPersonal(ctx, f)
+				if err != nil {
+					return err
+				}
+			}
 		case guidedCode:
 			req.code = true
 			return runCodeEnrollment(ctx, f, req)

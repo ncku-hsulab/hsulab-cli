@@ -7,7 +7,6 @@ import (
 	"os/user"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,26 +20,63 @@ import (
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmd/sshcmd"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
+	"github.com/ncku-hsulab/hsulab-cli/internal/daemon/sysaccount"
 	"github.com/ncku-hsulab/hsulab-cli/internal/output"
 )
 
 func registerPersonalAdd(cmd *cobra.Command, req *addRequest) {
+	cmd.Flags().BoolVar(&req.noSSH, "no-ssh", false, "join with --personal without granting inbound SSH")
 	cmd.Flags().BoolVar(&req.personal, "personal", false, "set up this personal computer and its SSH client, allowing your other personal machines to SSH as this OS user on Linux/macOS")
 }
 
-func personalLogin() (string, error) {
+func guidedPersonal(ctx context.Context, f *cmdutil.Factory) (bool, string, error) {
+	if runtime.GOOS == "windows" {
+		return true, "", nil
+	}
+	allow, err := cmdutil.Ask(ctx, f.IOStreams, "Allow your other personal machines and web terminal to SSH here? / 允許自己的其他機器和網頁終端機使用 SSH 登入？", true)
+	if err != nil || !allow {
+		return true, "", err
+	}
+	login, err := personalLogin(ctx, f)
+	return true, login, err
+}
+
+func personalLogin(ctx context.Context, f *cmdutil.Factory) (string, error) {
 	if runtime.GOOS == "windows" {
 		return "", nil
 	}
-	u, err := user.Current()
+	current := ""
+	if u, err := user.Current(); err == nil {
+		current = u.Username
+	}
+	logins, err := sysaccount.LoginAccounts("/")
 	if err != nil {
+		return "", clierr.UsageError("cannot verify local login accounts; check the account database or join with --no-ssh")
+	}
+	login, err := chooseLogin(ctx, f, current, logins)
+	if err != nil || login == "" {
 		return "", err
 	}
-	uid, err := strconv.Atoi(u.Uid)
-	if _, ok := policy.DefaultSSHAccount(u.Username); err != nil || !ok || uid < 500 || (runtime.GOOS == "linux" && uid < 1000) {
-		return "", clierr.UsageError("run personal enrollment as your regular local user")
+	if p := sysaccount.Lookup(login); !p.Exists || p.System {
+		return "", clierr.UsageError("choose an existing non-system SSH login")
 	}
-	return u.Username, nil
+	cmdutil.Status(f.IOStreams, "SSH → %s (your personal machines and web terminal)", login)
+	return login, nil
+}
+
+func chooseLogin(ctx context.Context, f *cmdutil.Factory, current string, logins []string) (string, error) {
+	if slices.Contains(logins, current) {
+		return current, nil
+	}
+	if !f.IOStreams.CanPrompt() {
+		return "", clierr.UsageError("no matching local SSH account; run interactively or use --no-ssh")
+	}
+	choices := append([]string{"Skip incoming SSH / 不開放 SSH 登入"}, logins...)
+	i, err := cmdutil.Select(ctx, f.IOStreams, "No matching local login. Choose your SSH account / 找不到對應帳號，請選擇本機登入帳號", choices, 0)
+	if err != nil || i == 0 {
+		return "", err
+	}
+	return choices[i], nil
 }
 
 func finishPersonal(ctx context.Context, f *cmdutil.Factory, api *connectapi.ClientWithResponses, key *deviceKey, machine, login string) error {
@@ -54,14 +90,14 @@ func finishPersonal(ctx context.Context, f *cmdutil.Factory, api *connectapi.Cli
 		accounts = []string{login}
 		ports = []docs.Range{gatewayRange(22)}
 	}
-	if _, err := personalAccess(ctx, api, id, accounts, ports, true, func(context.Context) (*deviceKey, error) { return key, nil }); err != nil {
+	if _, err := personalAccess(ctx, api, id, accounts, ports, "", true, func(context.Context) (*deviceKey, error) { return key, nil }); err != nil {
 		return err
 	}
 	if err := sshcmd.SetupClient(ctx, f); err != nil {
 		return err
 	}
 	if login != "" {
-		cmdutil.Status(f.IOStreams, "Personal SSH configured for %s. The destination needs a running OpenSSH server.", login)
+		return checkPersonalSSH(ctx, f.IOStreams, login, sshcmd.CheckLocalSSHD, startPersonalSSH)
 	} else {
 		cmdutil.Status(f.IOStreams, "Personal Mesh and outbound SSH configured.")
 	}
@@ -81,11 +117,14 @@ type personalResult struct {
 func newPersonalCmd(f *cmdutil.Factory) *cobra.Command {
 	var accounts, ports []string
 	var apply bool
+	var replace string
 	cmd := &cobra.Command{
 		Use: "personal <machine>", Short: "Connect your personal machines using your authorized device",
 		Long: `Preview access from all your other personal machines, including future ones.
 An account enables SSH and HsuLab certificates and maps your HsuLab identity to that
-existing local login. Ports are private Mesh access. Existing grants stay in place,
+existing local login. On an unshared personal machine this also enables the web terminal.
+Use --replace-account OLD with --account NEW to remove an obsolete owner login.
+Ports are private Mesh access. Existing grants stay in place,
 including an existing all-ports grant. Use --apply to sign changes without a prompt.
 With --account --apply, repair the SSH client on this enrolled computer too.
 The target must be your personal machine. A submitted policy may still be pending on the daemon.`,
@@ -94,6 +133,11 @@ The target must be your personal machine. A submitted policy may still be pendin
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			if replace != "" {
+				if _, ok := policy.DefaultSSHAccount(replace); !ok || len(accounts) != 1 || accounts[0] == replace {
+					return clierr.UsageError("--replace-account requires one different --account and an ordinary old login")
+				}
+			}
 			requested, err := personalPorts(accounts, ports)
 			if err != nil {
 				return err
@@ -110,7 +154,7 @@ The target must be your personal machine. A submitted policy may still be pendin
 			if err != nil {
 				return err
 			}
-			result, err := personalAccess(ctx, api, id, accounts, requested, apply, func(ctx context.Context) (*deviceKey, error) { return ensureSigner(ctx, f) })
+			result, err := personalAccess(ctx, api, id, accounts, requested, replace, apply, func(ctx context.Context) (*deviceKey, error) { return ensureSigner(ctx, f) })
 			if err != nil {
 				return err
 			}
@@ -130,6 +174,7 @@ The target must be your personal machine. A submitted policy may still be pendin
 			})
 		},
 	}
+	cmd.Flags().StringVar(&replace, "replace-account", "", "replace this previous owner login with --account, preserving other logins")
 	cmd.Flags().StringSliceVar(&accounts, "account", nil, "add an existing local SSH login for the owner (repeatable)")
 	cmd.Flags().StringArrayVar(&ports, "port", nil, "add one private service port, e.g. TCP:8888 or UDP:5000 (repeatable)")
 	cmd.Flags().BoolVar(&apply, "apply", false, "sign and submit the owner changes with this authorized device")
@@ -159,7 +204,7 @@ func personalPorts(accounts, values []string) ([]docs.Range, error) {
 	return ports, nil
 }
 
-func personalAccess(ctx context.Context, api *connectapi.ClientWithResponses, id connectapi.Id, accounts []string, ports []docs.Range, apply bool, signer signerKey) (personalResult, error) {
+func personalAccess(ctx context.Context, api *connectapi.ClientWithResponses, id connectapi.Id, accounts []string, ports []docs.Range, replace string, apply bool, signer signerKey) (personalResult, error) {
 	var out personalResult
 	m, err := getMachine(ctx, api, id)
 	if err != nil {
@@ -175,6 +220,18 @@ func personalAccess(ctx context.Context, api *connectapi.ClientWithResponses, id
 	if self.UserID != m.OwnerUserId.String() || self.RootKeyID == "" {
 		return out, personalReview()
 	}
+	if m.Sshd != nil {
+		for _, a := range accounts {
+			for _, known := range m.Sshd.Accounts {
+				if known.Username == a && (!known.Exists || known.System) {
+					return out, clierr.UsageError("this machine reports a missing or system account; confirm the local login before signing")
+				}
+			}
+			if m.Sshd.LoginAccounts != nil && !slices.Contains(*m.Sshd.LoginAccounts, a) {
+				return out, clierr.UsageError("SSH login not reported by this machine; confirm the local account before signing")
+			}
+		}
+	}
 	if len(accounts) > 0 && strings.Contains(strings.ToLower(deref(m.Os)), "windows") {
 		return out, clierr.UsageError("this Windows destination does not support Portal SSH certificates")
 	}
@@ -185,7 +242,7 @@ func personalAccess(ctx context.Context, api *connectapi.ClientWithResponses, id
 	if next.closed || next.Version == 1 && !joinsWithDefaults(next.Policy) {
 		return out, reviewNeeded(m)
 	}
-	owner, changed, err := personalGrant(&next.Policy, accounts, ports)
+	owner, changed, err := personalGrant(&next.Policy, accounts, ports, replace)
 	if err != nil {
 		return out, err
 	}
@@ -196,9 +253,25 @@ func personalAccess(ctx context.Context, api *connectapi.ClientWithResponses, id
 		if err != nil {
 			return out, err
 		}
-		out.PolicyChange, err = personalSSH(&draft, m, self, accounts)
+		out.PolicyChange, err = personalSSH(&draft, m, self, accounts, replace)
 		if err != nil {
 			return out, err
+		}
+		// The terminal grant is shared by all permitted people. Only change it for a sole owner.
+		if len(draft.SSH.AccountMap) == 1 && len(draft.Signers) == 1 && len(draft.AdminsAllowed.SSHAccounts) == 0 && !slices.ContainsFunc(draft.Grants, func(g policy.Grant) bool { return slices.Contains(g.Permissions, "SSH") }) {
+			var before []string
+			for _, g := range next.Policy.Grants {
+				if g.Grantee.Type == "web-terminal" {
+					before = g.SSHAccounts
+				}
+			}
+			after := ownerLogins(before, accounts, replace)
+			if !slices.Equal(before, after) {
+				if err := replaceIngress(&next.Policy, "web-terminal", []docs.Range{gatewayRange(22)}, after, time.Now()); err != nil {
+					return out, err
+				}
+				out.MeshChange = true
+			}
 		}
 	}
 	if !out.PolicyChange && !out.MeshChange {
@@ -217,7 +290,7 @@ func personalAccess(ctx context.Context, api *connectapi.ClientWithResponses, id
 			if doc.Version != draft.Version || doc.PrevHash != draft.PrevHash {
 				return personalReview()
 			}
-			_, err := personalSSH(doc, m, self, accounts)
+			_, err := personalSSH(doc, m, self, accounts, replace)
 			return err
 		})
 		if err != nil {
@@ -242,7 +315,7 @@ func personalReview() error {
 	return &clierr.Error{Exit: clierr.ExitForbidden, Code: "personal_review_required", Message: "Review the machine owner, signing chain and access restrictions in Portal before changing personal access."}
 }
 
-func personalSSH(doc *policy.MachinePolicy, m *connectapi.MachineDetail, self policy.SignerChain, accounts []string) (bool, error) {
+func personalSSH(doc *policy.MachinePolicy, m *connectapi.MachineDetail, self policy.SignerChain, accounts []string, replace string) (bool, error) {
 	if doc.Type != policy.TypeMachinePolicy || doc.Kind != "PERSONAL" || doc.OwnerUserID != self.UserID || doc.MachineID != m.Id.String() || doc.MachineKeyID != deref(m.MachineKeyId) || doc.AuthorityChange != nil || !slices.Contains(doc.Signers, self) || m.PolicyVersion < 1 || doc.Version != uint64(m.PolicyVersion)+1 || doc.Validate() != nil {
 		return false, personalReview()
 	}
@@ -272,16 +345,25 @@ func personalSSH(doc *policy.MachinePolicy, m *connectapi.MachineDetail, self po
 		entry = &ssh.AccountMap[len(ssh.AccountMap)-1]
 	}
 	ssh.Enabled, ssh.PortalCert = true, true
-	old := len(entry.Accounts)
-	for _, a := range accounts {
-		if !slices.Contains(entry.Accounts, a) {
-			entry.Accounts = append(entry.Accounts, a)
-		}
-	}
-	return enable || len(entry.Accounts) != old, doc.Validate()
+	old := entry.Accounts
+	entry.Accounts = ownerLogins(old, accounts, replace)
+	return enable || !slices.Equal(entry.Accounts, old), doc.Validate()
 }
 
-func personalGrant(doc *docs.Policy, accounts []string, ports []docs.Range) (docs.Grant, bool, error) {
+func ownerLogins(before, accounts []string, replace string) []string {
+	result := slices.Clone(before)
+	if replace != "" {
+		result = slices.DeleteFunc(result, func(a string) bool { return a == replace })
+	}
+	for _, a := range accounts {
+		if !slices.Contains(result, a) {
+			result = append(result, a)
+		}
+	}
+	return result
+}
+
+func personalGrant(doc *docs.Policy, accounts []string, ports []docs.Range, replace string) (docs.Grant, bool, error) {
 	var owner *docs.Grant
 	for i := range doc.Grants {
 		g := &doc.Grants[i]
@@ -301,16 +383,12 @@ func personalGrant(doc *docs.Policy, accounts []string, ports []docs.Range) (doc
 	if doc.Version == 1 {
 		owner.Ports = docs.Ports{Ranges: []docs.Range{}}
 	}
-	old := len(owner.SSHAccounts) + len(owner.Ports.Ranges)
-	for _, a := range accounts {
-		if !slices.Contains(owner.SSHAccounts, a) {
-			owner.SSHAccounts = append(owner.SSHAccounts, a)
-		}
-	}
+	old, oldPorts := owner.SSHAccounts, len(owner.Ports.Ranges)
+	owner.SSHAccounts = ownerLogins(old, accounts, replace)
 	for _, port := range ports {
 		if !owner.Ports.All && !slices.ContainsFunc(owner.Ports.Ranges, func(r docs.Range) bool { return r.Proto == port.Proto && r.From <= port.From && r.To >= port.To }) {
 			owner.Ports.Ranges = append(owner.Ports.Ranges, port)
 		}
 	}
-	return *owner, doc.Version == 1 || old != len(owner.SSHAccounts)+len(owner.Ports.Ranges), nil
+	return *owner, doc.Version == 1 || !slices.Equal(old, owner.SSHAccounts) || oldPorts != len(owner.Ports.Ranges), nil
 }

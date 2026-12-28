@@ -1407,6 +1407,11 @@
           "default": ""
         },
         {
+          "name": "no-ssh",
+          "usage": "join with --personal without granting inbound SSH",
+          "default": "false"
+        },
+        {
           "name": "personal",
           "usage": "set up this personal computer and its SSH client, allowing your other personal machines to SSH as this OS user on Linux/macOS",
           "default": "false"
@@ -1715,6 +1720,11 @@
           "name": "port",
           "usage": "add one private service port, e.g. TCP:8888 or UDP:5000 (repeatable)",
           "default": "[]"
+        },
+        {
+          "name": "replace-account",
+          "usage": "replace this previous owner login with --account, preserving other logins",
+          "default": ""
         }
       ],
       "operations": []

@@ -199,10 +199,22 @@ An authorized device can apply these changes for the signed-in owner's personal 
 interactive confirmation. Use one command per destination. Specify an existing, non-system login.
 A private port grants reachability to a running service. It creates no public URL.
 
+Personal enrollment enables inbound SSH by default on Linux and macOS. Use
+`hsulab connect machine add --personal --no-ssh` for outbound only. If the current OS user is
+not an ordinary login, choose a local account or skip inbound SSH. Never guess from the Portal name.
+If port 22 is not listening, the terminal asks before starting the installed Linux OpenSSH service
+for this boot or enabling macOS Remote Login until turned off. This can expose SSH beyond Connect.
+Only the user should answer that prompt. Neither noninteractive enrollment nor `--yes` grants consent.
+No firewall edits or package installs are performed. A skipped or failed start needs no re-enrollment.
+For an authorized owner's SSH mapping prefer `personal` over a Mesh-only edit. Use
+`--replace-account` only for a specified obsolete login. It preserves other logins. On a sole-owner
+machine the web terminal follows the login. Shared access needs separate review.
+
 ```sh
 hsulab connect machine personal gpu1 --account alice --port TCP:8888
 hsulab connect machine personal gpu1 --account alice --port TCP:8888 --apply
 hsulab connect machine personal gpu2 --account bob --apply
+hsulab connect machine personal gpu3 --replace-account oldlogin --account alice --apply
 hsulab connect machine personal workstation --port UDP:5000 --apply
 ```
 
