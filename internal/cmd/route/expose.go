@@ -77,6 +77,8 @@ Where the URL works (--ingress):
 
 Who may open it (--access):
   sso (default)       anyone signed in to HsuLab
+  --member-id UUID    named members, repeat for each including yourself
+  external            invited external users subject to email rules
   roles --role X      only people with role X (repeat --role for more)
   public              anyone, without signing in
 
@@ -85,13 +87,13 @@ Without it the hostname is random, a "<word>-<8 hex>" label such as heron-0c41f7
 only the display name shown in the Portal and the app directory, never the URL.
 
 How the gateway reaches the service (--via):
-  auto (default)      HsuLab Connect when this computer is an enrolled machine (hsulab connect machine
+  auto                HsuLab Connect when this computer is an enrolled machine (hsulab connect machine
                       add) and --host is not given, otherwise a direct connection
-  connect             through this computer's hsulabd and the Connect relay: works behind NAT
+  connect (default)   through this computer's hsulabd and the Connect relay: works behind NAT
                       and for services bound to 127.0.0.1. The CLI signs the port as a public
                       service in the machine's policy (an expose-<port> service, removed again
                       when the service stops) with this computer's device key.
-  direct              the gateway connects to this computer's address (below)
+  direct (--host)     the gateway connects to this computer's address (below)
 
 Direct: before creating anything, the CLI picks this computer's address inside a network the Portal
 approved for upstreams, checks that the port accepts connections on that address (a service
@@ -122,7 +124,7 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
   hsulab service --test
 
   # HTTPS upstream with a self-signed certificate
-  hsulab service 8443 --protocol https --insecure
+  hsulab service 8443 --via direct --protocol https --insecure
 
   hsulab service list
   hsulab service stop notebook`,
@@ -141,6 +143,9 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.ingressSet = cmd.Flags().Changed("ingress")
+			if opts.host != "" && !cmd.Flags().Changed("via") {
+				opts.via = viaDirect
+			}
 			// `hsulab expose` is the temporary form; the test page is always temporary.
 			if cmd.CalledAs() == "expose" || opts.test {
 				opts.temporary = true
@@ -173,7 +178,7 @@ the signed X-HsuLab-Identity header verifies; /api/whoami returns the same as JS
 	flags.BoolVar(&opts.disabled, "disabled", false, "create the route disabled")
 	flags.BoolVar(&opts.temporary, "temporary", false, "stay in the foreground and delete the route on Ctrl-C instead of keeping it with a background agent (hsulab expose)")
 	flags.BoolVar(&opts.test, "test", false, "publish a built-in \"who am I\" test page (no port needed; temporary)")
-	flags.StringVar(&opts.via, "via", "auto", "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct")
+	flags.StringVar(&opts.via, "via", "connect", "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct")
 	flags.BoolVarP(&opts.yes, "yes", "y", false, "no effect: service does not ask, except to have a person review a machine's Connect permissions")
 	_ = cmd.RegisterFlagCompletionFunc("via", cobra.FixedCompletions([]string{"auto", "connect", "direct"}, cobra.ShellCompDirectiveNoFileComp))
 	opts.access.register(cmd, true)

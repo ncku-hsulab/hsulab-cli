@@ -1,4 +1,5 @@
 # BEGIN hsulab (managed)
+# SSH: ssh <login>@<machine>.hsulab.internal | Discover: hsulab connect ssh status
 Host *.ssh.hsulab.internal
   ProxyCommand hsulab connect ssh proxy %h %p %r
   UserKnownHostsFile /home/alice/.config/hsulab/ssh/known_hosts

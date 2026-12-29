@@ -28,6 +28,8 @@ type accessFlags struct {
 }
 
 func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
+	cmd.Flags().StringSliceVar(&a.members, "member-id", nil, "require sign-in and replace the member list with these user UUIDs, including the owner (repeatable)")
+
 	flags := cmd.Flags()
 	accessDefault, ingressDefault := "", ""
 	if defaults {
@@ -36,6 +38,8 @@ func (a *accessFlags) register(cmd *cobra.Command, defaults bool) {
 	flags.StringVar(&a.access, "access", accessDefault, "存取保護, who may open it: public (免登入), sso (單一登入: any HsuLab account), roles (單一登入, --role required) or external (外部人員 only)")
 	flags.BoolVar(&a.externals, "externals", false, "also let 外部人員 (external people) sign in (by email; manage them with hsulab route externals and hsulab route guests)")
 	flags.StringSliceVar(&a.roles, "role", nil, "role allowed when --access roles (repeatable)")
+	cmd.MarkFlagsMutuallyExclusive("access", "member-id")
+	cmd.MarkFlagsMutuallyExclusive("role", "member-id")
 	flags.StringSliceVar(&a.allow, "allow", nil, "source IP or CIDR allowed to connect (repeatable; default anywhere)")
 	flags.BoolVar(&a.listed, "listed", false, "顯示在應用目錄: show it in the app directory")
 	flags.StringSliceVar(&a.directoryRoles, "directory-role", nil, "roles that see it in the app directory (with --listed)")
@@ -158,6 +162,21 @@ var knownMethods = []portal.AppRouteRuleMethods{
 	portal.AppRouteRuleMethodsOPTIONS,
 }
 
+func (a *accessFlags) memberIDs() ([]uuid.UUID, error) {
+	if len(a.members) == 0 {
+		return nil, clierr.UsageError("--member-id needs at least one user UUID")
+	}
+	ids := make([]uuid.UUID, 0, len(a.members))
+	for _, value := range a.members {
+		id, err := uuid.Parse(value)
+		if err != nil {
+			return nil, clierr.UsageError("%s", msg.T("invalid_member_id", value))
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
 // apply copies set flags into a route input.
 func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 	access, err := parseAccess(a.access)
@@ -170,10 +189,19 @@ func (a *accessFlags) apply(input *portal.AppRouteInput) error {
 	if access != portal.AppRouteInputAccessSSOROLES && len(a.roles) > 0 {
 		return clierr.UsageError("%s", msg.T("role_needs_roles"))
 	}
-	if access == accessExternal || a.externals {
+	switch {
+	case a.members != nil:
+		ids, err := a.memberIDs()
+		if err != nil {
+			return err
+		}
+		policy := policyOf(portal.AppRouteInputAccessSSOROLES, a.externals)
+		policy.Members.UserIds = &ids
+		input.AccessPolicy = &policy
+	case access == accessExternal || a.externals:
 		policy := policyOf(access, a.externals)
 		input.AccessPolicy = &policy
-	} else {
+	default:
 		input.Access = &access
 	}
 	ingress, err := parseIngress(a.ingress)
@@ -216,13 +244,9 @@ func (a *accessFlags) patch(cmd *cobra.Command, current portal.AppRouteAccessPol
 			policy = withAccess(current, access)
 		}
 		if changed("member-id") {
-			ids := make([]uuid.UUID, 0, len(a.members))
-			for _, value := range a.members {
-				id, err := uuid.Parse(value)
-				if err != nil {
-					return clierr.UsageError("%s", msg.T("invalid_member_id", value))
-				}
-				ids = append(ids, id)
+			ids, err := a.memberIDs()
+			if err != nil {
+				return err
 			}
 			policy = withAccess(current, portal.AppRouteInputAccessSSOROLES)
 			policy.Members.UserIds = &ids

@@ -72,6 +72,9 @@ func machineLines(m MachineReport) []string {
 	var lines []string
 	if m.Ready {
 		parts := []string{msg.T("ready", m.Host)}
+		if m.Command != "" && m.Login != "" && !strings.Contains(m.Command, " "+m.Login+"@") {
+			parts = []string{m.Command}
+		}
 		for _, c := range m.Checks {
 			if c.Name == "account" && c.Message != "" {
 				parts = append(parts, c.Message)

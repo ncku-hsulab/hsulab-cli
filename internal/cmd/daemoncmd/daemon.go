@@ -37,7 +37,7 @@ needs administrator rights: Unix asks for sudo, Windows needs an elevated PowerS
 The daemon's key and policy live in /var/lib/hsulabd (macOS and Linux) or ProgramData\\hsulabd
 (Windows) and are root-only. The local API accepts only the owner's account and administrators.`,
 	}
-	cmd.AddCommand(newInstallCmd(f), newUninstallCmd(f), newStatusCmd(f), newLogLevelCmd(f), newIdentityCmd(f), newGenesisCmd(f), newRunCmd(), newResetLockSignCmd(f))
+	cmd.AddCommand(newHandoffCmd(f), newInstallCmd(f), newUninstallCmd(f), newStatusCmd(f), newLogLevelCmd(f), newIdentityCmd(f), newGenesisCmd(f), newRunCmd(), newResetLockSignCmd(f))
 	return cmd
 }
 
@@ -192,8 +192,11 @@ func newStatusCmd(f *cmdutil.Factory) *cobra.Command {
 			client := localapi.NewClient(layout.Endpoint)
 			if err := client.Get(cmd.Context(), "status", &st); err != nil {
 				installed := fileExists(layout.BinaryPath)
+				if installed {
+					return printResult(f, map[string]any{"running": nil, "installed": true, "reachable": false, "reason": err.Error(), "hint": msg.T("installed_not_running")}, msg.T("installed_not_running"))
+				}
 				return printResult(f, map[string]any{"running": false, "installed": installed, "reason": err.Error()},
-					map[bool]string{true: msg.T("installed_not_running"), false: msg.T("not_installed")}[installed])
+					msg.T("not_installed"))
 			}
 			line := msg.T("status_line", st.DaemonVersion, boolText(st.Connected))
 			if st.NamesProblem != "" {

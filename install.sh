@@ -95,5 +95,5 @@ esac
 if [ "${HSULAB_NO_COMPLETION:-}" != 1 ]; then
 	"$install_dir/hsulab" completion install --auto || true
 fi
-printf 'Next: hsulab auth login\n'
+printf 'Next: hsulab auth login | Trusted personal computer: hsulab connect machine add --personal | Shared: hsulab connect machine add --code | Discover: hsulab connect --help\n'
 printf 'Run hsulab as yourself, without sudo: it asks for sudo when a step needs it.\n'

@@ -102,6 +102,16 @@ func (b *scmBackend) Stop(context.Context) error {
 		return err
 	}
 	defer func() { _ = service.Close() }()
-	_, err = service.Control(svc.Stop)
-	return err
+	if _, err = service.Control(svc.Stop); err != nil {
+		return err
+	}
+	waitStopped(service, 30*time.Second)
+	status, err := service.Query()
+	if err != nil {
+		return err
+	}
+	if status.State != svc.Stopped {
+		return fmt.Errorf("%s did not stop", WindowsName)
+	}
+	return nil
 }

@@ -71,6 +71,7 @@ hsulab app create --kind bookmark|sso|hosted [flags]
       --kind string                      bookmark, sso or hosted (required)
       --listed[=true|false]              顯示在應用目錄: show it in the app directory
       --machine string                   hosted --via connect: machine name or ID (see hsulab connect machine list)
+      --member-id strings                require sign-in and replace the member list with these user UUIDs, including the owner (repeatable)
       --metadata string                  sso saml: SP metadata XML, @file or - for stdin
       --name string                      display name (required)
       --name-id string                   sso saml: NameID subject, username or email (default "subject")
@@ -88,7 +89,7 @@ hsulab app create --kind bookmark|sso|hosted [flags]
       --token-header string              header that carries access tokens for token rules (default Authorization)
       --upstream string                  hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc
       --url string                       where it lives (bookmark, sso: required)
-      --via string                       hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)
+      --via string                       hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service) (default "connect")
       --zone string                      hosted: member (<name>.<prefix>.apps.hsulab.net under your personal prefix, owned by you; the default for everyone, administrators included), lab (<name>.apps.hsulab.net) or infra (<name>.infra.hsulab.net, always wan); lab and infra are for administrators (default "member")
 ```
 

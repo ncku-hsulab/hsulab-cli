@@ -69,7 +69,7 @@ func TestExposeServiceInstallsListsAndStops(t *testing.T) {
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
 	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-	if err := env.Run(NewServiceCmd, port, "--subdomain", "jupyter"); err != nil {
+	if err := env.Run(NewServiceCmd, "--via", "direct", port, "--subdomain", "jupyter"); err != nil {
 		t.Fatalf("service: %v\n%s", err, env.ErrOut)
 	}
 	if portal.created["lease"] != "service" {

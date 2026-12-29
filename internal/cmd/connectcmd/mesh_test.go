@@ -5,6 +5,7 @@ package connectcmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -37,5 +38,22 @@ func TestMeshDialCLI(t *testing.T) {
 	go func() { defer server.Close(); _, _ = io.CopyN(server, server, int64(len(data))) }()
 	if err := meshStdio(ctx, client, client, bytes.NewReader(data), out); err != nil || !bytes.Equal(out.Bytes(), data) {
 		t.Fatalf("raw stream corruption: %v", err)
+	}
+}
+
+func TestNetworkSnapshot(t *testing.T) {
+	env := testEnv(t, &fakeConnect{ssh: true, ports: "all"})
+	if err := env.Run(NewCmd, "network"); err != nil {
+		t.Fatal(err)
+	}
+	var view struct {
+		Grants []struct {
+			Selector, To string
+			SSH          bool
+		}
+		Nodes, Selectors []any
+	}
+	if err := json.Unmarshal(env.Out.Bytes(), &view); err != nil || len(view.Grants) != 1 || len(view.Nodes) != 2 || len(view.Selectors) != 1 || view.Grants[0].To != gpu1ID || view.Grants[0].Selector != "mine" || !view.Grants[0].SSH {
+		t.Fatal(err, env.Out)
 	}
 }

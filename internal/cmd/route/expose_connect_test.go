@@ -144,7 +144,7 @@ func TestExposeViaConnectNeedsAnEnrolledMachine(t *testing.T) {
 	m := &fakeMachine{enrolled: false}
 	m.install(t)
 	env := cmdtest.New(t, &fakePortal{network: "10.0.0.0/8", taken: map[string]bool{}}, nil)
-	if err := env.Run(newExposeCmd, "8080", "--via", "connect"); err == nil || err.Code != "not_enrolled" || err.Exit != clierr.ExitInvalid {
+	if err := env.Run(newExposeCmd, "8080"); err == nil || err.Code != "not_enrolled" || err.Exit != clierr.ExitInvalid {
 		t.Fatalf("want not_enrolled, got %v", err)
 	}
 	m.enrolled = true

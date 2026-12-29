@@ -19,7 +19,7 @@ var msg = i18n.Register("daemon", i18n.Catalog{
 	"confirm_uninstall":          {En: "Stop and remove hsulabd?", Zh: "要停止並移除 hsulabd 嗎？"},
 	"confirm_purge":              {En: "Stop hsulabd and delete its machine key, policy and ledger? This can't be undone.", Zh: "要停止 hsulabd 並刪除機器金鑰、政策和紀錄嗎？這無法復原。"},
 	"uninstalled":                {En: "Uninstalled hsulabd", Zh: "已移除 hsulabd"},
-	"installed_not_running":      {En: "hsulabd is installed but not running", Zh: "hsulabd 已安裝，但沒有在執行"},
+	"installed_not_running":      {En: "hsulabd is installed but unreachable. Check the service and local installation account. An administrator can use hsulab daemon handoff <local-user>.", Zh: "無法存取已安裝的 hsulabd。請檢查服務及本機安裝帳號。若要交接，請由管理員執行 hsulab daemon handoff <本機帳號>。"},
 	"not_installed":              {En: "hsulabd isn't installed", Zh: "尚未安裝 hsulabd"},
 	"status_line":                {En: "hsulabd %s, connected: %s", Zh: "hsulabd %s，已連線：%s"},
 	"names_unavailable":          {En: "hsulab.internal names do not work in other programs (%s). `hsulab connect dial` and Connect addresses still work.", Zh: "其他程式無法使用 hsulab.internal 名稱（%s）。`hsulab connect dial` 與 Connect 位址仍可使用。"},

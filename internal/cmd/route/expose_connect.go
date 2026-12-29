@@ -63,6 +63,7 @@ func chooseVia(ctx context.Context, f *cmdutil.Factory, opts *exposeOptions, sch
 		if !ok {
 			return "", "", &clierr.Error{Exit: clierr.ExitInvalid, Code: "not_enrolled", Message: msg.T("connect_not_enrolled"), Hint: msg.T("hint_connect_not_enrolled")}
 		}
+		cmdutil.Status(f.IOStreams, "%s", msg.T("note_via_connect"))
 		return viaConnect, id, nil
 	case "auto", "":
 		if opts.host != "" {

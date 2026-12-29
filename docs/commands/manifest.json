@@ -234,6 +234,11 @@
           "default": ""
         },
         {
+          "name": "member-id",
+          "usage": "require sign-in and replace the member list with these user UUIDs, including the owner (repeatable)",
+          "default": "[]"
+        },
+        {
           "name": "metadata",
           "usage": "sso saml: SP metadata XML, @file or - for stdin",
           "default": ""
@@ -321,7 +326,7 @@
         {
           "name": "via",
           "usage": "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)",
-          "default": ""
+          "default": "connect"
         },
         {
           "name": "zone",
@@ -1922,6 +1927,14 @@
       "operations": []
     },
     {
+      "path": "hsulab connect network",
+      "use": "network",
+      "short": "Show visible Mesh sources, destinations and allowed ports",
+      "aliases": [],
+      "flags": [],
+      "operations": []
+    },
+    {
       "path": "hsulab connect open",
       "use": "open \u003cmachine\u003e [service]",
       "short": "Open a service of a machine",
@@ -2057,6 +2070,14 @@
           "default": "-"
         }
       ],
+      "operations": []
+    },
+    {
+      "path": "hsulab daemon handoff",
+      "use": "handoff \u003clocal-user\u003e",
+      "short": "Transfer local daemon access in place (administrator, interactive)",
+      "aliases": [],
+      "flags": [],
       "operations": []
     },
     {
@@ -3068,6 +3089,11 @@
           "default": "false"
         },
         {
+          "name": "member-id",
+          "usage": "require sign-in and replace the member list with these user UUIDs, including the owner (repeatable)",
+          "default": "[]"
+        },
+        {
           "name": "name",
           "usage": "display name in the Portal and app directory only; the URL comes from --subdomain (default: the hostname label)",
           "default": ""
@@ -3120,7 +3146,7 @@
         {
           "name": "via",
           "usage": "how the gateway reaches the service: auto, connect (HsuLab Connect) or direct",
-          "default": "auto"
+          "default": "connect"
         },
         {
           "name": "yes",
