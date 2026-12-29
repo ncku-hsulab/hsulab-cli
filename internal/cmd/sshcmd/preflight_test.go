@@ -399,3 +399,13 @@ func TestPreflightGrantedSystemAccountIsAllowed(t *testing.T) {
 		t.Fatalf("account = %+v", c)
 	}
 }
+
+func TestSuggestSSH(t *testing.T) {
+	host := "gpu1" + HostSuffix
+	if cmd := suggestSSH(host, "user", []string{"alice"}, nil); cmd != "ssh alice@"+host {
+		t.Fatal(cmd)
+	}
+	if suggestSSH(host, "user", []string{"alice", "bob"}, nil) != "" || suggestSSH(host, "user", []string{"alice"}, &SshdStatus{Listening: true, Accounts: []SSHAccount{{Username: "alice"}}}) != "" || suggestSSH(host, "user", []string{"a b"}, nil) != "" {
+		t.Fatal("ambiguous, missing or invalid login suggested")
+	}
+}

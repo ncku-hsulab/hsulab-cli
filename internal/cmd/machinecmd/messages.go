@@ -52,7 +52,7 @@ var msg = i18n.Register("machinecmd", i18n.Catalog{
 	"replacing_daemon":      {En: "Replacing hsulabd %s (not enrolled) with %s.", Zh: "尚未加入的 hsulabd %s 將換成 %s。"},
 	"daemon_owner_unknown":  {En: "An installation already exists. Run hsulab daemon status as its original OS user and check that the service is running. Existing keys were kept.", Zh: "已有安裝紀錄。請使用原本的系統帳號執行 hsulab daemon status，確認服務已啟動。已保留原金鑰。"},
 	"already_enrolled":      {En: "This computer is already a HsuLab Connect machine (%s)", Zh: "這台電腦已經是 HsuLab Connect 機器（%s）"},
-	"hint_already_enrolled": {En: "See it with hsulab connect machine list. To add it again, remove it first: hsulab connect machine remove <name>, then hsulab daemon uninstall --purge", Zh: "用 hsulab connect machine list 查看。要重新加入，先移除：hsulab connect machine remove <名稱>，再執行 hsulab daemon uninstall --purge"},
+	"hint_already_enrolled": {En: "Keep this enrollment. Check hsulab connect ssh status. For local ownership use hsulab daemon handoff <local-user>; remote SSH mappings use hsulab connect machine personal --help.", Zh: "不用重裝。先查 hsulab connect ssh status。本機管理權交接用 hsulab daemon handoff <本機帳號>，遠端登入對應請看 hsulab connect machine personal --help。"},
 	"plan_local":            {En: "This installs hsulabd on this computer, creates a machine key and signs the enrollment with your device key.\nInstalling needs administrator rights; sudo will ask for your password.", Zh: "將在這台電腦安裝 hsulabd、產生機器金鑰，並用你的裝置金鑰簽署加入。\n安裝需要系統管理員權限，系統會要求輸入 sudo 密碼。"},
 	"added":                 {En: "Added %s", Zh: "已加入 %s"},
 	"mesh_joined":           {En: "Your other personal machines can now reach %s.hsulab.internal", Zh: "你的其他個人機器現在可以連到 %s.hsulab.internal"},

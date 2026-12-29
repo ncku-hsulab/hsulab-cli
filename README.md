@@ -76,6 +76,7 @@ hsulab service 8080 --temporary                      # https://heron-0c41f7aa.<u
 hsulab expose 8080                                   # the same: expose is service --temporary
 hsulab service 8080 --temporary --ingress internal   # lab network / VPN only: *.int.hsulab.net
 hsulab service 3000 --subdomain notebook --access roles --role member
+hsulab service 8888 --member-id <owner-uuid> --member-id <collaborator-uuid>
 hsulab service --test                                # a built-in page showing who the gateway says you are
 hsulab service 8888 --subdomain jupyter              # kept by a background agent
 hsulab service list                                  # what this computer publishes
@@ -88,9 +89,9 @@ prints examples. `hsulab service --test` serves a page (and `/api/whoami` JSON) 
 the gateway passes on: the `x-auth-request-*` headers and whether the signed `X-HsuLab-Identity`
 header verifies against the Portal's published keys.
 
-Before creating the route, `service` checks that this machine has an address in a network the
-Portal approves for upstreams, whether the port accepts connections on that address, and asks the
-gateway to connect to it.
+Use Connect by default. For an approved direct upstream choose `--via direct` or give an explicit
+`--host`. To keep the old automatic fallback request `--via auto`. A named audience must include the owner.
+The gateway checks HTTP requests with the lab WAF. Private Mesh connections use their own rules.
 
 By default the route is **kept** and a background agent for your user keeps its "last seen"
 time current: a launchd agent in `~/Library/LaunchAgents` on macOS, a systemd user unit in
@@ -198,6 +199,19 @@ SSH and Portal certificates must be enabled there, and the Mesh grant must permi
 An authorized device can apply these changes for the signed-in owner's personal computers without another
 interactive confirmation. Use one command per destination. Specify an existing, non-system login.
 A private port grants reachability to a running service. It creates no public URL.
+
+In a new session start with `hsulab connect machine list`, `hsulab connect network` and
+`hsulab connect ssh status gpu1`. Use `ssh alice@gpu1.hsulab.internal` with the actual destination
+login. A Mesh rule for port 22 alone does not authorize an account. For a private lab service use
+`hsulab connect machine service --help`. For a gateway URL with WAF and sign-in controls start with
+`hsulab service --help` and check the audience before making changes.
+
+The CLI is per user. The daemon is system-wide. A remote login mapping does not change local daemon
+access. Only for an explicit OS operator change, a human administrator runs
+`hsulab daemon handoff alice` locally in a terminal. Check the old and new accounts before confirming.
+This restarts the service and transfers local Mesh access, preserving machine identity and Portal
+ownership. Old Portal credentials are neither copied nor revoked. Sign in as the new user and run
+`hsulab connect ssh setup` there. Do not purge the daemon to repair a login.
 
 Personal enrollment enables inbound SSH by default on Linux and macOS. Use
 `hsulab connect machine add --personal --no-ssh` for outbound only. If the current OS user is

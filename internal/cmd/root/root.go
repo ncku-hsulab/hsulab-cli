@@ -40,6 +40,14 @@ Output is a table on a terminal and JSON otherwise; use --output and --jq to cho
 Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 forbidden, 5 conflict,
 6 invalid input, 7 not found, 8 rate limited, 130 canceled.
 
+Start here (no skill required):
+  hsulab connect machine list       find your machines
+  hsulab connect network            inspect private network rules
+  hsulab connect ssh status gpu1    check the destination login and local daemon
+  ssh alice@gpu1.hsulab.internal    use a permitted OS login
+  hsulab service --help             publish a port through the gateway with access controls
+  hsulab connect --help             join a computer or share a private service
+
 Coding agents: read ` + "`hsulab agent guide`" + ` first.`,
 		Version:       build.Version,
 		SilenceUsage:  true,

@@ -222,6 +222,18 @@ type View struct {
 	Addresses map[string]string
 }
 
+// ReadNetwork returns only the Mesh facts visible to the signed-in caller.
+func ReadNetwork(ctx context.Context, api *connectapi.ClientWithResponses) (*connectapi.MeshNetwork, error) {
+	network, err := api.GetMeshNetworkWithResponse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if network.JSON200 == nil {
+		return nil, apiError(network.StatusCode(), network.Body)
+	}
+	return network.JSON200, nil
+}
+
 // Read asks Connect for the person's machines and the shares they are in. With only (a name or ID) it reads the
 // declared services of that machine alone.
 func Read(ctx context.Context, f *cmdutil.Factory, only string) (View, error) {
@@ -237,14 +249,11 @@ func Read(ctx context.Context, f *cmdutil.Factory, only string) (View, error) {
 	if list.JSON200 == nil {
 		return View{}, apiError(list.StatusCode(), list.Body)
 	}
-	network, err := api.GetMeshNetworkWithResponse(ctx)
+	network, err := ReadNetwork(ctx, api)
 	if err != nil {
 		return View{}, err
 	}
-	if network.JSON200 == nil {
-		return View{}, apiError(network.StatusCode(), network.Body)
-	}
-	view, err := build(list.JSON200.Items, *network.JSON200)
+	view, err := build(list.JSON200.Items, *network)
 	if err != nil {
 		return View{}, err
 	}

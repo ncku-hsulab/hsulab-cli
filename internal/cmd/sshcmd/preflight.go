@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ncku-hsulab/hsulab-connect-protocol/pkg/policy"
+
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 )
 
@@ -37,6 +39,7 @@ type MachineReport struct {
 	Ready bool `json:"ready"`
 	// Login is the account ssh asks for; Accounts are the accounts the Portal certificate allows.
 	Login    string   `json:"login,omitempty"`
+	Command  string   `json:"command,omitempty"`
 	Accounts []string `json:"accounts,omitempty"`
 	// Route is how the connection goes: local (this machine's own sshd), hsulabd, or direct.
 	Route  string  `json:"route,omitempty"`
@@ -138,6 +141,10 @@ func (p Preflight) Run(ctx context.Context, host, login string) (rep MachineRepo
 	cert := p.certificate(ctx, host, login, m)
 	add(cert.check)
 	rep.Accounts = cert.accounts
+	if len(rep.Accounts) == 0 {
+		rep.Accounts = m.LoginAccounts()
+	}
+	rep.Command = suggestSSH(host, login, rep.Accounts, m.Sshd)
 	if c, ok := p.account(host, m, self, login, cert); ok {
 		add(c)
 	}
@@ -451,4 +458,21 @@ func pinned(knownHosts, host string) bool {
 func isHostKeysUnsigned(err error) bool {
 	var ce *clierr.Error
 	return errors.As(err, &ce) && ce.Code == "host_keys_unsigned"
+}
+
+// An explicit user avoids inheriting the source machine's OS login. Never guess between several accounts.
+func suggestSSH(host, login string, accounts []string, sshd *SshdStatus) string {
+	if _, ok := MachineName(host); !ok || sshd != nil && !sshd.Listening {
+		return ""
+	}
+	if len(accounts) == 1 {
+		login = accounts[0]
+	}
+	if !slices.Contains(accounts, login) || !policy.ValidAccount(login) {
+		return ""
+	}
+	if a, ok := sshd.account(login); ok && !a.Exists {
+		return ""
+	}
+	return "ssh " + login + "@" + host
 }

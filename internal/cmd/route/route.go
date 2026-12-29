@@ -343,9 +343,6 @@ func newUpdateCmd(f *cmdutil.Factory) *cobra.Command {
 	flags.Bool("publish", false, "no effect: route changes take effect when they are saved")
 	_ = flags.MarkHidden("publish")
 	opts.access.register(cmd, false)
-	cmd.Flags().StringSliceVar(&opts.access.members, "member-id", nil, "require sign-in and replace the member list with these user UUIDs, including the owner (repeatable)")
-	cmd.MarkFlagsMutuallyExclusive("access", "member-id")
-	cmd.MarkFlagsMutuallyExclusive("role", "member-id")
 	return cmd
 }
 

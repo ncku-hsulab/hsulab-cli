@@ -35,6 +35,7 @@ const DefaultCommand = "hsulab"
 func Block(command, keyDir string) string {
 	return strings.Join([]string{
 		beginMarker,
+		"# SSH: ssh <login>@<machine>.hsulab.internal | Discover: hsulab connect ssh status",
 		"Host *" + HostSuffix,
 		"  ProxyCommand " + command + " connect ssh proxy %h %p %r",
 		"  UserKnownHostsFile " + configPath(filepath.Join(keyDir, "known_hosts"), ""),

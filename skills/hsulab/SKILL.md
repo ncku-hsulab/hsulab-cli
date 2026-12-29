@@ -127,11 +127,13 @@ Agree on three things with the user first; the defaults are public and kept.
 | --- | --- |
 | How long | `--temporary`: until Ctrl-C. Without it the route stays and a background agent is added to this computer |
 | Where | public internet (`--ingress wan`), or lab network and VPN only (`--ingress internal`) |
-| Who | any HsuLab account (default), `--access roles --role <role>`, `--externals` for guests, `--access public` for anyone |
+| Connection | Connect by default. Only use `--via direct` or `--host` for an intentionally direct upstream. |
+| Who | any HsuLab account (default), `--member-id <uuid>` for each person including the owner, `--access roles --role <role>`, `--externals` for guests, `--access public` for anyone |
 
 ```sh
 hsulab service 3000 --temporary --ingress internal
 hsulab service 3000 --subdomain notebook --access roles --role member
+hsulab service 8888 --member-id <owner-uuid> --member-id <collaborator-uuid>
 ```
 
 - `--temporary` keeps running: start it in the background of your session. The result comes first, then progress
@@ -286,6 +288,19 @@ including future ones. Check `hsulab connect machine show gpu1` and the Mesh dra
 Online means the destination can reach Connect. If a requested account mapping is missing, preview and apply it
 on the authorized source first. An SSH failure before that step cannot establish a network outage.
 Use the destination's actual machine name and local login, even when its Portal username is different.
+
+In a new session start with `hsulab connect machine list`, `hsulab connect network` and
+`hsulab connect ssh status gpu1`. Use `ssh alice@gpu1.hsulab.internal` with the actual destination
+login. A Mesh rule for port 22 alone does not authorize an account. For a private lab service use
+`hsulab connect machine service --help`. For a gateway URL with WAF and sign-in controls start with
+`hsulab service --help` and check the audience before making changes.
+
+The CLI is per user. The daemon is system-wide. A remote login mapping does not change local daemon
+access. Only for an explicit OS operator change, a human administrator runs
+`hsulab daemon handoff alice` locally in a terminal. Check the old and new accounts before confirming.
+This restarts the service and transfers local Mesh access, preserving machine identity and Portal
+ownership. Old Portal credentials are neither copied nor revoked. Sign in as the new user and run
+`hsulab connect ssh setup` there. Do not purge the daemon to repair a login.
 
 Personal enrollment enables inbound SSH by default on Linux and macOS. Use
 `hsulab connect machine add --personal --no-ssh` for outbound only. If the current OS user is

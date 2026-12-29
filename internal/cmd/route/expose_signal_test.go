@@ -20,7 +20,7 @@ func TestExposeInterruptDeletesTheRoute(t *testing.T) {
 	accept(listener)
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	run := start(env, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), "--subdomain", "ctrlc")
+	run := start(env, "--via", "direct", strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), "--subdomain", "ctrlc")
 	// Heartbeats run inside the signal handler's scope, so the signal cannot kill the test.
 	eventually(t, "two heartbeats", func() bool { _, _, beats, _ := portal.state(); return beats >= 2 })
 	if records, _ := loadRecords(); len(records) != 1 || records[0].Kind != kindTemporary {

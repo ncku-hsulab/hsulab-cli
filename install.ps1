@@ -97,7 +97,7 @@ try {
     if ($env:HSULAB_NO_COMPLETION -ne '1') {
         & (Join-Path $installDir 'hsulab.exe') completion install --auto
     }
-    Write-Host 'Next: hsulab auth login'
+    Write-Host 'Next: hsulab auth login | Trusted personal computer: hsulab connect machine add --personal | Shared: hsulab connect machine add --code | Discover: hsulab connect --help'
 }
 finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue

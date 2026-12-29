@@ -87,7 +87,7 @@ func RegisterHosted(cmd *cobra.Command) *Hosted {
 	h := &Hosted{}
 	h.access.register(cmd, true)
 	flags := cmd.Flags()
-	flags.StringVar(&h.via, "via", "", "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)")
+	flags.StringVar(&h.via, "via", "connect", "hosted: direct (直接連線: an address the gateway connects to) or connect (HsuLab Connect: a machine's service)")
 	flags.StringVar(&h.upstream, "upstream", "", "hosted --via direct: the service's HOST:PORT, an IP address or an in-cluster Service <svc>.<ns>.svc")
 	flags.StringVar(&h.machine, "machine", "", "hosted --via connect: machine name or ID (see hsulab connect machine list)")
 	flags.StringVar(&h.service, "service", "", "hosted --via connect: the service name the machine declares")
@@ -110,7 +110,7 @@ func (h *Hosted) Category() string         { return h.access.category }
 // HostedOnlyFlags are flags that only make sense for --kind hosted.
 var HostedOnlyFlags = []string{
 	"via", "upstream", "machine", "service", "connect-mode", "subdomain", "zone", "insecure",
-	"access", "externals", "allow", "ingress", "rule", "token-header",
+	"access", "member-id", "externals", "allow", "ingress", "rule", "token-header",
 }
 
 // HostedCreated is what `app create --kind hosted` prints.

@@ -67,7 +67,7 @@ func (l Layout) CheckInstall() error {
 			continue
 		}
 		if _, err := os.Lstat(path); err == nil {
-			return fmt.Errorf("%s already exists; run `hsulab daemon uninstall` first", path)
+			return fmt.Errorf("%s already exists; check `hsulab daemon status` or use `hsulab daemon handoff <local-user>` for a local account change", path)
 		} else if !os.IsNotExist(err) {
 			return err
 		}

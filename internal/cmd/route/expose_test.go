@@ -275,7 +275,7 @@ func TestExposeChecksCreatesAndPublishes(t *testing.T) {
 	port := listener.Addr().(*net.TCPAddr).Port
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	run := start(env, strconv.Itoa(port), "--access", "roles", "--role", "member", "--rule", "/api:GET,POST=token")
+	run := start(env, "--via", "direct", strconv.Itoa(port), "--access", "roles", "--role", "member", "--rule", "/api:GET,POST=token")
 	eventually(t, "a heartbeat", func() bool { _, _, beats, _ := portal.state(); return beats > 0 })
 	run.cancel()
 	if err := run.wait(t); err != nil {
@@ -313,7 +313,7 @@ func TestExposeRefusesWhenGatewayCannotReach(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 	portal := &fakePortal{network: cidr, probeOK: false, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(newExposeCmd, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
+	err := env.Run(newExposeCmd, "--via", "direct", strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
 	if err == nil || err.Code != "gateway_cannot_reach" || err.Exit != clierr.ExitInvalid {
 		t.Fatalf("want gateway_cannot_reach, got %v", err)
 	}
@@ -325,7 +325,7 @@ func TestExposeRefusesWhenGatewayCannotReach(t *testing.T) {
 func TestExposeRefusesOutsideApprovedNetworks(t *testing.T) {
 	portal := &fakePortal{network: "192.0.2.0/24", taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	err := env.Run(newExposeCmd, "8080")
+	err := env.Run(newExposeCmd, "--via", "direct", "8080")
 	if err == nil || err.Code != "not_reachable_network" {
 		t.Fatalf("want not_reachable_network, got %v", err)
 	}
@@ -357,7 +357,7 @@ func TestExposeWaitsForTheService(t *testing.T) {
 	_ = listener.Close()
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	run := start(env, strconv.Itoa(addr.Port), "--subdomain", "later")
+	run := start(env, "--via", "direct", strconv.Itoa(addr.Port), "--subdomain", "later")
 	eventually(t, "the waiting message", func() bool { return strings.Contains(run.stderr.String(), "Waiting for "+addr.String()) })
 	if _, creates, _, _ := portal.state(); creates != 1 {
 		t.Fatal("the route must exist while waiting")
@@ -384,7 +384,7 @@ func TestExposeStopsWhenDeletedOnTheWeb(t *testing.T) {
 	accept(listener)
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}, failBeats: 1}
 	env := cmdtest.New(t, portal, nil)
-	run := start(env, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), "--subdomain", "gone")
+	run := start(env, "--via", "direct", strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), "--subdomain", "gone")
 	eventually(t, "heartbeats", func() bool { _, _, beats, _ := portal.state(); return beats >= 2 })
 	portal.mu.Lock()
 	portal.gone = true

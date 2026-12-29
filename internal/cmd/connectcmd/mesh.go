@@ -24,7 +24,13 @@ func meshCommand(f *cmdutil.Factory) *cobra.Command {
 	cmd.Short = "Manage and reach machines over HsuLab Connect 2"
 	cmd.Long = `Machines on the lab's private network, by name and port. Both computers need a running hsulabd.
 
+  hsulab connect machine add --personal          trusted computer: login, Mesh and SSH
+  hsulab connect machine add --code              enroll without leaving a new CLI login
   hsulab connect machine list                    list machines
+  hsulab connect network                         inspect visible Mesh ACLs
+  hsulab connect ssh status gpu1                 check local and destination login settings
+  ssh alice@gpu1.hsulab.internal                 use the destination OS login
+  hsulab connect machine personal gpu1 --account alice  preview owner SSH and Mesh together
   hsulab connect machine mesh gpu1               review who may connect to gpu1
   hsulab connect machine mesh gpu1 --sign        change it: a person confirms and signs
   hsulab connect service list                    list the services you can use
@@ -40,7 +46,7 @@ Three commands are about "services":
 	service := &cobra.Command{Use: "service", Short: "List the services you can use", Long: `Read-only. To change what a machine publishes, use hsulab connect machine service; for a URL, use
 hsulab service.`}
 	service.AddCommand(newServiceListCmd(f))
-	cmd.AddCommand(machinecmd.NewConnectCmd(f), service, sshcmd.NewConnectCmd(f), newOpenCmd(f), smbcmd.NewCmd(f))
+	cmd.AddCommand(newNetworkCmd(f), machinecmd.NewConnectCmd(f), service, sshcmd.NewConnectCmd(f), newOpenCmd(f), smbcmd.NewCmd(f))
 	cmd.AddCommand(&cobra.Command{
 		Use:     "dial <host> <port>",
 		Short:   "Connect stdin and stdout to a TCP port on a Connect machine",

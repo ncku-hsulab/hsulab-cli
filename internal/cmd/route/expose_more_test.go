@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ncku-hsulab/hsulab-cli/internal/api/portal"
 	"github.com/ncku-hsulab/hsulab-cli/internal/clierr"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdtest"
 	"github.com/ncku-hsulab/hsulab-cli/internal/cmdutil"
@@ -73,7 +74,7 @@ func TestExposeDefaultsToTheInternet(t *testing.T) {
 		portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}, wan: wan}
 		env := cmdtest.New(t, portal, nil)
 		env.Factory.Output.Format = "table"
-		run := start(env, port, "--subdomain", "pub")
+		run := start(env, "--via", "direct", port, "--subdomain", "pub")
 		eventually(t, "the route", func() bool { return strings.Contains(run.stderr.String(), "Press Ctrl-C") })
 		run.cancel()
 		if err := run.wait(t); err != nil {
@@ -99,7 +100,7 @@ func TestExposeDefaultsToTheInternet(t *testing.T) {
 	// An explicit --ingress wan without a WAN entrypoint is an error, not a fallback.
 	portal := &fakePortal{network: cidr, probeOK: true, taken: map[string]bool{}}
 	env := cmdtest.New(t, portal, nil)
-	if err := env.Run(newExposeCmd, port, "--ingress", "wan"); err == nil || err.Code != "wan_ingress_not_configured" {
+	if err := env.Run(newExposeCmd, "--via", "direct", port, "--ingress", "wan"); err == nil || err.Code != "wan_ingress_not_configured" {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -118,7 +119,7 @@ func TestExposeTestServerVerifiesTheGatewaySignature(t *testing.T) {
 		jwks: `{"keys":[{"kty":"OKP","crv":"Ed25519","kid":"gw-1","x":"` + b64.EncodeToString(pub) + `"}]}`,
 	}
 	env := cmdtest.New(t, portal, nil)
-	run := start(env, "--test", "--subdomain", "whoami")
+	run := start(env, "--via", "direct", "--test", "--subdomain", "whoami")
 	eventually(t, "the route", func() bool { return strings.Contains(run.stderr.String(), "Press Ctrl-C") })
 	created, _, _, _ := portal.state()
 	if created["name"] != "hsulab service --test" || created["lease"] != "temporary" {
@@ -187,5 +188,22 @@ func TestRoutePublishIsANoOp(t *testing.T) {
 	}
 	if portal.publishes != 0 || !strings.Contains(env.ErrOut.String(), "take effect when they are saved") {
 		t.Fatalf("publishes=%d stderr:\n%s", portal.publishes, env.ErrOut)
+	}
+}
+
+func TestNamedServiceAudience(t *testing.T) {
+	var access accessFlags
+	cmd := &cobra.Command{}
+	access.register(cmd, true)
+	if err := cmd.ParseFlags([]string{"--member-id", "10000000-0000-4000-8000-000000000001"}); err != nil {
+		t.Fatal(err)
+	}
+	var input portal.AppRouteInput
+	if err := access.apply(&input); err != nil || input.Access != nil || input.AccessPolicy == nil || !input.AccessPolicy.Members.RolesOnly || len(*input.AccessPolicy.Members.UserIds) != 1 || input.AccessPolicy.Externals.Enabled {
+		t.Fatal("wrong audience", err)
+	}
+	access.members = []string{}
+	if err := access.apply(&input); err == nil {
+		t.Fatal("empty audience")
 	}
 }
