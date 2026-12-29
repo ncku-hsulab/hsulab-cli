@@ -390,6 +390,11 @@ with a Passkey; it is unreachable until then. Never remove and add a machine to 
 
 ### Use a shared service
 
+Use the full Connect name, e.g. `gpu1.hsulab.internal`, for a machine, with the port listed for the service.
+On a lookup failure check `hsulab daemon status` on the source and `hsulab connect service list` for the current
+Mesh address and access. SSH can work through its proxy even when system DNS is unavailable. Do not add static
+hosts entries, change the default DNS server or broaden a grant to fix name resolution.
+
 ```sh
 hsulab connect service list             # services the user can use, their addresses and how to open them
 hsulab connect service list nas         # one machine

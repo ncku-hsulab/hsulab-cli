@@ -86,16 +86,19 @@ func (g *generation) lookupDNS(label string) netip.Addr {
 	return e.ip
 }
 
-// Both transports bind the same ephemeral port of one IPv4 loopback address. DNS
+// Both transports bind the same port of one IPv4 loopback address. DNS
 // registration lives only while publish is active and cannot outlive the listener.
 func serveDNS(ctx context.Context, at netip.Addr, lookup func(string) netip.Addr, publish func(context.Context, uint16) error) error {
-	if !at.Is4() || !at.IsLoopback() {
+	return serveDNSAt(ctx, net.ListenConfig{}, netip.AddrPortFrom(at, 0), lookup, publish)
+}
+
+func serveDNSAt(ctx context.Context, lc net.ListenConfig, at netip.AddrPort, lookup func(string) netip.Addr, publish func(context.Context, uint16) error) error {
+	if !at.Addr().Is4() || !at.Addr().IsLoopback() {
 		return errors.New("the resolver listens on loopback only")
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp4", netip.AddrPortFrom(at, 0).String())
+	ln, err := lc.Listen(ctx, "tcp4", at.String())
 	if err != nil {
 		return err
 	}

@@ -188,6 +188,12 @@ Do not enroll the machine a second time. If the daemon is unreachable, check its
 
 ### Connecting personal computers
 
+With the system daemon, use `<machine>.hsulab.internal` in applications on Windows, macOS and Linux with systemd-resolved.
+For example, open `\\nas.hsulab.internal\home` in File Explorer or `smb://nas.hsulab.internal/home` in Finder.
+Only authorized, attached peers resolve. Windows adds a scoped DNS rule while Mesh is active. See
+[Windows DNS and cleanup](internal/daemon/mesh/README.md#names-on-windows). If names fail, check
+`hsulab daemon status` on the source and use the Mesh IP from `hsulab connect service list`.
+
 On each computer you control, run `hsulab connect machine add` once. Follow the terminal prompts to sign in,
 authorize that device and install hsulabd. Skip enrollment on computers already listed by `hsulab daemon status`.
 The default owner grant covers **all** personal machines on that account, including ones added later. It can

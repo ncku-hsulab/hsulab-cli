@@ -301,6 +301,9 @@ func runDaemon(ctx context.Context, h Host, layout service.Layout, log *slog.Log
 		<-ctx.Done()
 		_ = ln.Close()
 	}()
+	if err := cleanupMeshDNS(ctx, h); err != nil {
+		log.Warn("Could not clear an earlier Connect DNS rule", "error", err)
+	}
 	return d.Run(ctx)
 }
 

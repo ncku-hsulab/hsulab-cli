@@ -31,7 +31,7 @@ A successful upload confirms storage. It does not establish that a peer has
 connected. The dial command connects standard input and output to an authorized
 TCP port through the local daemon. The short name also works in this command.
 The privileged macOS daemon also requests split DNS for the active utun. The privileged Linux daemon does the
-same for hsulab0 when systemd-resolved 246 or later is running. Other systems use the CLI dial path for names.
+same for hsulab0 when systemd-resolved 246 or later is running. Windows uses a local NRPT suffix rule. Without system DNS, CLI dial still accepts names.
 
 ## Runtime and routing
 
@@ -72,7 +72,7 @@ chain root still names the chain of the live keys (PROTOCOL.md 12.35).
 The device implementations support IPv4 or IPv6 host routes, one family per
 binding. The current server signs the IPv4 lease. Conflicting routes are refused.
 Closing the TUN releases its device and attached routes. The controller does not
-install persistent DNS, hosts entries, default routes or firewall rules for mesh.
+install hosts entries, default routes or firewall rules for mesh.
 Uninstalling the daemon must not delete a shared Wintun driver. Confirm device
 detachment and unchanged VPN, DNS and default routes before accepting a rollout.
 
@@ -96,6 +96,23 @@ Only when every attached peer has a confirmed 1420-byte LAN path does the
 tunnel switch to 1420. It checks for path changes once per second and
 returns to 1280 before adding a peer. Physical interfaces and the private
 userspace stack retain their original settings.
+
+## Names on Windows
+
+The elevated service binds TCP and UDP exclusively on 127.77.0.53 port 53 before adding a local
+Name Resolution Policy Table (NRPT) rule for `.hsulab.internal`. Only that suffix goes to the same
+verified, grant-aware resolver as on macOS and Linux. Use full names in applications, e.g.
+`gpu1.hsulab.internal`. No search domain, interface DNS, hosts file or firewall rule is changed.
+
+The daemon checks both local and effective policy, refuses overlap and checks the effective rule after adding it.
+A busy socket, conflicting rule or unavailable DnsClient module leaves Mesh working by IP. Check
+`hsulab daemon status` on the source. Use the system resolver, e.g.
+`[System.Net.Dns]::GetHostAddresses('gpu1.hsulab.internal')`, to test a name.
+A browser with a private resolver may skip system DNS.
+
+Windows persists local NRPT rules. The daemon removes only its own tagged rule with the expected suffix and server
+on shutdown, startup and uninstall. After a crash the rule can remain until the service restarts or is uninstalled.
+A GitHub-hosted Windows runner exercises overlap, cleanup, recovery and two names through the system resolver.
 
 ## Names on Linux
 

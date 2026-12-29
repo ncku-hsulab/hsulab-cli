@@ -539,6 +539,10 @@ func (s *session) connect(ctx context.Context) error {
 }
 
 func (s *session) connectOnce(ctx context.Context) error {
+	// Credentials may have taken minutes to enter. Do not use a name that now points elsewhere.
+	if s.entry.Host != s.to.IP && s.network.HostOf(ctx, s.machine) != s.entry.Host {
+		return &clierr.Error{Exit: clierr.ExitConflict, Code: "address_changed", Message: msg.T("address_changed", s.machine.Name), Hint: msg.T("hint_rerun", s.machine.Name)}
+	}
 	if err := s.dropDead(ctx); err != nil {
 		return err
 	}
