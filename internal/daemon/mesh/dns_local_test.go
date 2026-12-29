@@ -101,3 +101,35 @@ func TestMeshDNSLoopback(t *testing.T) {
 		t.Fatal("resolver still listening")
 	}
 }
+
+// A fixed DNS endpoint must not be published when either transport is already in use.
+func TestMeshDNSOccupiedPort(t *testing.T) {
+	for _, network := range []string{"udp4", "tcp4"} {
+		t.Run(network, func(t *testing.T) {
+			var lc net.ListenConfig
+			var addr string
+			if network == "udp4" {
+				c, err := lc.ListenPacket(t.Context(), network, "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+				addr = c.LocalAddr().String()
+			} else {
+				l, err := lc.Listen(t.Context(), network, "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer l.Close()
+				addr = l.Addr().String()
+			}
+			err := serveDNSAt(t.Context(), net.ListenConfig{}, netip.MustParseAddrPort(addr), nil, func(context.Context, uint16) error {
+				t.Fatal("published a partially bound listener")
+				return nil
+			})
+			if err == nil {
+				t.Fatal("occupied endpoint accepted")
+			}
+		})
+	}
+}

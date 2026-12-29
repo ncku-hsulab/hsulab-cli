@@ -165,7 +165,7 @@ ledger entries). Local accounts the daemon created are never deleted by this com
 			}
 			cfg := forward.Config{GOOS: h.GOOS, Root: h.Root, StateDir: layout.StateDir}
 			if err := uninstall(cmd.Context(), mgr, purge, func() error {
-				return forward.Cleanup(cmd.Context(), cfg)
+				return errors.Join(forward.Cleanup(cmd.Context(), cfg), cleanupMeshDNS(cmd.Context(), h))
 			}, ownerHome); err != nil {
 				return &clierr.Error{Exit: clierr.ExitError, Code: "uninstall_failed", Message: err.Error(), Err: err}
 			}

@@ -52,7 +52,7 @@ const (
 type winMounter struct{ api winAPI }
 
 func (*winMounter) method() string                                  { return "windows" }
-func (*winMounter) byAddress() bool                                 { return true }
+func (*winMounter) byAddress() bool                                 { return false }
 func (*winMounter) readsBack() bool                                 { return false }
 func (*winMounter) preflight(context.Context) error                 { return nil }
 func (*winMounter) password(context.Context, *entry) (string, bool) { return "", false }

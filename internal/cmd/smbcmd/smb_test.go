@@ -548,7 +548,8 @@ func (w *fakeWindows) deleteCredential(h string) error { delete(w.accounts, h); 
 func (w *fakeWindows) drives() (map[byte]drive, error) { return w.connected, nil }
 func (w *fakeWindows) disconnectDrive(l byte) error    { delete(w.connected, l); return nil }
 func (w *fakeWindows) connectDrive(l byte, remote string) error {
-	if w.accounts[host][1] != secret {
+	server, _, _ := strings.Cut(strings.TrimPrefix(remote, `\\`), `\`)
+	if w.accounts[server][1] != secret {
 		return winLogonFailure
 	}
 	w.connected[l] = drive{remote, true}
@@ -585,5 +586,41 @@ func TestWindowsDrives(t *testing.T) {
 	e.stdin(secret)
 	if _, err := e.setup(t.Context(), "nas", []string{"home"}, setupOptions{username: "hsu_a", passwordStdin: true}); clierr.AsError(err).Code != "credential_exists" {
 		t.Fatalf("another account's password was replaced: %v", err)
+	}
+}
+
+func TestWindowsVerifiedName(t *testing.T) {
+	for _, tc := range []struct{ name, first, later, want string }{
+		{"verified", host, host, "nas.hsulab.internal"},
+		{"foreign DNS", "192.0.2.1", "192.0.2.1", host},
+		{"changed during prompt", host, "192.0.2.1", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			w := &fakeWindows{accounts: map[string][2]string{}, connected: map[byte]drive{}}
+			e.mount = &winMounter{api: w}
+			answer := tc.first
+			e.network.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+				ip := netip.MustParseAddr(answer)
+				answer = tc.later
+				return []netip.Addr{ip}, nil
+			}
+			e.stdin(secret)
+			r, err := e.setup(t.Context(), "nas.hsulab.internal", []string{"home"}, setupOptions{username: "hsu_a", passwordStdin: true})
+			if tc.want == "" {
+				if err == nil || clierr.AsError(err).Code != "address_changed" || len(w.accounts)+len(w.connected) != 0 {
+					t.Fatalf("unexpected setup: %v", err)
+				}
+				return
+			}
+			if err != nil || r.Host != tc.want || w.connected['Z'].remote != `\\`+tc.want+`\home` {
+				t.Fatalf("mounted %q: %v", r.Host, err)
+			}
+			answer = host
+			again, err := e.setup(t.Context(), "nas", nil, setupOptions{})
+			if err != nil || again.Host != tc.want || len(w.accounts) != 1 || len(w.connected) != 1 {
+				t.Fatalf("replaced existing drive: %v", err)
+			}
+		})
 	}
 }
